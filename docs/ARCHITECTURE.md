@@ -11,7 +11,10 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              district_data.gd (authored Downtown layout)
              camera_rig.gd (ortho iso camera, shake, occlusion fade)
              world_view_3d.gd (3D drawing of the simulation)
-             input_setup.gd, palette.gd, save_system.gd
+             input_setup.gd, palette.gd (named colours, get_color), save_system.gd
+assets/      asset_table.gd (role -> file; the only place with asset paths)
+             materials/material_library.gd (the only place that makes materials)
+             primitives/primitive_kit.gd (code-built stand-ins and the actor contract)
 combat/      combat_data.gd (all numbers, frame data), combat_system.gd
 story/       story_director.gd      (autoload Story)
 simulation/  living_city.gd         (autoload City)
@@ -56,9 +59,7 @@ Load order: regenerate the seeded world, then overlay the save. The defeated led
 Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact vocabulary are in `docs/story/BIBLE.md`; the cast roster as data is `story/data/cast.json`.
 
 ```
-assets/      asset_table.gd            role -> file (models, textures, animations, audio)      M0-3
-             materials/                material_library.gd, shaders                            M0-3, M1-5
-             primitives/               primitive_kit.gd: code-built fallbacks                  M0-3
+assets/      materials/                shaders                                                 M1-5
              characters/               character_kit.gd: kit body + accessories per role       M1-6
              kits/<pack>/              CC0 packs, each with its LICENSE file                   M0-4
 engine/      region.gd, zones          5 streamed zones on one tile grid, interiors            M1-1

@@ -34,3 +34,7 @@ Art is CC0 only (public repo): no Mixamo, Synty or Sketchfab files. Every model 
 | Enemy primitives | KayKit bodies per role with code-built accessories; the Drifter stays a translucent column | M1-6 |
 | Box buildings | KayKit City Builder and Space Base pieces, restyled to the night palette; keep footprints and the occluder collider | M1-3, M1-4 |
 | Window strips | Emissive signage and window shader | M1-5 |
+
+### How to swap a model
+
+Put the CC0 file under `assets/kits/<pack>/` (with the pack's license file, and a line in `assets/LICENSES.md`), then add one line to `MODELS` in `assets/asset_table.gd`: `"char.bruiser": "res://assets/kits/<pack>/<file>.glb"`. Add `MODEL_SCALE` or `MODEL_YAW_DEG` entries if the kit's units or facing differ (kits that face -Z need 180). Nothing else changes: `AssetTable.spawn(role)` loads it, and if the file is missing or fails to load the game falls back to the `PrimitiveKit` stand-in and warns. Character roles must meet the actor contract written at the top of `assets/primitives/primitive_kit.gd`. Materials are never built by hand: ask `MaterialLibrary` (`assets/materials/material_library.gd`).

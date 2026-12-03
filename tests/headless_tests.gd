@@ -22,7 +22,7 @@ func _init() -> void:
 		"test_save_rejects_wall_positions", "test_city_ticks_and_clamps",
 		"test_narrative_deterministic", "test_hitstop_capped", "test_safe_opening",
 		"test_every_action_on_controller", "test_dpad_moves", "test_back_saves_and_loads",
-		"test_hud_hints_fit_1280x800",
+		"test_hud_hints_fit_1280x800", "test_asset_table_contract", "test_material_library",
 	]
 	for t in tests:
 		_current = t
@@ -442,3 +442,53 @@ func test_hud_hints_fit_1280x800() -> void:
 		check(pad_hint.contains(word), "pad hint names %s" % word)
 	var bottom := Hud.TOAST_TOP + 4 * font.get_height(Hud.TOAST_SIZE)
 	check(bottom < 800.0 - 40.0, "four toast lines clear the hint line at 800 tall")
+
+
+# --- asset layer (M0-3) ----------------------------------------------------------
+
+func test_asset_table_contract() -> void:
+	for role in PrimitiveKit.ROLES:
+		var n: Node3D = AssetTable.spawn(role)
+		check(n != null, "spawn(%s) returns a Node3D" % role)
+		if n == null:
+			continue
+		if String(role).begins_with("char."):
+			check(n.get_node_or_null("Body") is Node3D, "%s has Body" % role)
+			var flash = n.get_meta("flash_materials", null)
+			check(flash is Array and not flash.is_empty(), "%s has flash_materials" % role)
+			if flash is Array:
+				for m in flash:
+					check(m is StandardMaterial3D, "%s flash material is StandardMaterial3D" % role)
+			if role == "char.clay":
+				check(n.get_node_or_null("Body/Gun") != null, "clay has Body/Gun")
+				check(n.get_node_or_null("Body/Blade") != null, "clay has Body/Blade")
+			else:
+				var tele := n.get_node_or_null("Telegraph")
+				check(tele is MeshInstance3D and tele.material_override != null, "%s has Telegraph with own material" % role)
+				check(n.get_node_or_null("Bar/Fill") != null, "%s has Bar/Fill" % role)
+				check(n.get_node_or_null("Ring") != null, "%s has Ring" % role)
+		n.free()
+	# Two spawns of the same role never share flash materials.
+	var a: Node3D = AssetTable.spawn("char.bruiser")
+	var b: Node3D = AssetTable.spawn("char.bruiser")
+	check(a.get_meta("flash_materials")[0] != b.get_meta("flash_materials")[0], "flash materials are per instance")
+	a.free()
+	b.free()
+	check(AssetTable.spawn("char.nobody") == null, "unknown role spawns null")
+	check(AssetTable.path("model", "char.nobody") == "", "unknown role has no path")
+	check(AssetTable.roles("bogus").is_empty(), "unknown kind has no roles")
+	check(not AssetTable.has("bogus", "char.clay"), "unknown kind has nothing")
+	check(AssetTable.animation("char.clay", "run") == "" or AssetTable.has("animation", "char.clay"), "animation lookup is safe")
+
+
+func test_material_library() -> void:
+	check(MaterialLibrary.shared("facade") == MaterialLibrary.shared("facade"), "shared() is cached")
+	var u1 := MaterialLibrary.unique("facade")
+	var u2 := MaterialLibrary.unique("facade")
+	check(u1 != u2, "unique() returns fresh copies")
+	check(u1.albedo_color == u2.albedo_color and u1.albedo_color == Palette.FACADE, "unique() copies share colour")
+	check(MaterialLibrary.emissive(Palette.CYAN, 2.0).emission_enabled, "emissive() enables emission")
+	check(MaterialLibrary.alpha(Palette.RED, 0.3).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "alpha() is transparent")
+	check(MaterialLibrary.shared("no_such_material") != null, "unknown material name still returns a material")
+	check(Palette.get_color("CYAN") == Palette.CYAN, "Palette.get_color looks up by name")
+	check(is_equal_approx(MaterialLibrary.shared("asphalt").roughness, 0.16), "asphalt keeps the wet roughness")

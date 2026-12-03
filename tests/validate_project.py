@@ -22,6 +22,7 @@ REQUIRED = [
     "story/story_director.gd", "simulation/living_city.gd", "ai/narrative_provider.gd",
     "ui/hud.gd", "tests/headless_tests.gd", "docs/3D_MIGRATION.md",
     "docs/story/BIBLE.md", "story/data/cast.json", "docs/specs/README.md",
+    "assets/asset_table.gd", "assets/materials/material_library.gd", "assets/primitives/primitive_kit.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -163,6 +164,37 @@ if cast_path.exists() and bible_path.exists():
         for sid, sname in re.findall(r'\{"id": "(\w+)", "name": "([^"]+)"', director):
             if sid not in by_id or by_id[sid]["name"] != sname:
                 errors.append(f"cast.json: suspect '{sid}' ({sname}) in story_director.gd is missing or renamed")
+
+# Asset layer (M0-3): asset paths only in the table, materials only in the library.
+ASSET_EXT = re.compile(r'"[^"\n]*\.(?:glb|gltf|png|jpg|jpeg|webp|hdr|ogg|wav|mp3|ttf|otf)"', re.I)
+MATERIAL_NEW = re.compile(r"\b(?:StandardMaterial3D|ShaderMaterial|ORMMaterial3D)\.new\(|\.gdshader\b")
+TABLE = ROOT / "assets/asset_table.gd"
+MATERIALS_DIR = ROOT / "assets/materials"
+asset_sources = [p for ext in ("*.gd", "*.tscn", "*.tres", "*.gdshader") for p in ROOT.rglob(ext)]
+for p in asset_sources:
+    rel = p.relative_to(ROOT)
+    if ".godot" in p.parts or rel.parts[0] == "tests" or p == TABLE or MATERIALS_DIR in p.parents:
+        continue
+    for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+        if ASSET_EXT.search(line) and "save_png(" not in line:
+            errors.append(f"{rel}:{n}: asset path outside assets/asset_table.gd")
+        if MATERIAL_NEW.search(line):
+            errors.append(f"{rel}:{n}: material or shader made outside assets/materials/")
+if TABLE.exists():
+    licenses = (ROOT / "assets/LICENSES.md").read_text(encoding="utf-8")
+    table_text = TABLE.read_text(encoding="utf-8")
+    for block in re.findall(r"^const (?:MODELS|TEXTURES|AUDIO) := \{(.*?)\}", table_text, re.M | re.S):
+        for ref in re.findall(r'"res://([^"]+)"', block):
+            if not ref.startswith("assets/"):
+                errors.append(f"asset_table.gd: {ref} is not under assets/")
+            if not (ROOT / ref).exists():
+                errors.append(f"asset_table.gd: {ref} does not exist")
+            m = re.match(r"assets/kits/([^/]+)/", ref)
+            if m and m.group(1) not in licenses:
+                errors.append(f"asset_table.gd: pack {m.group(1)} is not listed in assets/LICENSES.md")
+view = ROOT / "engine/world_view_3d.gd"
+if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
+    errors.append("engine/world_view_3d.gd: Color(\"#...\") literal; name it in engine/palette.gd")
 
 # Backlog and specs: an [O] item marked "spec: yes" must have docs/specs/<id>.md.
 backlog = (ROOT / "docs/BACKLOG.md").read_text(encoding="utf-8") if (ROOT / "docs/BACKLOG.md").exists() else ""

@@ -1,8 +1,8 @@
 class_name WorldView3D
 extends Node3D
 ## Draws the simulation in 3D. Reads CombatSystem / StoryDirector state each
-## frame and never writes it. Placeholder art is built from primitives in the
-## style-guide palette; real models replace the make_* builders later.
+## frame and never writes it. Actors and props come from AssetTable (falling
+## back to PrimitiveKit stand-ins); materials come from MaterialLibrary.
 
 var combat: CombatSystem
 var story: StoryDirector
@@ -15,12 +15,6 @@ var projectile_views := {}  # projectile id -> MeshInstance3D
 var evidence_views := {}  # evidence id -> Node3D
 var katana_arc: MeshInstance3D
 var _time := 0.0
-
-const ROLE_COLORS := {
-	"bruiser": Palette.RED, "sniper": Palette.YELLOW,
-	"swarm": Palette.MAGENTA, "drifter": Palette.GREEN,
-}
-
 
 func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirector, rig: CameraRig) -> void:
 	district = p_district
@@ -38,12 +32,12 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 		_build_street_light(cell)
 	for e in story.evidence:
 		_build_evidence(e)
-	player_view = make_clay()
+	player_view = AssetTable.spawn("char.clay")
 	add_child(player_view)
-	katana_arc = _flat_disc(0.85, Palette.MAGENTA, 0.45)
+	katana_arc = PrimitiveKit.flat_disc(0.85, Palette.MAGENTA, 0.45)
 	add_child(katana_arc)
 	for e in combat.enemies:
-		var v := make_enemy(e["role"])
+		var v := AssetTable.spawn("char." + String(e["role"]))
 		add_child(v)
 		enemy_views[e["id"]] = v
 	sync(0.0)
@@ -130,7 +124,7 @@ func _sync_projectiles() -> void:
 			s.radius = 0.1
 			s.height = 0.2
 			m.mesh = s
-			m.material_override = _emissive(col, 6.0)
+			m.material_override = MaterialLibrary.emissive(col, 6.0)
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(m)
 			projectile_views[pr["id"]] = m
@@ -162,7 +156,7 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Palette.BG
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#1c2747")
+	env.ambient_light_color = Palette.AMBIENT
 	env.ambient_light_energy = 1.0
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.05
@@ -171,13 +165,13 @@ func _build_environment() -> void:
 	env.glow_bloom = 0.05
 	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color("#0e1830")
+	env.fog_light_color = Palette.FOG
 	env.fog_density = 0.006
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var moon := DirectionalLight3D.new()
-	moon.light_color = Color("#7f95d6")
+	moon.light_color = Palette.MOON
 	moon.light_energy = 0.45
 	moon.shadow_enabled = true
 	moon.rotation_degrees = Vector3(-58.0, -25.0, 0.0)
@@ -186,10 +180,7 @@ func _build_environment() -> void:
 
 func _build_ground() -> void:
 	var size: Vector2i = district["size"]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Palette.ASPHALT.lightened(0.1)
-	mat.roughness = 0.16  # wet: neon and street lights streak across it
-	mat.metallic = 0.35
+	var mat := MaterialLibrary.shared("asphalt")  # wet: neon and street lights streak across it
 	# 4x4-tile chunks, not one big plane: lights are assigned per mesh, and the
 	# Compatibility renderer caps lights per mesh, so one plane goes dark.
 	const CHUNK := 4
@@ -204,14 +195,14 @@ func _build_ground() -> void:
 			add_child(m)
 	# Lane dashes down the two main avenues.
 	for x in range(1, size.x, 3):
-		_box(Vector3(x + 0.5, 0.01, 7.5), Vector3(1.2, 0.02, 0.08), _emissive(Palette.YELLOW, 0.4))
-		_box(Vector3(x + 0.5, 0.01, 14.5), Vector3(1.2, 0.02, 0.08), _emissive(Palette.YELLOW, 0.4))
+		PrimitiveKit.box(Vector3(x + 0.5, 0.01, 7.5), Vector3(1.2, 0.02, 0.08), MaterialLibrary.emissive(Palette.YELLOW, 0.4), self)
+		PrimitiveKit.box(Vector3(x + 0.5, 0.01, 14.5), Vector3(1.2, 0.02, 0.08), MaterialLibrary.emissive(Palette.YELLOW, 0.4), self)
 
 
 func _build_bounds() -> void:
 	var size: Vector2i = district["size"]
-	var mat := _solid(Palette.CURB, 0.7)
-	var edge := _solid(Palette.CYAN.darkened(0.55), 0.4)
+	var mat := MaterialLibrary.solid(Palette.CURB, 0.7)
+	var edge := MaterialLibrary.solid(Palette.CYAN.darkened(0.55), 0.4)
 	var w := float(size.x)
 	var h := float(size.y)
 	for spec in [
@@ -220,8 +211,8 @@ func _build_bounds() -> void:
 		[Vector3(-0.15, 0.25, h * 0.5), Vector3(0.3, 0.5, h)],
 		[Vector3(w + 0.15, 0.25, h * 0.5), Vector3(0.3, 0.5, h)],
 	]:
-		_box(spec[0], spec[1], mat)
-		_box(spec[0] + Vector3(0, 0.27, 0), Vector3(spec[1].x, 0.04, spec[1].z), edge)
+		PrimitiveKit.box(spec[0], spec[1], mat, self)
+		PrimitiveKit.box(spec[0] + Vector3(0, 0.27, 0), Vector3(spec[1].x, 0.04, spec[1].z), edge, self)
 
 
 func _build_building(b: Array, idx: int) -> void:
@@ -245,13 +236,13 @@ func _build_building(b: Array, idx: int) -> void:
 	body.add_child(shape)
 
 	var fade: Array = []
-	var facade := _solid(Palette.FACADE, 0.85)
+	var facade := MaterialLibrary.unique("facade")
 	fade.append(facade)
-	_box(Vector3.ZERO, Vector3(w, height, d), facade, body)
-	var roof := _solid(Palette.FACADE_ROOF, 0.9)
+	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), facade, body)
+	var roof := MaterialLibrary.unique("facade_roof")
 	fade.append(roof)
-	_box(Vector3(0, height * 0.5 + 0.06, 0), Vector3(w + 0.1, 0.12, d + 0.1), roof, body)
-	_box(Vector3(-w * 0.2, height * 0.5 + 0.35, -d * 0.15), Vector3(0.8, 0.5, 0.6), roof, body)
+	PrimitiveKit.box(Vector3(0, height * 0.5 + 0.06, 0), Vector3(w + 0.1, 0.12, d + 0.1), roof, body)
+	PrimitiveKit.box(Vector3(-w * 0.2, height * 0.5 + 0.35, -d * 0.15), Vector3(0.8, 0.5, 0.6), roof, body)
 
 	# Window bands on the two camera-facing sides (+Z south, +X east).
 	# Lit/unlit and colour come from a hash, not an RNG, so the view can never
@@ -262,24 +253,24 @@ func _build_building(b: Array, idx: int) -> void:
 		var hsh := absi(hash("%d:%d" % [idx, f]))
 		if hsh % 3 != 0:
 			var col := Palette.CYAN if hsh % 2 == 0 else Palette.YELLOW
-			var win := _emissive(col.darkened(0.4), 0.8)
+			var win := MaterialLibrary.emissive(col.darkened(0.4), 0.8)
 			fade.append(win)
-			_box(Vector3(0, fy, d * 0.5 + 0.02), Vector3(w - 0.7, 0.16, 0.04), win, body)
+			PrimitiveKit.box(Vector3(0, fy, d * 0.5 + 0.02), Vector3(w - 0.7, 0.16, 0.04), win, body)
 		if (hsh / 3) % 3 != 0:
 			var col2 := Palette.YELLOW if hsh % 2 == 0 else Palette.CYAN
-			var win2 := _emissive(col2.darkened(0.4), 0.8)
+			var win2 := MaterialLibrary.emissive(col2.darkened(0.4), 0.8)
 			fade.append(win2)
-			_box(Vector3(w * 0.5 + 0.02, fy, 0), Vector3(0.04, 0.16, d - 0.7), win2, body)
+			PrimitiveKit.box(Vector3(w * 0.5 + 0.02, fy, 0), Vector3(0.04, 0.16, d - 0.7), win2, body)
 
 	# Curb slab (visual only; outside the fade set).
-	_box(Vector3(center.x, 0.04, center.z), Vector3(w + 0.5, 0.08, d + 0.5), _solid(Palette.CURB, 0.6))
+	PrimitiveKit.box(Vector3(center.x, 0.04, center.z), Vector3(w + 0.5, 0.08, d + 0.5), MaterialLibrary.shared("curb"), self)
 
 	if sign_key != "":
 		var col: Color = Palette.SIGNS[sign_key]
-		var sign_mat := _emissive(col, 3.0)
+		var sign_mat := MaterialLibrary.emissive(col, 3.0)
 		fade.append(sign_mat)
-		_box(Vector3(w * 0.5 - 0.5, -height * 0.5 + 1.7, d * 0.5 + 0.12), Vector3(0.24, 1.3, 0.14), sign_mat, body)
-		_box(Vector3(-w * 0.1, -height * 0.5 + 0.95, d * 0.5 + 0.06), Vector3(w * 0.5, 0.12, 0.06), sign_mat, body)
+		PrimitiveKit.box(Vector3(w * 0.5 - 0.5, -height * 0.5 + 1.7, d * 0.5 + 0.12), Vector3(0.24, 1.3, 0.14), sign_mat, body)
+		PrimitiveKit.box(Vector3(-w * 0.1, -height * 0.5 + 0.95, d * 0.5 + 0.06), Vector3(w * 0.5, 0.12, 0.06), sign_mat, body)
 		var light := OmniLight3D.new()
 		light.light_color = col
 		light.light_energy = 2.6
@@ -290,249 +281,13 @@ func _build_building(b: Array, idx: int) -> void:
 
 
 func _build_street_light(cell: Vector2i) -> void:
-	var base := Iso.to_world(Iso.cell_center(cell))
-	var pole := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.05
-	cyl.bottom_radius = 0.07
-	cyl.height = 3.0
-	pole.mesh = cyl
-	pole.material_override = _solid(Color("#3a3f52"), 0.5)
-	pole.position = base + Vector3(0, 1.5, 0)
-	add_child(pole)
-	_box(base + Vector3(0, 3.0, 0), Vector3(0.3, 0.1, 0.3), _emissive(Color("#bff4ff"), 3.0))
-	var light := OmniLight3D.new()
-	light.light_color = Color("#8fe9ff")
-	light.light_energy = 2.2
-	light.omni_range = 6.0
-	light.position = base + Vector3(0, 2.8, 0)
-	add_child(light)
+	var lamp := AssetTable.spawn("prop.street_light")
+	lamp.position = Iso.to_world(Iso.cell_center(cell))
+	add_child(lamp)
 
 
 func _build_evidence(e: Dictionary) -> void:
-	var root := Node3D.new()
+	var root := AssetTable.spawn("prop.evidence_marker")
 	root.position = Iso.to_world(Iso.cell_center(Vector2i(int(e["cell"][0]), int(e["cell"][1]))))
-	var gem := MeshInstance3D.new()
-	gem.name = "Gem"
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.26, 0.26, 0.26)
-	gem.mesh = bm
-	gem.material_override = _emissive(Palette.GREEN, 3.0)
-	gem.rotation = Vector3(PI / 4.0, 0, PI / 4.0)
-	root.add_child(gem)
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.38
-	torus.outer_radius = 0.46
-	ring.mesh = torus
-	ring.material_override = _emissive(Palette.GREEN, 1.5)
-	ring.position.y = 0.02
-	root.add_child(ring)
-	var light := OmniLight3D.new()
-	light.light_color = Palette.GREEN
-	light.light_energy = 1.2
-	light.omni_range = 2.5
-	light.position.y = 0.8
-	root.add_child(light)
 	add_child(root)
 	evidence_views[e["id"]] = root
-
-
-# --- actors ------------------------------------------------------------------
-
-func make_clay() -> Node3D:
-	var root := Node3D.new()
-	var body := Node3D.new()
-	body.name = "Body"
-	root.add_child(body)
-	var coat := _solid(Palette.COAT.lightened(0.25), 0.55)
-	var flash: Array = [coat]
-	_ring(root, Palette.CYAN, 0.42)
-	var key := OmniLight3D.new()  # soft key light so Clay reads in dark alleys
-	key.light_color = Color("#ffe6c8")
-	key.light_energy = 1.1
-	key.omni_range = 3.5
-	key.position = Vector3(0.6, 2.4, 0.6)
-	root.add_child(key)
-	_capsule(body, Vector3(0, 0.75, 0), 0.27, 1.3, coat)
-	_box(Vector3(0, 0.45, 0), Vector3(0.62, 0.5, 0.42), coat, body)  # coat flare
-	_box(Vector3(0, 0.45, 0.22), Vector3(0.04, 0.5, 0.02), _emissive(Palette.CYAN, 2.0), body)  # coat seam
-	_sphere(body, Vector3(0, 1.55, 0), 0.16, _solid(Palette.SKIN, 0.8))
-	var hat := _solid(Color("#15151c"), 0.6)
-	_cylinder(body, Vector3(0, 1.67, 0), 0.3, 0.04, hat)
-	_cylinder(body, Vector3(0, 1.76, 0), 0.17, 0.16, hat)
-	_box(Vector3(0, 1.57, 0.15), Vector3(0.22, 0.04, 0.03), _emissive(Palette.CYAN, 3.0), body)
-	var gun := _box(Vector3(0.3, 0.95, 0.25), Vector3(0.09, 0.12, 0.4), _emissive(Palette.CYAN, 1.5), body)
-	gun.name = "Gun"
-	var blade := _box(Vector3(0.32, 0.95, 0.55), Vector3(0.05, 0.05, 1.0), _emissive(Palette.MAGENTA, 4.0), body)
-	blade.name = "Blade"
-	root.set_meta("flash_materials", flash)
-	_blob_shadow(root)
-	return root
-
-
-func make_enemy(role: String) -> Node3D:
-	var root := Node3D.new()
-	var body := Node3D.new()
-	body.name = "Body"
-	root.add_child(body)
-	var flash: Array = []
-	match role:
-		"bruiser":
-			var hull := _solid(Color("#3b1b27"), 0.6)
-			flash.append(hull)
-			_box(Vector3(0, 0.8, 0), Vector3(0.95, 1.1, 0.62), hull, body)
-			_box(Vector3(0, 1.45, 0), Vector3(1.25, 0.3, 0.7), hull, body)
-			_box(Vector3(0, 1.2, 0.32), Vector3(0.5, 0.08, 0.03), _emissive(Palette.RED, 4.0), body)
-		"sniper":
-			var hull := _solid(Color("#2c2a1c"), 0.6)
-			flash.append(hull)
-			_capsule(body, Vector3(0, 0.95, 0), 0.17, 1.7, hull)
-			_box(Vector3(0.15, 1.25, 0.45), Vector3(0.06, 0.06, 1.0), hull, body)
-			_sphere(body, Vector3(0, 1.62, 0.12), 0.07, _emissive(Palette.YELLOW, 5.0))
-		"swarm":
-			var shell := _solid(Color("#25142c"), 0.4)
-			flash.append(shell)
-			_sphere(body, Vector3(0, 0.55, 0), 0.24, shell)
-			_sphere(body, Vector3(0, 0.55, 0.17), 0.1, _emissive(Palette.MAGENTA, 5.0))
-		"drifter":
-			var veil := _emissive(Palette.GREEN.darkened(0.3), 0.8)
-			veil.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			veil.albedo_color = Color(Palette.GREEN, 0.35)
-			flash.append(veil)
-			_capsule(body, Vector3(0, 0.9, 0), 0.3, 1.3, veil)
-	root.set_meta("flash_materials", flash)
-	_blob_shadow(root)
-	_ring(root, ROLE_COLORS[role], 0.4)
-
-	var R: Dictionary = CombatData.ROLES[role]
-	var tele: MeshInstance3D
-	if R["kind"] == "ranged":
-		tele = _box(Vector3.ZERO, Vector3(0.08, 0.02, R["range"]), _alpha(Palette.YELLOW, 0.3), root)
-		tele.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	else:
-		tele = _flat_disc(R["range"] * 0.6, Palette.RED, 0.3)
-		root.add_child(tele)
-	tele.name = "Telegraph"
-	tele.visible = false
-
-	var bar := Node3D.new()
-	bar.name = "Bar"
-	bar.position.y = 2.0
-	root.add_child(bar)
-	var back := _box(Vector3.ZERO, Vector3(0.8, 0.08, 0.01), _solid(Color("#111111"), 1.0), bar)
-	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var fill := _box(Vector3(0, 0, 0.01), Vector3(0.8, 0.08, 0.01), _emissive(Palette.RED, 2.0), bar)
-	fill.name = "Fill"
-	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bar.visible = false
-	return root
-
-
-# --- primitive helpers --------------------------------------------------------
-
-func _box(pos: Vector3, size: Vector3, mat: Material, parent: Node = null) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	m.mesh = bm
-	m.material_override = mat
-	m.position = pos
-	(parent if parent else self).add_child(m)
-	return m
-
-
-func _capsule(parent: Node, pos: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	var c := CapsuleMesh.new()
-	c.radius = radius
-	c.height = height
-	m.mesh = c
-	m.material_override = mat
-	m.position = pos
-	parent.add_child(m)
-	return m
-
-
-func _sphere(parent: Node, pos: Vector3, radius: float, mat: Material) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = radius
-	s.height = radius * 2.0
-	m.mesh = s
-	m.material_override = mat
-	m.position = pos
-	parent.add_child(m)
-	return m
-
-
-func _cylinder(parent: Node, pos: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = radius
-	c.bottom_radius = radius
-	c.height = height
-	m.mesh = c
-	m.material_override = mat
-	m.position = pos
-	parent.add_child(m)
-	return m
-
-
-func _flat_disc(radius: float, col: Color, alpha: float) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = radius
-	c.bottom_radius = radius
-	c.height = 0.02
-	c.radial_segments = 32
-	m.mesh = c
-	m.material_override = _alpha(col, alpha)
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.visible = false
-	return m
-
-
-func _ring(root: Node3D, col: Color, radius: float) -> void:
-	var m := MeshInstance3D.new()
-	m.name = "Ring"
-	var t := TorusMesh.new()
-	t.inner_radius = radius
-	t.outer_radius = radius + 0.05
-	m.mesh = t
-	m.material_override = _emissive(col, 1.2)
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.position.y = 0.02
-	m.scale.y = 0.2
-	root.add_child(m)
-
-
-func _blob_shadow(root: Node3D) -> void:
-	var m := _flat_disc(0.36, Color.BLACK, 0.45)
-	m.position.y = 0.012
-	m.visible = true
-	root.add_child(m)
-
-
-func _solid(col: Color, rough: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.roughness = rough
-	return mat
-
-
-func _emissive(col: Color, energy: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = energy
-	return mat
-
-
-func _alpha(col: Color, a: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(col, a)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return mat
