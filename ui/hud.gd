@@ -16,6 +16,21 @@ var _toast_time := 0.0
 var _hurt_time := 0.0
 
 const BAR_W := 260.0
+## Layout is authored for 1280x800 (Steam Deck); canvas_items stretch scales it up.
+const MARGIN := 24.0
+const HINT_SIZE := 13
+const TOAST_TOP := 140.0
+const TOAST_SIZE := 15
+const TOAST_W := 560.0
+
+var _pad := false
+
+
+## Control hints for the bottom line: controller names when a pad is connected.
+static func hint_text(pad: bool) -> String:
+	if pad:
+		return "Move L-stick / D-pad   Attack X / RT   Dash A   Swap Y   Zoom LB / RB   Pause Start   Save Back"
+	return "Move WASD   Attack J / click   Dash Space   Swap Q   Zoom wheel   Save F5   Load F9   Pause Esc"
 
 
 func setup(orchestrator) -> void:
@@ -35,18 +50,25 @@ func setup(orchestrator) -> void:
 	_st_fill = _bar(root, Vector2(24, 44), Palette.CYAN)
 	_stats = _label(root, Vector2(24, 62), 16, Color("#cfe9ff"))
 	_objective = _label(root, Vector2(24, 112), 16, Palette.GREEN)
-	_toast = _label(root, Vector2(24, 140), 15, Color("#e8e8f0"))
-	_toast.custom_minimum_size = Vector2(560, 0)
+	_toast = _label(root, Vector2(MARGIN, TOAST_TOP), TOAST_SIZE, Color("#e8e8f0"))
+	_toast.custom_minimum_size = Vector2(TOAST_W, 0)
 	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint = _label(root, Vector2(24, 0), 13, Color("#7f8aa8"))
+	_hint = _label(root, Vector2(MARGIN, 0), HINT_SIZE, Color("#7f8aa8"))
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_hint.offset_left = 24
+	_hint.offset_left = MARGIN
 	_hint.offset_top = -30
-	_hint.text = "Move WASD / L-stick   Attack J / X   Dash Space / A   Swap Q / Y   Zoom wheel / bumpers   Save F5   Load F9   Pause Esc"
+	_pad = not Input.get_connected_joypads().is_empty()
+	_hint.text = hint_text(_pad)
+	Input.joy_connection_changed.connect(_on_joy_changed)
 	_center = _label(root, Vector2.ZERO, 28, Color("#ffffff"))
 	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
+func _on_joy_changed(_device: int, _connected: bool) -> void:
+	_pad = not Input.get_connected_joypads().is_empty()
+	_hint.text = hint_text(_pad)
 
 
 func toast(text: String) -> void:

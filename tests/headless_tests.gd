@@ -21,6 +21,8 @@ func _init() -> void:
 		"test_damage_mult_clamped", "test_save_roundtrip_ledger",
 		"test_save_rejects_wall_positions", "test_city_ticks_and_clamps",
 		"test_narrative_deterministic", "test_hitstop_capped", "test_safe_opening",
+		"test_every_action_on_controller", "test_dpad_moves", "test_back_saves_and_loads",
+		"test_hud_hints_fit_1280x800",
 	]
 	for t in tests:
 		_current = t
@@ -376,3 +378,67 @@ func test_safe_opening() -> void:
 	c2.player_hurt.connect(func(_a): hurt[0] = true)
 	run(c2, 180)
 	check(not hurt[0], "standing still at spawn is safe for the first 3 seconds")
+
+
+# --- controller-first input audit (M0-7) ------------------------------------
+
+func _pad_events(action: String) -> Array:
+	var out := []
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+			out.append(ev)
+	return out
+
+
+func _has_pad_button(action: String, button: JoyButton) -> bool:
+	for ev in _pad_events(action):
+		if ev is InputEventJoypadButton and ev.button_index == button:
+			return true
+	return false
+
+
+func test_every_action_on_controller() -> void:
+	InputSetup.register()
+	check(InputSetup.ACTIONS.size() > 0, "input setup lists its actions")
+	for action in InputSetup.ACTIONS:
+		check(InputMap.has_action(action), "action %s registered" % action)
+		if action in InputSetup.KEYBOARD_ONLY:
+			continue
+		check(not _pad_events(action).is_empty(), "action %s reachable on a controller" % action)
+	for action in InputSetup.KEYBOARD_ONLY:
+		check(String(InputSetup.KEYBOARD_ONLY[action]) != "", "keyboard-only %s names its controller path" % action)
+
+
+func test_dpad_moves() -> void:
+	InputSetup.register()
+	check(_has_pad_button("move_left", JOY_BUTTON_DPAD_LEFT), "d-pad left moves")
+	check(_has_pad_button("move_right", JOY_BUTTON_DPAD_RIGHT), "d-pad right moves")
+	check(_has_pad_button("move_up", JOY_BUTTON_DPAD_UP), "d-pad up moves")
+	check(_has_pad_button("move_down", JOY_BUTTON_DPAD_DOWN), "d-pad down moves")
+
+
+func test_back_saves_and_loads() -> void:
+	InputSetup.register()
+	check(_has_pad_button("quick_save", JOY_BUTTON_BACK), "Back saves during play")
+	check(InputSetup.system_command("quick_save", false, false) == "save", "save while playing")
+	check(InputSetup.system_command("restart", true, false) == "load", "Back while paused loads")
+	check(InputSetup.system_command("restart", false, true) == "load", "Back while downed loads")
+	check(InputSetup.system_command("quick_save", true, false) == "", "no save while paused (Back means load there)")
+	check(InputSetup.system_command("quick_save", false, true) == "", "no save while downed")
+	check(InputSetup.system_command("restart", false, false) == "", "R / Back does not restart mid-fight")
+	check(InputSetup.system_command("quick_load", false, false) == "load", "F9 loads any time")
+
+
+func test_hud_hints_fit_1280x800() -> void:
+	var font := ThemeDB.fallback_font
+	var room := 1280.0 - 2.0 * Hud.MARGIN
+	for pad in [false, true]:
+		var text := Hud.hint_text(pad)
+		check(text != "", "hint text present (pad=%s)" % pad)
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.HINT_SIZE).x
+		check(w <= room, "hint fits 1280 wide (pad=%s, %d px of %d)" % [pad, w, room])
+	var pad_hint := Hud.hint_text(true)
+	for word in ["X", "A", "Y", "Start", "Back"]:
+		check(pad_hint.contains(word), "pad hint names %s" % word)
+	var bottom := Hud.TOAST_TOP + 4 * font.get_height(Hud.TOAST_SIZE)
+	check(bottom < 800.0 - 40.0, "four toast lines clear the hint line at 800 tall")

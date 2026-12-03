@@ -1,0 +1,84 @@
+# Installing Wraith Gate
+
+Builds are attached to each GitHub release (`v0.1-cpN` checkpoints, then `v0.1.0`). Each release has two zips:
+
+- `WraithGate-windows-x86_64.zip`: one file, `WraithGate.exe`
+- `WraithGate-linux-x86_64.zip`: one file, `WraithGate.x86_64` (also the one for Steam Deck)
+
+The game data is packed inside the executable, so there is nothing else to install. It needs a GPU with Vulkan support (any Steam Deck, and most PCs from 2016 on).
+
+## Windows PC
+
+1. Download the Windows zip from the release page and unzip it anywhere, for example `Documents\Games\WraithGate`.
+2. Double-click `WraithGate.exe`.
+3. The build is not code-signed, so Windows SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**. This happens once.
+
+## Linux PC
+
+1. Download the Linux zip and unzip it.
+2. Make it executable and run it:
+   ```
+   chmod +x WraithGate.x86_64
+   ./WraithGate.x86_64
+   ```
+
+## Steam Deck (as a non-Steam game)
+
+Use the Linux build. Proton is not needed.
+
+1. Hold the power button and choose **Switch to Desktop**.
+2. Open Firefox (or the Discover store to install it), go to the release page and download the Linux zip.
+3. In the Dolphin file manager, open **Downloads**, right-click the zip, **Extract > Extract archive here**. Move the `WraithGate.x86_64` file somewhere permanent, for example `/home/deck/Games/WraithGate/`.
+4. Right-click the file, **Properties > Permissions**, tick **Is executable**, OK.
+5. Open Steam (desktop mode). **Games > Add a Non-Steam Game to My Library... > Browse...**, pick `WraithGate.x86_64` (set the file-type filter to *All files* if it is hidden), then **Add Selected Programs**.
+6. Optional: right-click the new entry in the library, **Properties**, and rename it to `Wraith Gate`.
+7. Double-click **Return to Gaming Mode** on the desktop. The game is under **Library > Non-Steam**.
+8. Controller layout: the default **Gamepad** template is right. If buttons do nothing, open the game's controller settings (the controller icon on its library page) and pick **Gamepad**.
+
+The game is laid out for the Deck's 1280x800 screen and scales up on larger displays.
+
+## Controls
+
+| Action | Controller | Keyboard and mouse |
+| --- | --- | --- |
+| Move | Left stick or D-pad | WASD or arrow keys |
+| Attack | X or right trigger | J or left click |
+| Dash (dodge, brief invulnerability) | A | Space or Shift |
+| Swap Pulse Gun / Plasma Katana | Y | Q |
+| Zoom | LB / RB | Mouse wheel |
+| Pause | Start | Esc |
+| Save | Back (during play) | F5 |
+| Load last save | Start, then Back (or Back when Clay is down) | F9, or R while paused |
+
+## Saves
+
+One save file, written safely (a temporary file renamed into place):
+
+- Windows: `%APPDATA%\Godot\app_userdata\Wraith Gate\wraith_gate_save.json`
+- Linux and Steam Deck: `~/.local/share/godot/app_userdata/Wraith Gate/wraith_gate_save.json`
+
+Delete that file to start fresh. Steam Cloud does not sync it.
+
+## Command-line options
+
+Add these after `--`, for example `./WraithGate.x86_64 -- --seed=MY-SEED`. On the Deck they go in the game's **Properties > Launch Options**.
+
+- `--seed=TEXT`: a different world and case
+- `--load`: continue from the save at start-up
+
+## If something goes wrong
+
+- Black screen or instant exit: the GPU driver lacks Vulkan. Update the graphics driver.
+- Report problems with the build number (the release name) and what you were doing. Brian's playtest notes go in `docs/PLAYTEST_NOTES.md`.
+
+## For developers: making the builds
+
+Export templates for Godot 4.4.1 come from the `Godot_v4.4.1-stable_export_templates.tpz` file on the Godot GitHub release; unzip its `templates/` folder into `~/.local/share/godot/export_templates/4.4.1.stable/`. Then:
+
+```
+godot --headless --path . --export-release "Linux" build/linux/WraithGate.x86_64
+godot --headless --path . --export-release "Windows Desktop" build/windows/WraithGate.exe
+./build/linux/WraithGate.x86_64 --headless --quit-after 300   # smoke test
+```
+
+`build/` is gitignored; builds go to releases, never into git.

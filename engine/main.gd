@@ -168,20 +168,27 @@ func _capture_step() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and not downed:
 		paused = not paused
-		hud.show_center("PAUSED" if paused else "")
+		hud.show_center("PAUSED\nBack / R  load last save" if paused else "")
 	elif event.is_action_pressed("zoom_in"):
 		rig.zoom_by(-1.5)
 	elif event.is_action_pressed("zoom_out"):
 		rig.zoom_by(1.5)
-	elif event.is_action_pressed("quick_save") and not downed:
-		save_game()
-	elif event.is_action_pressed("quick_load"):
-		load_game()
-	elif event.is_action_pressed("restart") and (downed or paused):
-		if SaveSystem.has_save():
-			load_game()
-		else:
-			new_game(seed_text)
+	else:
+		for action in ["restart", "quick_save", "quick_load"]:
+			if not event.is_action_pressed(action):
+				continue
+			var cmd := InputSetup.system_command(action, paused, downed)
+			if cmd == "save":
+				save_game()
+				return
+			if cmd == "load":
+				if SaveSystem.has_save():
+					load_game()
+				elif action == "restart":
+					new_game(seed_text)
+				else:
+					hud.toast("No save on file.")
+				return
 
 
 func _check_evidence() -> void:

@@ -5,21 +5,45 @@ extends RefCounted
 
 const DEADZONE := 0.2
 
+## Every action the game registers. Tests check each one is on a controller.
+const ACTIONS := [
+	"move_left", "move_right", "move_up", "move_down", "attack", "dash",
+	"swap_weapon", "pause", "zoom_in", "zoom_out", "quick_save", "quick_load", "restart",
+]
+## Actions with no pad binding of their own, and the controller path instead.
+const KEYBOARD_ONLY := {
+	"quick_load": "Start to pause, then Back loads the last save",
+}
+
 
 static func register() -> void:
-	_action("move_left", [_key(KEY_A), _key(KEY_LEFT), _axis(JOY_AXIS_LEFT_X, -1.0)])
-	_action("move_right", [_key(KEY_D), _key(KEY_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0)])
-	_action("move_up", [_key(KEY_W), _key(KEY_UP), _axis(JOY_AXIS_LEFT_Y, -1.0)])
-	_action("move_down", [_key(KEY_S), _key(KEY_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0)])
+	_action("move_left", [_key(KEY_A), _key(KEY_LEFT), _axis(JOY_AXIS_LEFT_X, -1.0), _joy(JOY_BUTTON_DPAD_LEFT)])
+	_action("move_right", [_key(KEY_D), _key(KEY_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0), _joy(JOY_BUTTON_DPAD_RIGHT)])
+	_action("move_up", [_key(KEY_W), _key(KEY_UP), _axis(JOY_AXIS_LEFT_Y, -1.0), _joy(JOY_BUTTON_DPAD_UP)])
+	_action("move_down", [_key(KEY_S), _key(KEY_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0), _joy(JOY_BUTTON_DPAD_DOWN)])
 	_action("attack", [_key(KEY_J), _mouse(MOUSE_BUTTON_LEFT), _joy(JOY_BUTTON_X), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)])
 	_action("dash", [_key(KEY_SPACE), _key(KEY_SHIFT), _joy(JOY_BUTTON_A)])
 	_action("swap_weapon", [_key(KEY_Q), _joy(JOY_BUTTON_Y)])
 	_action("pause", [_key(KEY_ESCAPE), _joy(JOY_BUTTON_START)])
 	_action("zoom_in", [_mouse(MOUSE_BUTTON_WHEEL_UP), _joy(JOY_BUTTON_RIGHT_SHOULDER)])
 	_action("zoom_out", [_mouse(MOUSE_BUTTON_WHEEL_DOWN), _joy(JOY_BUTTON_LEFT_SHOULDER)])
-	_action("quick_save", [_key(KEY_F5)])
+	# Back is the case-file button: saves during play, loads when paused or down.
+	_action("quick_save", [_key(KEY_F5), _joy(JOY_BUTTON_BACK)])
 	_action("quick_load", [_key(KEY_F9)])
 	_action("restart", [_key(KEY_R), _joy(JOY_BUTTON_BACK)])
+
+
+## Routes a save/load/restart press to a command: "save", "load" or "" (ignored).
+## Back sits on both quick_save and restart, so the state decides which it means.
+static func system_command(action: String, paused: bool, downed: bool) -> String:
+	match action:
+		"restart":
+			return "load" if paused or downed else ""
+		"quick_save":
+			return "" if paused or downed else "save"
+		"quick_load":
+			return "load"
+	return ""
 
 
 static func _action(name: String, events: Array) -> void:

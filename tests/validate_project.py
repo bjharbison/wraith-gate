@@ -52,6 +52,30 @@ for a in autoloads:
     if a in class_names:
         errors.append(f"autoload {a} collides with class_name in {class_names[a]}")
 
+# Export presets (M0-7): Windows and Linux x86_64, exported outside git, no keys.
+presets_path = ROOT / "export_presets.cfg"
+if not presets_path.exists():
+    errors.append("missing export_presets.cfg")
+else:
+    cfg = presets_path.read_text(encoding="utf-8")
+    platforms = re.findall(r'^platform="([^"]+)"', cfg, re.M)
+    for want in ("Windows Desktop", "Linux"):
+        if want not in platforms:
+            errors.append(f"export_presets.cfg: no {want} preset")
+    for path in re.findall(r'^export_path="([^"]*)"', cfg, re.M):
+        if not path.startswith("build/"):
+            errors.append(f"export_presets.cfg: export_path {path!r} must be under build/ (gitignored)")
+    arches = re.findall(r'^binary_format/architecture="([^"]+)"', cfg, re.M)
+    if len(arches) < 2 or any(a != "x86_64" for a in arches):
+        errors.append("export_presets.cfg: every preset must target x86_64")
+    if re.search(r'^script_encryption_key="[^"]+"', cfg, re.M):
+        errors.append("export_presets.cfg: an encryption key is committed")
+    for excl in re.findall(r'^exclude_filter="([^"]*)"', cfg, re.M):
+        if "tools/" in excl:
+            errors.append("export_presets.cfg: tools/ is needed at runtime (DemoPilot); do not exclude it")
+if not (ROOT / "docs/INSTALL.md").exists():
+    errors.append("missing docs/INSTALL.md")
+
 if errors:
     print("validate_project: FAIL")
     for e in errors:

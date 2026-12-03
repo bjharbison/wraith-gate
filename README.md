@@ -28,7 +28,9 @@ godot --path . -- --load                # continue from save
 godot --path . -- --fixture=combat      # jump to a test state (combat | evidence | lowhp | occlusion)
 ```
 
-Controls (controller first): left stick / WASD to move, X / J to attack, A / Space to dash, Y / Q to swap the Pulse Gun and Plasma Katana, bumpers / mouse wheel to zoom, Start / Esc to pause, F5 / F9 to save / load.
+Controls (controller first): left stick or D-pad / WASD to move, X or RT / J to attack, A / Space to dash, Y / Q to swap the Pulse Gun and Plasma Katana, bumpers / mouse wheel to zoom, Start / Esc to pause, Back / F5 to save, Start then Back / F9 to load.
+
+Playing a build on PC or Steam Deck: see [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Test it
 
