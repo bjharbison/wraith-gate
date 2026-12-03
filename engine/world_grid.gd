@@ -1,0 +1,87 @@
+class_name WorldGrid
+extends RefCounted
+## Walkability, pathfinding and line of sight in tile space.
+## Deterministic and renderer-free: the 3D view never feeds back into this.
+
+var size := Vector2i.ZERO
+var astar := AStarGrid2D.new()
+var _blocked := {}  # Vector2i -> true
+
+
+func build(district: Dictionary) -> void:
+	size = district["size"]
+	_blocked.clear()
+	for b in district["buildings"]:
+		for x in range(int(b[0]), int(b[0]) + int(b[2])):
+			for y in range(int(b[1]), int(b[1]) + int(b[3])):
+				_blocked[Vector2i(x, y)] = true
+	astar = AStarGrid2D.new()
+	astar.region = Rect2i(Vector2i.ZERO, size)
+	astar.cell_size = Vector2.ONE
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.update()
+	for cell in _blocked.keys():
+		astar.set_point_solid(cell, true)
+
+
+func in_bounds(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 and cell.x < size.x and cell.y < size.y
+
+
+func is_walkable(cell: Vector2i) -> bool:
+	return in_bounds(cell) and not _blocked.has(cell)
+
+
+## True when a circle of radius r centred on p touches only walkable tiles.
+func is_walkable_point(p: Vector2, r: float = 0.3) -> bool:
+	for off in [Vector2(-r, -r), Vector2(r, -r), Vector2(-r, r), Vector2(r, r)]:
+		if not is_walkable(Iso.cell_of(p + off)):
+			return false
+	return true
+
+
+## Moves p by delta, sliding along walls axis by axis. Never ends inside a wall.
+func move_and_slide(p: Vector2, delta: Vector2, r: float = 0.3) -> Vector2:
+	var out := p
+	var try_x := Vector2(out.x + delta.x, out.y)
+	if is_walkable_point(try_x, r):
+		out = try_x
+	var try_y := Vector2(out.x, out.y + delta.y)
+	if is_walkable_point(try_y, r):
+		out = try_y
+	return out
+
+
+## Tile-space waypoints (cell centres) from a to b, excluding the start cell.
+## Empty when unreachable.
+func find_path(from: Vector2, to: Vector2) -> Array:
+	var a := Iso.cell_of(from)
+	var b := Iso.cell_of(to)
+	if not is_walkable(a) or not is_walkable(b):
+		return []
+	var ids := astar.get_id_path(a, b)
+	var out: Array = []
+	for i in range(1, ids.size()):
+		out.append(Iso.cell_center(ids[i]))
+	return out
+
+
+## Grid raycast with half-tile sampling. Buildings block sight.
+func line_of_sight(from: Vector2, to: Vector2) -> bool:
+	var dist := from.distance_to(to)
+	var steps := maxi(1, ceili(dist / 0.25))
+	for i in range(1, steps):
+		var p := from.lerp(to, float(i) / steps)
+		if not is_walkable(Iso.cell_of(p)):
+			return false
+	return true
+
+
+func walkable_cells() -> Array:
+	var out: Array = []
+	for y in size.y:
+		for x in size.x:
+			var c := Vector2i(x, y)
+			if is_walkable(c):
+				out.append(c)
+	return out

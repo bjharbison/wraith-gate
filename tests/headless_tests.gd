@@ -1,0 +1,378 @@
+extends SceneTree
+## Behavioural tests, no renderer needed:
+##   godot --headless --path . --script tests/headless_tests.gd
+## Exit code 0 = all pass, 1 = failures.
+
+const SEED := "HELIX-ALPHA-2049"
+
+var _fails := 0
+var _passes := 0
+var _current := ""
+
+
+func _init() -> void:
+	var tests := [
+		"test_iso_mapping", "test_story_determinism", "test_case_solvable_across_seeds",
+		"test_roster_determinism", "test_all_content_reachable", "test_line_of_sight",
+		"test_movement_never_enters_walls", "test_pulse_hits_and_rewards_once",
+		"test_katana_one_hit_per_swing", "test_katana_interrupts_windup",
+		"test_telegraph_before_damage", "test_dash_iframes_dodge",
+		"test_aggro_needs_los", "test_passive_until_struck", "test_attack_token_cap",
+		"test_damage_mult_clamped", "test_save_roundtrip_ledger",
+		"test_save_rejects_wall_positions", "test_city_ticks_and_clamps",
+		"test_narrative_deterministic", "test_hitstop_capped", "test_safe_opening",
+	]
+	for t in tests:
+		_current = t
+		call(t)
+	print("\n%d passed, %d failed" % [_passes, _fails])
+	quit(1 if _fails > 0 else 0)
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		_passes += 1
+	else:
+		_fails += 1
+		print("FAIL [%s] %s" % [_current, msg])
+
+
+# --- helpers -----------------------------------------------------------------
+
+func make_world(seed: String = SEED) -> Dictionary:
+	var grid := WorldGrid.new()
+	grid.build(DistrictData.DOWNTOWN)
+	var story := StoryDirector.new()
+	story.generate(seed, DistrictData.DOWNTOWN)
+	var combat := CombatSystem.new()
+	combat.setup(grid, Iso.cell_center(DistrictData.DOWNTOWN["player_spawn"]))
+	combat.spawn_roster(story.rng, DistrictData.DOWNTOWN["enemy_candidates"])
+	return {"grid": grid, "story": story, "combat": combat}
+
+
+## Isolates one enemy next to the player; all others are parked dead.
+func duel(role: String, offset: Vector2) -> Dictionary:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var target = null
+	for e in c.enemies:
+		if e["role"] == role and target == null:
+			target = e
+		else:
+			e["alive"] = false
+	c.player["pos"] = Vector2(14.5, 12.5)
+	target["pos"] = c.player["pos"] + offset
+	target["home"] = target["pos"]
+	w["enemy"] = target
+	return w
+
+
+func run(c: CombatSystem, frames: int, input: Dictionary = {}) -> void:
+	for i in frames:
+		c.step(input)
+
+
+# --- tests -------------------------------------------------------------------
+
+func test_iso_mapping() -> void:
+	var p := Vector2(3.25, 7.5)
+	check(Iso.to_tile(Iso.to_world(p)) == p, "tile -> world -> tile round-trips")
+	check(Iso.cell_of(Vector2(2.99, 0.01)) == Vector2i(2, 0), "cell_of floors")
+	var up := Iso.screen_to_tile_dir(Vector2(0, -1))
+	check(up.x < 0 and up.y < 0, "screen-up walks toward -x/-z, away from the camera")
+	check(absf(up.length() - 1.0) < 0.001, "screen dir is unit length")
+
+
+func test_story_determinism() -> void:
+	var a := StoryDirector.new()
+	var b := StoryDirector.new()
+	a.generate(SEED, DistrictData.DOWNTOWN)
+	b.generate(SEED, DistrictData.DOWNTOWN)
+	check(a.murderer == b.murderer and a.motive == b.motive, "same seed, same truth")
+	check(JSON.stringify(a.evidence) == JSON.stringify(b.evidence), "same seed, same evidence")
+	var other := StoryDirector.new()
+	var differs := false
+	for s in ["A", "B", "C", "D", "E", "F"]:
+		other.generate(s, DistrictData.DOWNTOWN)
+		if JSON.stringify(other.evidence) != JSON.stringify(a.evidence):
+			differs = true
+	check(differs, "different seeds produce different cases")
+
+
+func test_case_solvable_across_seeds() -> void:
+	var s := StoryDirector.new()
+	for i in 200:
+		s.generate("seed-%d" % i, DistrictData.DOWNTOWN)
+		if not s.is_solvable():
+			check(false, "seed-%d unsolvable" % i)
+			return
+	check(true, "200 seeds solvable")
+
+
+func test_roster_determinism() -> void:
+	var a := make_world()
+	var b := make_world()
+	var pa: Array = []
+	var pb: Array = []
+	for e in a["combat"].enemies:
+		pa.append([e["id"], e["pos"]])
+	for e in b["combat"].enemies:
+		pb.append([e["id"], e["pos"]])
+	check(pa == pb, "roster placement identical for same seed")
+	check(pa.size() == CombatData.ROSTER.size(), "full roster spawned")
+
+
+func test_all_content_reachable() -> void:
+	var w := make_world()
+	var g: WorldGrid = w["grid"]
+	var spawn := Iso.cell_center(DistrictData.DOWNTOWN["player_spawn"])
+	for c in DistrictData.DOWNTOWN["evidence_candidates"] + DistrictData.DOWNTOWN["enemy_candidates"]:
+		check(g.is_walkable(c), "candidate %s is walkable" % c)
+		check(not g.find_path(spawn, Iso.cell_center(c)).is_empty() or Iso.cell_of(spawn) == c,
+			"candidate %s reachable from spawn" % c)
+	for cell in g.walkable_cells():
+		if g.find_path(spawn, Iso.cell_center(cell)).is_empty() and Iso.cell_of(spawn) != cell:
+			check(false, "walkable cell %s is an unreachable pocket" % cell)
+			return
+	check(true, "no unreachable pockets")
+
+
+func test_line_of_sight() -> void:
+	var g: WorldGrid = make_world()["grid"]
+	check(g.line_of_sight(Vector2(8.5, 6.5), Vector2(14.5, 6.5)), "clear street has LOS")
+	check(not g.line_of_sight(Vector2(1.5, 4.0), Vector2(8.5, 4.0)), "building A blocks LOS")
+
+
+func test_movement_never_enters_walls() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var g: WorldGrid = w["grid"]
+	for e in c.enemies:
+		e["alive"] = false
+	for dir in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1), Vector2(1, 1).normalized()]:
+		c.player["pos"] = Vector2(14.5, 12.5)
+		for i in 240:
+			c.step({"move": dir})
+			if not g.is_walkable_point(c.player["pos"]):
+				check(false, "player clipped into a wall moving %s" % dir)
+				return
+	check(true, "player never clips")
+
+
+func test_pulse_hits_and_rewards_once() -> void:
+	var w := duel("swarm", Vector2(3, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	var rewards := [0]
+	c.enemy_defeated.connect(func(_id, _xp, _cr): rewards[0] += 1)
+	for i in 120:
+		c.step({"attack": true})
+		if not e["alive"]:
+			break
+	check(not e["alive"], "pulse gun kills a swarm drone")
+	check(rewards[0] == 1, "reward emitted exactly once")
+	check(c.player["xp"] == CombatData.ROLES["swarm"]["xp"], "xp applied once")
+	check(c.defeated.has(e["id"]), "kill recorded in ledger")
+	e["hp"] = 0.0
+	c._damage_enemy(e, 10.0)
+	check(rewards[0] == 1, "damaging a corpse grants nothing")
+
+
+func test_katana_one_hit_per_swing() -> void:
+	var w := duel("bruiser", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	c.player["weapon"] = "katana"
+	c.player["facing"] = Vector2(1, 0)
+	var hp0: float = e["hp"]
+	c.step({"attack": true})
+	run(c, 40)
+	check(is_equal_approx(hp0 - e["hp"], CombatData.VERBS["katana"]["damage"]),
+		"one swing deals damage once across all active frames")
+
+
+func test_katana_interrupts_windup() -> void:
+	var w := duel("bruiser", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	e["aggro"] = true
+	c._set_state(e, "pursue")
+	e["state_frame"] = CombatData.MIN_DWELL
+	c.step({})
+	check(e["state"] == "windup", "bruiser commits to an attack in range")
+	c.player["weapon"] = "katana"
+	c.player["facing"] = Vector2(1, 0)
+	c.step({"attack": true})
+	run(c, 10)
+	check(e["state"] == "stagger", "katana staggers out of windup")
+	check(not e["has_token"], "interrupted enemy releases its attack token")
+	check(c.player["hp"] == c.player["max_hp"], "interrupted attack never landed")
+
+
+func test_telegraph_before_damage() -> void:
+	var w := duel("bruiser", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	e["aggro"] = true
+	c._set_state(e, "pursue")
+	e["state_frame"] = CombatData.MIN_DWELL
+	var hurt_frame := [-1]
+	c.player_hurt.connect(func(_a): if hurt_frame[0] < 0: hurt_frame[0] = c.frame)
+	var start := c.frame
+	run(c, 120)
+	check(hurt_frame[0] > 0, "bruiser eventually lands a hit")
+	check(hurt_frame[0] - start > CombatData.ROLES["bruiser"]["windup"], "no damage before the windup ends")
+
+
+func test_dash_iframes_dodge() -> void:
+	var w := duel("bruiser", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	e["aggro"] = true
+	c._set_state(e, "windup")
+	e["attack_dir"] = Vector2(-1, 0)
+	e["state_frame"] = CombatData.ROLES["bruiser"]["windup"] - 2
+	c.step({"dash": true, "move": Vector2(0, 1)})
+	run(c, 8)
+	check(c.player["hp"] == c.player["max_hp"], "dash i-frames avoid a landing hit")
+
+
+func test_aggro_needs_los() -> void:
+	var w := duel("bruiser", Vector2.ZERO)
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	c.player["pos"] = Vector2(1.5, 4.0)  # west of building A
+	e["pos"] = Vector2(7.5, 4.0)  # east of building A, within 7 tiles
+	run(c, 30)
+	check(e["state"] == "idle", "no x-ray aggro through a building")
+	c.player["pos"] = Vector2(7.5, 7.5)
+	run(c, 2)
+	check(e["aggro"], "aggro once in radius with line of sight")
+
+
+func test_passive_until_struck() -> void:
+	var w := duel("drifter", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	run(c, 120)
+	check(not e["aggro"] and c.player["hp"] == c.player["max_hp"], "drifter ignores a bystander")
+	c._damage_enemy(e, 1.0)
+	check(e["aggro"] and e["state"] == "pursue", "drifter retaliates once struck")
+
+
+func test_attack_token_cap() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	c.player["pos"] = Vector2(14.5, 12.5)
+	var ring := [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1), Vector2(0.7, 0.7)]
+	var i := 0
+	for e in c.enemies:
+		if e["role"] == "drifter" or i >= ring.size():
+			e["alive"] = false
+			continue
+		e["pos"] = c.player["pos"] + ring[i] * 0.9
+		e["aggro"] = true
+		c._set_state(e, "pursue")
+		e["state_frame"] = CombatData.MIN_DWELL
+		i += 1
+	c.player["hp"] = 100000.0
+	c.player["max_hp"] = 100000.0
+	var worst := 0
+	for f in 300:
+		c.step({})
+		worst = maxi(worst, c.tokens_in_use())
+	check(worst <= CombatData.ATTACK_TOKENS, "never more than %d committed attackers (saw %d)" % [CombatData.ATTACK_TOKENS, worst])
+
+
+func test_damage_mult_clamped() -> void:
+	var w := duel("bruiser", Vector2(5, 0))
+	var c: CombatSystem = w["combat"]
+	c.player["damage_taken_mult"] = -3.0  # stacked picks gone wrong
+	var hp0: float = c.player["hp"]
+	c._hurt_player(10.0)
+	check(c.player["hp"] < hp0, "negative multiplier can never heal the player")
+	check(is_equal_approx(hp0 - c.player["hp"], 10.0 * CombatData.DAMAGE_TAKEN_MULT_MIN), "floor applied")
+
+
+func test_save_roundtrip_ledger() -> void:
+	var w := duel("swarm", Vector2(3, 0))
+	var c: CombatSystem = w["combat"]
+	var story: StoryDirector = w["story"]
+	var e: Dictionary = w["enemy"]
+	c.enemies[0]["alive"] = true  # keep one live enemy for the snapshot
+	for i in 120:
+		c.step({"attack": true})
+		if not e["alive"]:
+			break
+	story.collect("ev_1")
+	var store := SaveStore.new()
+	store.save_path = "user://test_save.json"
+	var payload := {"seed": SEED, "combat": c.to_save(), "story": story.to_save()}
+	check(store.write(payload), "save writes")
+	var data := store.read()
+	check(int(data.get("save_version", 0)) == SaveStore.SAVE_VERSION, "version stamped")
+	var w2 := make_world()
+	var c2: CombatSystem = w2["combat"]
+	c2.apply_save(data["combat"])
+	w2["story"].apply_save(data["story"])
+	var e2 = null
+	for x in c2.enemies:
+		if x["id"] == e["id"]:
+			e2 = x
+	check(e2 != null and not e2["alive"], "dead stays dead after reload")
+	check(e2 != null and e2["rewarded"], "reloaded corpse cannot pay out again")
+	check(c2.player["xp"] == c.player["xp"], "xp round-trips")
+	check(w2["story"].collected_count() == 1, "collected evidence round-trips")
+	check(not FileAccess.file_exists("user://test_save.json.tmp"), "temp file swapped away")
+	store.delete()
+
+
+func test_save_rejects_wall_positions() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var spawn: Vector2 = c.player["pos"]
+	c.apply_save({"player": {"pos": [3.5, 3.5], "hp": 50}})  # inside building A
+	check(c.player["pos"] == spawn, "corrupt position falls back to spawn")
+	check(c.player["hp"] == 50.0, "other fields still load")
+
+
+func test_city_ticks_and_clamps() -> void:
+	var city := LivingCity.new()
+	city.setup(SEED)
+	city.advance(LivingCity.TURN_SECONDS * 3.0)
+	check(city.turn == 3, "three turns after 90 s")
+	city.advance(LivingCity.TURN_SECONDS * 200.0)
+	var d: Dictionary = city.districts["downtown"]
+	check(d["stability"] >= 0.0 and d["panic"] <= 100.0, "stats clamped to 0..100")
+	check(d["failed"], "ignored district eventually fails")
+
+
+func test_narrative_deterministic() -> void:
+	var n := NarrativeProvider.new()
+	var a := n.describe_evidence("digital", "Marcus Kade", "ev_1")
+	check(a == n.describe_evidence("digital", "Marcus Kade", "ev_1"), "same facts, same text")
+	check(a.contains("Marcus Kade"), "text names the suspect")
+	n.free()
+
+
+func test_hitstop_capped() -> void:
+	check(CombatData.VERBS["katana"]["hitstop"] <= CombatData.HITSTOP_MAX, "katana hit-stop within cap")
+	var w := duel("bruiser", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	c.player["weapon"] = "katana"
+	c.player["facing"] = Vector2(1, 0)
+	c.step({"attack": true})
+	run(c, 6)
+	check(c.hitstop <= CombatData.HITSTOP_MAX, "runtime hit-stop within cap")
+
+
+func test_safe_opening() -> void:
+	var spawn := Iso.cell_center(DistrictData.DOWNTOWN["player_spawn"])
+	for c in DistrictData.DOWNTOWN["enemy_candidates"]:
+		check(spawn.distance_to(Iso.cell_center(c)) >= 9.0, "enemy spot %s is 9+ tiles from spawn" % c)
+	var w := make_world()
+	var c2: CombatSystem = w["combat"]
+	var hurt := [false]
+	c2.player_hurt.connect(func(_a): hurt[0] = true)
+	run(c2, 180)
+	check(not hurt[0], "standing still at spawn is safe for the first 3 seconds")

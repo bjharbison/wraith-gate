@@ -1,0 +1,498 @@
+class_name CombatSystem
+extends RefCounted
+## Authoritative combat simulation in tile space. One call to step() is one
+## 60 Hz physics frame. The 3D view reads player/enemies/projectiles and the
+## signals below; it never decides an outcome.
+
+signal impact(strength: float)
+signal player_hurt(amount: float)
+signal player_died
+signal enemy_defeated(enemy_id: String, xp: int, credits: int)
+signal shot_fired(owner: String)
+
+const DT := 1.0 / CombatData.FPS
+
+var grid: WorldGrid
+var player := {}
+var enemies: Array = []
+var projectiles: Array = []
+var defeated: Array = []  # ledger of enemy ids, never cleared
+var hitstop := 0
+var frame := 0
+var _next_projectile := 0
+
+
+func setup(world_grid: WorldGrid, spawn: Vector2) -> void:
+	grid = world_grid
+	player = new_player(spawn)
+	enemies.clear()
+	projectiles.clear()
+	defeated.clear()
+	hitstop = 0
+	frame = 0
+
+
+static func new_player(spawn: Vector2) -> Dictionary:
+	var P := CombatData.PLAYER
+	return {
+		"pos": spawn, "facing": Vector2(0, 1),
+		"hp": P["max_hp"], "max_hp": P["max_hp"],
+		"stamina": P["max_stamina"], "max_stamina": P["max_stamina"],
+		"xp": 0, "credits": 0, "level": 1,
+		"weapon": "pulse", "action": {}, "cooldowns": {},
+		"dash_frames": 0, "dash_dir": Vector2.ZERO, "dash_cd": 0,
+		"iframes": 0, "flash": 0, "damage_taken_mult": 1.0,
+	}
+
+
+## Consumes rng in a fixed order: positions are identical for the same seed.
+func spawn_roster(rng: RandomNumberGenerator, candidates: Array) -> void:
+	var spots: Array = candidates.duplicate()
+	for i in range(spots.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t = spots[i]
+		spots[i] = spots[j]
+		spots[j] = t
+	enemies.clear()
+	for i in CombatData.ROSTER.size():
+		var role: String = CombatData.ROSTER[i]
+		var cell: Vector2i = spots[i % spots.size()]
+		var R: Dictionary = CombatData.ROLES[role]
+		var home := Iso.cell_center(cell)
+		enemies.append({
+			"id": "e%02d_%s" % [i, role], "role": role, "index": i,
+			"pos": home, "home": home, "facing": Vector2(0, 1),
+			"hp": R["hp"], "max_hp": R["hp"], "alive": true, "rewarded": false,
+			"aggro": false, "state": "idle", "state_frame": 0,
+			"path": [], "repath_at": (i * 4) % CombatData.REPATH_FRAMES,
+			"has_token": false, "attack_dir": Vector2(0, 1),
+			"hit_this_attack": false, "leash": 0, "stagger_frames": 0, "flash": 0,
+		})
+
+
+# --- Frame step --------------------------------------------------------------
+
+## input: {move: Vector2 (tile-space, length <= 1), attack: bool, dash: bool, swap: bool}
+func step(input: Dictionary) -> void:
+	frame += 1
+	if hitstop > 0:
+		hitstop -= 1
+		return
+	if player["hp"] <= 0.0:
+		return
+	_step_player(input)
+	for e in enemies:
+		_step_enemy(e)
+	_step_projectiles()
+
+
+func _step_player(input: Dictionary) -> void:
+	var p := player
+	var P := CombatData.PLAYER
+	var D := CombatData.DASH
+	var move: Vector2 = input.get("move", Vector2.ZERO)
+	p["iframes"] = maxi(0, p["iframes"] - 1)
+	p["dash_cd"] = maxi(0, p["dash_cd"] - 1)
+	p["flash"] = maxi(0, p["flash"] - 1)
+	for k in p["cooldowns"].keys():
+		p["cooldowns"][k] = maxi(0, p["cooldowns"][k] - 1)
+
+	if input.get("swap", false) and p["action"].is_empty():
+		p["weapon"] = "katana" if p["weapon"] == "pulse" else "pulse"
+
+	if p["dash_frames"] > 0:
+		p["pos"] = grid.move_and_slide(p["pos"], p["dash_dir"] * D["speed"] * DT, P["radius"])
+		p["dash_frames"] -= 1
+		return
+
+	if input.get("dash", false) and p["dash_cd"] == 0 and p["stamina"] >= D["cost"] and p["action"].is_empty():
+		var dir: Vector2 = move if move.length_squared() > 0.01 else p["facing"]
+		p["dash_dir"] = dir.normalized()
+		p["dash_frames"] = D["frames"]
+		p["iframes"] = D["iframes"]
+		p["dash_cd"] = D["cooldown"]
+		p["stamina"] -= D["cost"]
+		return
+
+	if input.get("attack", false) and p["action"].is_empty():
+		_start_action(p["weapon"])
+
+	var speed: float = P["speed"]
+	if not p["action"].is_empty():
+		speed *= P["action_move_factor"]
+	elif move.length_squared() > 0.01:
+		p["facing"] = move.normalized()
+	p["pos"] = grid.move_and_slide(p["pos"], move * speed * DT, P["radius"])
+
+	if not p["action"].is_empty():
+		_advance_action()
+	p["stamina"] = minf(p["max_stamina"], p["stamina"] + P["stamina_regen"] * DT)
+
+
+func _start_action(verb: String) -> bool:
+	var p := player
+	var V: Dictionary = CombatData.VERBS[verb]
+	if int(p["cooldowns"].get(verb, 0)) > 0 or p["stamina"] < V["cost"]:
+		return false
+	p["stamina"] -= V["cost"]
+	var dir: Vector2 = p["facing"]
+	if verb == "pulse":
+		var target = nearest_visible_enemy(V["auto_aim_range"])
+		if target != null:
+			dir = (target["pos"] - p["pos"]).normalized()
+	p["facing"] = dir
+	p["action"] = {"verb": verb, "frame": 0, "dir": dir, "hit_ids": []}
+	return true
+
+
+func _advance_action() -> void:
+	var p := player
+	var a: Dictionary = p["action"]
+	var V: Dictionary = CombatData.VERBS[a["verb"]]
+	a["frame"] += 1
+	var f: int = a["frame"]
+	var startup: int = V["startup"]
+	var active_end: int = startup + int(V["active"])
+	if a["verb"] == "pulse" and f == startup + 1:
+		_spawn_projectile("player", p["pos"] + a["dir"] * 0.4, a["dir"],
+			V["projectile_speed"], V["damage"], V["projectile_frames"], V["projectile_radius"])
+	elif a["verb"] == "katana" and f > startup and f <= active_end:
+		_katana_contact(a, V)
+	if f >= active_end + int(V["recovery"]):
+		p["cooldowns"][a["verb"]] = V["cooldown"]
+		p["action"] = {}
+
+
+func is_katana_active() -> bool:
+	var a: Dictionary = player.get("action", {})
+	if a.is_empty() or a["verb"] != "katana":
+		return false
+	var V: Dictionary = CombatData.VERBS["katana"]
+	return a["frame"] > V["startup"] and a["frame"] <= V["startup"] + V["active"]
+
+
+func _katana_contact(a: Dictionary, V: Dictionary) -> void:
+	var p := player
+	for e in enemies:
+		if not e["alive"] or a["hit_ids"].has(e["id"]):
+			continue
+		var d: Vector2 = e["pos"] - p["pos"]
+		if d.length() > V["reach"]:
+			continue
+		if d.length() > 0.4 and rad_to_deg(absf(a["dir"].angle_to(d))) > V["arc_deg"] * 0.5:
+			continue
+		a["hit_ids"].append(e["id"])  # each swing hits each target once
+		_damage_enemy(e, V["damage"])
+		if e["alive"]:
+			e["pos"] = grid.move_and_slide(e["pos"], d.normalized() * V["knockback"], CombatData.ENEMY_RADIUS)
+			_stagger(e, V["stagger"])
+		hitstop = mini(CombatData.HITSTOP_MAX, V["hitstop"])
+		impact.emit(0.6)
+
+
+func nearest_visible_enemy(max_range: float):
+	var best = null
+	var best_d := max_range
+	for e in enemies:
+		if not e["alive"]:
+			continue
+		var d: float = player["pos"].distance_to(e["pos"])
+		if d <= best_d and grid.line_of_sight(player["pos"], e["pos"]):
+			best = e
+			best_d = d
+	return best
+
+
+# --- Enemies ------------------------------------------------------------------
+
+func _step_enemy(e: Dictionary) -> void:
+	if not e["alive"]:
+		return
+	var R: Dictionary = CombatData.ROLES[e["role"]]
+	e["state_frame"] += 1
+	e["flash"] = maxi(0, e["flash"] - 1)
+	var to_p: Vector2 = player["pos"] - e["pos"]
+	var dist := to_p.length()
+	var los := grid.line_of_sight(e["pos"], player["pos"])
+
+	match e["state"]:
+		"idle":
+			if _perceives(e, R, dist, los):
+				e["aggro"] = true
+				_set_state(e, "pursue")
+		"pursue":
+			_pursue(e, R, to_p, dist, los)
+		"windup":
+			# Fair telegraph: the aim can only drift slowly during windup.
+			var max_turn: float = R["turn_rate"] * DT * 0.25
+			var ang: float = e["attack_dir"].angle_to(to_p)
+			e["attack_dir"] = e["attack_dir"].rotated(clampf(ang, -max_turn, max_turn))
+			e["facing"] = e["attack_dir"]
+			if e["state_frame"] >= R["windup"]:
+				_set_state(e, "attack")
+				e["hit_this_attack"] = false
+				if R["kind"] == "ranged":
+					_spawn_projectile("enemy", e["pos"] + e["attack_dir"] * 0.4, e["attack_dir"],
+						R["projectile_speed"], R["damage"], R["projectile_frames"], 0.25)
+		"attack":
+			if R["kind"] == "melee" and not e["hit_this_attack"] and _in_melee_arc(e, R, to_p, dist):
+				if _hurt_player(R["damage"]):
+					e["hit_this_attack"] = true
+			if e["state_frame"] >= R["active"]:
+				_set_state(e, "recover")
+		"recover":
+			if e["state_frame"] >= R["recover"]:
+				_release_token(e)
+				_set_state(e, "pursue")
+		"stagger":
+			if e["state_frame"] >= e["stagger_frames"]:
+				_set_state(e, "pursue")
+		"return":
+			_move_along_path(e, R, e["home"])
+			if e["pos"].distance_to(e["home"]) < 0.3:
+				e["aggro"] = false
+				_set_state(e, "idle")
+
+
+func _perceives(e: Dictionary, R: Dictionary, dist: float, los: bool) -> bool:
+	if R["passive"]:
+		return e["aggro"]  # only once struck
+	return dist <= R["aggro"] and los  # radius AND line of sight, no x-ray
+
+
+func _pursue(e: Dictionary, R: Dictionary, to_p: Vector2, dist: float, los: bool) -> void:
+	var leash_range: float = maxf(R["aggro"], 6.0) * 2.0
+	e["leash"] = e["leash"] + 1 if (dist > leash_range and not los) else 0
+	if e["leash"] > CombatData.LEASH_FRAMES:
+		e["leash"] = 0
+		_set_state(e, "return")
+		return
+	var in_range: bool = dist <= R["range"] and los
+	if in_range and e["state_frame"] >= CombatData.MIN_DWELL and _take_token(e):
+		e["attack_dir"] = to_p.normalized()
+		e["facing"] = e["attack_dir"]
+		_set_state(e, "windup")
+		return
+	var dir := Vector2.ZERO
+	if R["kind"] == "ranged" and los and dist < float(R["preferred"]) - 1.5:
+		dir = -to_p.normalized()
+	elif in_range:
+		dir = Vector2.ZERO  # in range but no token: hold, don't crowd
+	elif dist <= CombatData.DIRECT_STEER_RANGE and los:
+		dir = to_p.normalized()
+	else:
+		_move_along_path(e, R, player["pos"])
+		e["facing"] = to_p.normalized() if dist > 0.01 else e["facing"]
+		return
+	_move_enemy(e, R, dir)
+	if dist > 0.01:
+		e["facing"] = to_p.normalized()
+
+
+func _move_along_path(e: Dictionary, R: Dictionary, goal: Vector2) -> void:
+	if frame >= e["repath_at"] or e["path"].is_empty():
+		e["path"] = grid.find_path(e["pos"], goal)
+		e["repath_at"] = frame + CombatData.REPATH_FRAMES
+	if e["path"].is_empty():
+		return
+	var target: Vector2 = e["path"][0]
+	if e["pos"].distance_to(target) < 0.15:
+		e["path"].pop_front()
+		if e["path"].is_empty():
+			return
+		target = e["path"][0]
+	_move_enemy(e, R, (target - e["pos"]).normalized())
+
+
+func _move_enemy(e: Dictionary, R: Dictionary, dir: Vector2) -> void:
+	# Light separation so swarms don't stack on one tile.
+	var sep := Vector2.ZERO
+	for o in enemies:
+		if is_same(o, e) or not o["alive"]:
+			continue
+		var d: Vector2 = e["pos"] - o["pos"]
+		if d.length() < 0.6 and d.length() > 0.001:
+			sep += d.normalized() * (0.6 - d.length())
+	var v: Vector2 = dir * R["speed"] * DT + sep * 0.1
+	if v.length_squared() < 0.000001:
+		return
+	var before: Vector2 = e["pos"]
+	e["pos"] = grid.move_and_slide(before, v, CombatData.ENEMY_RADIUS)
+	if e["pos"] == before and dir != Vector2.ZERO:
+		e["repath_at"] = frame + 1  # blocked: repath immediately
+
+
+func _in_melee_arc(e: Dictionary, R: Dictionary, to_p: Vector2, dist: float) -> bool:
+	if dist > R["range"] + 0.3:
+		return false
+	return dist < 0.4 or rad_to_deg(absf(e["attack_dir"].angle_to(to_p))) <= R["arc_deg"] * 0.5
+
+
+func _set_state(e: Dictionary, s: String) -> void:
+	e["state"] = s
+	e["state_frame"] = 0
+
+
+func _take_token(e: Dictionary) -> bool:
+	if e["has_token"]:
+		return true
+	if tokens_in_use() >= CombatData.ATTACK_TOKENS:
+		return false
+	e["has_token"] = true
+	return true
+
+
+func _release_token(e: Dictionary) -> void:
+	e["has_token"] = false
+
+
+func tokens_in_use() -> int:
+	var n := 0
+	for o in enemies:
+		if o["alive"] and o["has_token"]:
+			n += 1
+	return n
+
+
+func _stagger(e: Dictionary, frames: int) -> void:
+	_release_token(e)  # interrupts a windup or attack
+	e["stagger_frames"] = frames
+	_set_state(e, "stagger")
+
+
+func _damage_enemy(e: Dictionary, amount: float) -> void:
+	if not e["alive"]:
+		return
+	var R: Dictionary = CombatData.ROLES[e["role"]]
+	if R["passive"] and not e["aggro"]:
+		e["aggro"] = true
+		_set_state(e, "pursue")
+	e["hp"] = maxf(0.0, e["hp"] - amount)
+	e["flash"] = 6
+	if e["hp"] <= 0.0:
+		_defeat(e)
+
+
+func _defeat(e: Dictionary) -> void:
+	e["alive"] = false
+	e["state"] = "defeated"
+	_release_token(e)
+	if not defeated.has(e["id"]):
+		defeated.append(e["id"])
+	if e["rewarded"]:
+		return
+	e["rewarded"] = true  # rewards apply exactly once
+	var R: Dictionary = CombatData.ROLES[e["role"]]
+	player["xp"] += int(R["xp"])
+	player["credits"] += int(R["credits"])
+	player["level"] = CombatData.level_for_xp(player["xp"])
+	enemy_defeated.emit(e["id"], int(R["xp"]), int(R["credits"]))
+
+
+func _hurt_player(amount: float) -> bool:
+	var p := player
+	if p["iframes"] > 0 or p["hp"] <= 0.0:
+		return false
+	var mult := clampf(p["damage_taken_mult"], CombatData.DAMAGE_TAKEN_MULT_MIN, CombatData.DAMAGE_TAKEN_MULT_MAX)
+	var dealt := amount * mult
+	p["hp"] = maxf(0.0, p["hp"] - dealt)
+	p["flash"] = 8
+	player_hurt.emit(dealt)
+	impact.emit(0.4)
+	if p["hp"] <= 0.0:
+		player_died.emit()
+	return true
+
+
+# --- Projectiles ---------------------------------------------------------------
+
+func _spawn_projectile(owner: String, pos: Vector2, dir: Vector2, speed: float, damage: float, frames: int, radius: float) -> void:
+	_next_projectile += 1
+	projectiles.append({
+		"id": _next_projectile, "owner": owner, "pos": pos, "dir": dir.normalized(),
+		"speed": speed, "damage": damage, "frames": frames, "radius": radius,
+	})
+	shot_fired.emit(owner)
+
+
+func _step_projectiles() -> void:
+	var keep: Array = []
+	for pr in projectiles:
+		pr["pos"] += pr["dir"] * pr["speed"] * DT
+		pr["frames"] -= 1
+		if pr["frames"] <= 0 or not grid.is_walkable(Iso.cell_of(pr["pos"])):
+			continue
+		var hit := false
+		if pr["owner"] == "player":
+			for e in enemies:
+				if e["alive"] and e["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.ENEMY_RADIUS:
+					_damage_enemy(e, pr["damage"])
+					impact.emit(0.25)
+					hit = true
+					break
+		elif player["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.PLAYER["radius"]:
+			hit = _hurt_player(pr["damage"])  # dodged shots pass through
+		if not hit:
+			keep.append(pr)
+	projectiles = keep
+
+
+# --- Persistence ---------------------------------------------------------------
+
+func to_save() -> Dictionary:
+	var p := player
+	var snap: Array = []
+	for e in enemies:
+		if e["alive"]:
+			snap.append({"id": e["id"], "pos": [e["pos"].x, e["pos"].y], "hp": e["hp"], "aggro": e["aggro"]})
+	return {
+		"player": {
+			"pos": [p["pos"].x, p["pos"].y], "facing": [p["facing"].x, p["facing"].y],
+			"hp": p["hp"], "stamina": p["stamina"], "xp": p["xp"], "credits": p["credits"],
+			"weapon": p["weapon"], "damage_taken_mult": p["damage_taken_mult"],
+		},
+		"defeated": defeated.duplicate(),
+		"enemies": snap,
+	}
+
+
+## Call after spawn_roster(): the ledger and snapshot overlay the seeded roster.
+func apply_save(data: Dictionary) -> void:
+	var sp: Dictionary = data.get("player", {})
+	if not sp.is_empty():
+		var pos := _vec(sp.get("pos", null), player["pos"])
+		player["pos"] = pos if grid.is_walkable_point(pos) else player["pos"]
+		player["facing"] = _vec(sp.get("facing", null), Vector2(0, 1))
+		player["hp"] = clampf(float(sp.get("hp", player["max_hp"])), 1.0, player["max_hp"])
+		player["stamina"] = clampf(float(sp.get("stamina", player["max_stamina"])), 0.0, player["max_stamina"])
+		player["xp"] = int(sp.get("xp", 0))
+		player["credits"] = int(sp.get("credits", 0))
+		player["level"] = CombatData.level_for_xp(player["xp"])
+		player["weapon"] = String(sp.get("weapon", "pulse"))
+		player["damage_taken_mult"] = clampf(float(sp.get("damage_taken_mult", 1.0)),
+			CombatData.DAMAGE_TAKEN_MULT_MIN, CombatData.DAMAGE_TAKEN_MULT_MAX)
+	defeated = []
+	for id in data.get("defeated", []):
+		defeated.append(String(id))
+	for e in enemies:
+		if defeated.has(e["id"]):
+			e["alive"] = false
+			e["rewarded"] = true  # no posthumous XP
+			e["hp"] = 0.0
+			e["state"] = "defeated"
+	for s in data.get("enemies", []):
+		for e in enemies:
+			if e["id"] == s.get("id", "") and e["alive"]:
+				var pos := _vec(s.get("pos", null), e["pos"])
+				if grid.is_walkable_point(pos, CombatData.ENEMY_RADIUS):
+					e["pos"] = pos
+				e["hp"] = clampf(float(s.get("hp", e["max_hp"])), 1.0, e["max_hp"])
+				e["aggro"] = bool(s.get("aggro", false))
+				if e["aggro"]:
+					_set_state(e, "pursue")
+
+
+static func _vec(v, fallback: Vector2) -> Vector2:
+	if typeof(v) == TYPE_ARRAY and v.size() == 2:
+		return Vector2(float(v[0]), float(v[1]))
+	return fallback
