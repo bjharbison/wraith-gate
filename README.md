@@ -4,9 +4,18 @@ A noir cyberpunk detective action RPG, viewed in 3D isometric. Built in Godot 4 
 
 Homicide detective Clay Mercer investigates the murder of Dr. Elara Voss at Helix Quantum Laboratory, while rifts called Wraith Gates tear the city open.
 
-![Downtown, slice 3D-1](docs/screenshots/downtown.png)
+![Clay clears a street in Downtown: Pulse Gun, then the Plasma Katana with hit-stop](docs/media/downtown-combat.gif)
 
-*Placeholder geometry, captured with the Compatibility renderer under software rendering. On a GPU, Forward+ adds real shadows and better glow.*
+*Slice 3D-1, real gameplay driven by a scripted pilot (`tools/demo_pilot.gd`). Placeholder geometry, rendered in software with the Compatibility renderer; on a GPU, Forward+ adds real shadows and better glow.*
+
+![Downtown at night](docs/screenshots/downtown.png)
+
+Re-record the GIF:
+
+```
+godot --path . -- --fixture=demo --capture=/tmp/cap --frames=270 --zoom=11
+ffmpeg -framerate 30 -i /tmp/cap/frame_%04d.png -t 5.5 -vf "fps=12,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" docs/media/downtown-combat.gif
+```
 
 ## Run it
 

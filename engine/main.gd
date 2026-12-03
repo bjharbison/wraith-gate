@@ -6,8 +6,11 @@ extends Node3D
 ## Command-line (after `--`):
 ##   --seed=TEXT          world seed (default HELIX-ALPHA-2049)
 ##   --load               continue from the save file
-##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion
+##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion | demo
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
+##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
+##                        2 ticks per rendered frame and saves PNG frames to DIR
+##                        (--frames=N, --zoom=SIZE)
 
 const DEFAULT_SEED := "HELIX-ALPHA-2049"
 const DT := 1.0 / 60.0
@@ -24,6 +27,10 @@ var downed := false
 var _args := {}
 var _shot_path := ""
 var _shot_frames := 0
+var _capture_dir := ""
+var _capture_index := 0
+var _capture_total := 240
+var _pilot: DemoPilot
 
 
 func _ready() -> void:
@@ -45,6 +52,14 @@ func _ready() -> void:
 	if _args.has("screenshot"):
 		_shot_path = String(_args["screenshot"])
 		_shot_frames = 90
+	if _args.has("capture"):
+		_capture_dir = String(_args["capture"])
+		_capture_total = int(_args.get("frames", 240))
+		DirAccess.make_dir_recursive_absolute(_capture_dir)
+		_pilot = DemoPilot.new(combat, grid)
+		rig.set_process(false)  # driven at a fixed step below
+		rig.zoom = float(_args.get("zoom", rig.zoom))
+		rig.camera.size = rig.zoom
 
 
 func get_story() -> StoryDirector:
@@ -104,7 +119,7 @@ func load_game() -> void:
 func _physics_process(_delta: float) -> void:
 	# Screenshot runs freeze the simulation: software rendering is slow and
 	# physics catch-up would otherwise fast-forward the fight.
-	if paused or downed or _shot_path != "":
+	if paused or downed or _shot_path != "" or _capture_dir != "":
 		return
 	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	combat.step({
@@ -118,6 +133,9 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _capture_dir != "":
+		_capture_step()
+		return
 	if view:
 		view.sync(delta)
 	if _shot_frames > 0:
@@ -127,6 +145,24 @@ func _process(delta: float) -> void:
 			img.save_png(_shot_path)
 			print("screenshot saved: ", _shot_path)
 			get_tree().quit()
+
+
+## Fixed-step capture: identical output however slow the renderer is.
+func _capture_step() -> void:
+	if _capture_index > 0:
+		var img := get_viewport().get_texture().get_image()
+		img.save_png("%s/frame_%04d.png" % [_capture_dir, _capture_index])
+	if _capture_index >= _capture_total:
+		print("captured %d frames to %s" % [_capture_total, _capture_dir])
+		get_tree().quit()
+		return
+	_capture_index += 1
+	for i in 2:
+		if not downed:
+			combat.step(_pilot.next_input())
+			_check_evidence()
+	view.sync(1.0 / 30.0)
+	rig._process(1.0 / 30.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -192,6 +228,18 @@ func _apply_fixture(name: String) -> void:
 			Story.collect("ev_1")
 		"lowhp":
 			combat.player["hp"] = 15.0
+		"demo":
+			# Clay at the west avenue; a mixed pack spread down the street.
+			combat.player["pos"] = Vector2(8.5, 14.5)
+			var spots := [Vector2(13.5, 14.5), Vector2(15.5, 13.5), Vector2(16.5, 15.5),
+				Vector2(19.5, 14.5), Vector2(21.5, 15.0), Vector2(23.5, 14.0)]
+			var i := 0
+			for e in combat.enemies:
+				if e["role"] in ["sniper", "drifter"] or i >= spots.size():
+					continue
+				e["pos"] = spots[i]
+				e["home"] = spots[i]
+				i += 1
 		"occlusion":
 			combat.player["pos"] = Vector2(12.5, 14.4)  # just behind building J
 	if name != "":
