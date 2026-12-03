@@ -6,7 +6,10 @@
 - .gd files indent with tabs only
 - autoload names never collide with a class_name
 - no global randi()/randf()/randomize() in gameplay code (determinism)
+- story roster (story/data/cast.json) is complete and matches docs/story/BIBLE.md
+- every backlog item marked as specced has its spec file
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -18,6 +21,7 @@ REQUIRED = [
     "engine/world_view_3d.gd", "combat/combat_system.gd", "combat/combat_data.gd",
     "story/story_director.gd", "simulation/living_city.gd", "ai/narrative_provider.gd",
     "ui/hud.gd", "tests/headless_tests.gd", "docs/3D_MIGRATION.md",
+    "docs/story/BIBLE.md", "story/data/cast.json", "docs/specs/README.md",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -75,6 +79,96 @@ else:
             errors.append("export_presets.cfg: tools/ is needed at runtime (DemoPilot); do not exclude it")
 if not (ROOT / "docs/INSTALL.md").exists():
     errors.append("missing docs/INSTALL.md")
+
+# Story roster (M0-2): data and bible must agree, and the design's cast sizes hold.
+cast_path = ROOT / "story/data/cast.json"
+bible_path = ROOT / "docs/story/BIBLE.md"
+if cast_path.exists() and bible_path.exists():
+    try:
+        cast = json.loads(cast_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        cast = None
+        errors.append(f"story/data/cast.json: not valid JSON ({exc})")
+    if cast is not None:
+        bible = bible_path.read_text(encoding="utf-8")
+        zones, parts = set(cast["zones"]), cast["day_parts"]
+        core, side = cast["core"], cast["side"]
+        ids = [c["id"] for c in core + side]
+        if len(ids) != len(set(ids)):
+            errors.append("cast.json: duplicate character id")
+        if len(core) != 6:
+            errors.append(f"cast.json: core cast must be 6, found {len(core)}")
+        if len(side) < 12:
+            errors.append(f"cast.json: side cast must be 12 or more, found {len(side)}")
+        if len(parts) != 4:
+            errors.append("cast.json: exactly 4 day-parts expected")
+        for c in core:
+            for key in ("name", "role", "voice", "secret", "lie", "want"):
+                if not str(c.get(key, "")).strip():
+                    errors.append(f"cast.json: core '{c['id']}' has no {key}")
+            if c["culprit_capable"]:
+                if len(c["motives"]) < 2 or not set(c["motives"]) <= set(cast["motives"]):
+                    errors.append(f"cast.json: core '{c['id']}' needs 2+ known motives")
+                if len(c["methods"]) < 2 or not set(c["methods"]) <= set(cast["methods"]):
+                    errors.append(f"cast.json: core '{c['id']}' needs 2+ known methods")
+            elif c["motives"] or c["methods"] or c.get("accomplice_capable"):
+                errors.append(f"cast.json: '{c['id']}' cannot be culprit but has motives, methods or accomplice flag")
+            if c.get("keystone") and c["keystone"] not in cast["keystones"]:
+                errors.append(f"cast.json: core '{c['id']}' has unknown keystone")
+        capable = [c for c in core if c["culprit_capable"]]
+        if len(capable) < 4:
+            errors.append("cast.json: at least 4 culprit-capable core characters expected")
+        for name in cast["motives"]:
+            if not any(name in c["motives"] for c in capable):
+                errors.append(f"cast.json: motive '{name}' has no possible culprit")
+        for name in cast["methods"]:
+            if not any(name in c["methods"] for c in capable):
+                errors.append(f"cast.json: method '{name}' has no possible culprit")
+        for name in cast["keystones"]:
+            if sum(1 for c in core if c.get("keystone") == name) != 1:
+                errors.append(f"cast.json: keystone '{name}' must have exactly one holder")
+        for c in side:
+            for key in ("name", "role", "want", "case_role"):
+                if not str(c.get(key, "")).strip():
+                    errors.append(f"cast.json: side '{c['id']}' has no {key}")
+            for key in ("home", "work", "haunt"):
+                if c.get(key) not in zones:
+                    errors.append(f"cast.json: side '{c['id']}' {key} is not a zone")
+            sched = c.get("schedule", {})
+            if list(sched.keys()) != parts or not set(sched.values()) <= zones:
+                errors.append(f"cast.json: side '{c['id']}' schedule must cover the 4 day-parts with zones")
+        canon = cast["canon"]
+        by_id = {c["id"]: c for c in core}
+        culprit = by_id.get(canon["culprit"])
+        if culprit is None or not culprit["culprit_capable"]:
+            errors.append("cast.json: canon culprit is not a culprit-capable core character")
+        else:
+            if canon["motive"] not in culprit["motives"] or canon["method"] not in culprit["methods"]:
+                errors.append("cast.json: canon motive or method is not allowed for the canon culprit")
+            holder = [c["id"] for c in core if c.get("keystone") == canon["keystone"]]
+            if holder == [canon["culprit"]]:
+                errors.append("cast.json: canon keystone is held by the culprit")
+            theories = {canon["first_theory"], canon["second_theory"]}
+            if canon["culprit"] in theories or len(theories) != 2 or holder and holder[0] == canon["first_theory"]:
+                errors.append("cast.json: canon leading theories must be two different innocents, the first not the keystone holder")
+        # The bible must name every id, name, zone, motive, method and keystone in the data.
+        needles = [f"`{i}`" for i in ids + cast["zones"] + cast["interiors"] + cast["motives"]
+                   + cast["methods"] + cast["keystones"] + cast["day_parts"] + cast["evidence_kinds"]]
+        needles += [c["name"] for c in core + side] + [cast["city"], canon["seed"]]
+        for needle in needles:
+            if needle not in bible:
+                errors.append(f"docs/story/BIBLE.md does not mention {needle} (cast.json and the bible disagree)")
+        # Suspects the running game already uses must keep their ids and names.
+        director = (ROOT / "story/story_director.gd").read_text(encoding="utf-8")
+        for sid, sname in re.findall(r'\{"id": "(\w+)", "name": "([^"]+)"', director):
+            if sid not in by_id or by_id[sid]["name"] != sname:
+                errors.append(f"cast.json: suspect '{sid}' ({sname}) in story_director.gd is missing or renamed")
+
+# Backlog and specs: an [O] item marked "spec: yes" must have docs/specs/<id>.md.
+backlog = (ROOT / "docs/BACKLOG.md").read_text(encoding="utf-8") if (ROOT / "docs/BACKLOG.md").exists() else ""
+for item_id in re.findall(r"^- \[ \] (M\d+-\d+) \[O\].*\(spec: yes\)", backlog, re.M):
+    if not (ROOT / f"docs/specs/{item_id}.md").exists():
+        errors.append(f"docs/BACKLOG.md says {item_id} has a spec, but docs/specs/{item_id}.md is missing")
 
 if errors:
     print("validate_project: FAIL")

@@ -1,0 +1,31 @@
+# Build specs
+
+One file per `[O]` backlog item, named `<item-id>.md`. Written by the Design run; a Build run may only take an `[O]` item whose spec is here.
+
+Every spec has the same sections:
+
+1. **Goal** and what is out of scope.
+2. **Files** to create or change.
+3. **Data shapes** and **signatures** (exact names; do not rename).
+4. **Tests first**: the checks to write before the code, with the test function names.
+5. **Acceptance**: what must be true to mark the item done.
+6. **Fixtures to screenshot**, with the output path under `docs/screenshots/`.
+7. **Decisions already made**: do not re-decide these. If one turns out to be wrong, change it, say why in `docs/RUNLOG.md`, and fix the spec in the same commit.
+
+Conventions shared by all specs:
+
+- New headless tests go in `tests/headless_tests.gd` and are added to the `tests` list in `_init()`. New static checks go in `tests/validate_project.py`.
+- New required files are added to `REQUIRED` in `tests/validate_project.py`.
+- Simulation code takes its collaborators as arguments and never touches an autoload, so tests can build it with `.new()`.
+- A spec lists the order of work. Follow it: later steps assume earlier ones.
+
+## Dependency order inside M0
+
+```
+M0-3 asset table ──> M0-4 kits ──> M1-6 characters
+        └──────────> M0-8 quality presets ──> M1-7 particles
+M0-5 bot player   (independent)
+M0-6 save v2      (independent; touches main.gd save/load only)
+```
+
+If two Build runs land on the same day, the later one rebases; the files each spec touches are chosen to overlap as little as possible.

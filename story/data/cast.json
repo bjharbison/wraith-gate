@@ -1,0 +1,414 @@
+{
+	"version": 1,
+	"city": "Vesper Bay",
+	"player": {
+		"id": "clay",
+		"name": "Clay Mercer"
+	},
+	"victim": {
+		"id": "voss",
+		"name": "Dr. Elara Voss"
+	},
+	"zones": [
+		"precinct_row",
+		"helix_plaza",
+		"neon_arcade",
+		"the_stacks",
+		"canal_edge"
+	],
+	"interiors": [
+		"clay_office",
+		"paper_lantern",
+		"sublevel_seven"
+	],
+	"day_parts": [
+		"late_night",
+		"morning",
+		"afternoon",
+		"evening"
+	],
+	"motives": [
+		"buried_test_data",
+		"stolen_patent",
+		"blackmail_ledger",
+		"board_coup"
+	],
+	"methods": [
+		"purge_lock",
+		"emitter_surge",
+		"suit_feed"
+	],
+	"keystones": [
+		"tod_shift",
+		"wiped_footage",
+		"borrowed_token",
+		"bought_witness"
+	],
+	"evidence_kinds": [
+		"forensic",
+		"digital",
+		"witness",
+		"environmental",
+		"dimensional"
+	],
+	"canon": {
+		"seed": "HELIX-ALPHA-2049",
+		"culprit": "lin",
+		"motive": "buried_test_data",
+		"method": "purge_lock",
+		"tod_true": "0150_0200",
+		"tod_reported": "0220_0240",
+		"accomplice": "",
+		"keystone": "tod_shift",
+		"first_theory": "okafor",
+		"second_theory": "kade"
+	},
+	"core": [
+		{
+			"id": "kade",
+			"name": "Marcus Kade",
+			"role": "Helix security chief",
+			"culprit_capable": true,
+			"accomplice_capable": true,
+			"motives": [
+				"buried_test_data",
+				"blackmail_ledger"
+			],
+			"methods": [
+				"purge_lock",
+				"suit_feed"
+			],
+			"keystone": "wiped_footage",
+			"home_zone": "helix_plaza",
+			"voice": "Ex-military, clipped, procedural. Answers the question before the one asked.",
+			"secret": "Signed the Run 41 safety waivers knowing the lock interlock was faulty; wiped the sublevel footage and logged a false discovery time.",
+			"lie": "I was on the plaza gate until the alarm at 02:35.",
+			"want": "To keep his people employed and out of prison."
+		},
+		{
+			"id": "lin",
+			"name": "Dr. Imogen Lin",
+			"role": "Voss's research partner",
+			"culprit_capable": true,
+			"accomplice_capable": true,
+			"motives": [
+				"buried_test_data",
+				"stolen_patent"
+			],
+			"methods": [
+				"purge_lock",
+				"emitter_surge"
+			],
+			"keystone": "",
+			"home_zone": "helix_plaza",
+			"voice": "Precise, warm on the surface, finishes your sentence correctly. 'We' for the work, 'she' for the credit.",
+			"secret": "Falsified the stability figures; the lattice is her design, patented under Voss's name alone.",
+			"lie": "I took the 01:40 shuttle home, before any of it.",
+			"want": "For the work to continue and to be known as hers."
+		},
+		{
+			"id": "okafor",
+			"name": "Tobi Okafor",
+			"role": "fixer, Neon Heights",
+			"culprit_capable": true,
+			"accomplice_capable": true,
+			"motives": [
+				"blackmail_ledger",
+				"stolen_patent"
+			],
+			"methods": [
+				"emitter_surge",
+				"suit_feed"
+			],
+			"keystone": "bought_witness",
+			"home_zone": "neon_arcade",
+			"voice": "Quick, funny, generous with everything except facts. Third person when nervous.",
+			"secret": "Was Voss's courier; collected a sealed case at the shuttle dock at 01:15 and still has it.",
+			"lie": "Never met the lady. Tobi was at the Lantern all night.",
+			"want": "Out from under his debts without anyone noticing he has a conscience."
+		},
+		{
+			"id": "rhee",
+			"name": "Sela Rhee",
+			"role": "Helix board liaison",
+			"culprit_capable": true,
+			"accomplice_capable": true,
+			"motives": [
+				"board_coup",
+				"buried_test_data"
+			],
+			"methods": [
+				"purge_lock",
+				"suit_feed"
+			],
+			"keystone": "borrowed_token",
+			"home_zone": "helix_plaza",
+			"voice": "Unhurried, courteous, every sentence approved by counsel.",
+			"secret": "Runs the board faction's move against the chief executive; ordered Kade's clean-up.",
+			"lie": "I learned at six, from our news desk, like everyone.",
+			"want": "The chair, and a version of tonight in which Helix was unlucky, not reckless."
+		},
+		{
+			"id": "castellan",
+			"name": "Dr. Wren Castellan",
+			"role": "city medical examiner",
+			"culprit_capable": true,
+			"accomplice_capable": true,
+			"motives": [
+				"blackmail_ledger",
+				"buried_test_data"
+			],
+			"methods": [
+				"suit_feed",
+				"purge_lock"
+			],
+			"keystone": "tod_shift",
+			"home_zone": "precinct_row",
+			"voice": "Tired, exact, gallows-funny. Clay's old friend.",
+			"secret": "The ledger shows Helix funding her lab annex after she signed two earlier lab deaths as accidents.",
+			"lie": "Time of death 02:20 to 02:40; the purge chill makes it uncertain.",
+			"want": "For the annex, and the people it treats, to survive her."
+		},
+		{
+			"id": "varga",
+			"name": "Detective Ines Varga",
+			"role": "Clay's partner",
+			"culprit_capable": false,
+			"accomplice_capable": false,
+			"motives": [],
+			"methods": [],
+			"keystone": "",
+			"home_zone": "precinct_row",
+			"voice": "Younger, fast, by the book. Needles Clay about his paper notebook.",
+			"secret": "The Captain ordered her to report on Clay.",
+			"lie": "Brandt hasn't asked me a thing about you.",
+			"want": "One clean case that holds up in court."
+		}
+	],
+	"side": [
+		{
+			"id": "seo",
+			"name": "Mama Jun Seo",
+			"role": "noodle vendor",
+			"home": "the_stacks",
+			"work": "neon_arcade",
+			"haunt": "neon_arcade",
+			"schedule": {
+				"late_night": "neon_arcade",
+				"morning": "the_stacks",
+				"afternoon": "neon_arcade",
+				"evening": "neon_arcade"
+			},
+			"want": "Her cart licence back from the Row.",
+			"case_role": "witness"
+		},
+		{
+			"id": "moreau",
+			"name": "Dex \"Pallet\" Moreau",
+			"role": "courier",
+			"home": "the_stacks",
+			"work": "the_stacks",
+			"haunt": "neon_arcade",
+			"schedule": {
+				"late_night": "neon_arcade",
+				"morning": "the_stacks",
+				"afternoon": "the_stacks",
+				"evening": "neon_arcade"
+			},
+			"want": "His debt to Okafor gone.",
+			"case_role": "witness"
+		},
+		{
+			"id": "greaves",
+			"name": "Sergeant Odalys Greaves",
+			"role": "desk sergeant",
+			"home": "precinct_row",
+			"work": "precinct_row",
+			"haunt": "neon_arcade",
+			"schedule": {
+				"late_night": "precinct_row",
+				"morning": "precinct_row",
+				"afternoon": "precinct_row",
+				"evening": "neon_arcade"
+			},
+			"want": "To retire with her pension.",
+			"case_role": "precinct"
+		},
+		{
+			"id": "brandt",
+			"name": "Captain Harlan Brandt",
+			"role": "precinct captain",
+			"home": "precinct_row",
+			"work": "precinct_row",
+			"haunt": "precinct_row",
+			"schedule": {
+				"late_night": "precinct_row",
+				"morning": "precinct_row",
+				"afternoon": "precinct_row",
+				"evening": "precinct_row"
+			},
+			"want": "The case closed before the mayor calls.",
+			"case_role": "pressure"
+		},
+		{
+			"id": "pim",
+			"name": "Pim Adeyemi",
+			"role": "Paper Lantern bartender",
+			"home": "neon_arcade",
+			"work": "neon_arcade",
+			"haunt": "canal_edge",
+			"schedule": {
+				"late_night": "neon_arcade",
+				"morning": "canal_edge",
+				"afternoon": "neon_arcade",
+				"evening": "neon_arcade"
+			},
+			"want": "To keep the Lantern open through the lockdown.",
+			"case_role": "alibi"
+		},
+		{
+			"id": "dragan",
+			"name": "Vesna Dragan",
+			"role": "Paper Lantern owner and singer",
+			"home": "neon_arcade",
+			"work": "neon_arcade",
+			"haunt": "neon_arcade",
+			"schedule": {
+				"late_night": "neon_arcade",
+				"morning": "neon_arcade",
+				"afternoon": "neon_arcade",
+				"evening": "neon_arcade"
+			},
+			"want": "The echoes off her street.",
+			"case_role": "informant"
+		},
+		{
+			"id": "ansah",
+			"name": "Theo Ansah",
+			"role": "Helix junior technician",
+			"home": "the_stacks",
+			"work": "helix_plaza",
+			"haunt": "helix_plaza",
+			"schedule": {
+				"late_night": "helix_plaza",
+				"morning": "the_stacks",
+				"afternoon": "helix_plaza",
+				"evening": "neon_arcade"
+			},
+			"want": "His sister out of the Stacks before the lockdown.",
+			"case_role": "witness"
+		},
+		{
+			"id": "finch",
+			"name": "Barrow Finch",
+			"role": "shuttle dock attendant",
+			"home": "canal_edge",
+			"work": "helix_plaza",
+			"haunt": "neon_arcade",
+			"schedule": {
+				"late_night": "helix_plaza",
+				"morning": "canal_edge",
+				"afternoon": "helix_plaza",
+				"evening": "neon_arcade"
+			},
+			"want": "Someone to believe what the shuttle camera saw.",
+			"case_role": "witness"
+		},
+		{
+			"id": "amparo",
+			"name": "Sister Amparo Reyes",
+			"role": "runs the canal mission",
+			"home": "canal_edge",
+			"work": "canal_edge",
+			"haunt": "canal_edge",
+			"schedule": {
+				"late_night": "canal_edge",
+				"morning": "canal_edge",
+				"afternoon": "the_stacks",
+				"evening": "canal_edge"
+			},
+			"want": "Medical supplies for the shelter.",
+			"case_role": "shelter"
+		},
+		{
+			"id": "ruk",
+			"name": "Ruk Tanaka",
+			"role": "scrap dealer and key cutter",
+			"home": "the_stacks",
+			"work": "the_stacks",
+			"haunt": "canal_edge",
+			"schedule": {
+				"late_night": "the_stacks",
+				"morning": "the_stacks",
+				"afternoon": "the_stacks",
+				"evening": "canal_edge"
+			},
+			"want": "His cutter rig back from an echo nest.",
+			"case_role": "means"
+		},
+		{
+			"id": "marchetti",
+			"name": "Ilse Marchetti",
+			"role": "reporter, the Bay Signal",
+			"home": "neon_arcade",
+			"work": "neon_arcade",
+			"haunt": "precinct_row",
+			"schedule": {
+				"late_night": "neon_arcade",
+				"morning": "precinct_row",
+				"afternoon": "helix_plaza",
+				"evening": "neon_arcade"
+			},
+			"want": "The story, first.",
+			"case_role": "press"
+		},
+		{
+			"id": "tam",
+			"name": "Old Tam Whitlock",
+			"role": "canal ferryman",
+			"home": "canal_edge",
+			"work": "canal_edge",
+			"haunt": "canal_edge",
+			"schedule": {
+				"late_night": "canal_edge",
+				"morning": "canal_edge",
+				"afternoon": "canal_edge",
+				"evening": "canal_edge"
+			},
+			"want": "To know what took his brother's boat.",
+			"case_role": "route"
+		},
+		{
+			"id": "auberon",
+			"name": "Felix Auberon",
+			"role": "morgue assistant",
+			"home": "neon_arcade",
+			"work": "precinct_row",
+			"haunt": "neon_arcade",
+			"schedule": {
+				"late_night": "precinct_row",
+				"morning": "neon_arcade",
+				"afternoon": "precinct_row",
+				"evening": "neon_arcade"
+			},
+			"want": "To keep his job and sleep at night.",
+			"case_role": "keystone_witness"
+		},
+		{
+			"id": "marsh",
+			"name": "Corporal Ysolde Marsh",
+			"role": "Helix gate guard",
+			"home": "precinct_row",
+			"work": "helix_plaza",
+			"haunt": "neon_arcade",
+			"schedule": {
+				"late_night": "helix_plaza",
+				"morning": "precinct_row",
+				"afternoon": "helix_plaza",
+				"evening": "neon_arcade"
+			},
+			"want": "A transfer away from Kade's command.",
+			"case_role": "alibi"
+		}
+	]
+}

@@ -1,4 +1,8 @@
-# Architecture (slice 3D-1)
+# Architecture
+
+Two parts: what is on `main` today (slice 3D-1), then the v0.1 target that the backlog builds toward. When an item lands, move its lines from the second part to the first.
+
+## Today (slice 3D-1)
 
 ```
 engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
@@ -46,3 +50,40 @@ Signals flow one way, simulation to presentation: `impact`, `player_hurt`, `play
 `user://wraith_gate_save.json`. Written to a `.tmp` file, then renamed into place. The 3D line restarts at `save_version` 1; migrations chain one step at a time in `SaveStore.migrate()`.
 
 Load order: regenerate the seeded world, then overlay the save. The defeated ledger marks enemies dead with `rewarded = true` (no posthumous XP), the live snapshot restores HP, position and aggro, and positions inside walls fall back to spawn.
+
+## v0.1 target (design: `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`)
+
+Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact vocabulary are in `docs/story/BIBLE.md`; the cast roster as data is `story/data/cast.json`.
+
+```
+assets/      asset_table.gd            role -> file (models, textures, animations, audio)      M0-3
+             materials/                material_library.gd, shaders                            M0-3, M1-5
+             primitives/               primitive_kit.gd: code-built fallbacks                  M0-3
+             characters/               character_kit.gd: kit body + accessories per role       M1-6
+             kits/<pack>/              CC0 packs, each with its LICENSE file                   M0-4
+engine/      region.gd, zones          5 streamed zones on one tile grid, interiors            M1-1
+             actor_view.gd             animation picked from sim state, seeked to frame data   M1-6
+             fx/                       fx_pool.gd, fx_library.gd, weather.gd                   M1-7
+             quality.gd                Deck and PC presets as data                             M0-8
+             settings_store.gd         autoload Settings (class SettingsStore)                 M0-8
+story/       beat_sheet.gd, case_generator.gd, case_validator.gd, canon_case.json              M2-1, M2-3
+             data/cast.json            core and side cast roster                               M0-2
+             dialogue/*.json           authored dialogue with variant tags                     M2-2
+tools/       bot_player.gd, bot_runner.gd, replay_codec.gd                                     M0-5
+ui/          pause_menu.gd, dialogue, board, journal                                           M0-8, M2
+```
+
+### Rules that hold across all of it
+
+1. **Assets by role.** Scripts ask `AssetTable` for a role (`"char.clay"`, `"building.block_a"`). Only `assets/asset_table.gd` contains asset file paths; only `assets/materials/` constructs materials or loads shaders. A static test enforces both. A role with no model falls back to a `PrimitiveKit` stand-in, so a missing file never crashes the game.
+2. **The simulation is the clock for animation.** Anything with frame data in `CombatData` is posed by seeking the clip to the action's frame counter. Looping movement clips are the only ones that advance on their own.
+3. **Effects are fed by signals.** `CombatSystem` emits positional events (`hit_landed`, `projectile_ended`); the view and, later, audio subscribe. Handlers only start effects and set view fields. Particle randomness is renderer-internal and never touches a simulation stream.
+4. **Quality is data.** `QualityPresets.PRESETS` is the only place that knows what Deck and PC mean. Systems read keys from the active preset; a new preset is a new dictionary.
+5. **Settings are not saves.** `user://settings.json` belongs to the machine; `user://wraith_gate_save.json` belongs to the case.
+6. **Save v2** (M0-6) is a frame for everything that follows: `player`, `zones.<id>` (each with its own defeated ledger and live snapshot), `story` (collected, beat, facts, flags, board, interviews, accused), `quests`, `city`. Later items add keys with safe defaults instead of bumping the version. A save from a newer build is refused and left untouched. The generation version travels with the save, so an old save always regenerates the world it was made in.
+7. **The bot is a library.** `BotRunner.run_headless(seed)` builds a private world with no autoloads, plays it, and returns a result; tests and the seed sweep call it directly. It restores from an in-memory checkpoint through the real save path when Clay dies, so every bot death also checks that cleared stays cleared. Inputs are quantized before they reach the simulation, in recording and in playback, which is what makes a replay exact.
+8. **Truth before text.** The Story Director rolls the case (culprit, motive, method, timeline, each suspect's secret and lie) from the seed, casts facts into the 15 beats, and a validator proves the case solvable before the player sees it. Dialogue files hold authored lines tagged by variant; the director selects a variant from facts. A model may rephrase a selected line and may never select one.
+
+### Planned signals (simulation to presentation)
+
+Existing plus: `hit_landed(pos, dir, kind, lethal)`, `projectile_ended(pos, dir, reason)` (M1-7); `beat_changed`, `fact_revealed`, `lie_caught` (M2); `quest_changed`, `character_changed` (M3).

@@ -26,9 +26,11 @@
 
 ## Replacement tracker
 
-| Placeholder | Replace with |
-| --- | --- |
-| Clay (capsule + hat) | Rigged detective model (Mixamo animations: idle, run, dash, shoot, slash) |
-| Enemy primitives | Kenney / Synty sci-fi kits, recoloured to role colours |
-| Box buildings | Modular cyberpunk facade kit; keep footprints and the occluder collider |
-| Window strips | Emissive window texture atlas |
+Art is CC0 only (public repo): no Mixamo, Synty or Sketchfab files. Every model is looked up by role through `assets/asset_table.gd`, so a replacement is a one-line change there.
+
+| Placeholder | Replace with | Item |
+| --- | --- | --- |
+| Clay (capsule + hat) | KayKit Rogue body, tinted, with code-built hat, coat, visor, pulse gun and katana | M1-6 |
+| Enemy primitives | KayKit bodies per role with code-built accessories; the Drifter stays a translucent column | M1-6 |
+| Box buildings | KayKit City Builder and Space Base pieces, restyled to the night palette; keep footprints and the occluder collider | M1-3, M1-4 |
+| Window strips | Emissive signage and window shader | M1-5 |

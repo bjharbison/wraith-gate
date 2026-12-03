@@ -7,5 +7,7 @@
 - Never call the global `randi()` / `randf()`. Use the owning system's RNG, or `hash()` for presentation.
 - GDScript: tabs only. Autoload names (Story, City, Narrative, SaveSystem) must not match a `class_name` (StoryDirector, LivingCity, NarrativeProvider, SaveStore).
 - Before calling a change done, run `GODOT_BIN=... bash tools/run_tests.sh` and keep it green. Visual changes: render with `--screenshot=PATH` (add `--fixture=...`) and look at the image.
-- v0.1 is built by scheduled runs. The approved design is `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`; run rules are `docs/RUN_RULES.md`; the work queue is `docs/BACKLOG.md`.
+- v0.1 is built by scheduled runs. The approved design is `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`; run rules are `docs/RUN_RULES.md`; the work queue is `docs/BACKLOG.md`. Build specs are `docs/specs/<item-id>.md`: follow the spec's names and order, and fix the spec in the same commit if it turns out wrong.
+- Story content, cast and the fact vocabulary are in `docs/story/BIBLE.md` (roster as data: `story/data/cast.json`). Text for the game is original and follows the bible's voices; new names and facts go into the bible first.
+- Only `assets/materials/` constructs materials or loads shaders. Simulation code takes collaborators as arguments and never reads an autoload.
 - Reference every model, animation and texture through `assets/asset_table.gd`; never hard-code an asset path in a script. Art and audio must be CC0 and listed in `assets/LICENSES.md`.
