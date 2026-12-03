@@ -26,6 +26,11 @@ const BRUISER_HULL := Color("#3b1b27")
 const SNIPER_HULL := Color("#2c2a1c")
 const SWARM_SHELL := Color("#25142c")
 const BAR_BACK := Color("#111111")
+# Kit tints (multiplied over the KayKit atlases by MaterialLibrary.restyle).
+const KIT_CITY := Color("#7c84ad")
+const KIT_INDUSTRIAL := Color("#76808f")
+const KIT_INTERIOR := Color("#8a8798")
+const KIT_CHARACTER := Color("#d8d8e6")
 
 const SIGNS := {
 	"magenta": MAGENTA,
@@ -41,7 +46,8 @@ const BY_NAME := {
 	"COAT": COAT, "SKIN": SKIN, "POLE": POLE, "HAT": HAT, "AMBIENT": AMBIENT, "FOG": FOG,
 	"MOON": MOON, "KEY_LIGHT": KEY_LIGHT, "LAMP": LAMP, "LAMP_LIGHT": LAMP_LIGHT,
 	"BRUISER_HULL": BRUISER_HULL, "SNIPER_HULL": SNIPER_HULL, "SWARM_SHELL": SWARM_SHELL,
-	"BAR_BACK": BAR_BACK,
+	"BAR_BACK": BAR_BACK, "KIT_CITY": KIT_CITY, "KIT_INDUSTRIAL": KIT_INDUSTRIAL,
+	"KIT_INTERIOR": KIT_INTERIOR, "KIT_CHARACTER": KIT_CHARACTER,
 }
 
 

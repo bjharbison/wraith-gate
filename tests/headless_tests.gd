@@ -23,6 +23,8 @@ func _init() -> void:
 		"test_narrative_deterministic", "test_hitstop_capped", "test_safe_opening",
 		"test_every_action_on_controller", "test_dpad_moves", "test_back_saves_and_loads",
 		"test_hud_hints_fit_1280x800", "test_asset_table_contract", "test_material_library",
+		"test_kit_models_load", "test_kit_scale", "test_character_animations_present",
+		"test_restyle_shares_materials",
 	]
 	for t in tests:
 		_current = t
@@ -492,3 +494,112 @@ func test_material_library() -> void:
 	check(MaterialLibrary.shared("no_such_material") != null, "unknown material name still returns a material")
 	check(Palette.get_color("CYAN") == Palette.CYAN, "Palette.get_color looks up by name")
 	check(is_equal_approx(MaterialLibrary.shared("asphalt").roughness, 0.16), "asphalt keeps the wet roughness")
+
+
+# --- kits (M0-4) -------------------------------------------------------------------
+
+## Merged AABB of every mesh under root, in root's space (root need not be in a tree).
+## Skips BoneAttachment3D subtrees: outside the tree they are not posed, so a
+## held weapon would sit at the rig origin and distort the height.
+func merged_aabb(root: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node = item[0]
+		var xf: Transform3D = item[1]
+		if n is MeshInstance3D and n.mesh != null:
+			var box: AABB = xf * n.mesh.get_aabb()
+			out = box if first else out.merge(box)
+			first = false
+		for c in n.get_children():
+			if c is BoneAttachment3D:
+				continue
+			var cxf: Transform3D = xf * c.transform if c is Node3D else xf
+			stack.append([c, cxf])
+	return out
+
+
+func _has_mesh(n: Node) -> bool:
+	if n is MeshInstance3D:
+		return true
+	for c in n.get_children():
+		if _has_mesh(c):
+			return true
+	return false
+
+
+func test_kit_models_load() -> void:
+	var roles := AssetTable.roles("model")
+	check(roles.size() >= 88, "kit roles are in the table (%d)" % roles.size())
+	for role in roles:
+		var scene = load(AssetTable.path("model", role))
+		check(scene is PackedScene, "%s loads as a PackedScene" % role)
+		if not scene is PackedScene:
+			continue
+		var inst: Node = scene.instantiate()
+		check(_has_mesh(inst), "%s has a MeshInstance3D" % role)
+		inst.free()
+		var n := AssetTable.spawn(role)
+		var h := merged_aabb(n).size.y
+		# 0.02, not 0.05: prop.trash_b is real litter, 7 cm across and 4 cm tall.
+		check(h > 0.02 and h < 12.0, "%s height %.2f is sane" % [role, h])
+		n.free()
+
+
+func test_kit_scale() -> void:
+	var rogue := AssetTable.spawn("char.model.rogue")
+	var h := merged_aabb(rogue).size.y
+	check(h >= 1.7 and h <= 1.9, "rogue is about Clay's height (%.2f)" % h)
+	rogue.free()
+	var block := AssetTable.spawn("building.block_a")
+	var hb := merged_aabb(block).size.y
+	check(hb >= 3.5 and hb <= 5.0, "block_a reads as a building (%.2f)" % hb)
+	block.free()
+
+
+func _find_player(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for c in n.get_children():
+		var p := _find_player(c)
+		if p:
+			return p
+	return null
+
+
+func test_character_animations_present() -> void:
+	for role in ["char.model.rogue", "char.model.rogue_hooded", "char.model.knight", "char.model.barbarian", "char.model.mage"]:
+		var inst: Node = load(AssetTable.path("model", role)).instantiate()
+		var ap := _find_player(inst)
+		check(ap != null, "%s has an AnimationPlayer" % role)
+		if ap:
+			for logical in AssetTable.ANIMATIONS[role]:
+				var clip := AssetTable.animation(role, logical)
+				check(ap.has_animation(clip), "%s has %s (%s)" % [role, clip, logical])
+		inst.free()
+
+
+func _first_override(n: Node) -> Material:
+	if n is MeshInstance3D and n.mesh != null and n.mesh.get_surface_count() > 0:
+		return n.get_surface_override_material(0)
+	for c in n.get_children():
+		var m := _first_override(c)
+		if m:
+			return m
+	return null
+
+
+func test_restyle_shares_materials() -> void:
+	var a := AssetTable.spawn("building.block_a")
+	var b := AssetTable.spawn("building.block_a")
+	var d := AssetTable.spawn("prop.dumpster")
+	var ma := _first_override(a)
+	check(ma != null, "restyle sets a surface override")
+	check(ma == _first_override(b), "two buildings share one material")
+	check(ma == _first_override(d), "a dumpster shares the city material")
+	check(ma is StandardMaterial3D and ma.albedo_texture != null, "restyled material keeps the atlas")
+	a.free()
+	b.free()
+	d.free()

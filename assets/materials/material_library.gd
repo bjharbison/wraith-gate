@@ -18,7 +18,16 @@ const DEFS := {
 	"skin":        {"kind": "solid", "color": "SKIN", "rough": 0.8},
 }
 
+## Palette styles for kit models: the atlas stays as albedo, multiplied by the tint.
+const STYLES := {
+	"city_night": {"tint": "KIT_CITY", "rough": 0.75, "metallic": 0.0},
+	"industrial": {"tint": "KIT_INDUSTRIAL", "rough": 0.6, "metallic": 0.25},
+	"interior":   {"tint": "KIT_INTERIOR", "rough": 0.8, "metallic": 0.0},
+	"character":  {"tint": "KIT_CHARACTER", "rough": 0.7, "metallic": 0.0},
+}
+
 static var _cache := {}
+static var _styled := {}  # [texture, style] key -> StandardMaterial3D
 static var _warned := {}
 
 
@@ -79,3 +88,35 @@ static func _make(name: String) -> StandardMaterial3D:
 	if d.has("metal"):
 		mat.metallic = float(d["metal"])
 	return mat
+
+
+## Applies a palette style to every MeshInstance3D surface under root.
+## Keeps the kit's atlas as albedo and multiplies it by the style tint.
+## One material per (texture, style) for the whole game, so draw calls batch;
+## the results are shared and must never go into a fade or flash set.
+static func restyle(root: Node3D, style: String) -> void:
+	if not STYLES.has(style):
+		push_warning("MaterialLibrary: unknown style '%s'" % style)
+		return
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if not (n is MeshInstance3D) or n.mesh == null:
+			continue
+		var mi: MeshInstance3D = n
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_active_material(i)
+			var tex: Texture2D = src.albedo_texture if src is BaseMaterial3D else null
+			mi.set_surface_override_material(i, _styled_material(tex, style))
+
+
+static func _styled_material(tex: Texture2D, style: String) -> StandardMaterial3D:
+	var key := "%s|%s" % [tex.get_instance_id() if tex else 0, style]
+	if not _styled.has(key):
+		var d: Dictionary = STYLES[style]
+		var mat := solid(Palette.get_color(String(d["tint"])), float(d["rough"]))
+		mat.metallic = float(d["metallic"])
+		mat.albedo_texture = tex
+		_styled[key] = mat
+	return _styled[key]

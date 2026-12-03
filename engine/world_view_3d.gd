@@ -291,3 +291,116 @@ func _build_evidence(e: Dictionary) -> void:
 	root.position = Iso.to_world(Iso.cell_center(Vector2i(int(e["cell"][0]), int(e["cell"][1]))))
 	add_child(root)
 	evidence_views[e["id"]] = root
+
+
+# --- kit showcase (fixture only) ----------------------------------------------------
+
+## Lays out every AssetTable model whose role starts with category (all if
+## empty) on a dark floor: rows of 8 along the screen's horizontal, 6 units
+## apart for buildings and 3 otherwise, each labelled, with a 1.8 unit
+## reference capsule at the start of each row. The street is hidden, the
+## moon and environment stay. Returns the node the camera should centre on;
+## showcase_zoom is the camera size that frames it at 16:10.
+var showcase_zoom := 26.0
+
+
+func build_showcase(category: String) -> Node3D:
+	for c in get_children():
+		if not (c is WorldEnvironment or c is DirectionalLight3D):
+			c.visible = false
+	var roles: Array = []
+	for r in AssetTable.roles("model"):
+		if category == "" or String(r).begins_with(category + "."):
+			roles.append(r)
+	var shelf := Node3D.new()
+	shelf.name = "Showcase"
+	shelf.position = Vector3(-200.0, 0.0, -200.0)  # well away from the street
+	add_child(shelf)
+	var yaw := deg_to_rad(Iso.YAW_DEG)
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))  # screen right on the ground
+	var down := Vector3(sin(yaw), 0.0, cos(yaw))    # screen down on the ground
+	# Spacing follows the widest footprint on the shelf: 6 for buildings, at least 3.
+	# Rows recede up the screen at sin(pitch) per unit while a model rises at
+	# cos(pitch), so row spacing also grows with the tallest model.
+	var widest := 0.0
+	var tallest := 0.0
+	for r in roles:
+		var sc := float(AssetTable.MODEL_SCALE.get(r, 1.0))
+		var ext := _kit_extent(String(r)) * sc
+		widest = maxf(widest, ext.x)
+		tallest = maxf(tallest, ext.y)
+	var step := maxf(3.0, ceilf(widest) + 1.0)
+	var pitch := deg_to_rad(-Iso.PITCH_DEG)
+	var row_step := maxf(step, widest * 0.5 + (tallest * cos(pitch) + 1.0) / sin(pitch))
+	const PER_ROW := 8
+	var rows := int(ceil(roles.size() / float(PER_ROW)))
+	var cols := mini(PER_ROW, roles.size()) + 1  # plus the reference capsule
+	var fit_w := step * (cols + 0.5) / 1.6
+	var fit_h := (rows - 1) * row_step * sin(pitch) + tallest * cos(pitch) + 3.0
+	showcase_zoom = maxf(CameraRig.ZOOM_MIN, maxf(fit_w, fit_h))
+	var origin := -right * step * (cols - 3) * 0.5 - down * row_step * (rows - 1) * 0.5
+	var floor_size := maxf(step * (PER_ROW + 2), row_step * (rows + 2))
+	var floor := PrimitiveKit.box(Vector3(0, -0.05, 0), Vector3(floor_size * 1.5, 0.1, floor_size * 1.5), MaterialLibrary.shared("curb"), shelf)
+	floor.rotation.y = yaw
+	var ref_mat := MaterialLibrary.solid(Palette.COAT.lightened(0.25), 0.55)
+	for row in rows:
+		var ref_pos := origin + down * row_step * row - right * step
+		PrimitiveKit.capsule(shelf, ref_pos + Vector3(0, 0.9, 0), 0.25, 1.8, ref_mat)
+		_showcase_label(shelf, "1.8 m", ref_pos, showcase_zoom)
+	for i in roles.size():
+		var pos: Vector3 = origin + right * step * (i % PER_ROW) + down * row_step * (i / PER_ROW)
+		var n := AssetTable.spawn(roles[i])
+		if n == null:
+			continue
+		n.position = pos
+		shelf.add_child(n)
+		_showcase_label(shelf, String(roles[i]).get_slice(".", 1) if not String(roles[i]).begins_with("char.model.") else String(roles[i]).trim_prefix("char.model."), pos, showcase_zoom)
+	# Two cool fill lights so the shelf reads like a lit street, not just moonlight.
+	for row in rows:
+		for side in [-1.0, 1.0]:
+			var fill := OmniLight3D.new()
+			fill.light_color = Palette.KEY_LIGHT if side < 0.0 else Palette.LAMP_LIGHT
+			fill.light_energy = 2.0
+			fill.omni_range = step * 5.0
+			fill.shadow_enabled = false
+			fill.position = origin + down * (row_step * row + step * 0.4) + right * step * ((cols - 3) * 0.5 + side * cols * 0.25) + Vector3(0, step * 1.2, 0)
+			shelf.add_child(fill)
+	return shelf
+
+
+## (widest x or z extent, height) of a model file at scale 1, ignoring meshes
+## under bone attachments (not posed outside the tree).
+func _kit_extent(role: String) -> Vector2:
+	var scene = load(AssetTable.path("model", role))
+	if not scene is PackedScene:
+		return Vector2.ONE
+	var inst: Node = scene.instantiate()
+	var widest := 0.0
+	var top := 0.0
+	var stack: Array = [[inst, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node = item[0]
+		var xf: Transform3D = item[1]
+		if n is MeshInstance3D and n.mesh != null:
+			var box: AABB = xf * n.mesh.get_aabb()
+			widest = maxf(widest, maxf(box.size.x, box.size.z))
+			top = maxf(top, box.end.y)
+		for c in n.get_children():
+			if not c is BoneAttachment3D:
+				stack.append([c, xf * c.transform if c is Node3D else xf])
+	inst.free()
+	return Vector2(widest, top)
+
+
+func _showcase_label(parent: Node3D, text: String, pos: Vector3, zoom: float) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.pixel_size = zoom * 0.0005  # about 16 px tall at 800 px whatever the zoom
+	l.font_size = 40
+	l.outline_size = 8
+	l.modulate = Palette.CYAN
+	l.position = pos + Vector3(0, 0.05, 0) + Vector3(sin(deg_to_rad(Iso.YAW_DEG)), 0, cos(deg_to_rad(Iso.YAW_DEG))) * (zoom * 0.045)
+	l.no_depth_test = true
+	parent.add_child(l)

@@ -15,6 +15,8 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
 assets/      asset_table.gd (role -> file; the only place with asset paths)
              materials/material_library.gd (the only place that makes materials)
              primitives/primitive_kit.gd (code-built stand-ins and the actor contract)
+             kits/<pack>/ (four KayKit CC0 packs, each with its LICENSE.txt; restyled by
+             MaterialLibrary.restyle per role category; --fixture=kits:<category> shows them)
 combat/      combat_data.gd (all numbers, frame data), combat_system.gd
 story/       story_director.gd      (autoload Story)
 simulation/  living_city.gd         (autoload City)
@@ -61,7 +63,6 @@ Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact voca
 ```
 assets/      materials/                shaders                                                 M1-5
              characters/               character_kit.gd: kit body + accessories per role       M1-6
-             kits/<pack>/              CC0 packs, each with its LICENSE file                   M0-4
 engine/      region.gd, zones          5 streamed zones on one tile grid, interiors            M1-1
              actor_view.gd             animation picked from sim state, seeked to frame data   M1-6
              fx/                       fx_pool.gd, fx_library.gd, weather.gd                   M1-7

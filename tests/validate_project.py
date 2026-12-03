@@ -192,6 +192,36 @@ if TABLE.exists():
             m = re.match(r"assets/kits/([^/]+)/", ref)
             if m and m.group(1) not in licenses:
                 errors.append(f"asset_table.gd: pack {m.group(1)} is not listed in assets/LICENSES.md")
+# Kits (M0-4): licensed, no source formats, size limits, textures at most 2K.
+kits_dir = ROOT / "assets/kits"
+licenses_md = (ROOT / "assets/LICENSES.md").read_text(encoding="utf-8")
+if kits_dir.exists():
+    for pack in sorted(d for d in kits_dir.iterdir() if d.is_dir()):
+        if not ((pack / "LICENSE.txt").exists() or (pack / "LICENSE.md").exists()):
+            errors.append(f"assets/kits/{pack.name}: no LICENSE.txt or LICENSE.md")
+        rows = [l for l in licenses_md.splitlines() if pack.name in l]
+        if not any("https://github.com/" in l and "CC0" in l for l in rows):
+            errors.append(f"assets/LICENSES.md: no row for {pack.name} with a GitHub URL and CC0")
+assets_total = 0
+for f in (ROOT / "assets").rglob("*"):
+    if not f.is_file():
+        continue
+    rel = f.relative_to(ROOT)
+    if f.suffix.lower() in (".fbx", ".obj", ".mtl", ".blend", ".psd"):
+        errors.append(f"{rel}: source format not allowed under assets/")
+    size = f.stat().st_size
+    assets_total += size
+    if size > 20 * 1024 * 1024:
+        errors.append(f"{rel}: over 20 MB")
+    if f.suffix.lower() == ".png":
+        head = f.read_bytes()[:24]
+        if head[:8] == b"\x89PNG\r\n\x1a\n":
+            w, h = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+            if w > 2048 or h > 2048:
+                errors.append(f"{rel}: texture {w}x{h} is over 2048 px")
+if assets_total > 150 * 1024 * 1024:
+    errors.append(f"assets/ is {assets_total // (1024 * 1024)} MB, over 150 MB")
+
 view = ROOT / "engine/world_view_3d.gd"
 if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
     errors.append("engine/world_view_3d.gd: Color(\"#...\") literal; name it in engine/palette.gd")

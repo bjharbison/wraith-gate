@@ -7,6 +7,7 @@ extends Node3D
 ##   --seed=TEXT          world seed (default HELIX-ALPHA-2049)
 ##   --load               continue from the save file
 ##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion | demo
+##                        | kits[:<category>] (kit showcase: building, prop, industrial, ...)
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
 ##                        2 ticks per rendered frame and saves PNG frames to DIR
@@ -222,6 +223,9 @@ func _on_player_died() -> void:
 
 
 func _apply_fixture(name: String) -> void:
+	if name == "kits" or name.begins_with("kits:"):
+		_apply_kit_showcase(name.trim_prefix("kits").trim_prefix(":"))
+		return
 	match name:
 		"combat":
 			combat.player["pos"] = Vector2(22.5, 14.5)
@@ -252,6 +256,21 @@ func _apply_fixture(name: String) -> void:
 	if name != "":
 		view.sync(0.0)
 		rig.snap_to_target()
+
+
+## Hides the street, parks every enemy dead off to the side and frames the
+## kit shelf. Presentation only: the simulation is untouched apart from that.
+func _apply_kit_showcase(category: String) -> void:
+	for e in combat.enemies:
+		e["alive"] = false
+		e["pos"] = e["home"]
+	hud.visible = false
+	var shelf := view.build_showcase(category)
+	rig.zoom = view.showcase_zoom  # may exceed ZOOM_MAX: fixture framing only
+	rig.camera.size = rig.zoom
+	rig.target = shelf
+	view.sync(0.0)
+	rig.snap_to_target()
 
 
 func _parse_args() -> Dictionary:
