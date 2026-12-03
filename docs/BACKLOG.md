@@ -12,7 +12,7 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [ ] M0-4 [O] Import the first CC0 kits (city, sci-fi base, characters), verify licenses, fill `assets/LICENSES.md`. Screenshot a kit showcase fixture.
 - [ ] M0-5 [O] Bot player v1 from `tools/demo_pilot.gd`: goal planner for move/fight/collect, replay record and `--replay=FILE`, headless `--bot` mode that exits non-zero on a stall.
 - [ ] M0-6 [O] Save v2 scaffold and migration v1 -> v2; `GENERATION_VERSION` 2 behind a flag until M2.
-- [ ] M0-7 [O-free] Export presets for Windows and Linux, `docs/INSTALL.md` (PC and Steam Deck as non-Steam game), controller-first input audit at 1280x800.
+- [x] M0-7 [O-free] Export presets for Windows and Linux, `docs/INSTALL.md` (PC and Steam Deck as non-Steam game), controller-first input audit at 1280x800. (2026-12-02, 73412cb)
 - [ ] M0-8 [O] Quality presets as data (Deck, PC) with a settings menu entry.
 
 ## M1 The region (checkpoint CP1)
