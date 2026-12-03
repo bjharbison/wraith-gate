@@ -24,3 +24,22 @@ One entry per scheduled run, appended at the bottom. Format:
 - Bot sweep: skipped, bot player (M0-5) does not exist yet.
 - Note: no Design, Build A or Build C entries exist for today; the schedules were created today, so this looks like the first run to fire. `docs/specs/` does not exist yet.
 - Next: Design run starts M0-1 (specs for M0-3 to M0-8). Build runs then take M0-3 once its spec lands; if still unspecced, there is no other `[O-free]` item left in M0, so a Build run would add test coverage.
+
+## 2026-12-03 Design
+- Item: M0-1 (specs for M0-3 to M0-8, architecture and CLAUDE.md for the v2 design) and M0-2 (story bible).
+- Done: on main at dab059b. Seven specs in `docs/specs/` (M0-3, M0-4, M0-5, M0-6, M0-8, M1-6, M1-7) plus `docs/specs/README.md` with the spec format and dependency order. `docs/ARCHITECTURE.md` gained the v0.1 target section; `CLAUDE.md` points at specs and the bible; the style guide's replacement tracker no longer names Mixamo or Synty (not allowed in a public repo). `docs/story/BIBLE.md`: core cast of six, Canon Case on 15 beats, methods, keystone lies, fact vocabulary, validator rules, 14 side characters. `story/data/cast.json` holds the roster as data. Project doc `claude/V0.1_BUILD_ADDENDUM.md` updated.
+- Playtest notes: none new.
+- Decisions:
+  - The `add_repo` tool named in the task prompt does not exist in this session; the repo was already checked out with push access, so the run used that checkout.
+  - Seven specs, not six: three Build runs fire today, so the buffer needed headroom. M1-6 and M1-7 were chosen as the extra two because they need only M0 work, not the region design.
+  - Kits were cloned and inspected before speccing M0-4: all four KayKit packs are CC0 and small (environment gltf folders under 2 MB each, five character GLBs 18 MB). KayKit only for now; Kenney kits clash in style.
+  - Characters: KayKit Adventurer bodies with tint and code-built, bone-attached accessories; attack animations are seeked from the sim's frame counters, never played, so `CombatData` stays the clock.
+  - Bot: a library (`BotRunner.run_headless`) with flags on top; it retries deaths through the real save path; inputs are quantized so replays are exact.
+  - Save v2 is a frame with empty defaults for zones, beats, quests; later items add keys without a version bump. Newer saves are refused untouched.
+  - Particles are `CPUParticles3D` in fixed pools so cloud screenshots are honest and the Deck cost is bounded.
+  - Story calls (listed for Brian in bible section 10): city named Vesper Bay; enemies are Echoes, borrowed shapes and not people; partner is Det. Ines Varga (never culprit); sixth core character is Dr. Wren Castellan, the medical examiner; Canon culprit is Dr. Imogen Lin, hidden by Castellan's shifted time of death; Sublevel Seven stays shut until the Finale; a wrong accusation is permanent; hook is that someone above Lin ordered the figures changed.
+  - Structure call: each suspect's secret is also their possible motive. Innocent, the lie hides only the secret; guilty, the secret is why. One innocent's "keystone" lie shields the culprit by accident, and catching it is Break into Three. This is what lets New Case re-cast the same authored material without mad-libs.
+  - The project brief itself was not rewritten: the Projects tool has no patch, and the addendum (which the brief's readers are told wins) now carries the changes. Folding it into the brief is left for the CP1 brief update.
+- Tests: 152 passed, 0 failed. New static checks: roster complete and consistent with the bible (6 core, 12+ side, schedules, canon truth legal, running game's suspect names unchanged); a backlog item marked `(spec: yes)` must have its file. Proven to bite by breaking `cast.json` three ways.
+- Found: exports do not obviously include `.json` data; added M0-9 `[O-free]`.
+- Next: Build runs take M0-3, then M0-5 or M0-6 (independent), M0-4 after M0-3, M0-8 after M0-3. Next Design run: M1-1 (region and streaming design + core) and specs for M1-3 onward; check the bot's death counts from M0-5 for balance.

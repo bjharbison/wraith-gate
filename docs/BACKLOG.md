@@ -2,18 +2,21 @@
 
 Work top to bottom. Roles: `[F]` Design run (Fable), `[O]` Build run (Opus, needs a spec in `docs/specs/<id>.md`), `[O-free]` Build run, no spec needed. Mark done as `- [x] ... (YYYY-MM-DD, abc1234)`. Rules: `docs/RUN_RULES.md`. Design: `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`.
 
+An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. M1-6 and M1-7 are specced early because they do not depend on the region work; Build runs still finish M0 first.
+
 The Design run keeps at least six `[O]` items specced ahead at all times; writing those specs is part of every Design run and comes before its own `[F]` item when the buffer is low.
 
 ## M0 Foundations
 
-- [ ] M0-1 [F] Write specs for M0-3 to M0-8. Update `docs/ARCHITECTURE.md` and `CLAUDE.md` for the v2 design (asset table rule, run rules pointer). Update the project brief if the Projects tool is available.
-- [ ] M0-2 [F] Story bible: `docs/story/BIBLE.md`. Core cast of 6 with voice, secret, lie and want; the 15 beats for the Canon Case; the fact vocabulary the generator uses; side-cast roster of 12+ with routines.
-- [ ] M0-3 [O] Asset table (`assets/asset_table.gd`) and material library (`assets/materials/`), plus the test that fails on asset paths outside them. Move existing primitives behind the table.
-- [ ] M0-4 [O] Import the first CC0 kits (city, sci-fi base, characters), verify licenses, fill `assets/LICENSES.md`. Screenshot a kit showcase fixture.
-- [ ] M0-5 [O] Bot player v1 from `tools/demo_pilot.gd`: goal planner for move/fight/collect, replay record and `--replay=FILE`, headless `--bot` mode that exits non-zero on a stall.
-- [ ] M0-6 [O] Save v2 scaffold and migration v1 -> v2; `GENERATION_VERSION` 2 behind a flag until M2.
+- [x] M0-1 [F] Write specs for M0-3 to M0-8. Update `docs/ARCHITECTURE.md` and `CLAUDE.md` for the v2 design (asset table rule, run rules pointer). Update the project brief if the Projects tool is available. (2026-12-03, dab059b)
+- [x] M0-2 [F] Story bible: `docs/story/BIBLE.md`. Core cast of 6 with voice, secret, lie and want; the 15 beats for the Canon Case; the fact vocabulary the generator uses; side-cast roster of 12+ with routines. (2026-12-03, dab059b; roster data in `story/data/cast.json`)
+- [ ] M0-3 [O] Asset table (`assets/asset_table.gd`) and material library (`assets/materials/`), plus the test that fails on asset paths outside them. Move existing primitives behind the table. (spec: yes)
+- [ ] M0-4 [O] Import the first CC0 kits (city, sci-fi base, characters), verify licenses, fill `assets/LICENSES.md`. Screenshot a kit showcase fixture. (spec: yes)
+- [ ] M0-5 [O] Bot player v1 from `tools/demo_pilot.gd`: goal planner for move/fight/collect, replay record and `--replay=FILE`, headless `--bot` mode that exits non-zero on a stall. (spec: yes)
+- [ ] M0-6 [O] Save v2 scaffold and migration v1 -> v2; `GENERATION_VERSION` 2 behind a flag until M2. (spec: yes)
 - [x] M0-7 [O-free] Export presets for Windows and Linux, `docs/INSTALL.md` (PC and Steam Deck as non-Steam game), controller-first input audit at 1280x800. (2026-12-02, 73412cb)
-- [ ] M0-8 [O] Quality presets as data (Deck, PC) with a settings menu entry.
+- [ ] M0-9 [O-free] Exports must carry story data: add `*.json` under `story/` to the include filter of both presets in `export_presets.cfg`, and a static check that fails if a preset would leave `story/data/cast.json` out. Smoke-test that an exported build can read it. (found 2026-12-03)
+- [ ] M0-8 [O] Quality presets as data (Deck, PC) with a settings menu entry. (spec: yes)
 
 ## M1 The region (checkpoint CP1)
 
@@ -22,8 +25,8 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [ ] M1-3 [O] Build Precinct Row and Neon Arcade from kit pieces with seeded dressing.
 - [ ] M1-4 [O] Build Helix Plaza, the Stacks and Canal Edge.
 - [ ] M1-5 [F] Shader set: wet street with puddle mask and rain ripples, triplanar grime, emissive signage with flicker, fog cards, light shafts, city-depth backdrop.
-- [ ] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data.
-- [ ] M1-7 [O] Particles and feedback: rain, steam, sparks, muzzle flash, katana trail, hit flash, knockback.
+- [ ] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data. (spec: yes)
+- [ ] M1-7 [O] Particles and feedback: rain, steam, sparks, muzzle flash, katana trail, hit flash, knockback. (spec: yes)
 - [ ] M1-8 [O] Encounters across the region: finite rosters per zone, per-zone defeated ledger, safe-opening and reachability tests at region scale.
 - [ ] M1-9 [O] Interiors framework and Clay's precinct office.
 - [ ] M1-10 [O-free] Performance pass: AI tiering, pooling, draw-call and light budgets per zone; record numbers in `docs/PERF.md`.
