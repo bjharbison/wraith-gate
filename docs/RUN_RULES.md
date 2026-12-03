@@ -12,7 +12,7 @@ These runs are unattended. Nobody is watching. Never ask a question: take the mo
 
 ## Picking work
 
-- Take the top item in `docs/BACKLOG.md` that is not done, not blocked, and matches the run's role: `[F]` for the Design run, `[O]` for Build runs. A Build run may only take an `[O]` item whose spec exists in `docs/specs/`. If none is ready, a Build run takes the top `[O-free]` item (needs no spec) or improves test coverage and says so.
+- Take the top item in `docs/BACKLOG.md` that is not done, not blocked, and matches the run's role: `[F]` for the Design run, `[O]` for Build runs. A Build run may only take an `[O]` item whose spec exists in `docs/specs/`. If none is ready, a Build run takes the top `[O-free]` item (needs no spec) in the earliest milestone that still has open items; if there is none, it adds test coverage for existing code and says so. It never jumps ahead to a later milestone.
 - One item finished and tested beats three started. Stop starting new items when roughly two thirds of the session's budget is used.
 - If an item proves much larger than written, split it in the backlog and do the first part.
 
