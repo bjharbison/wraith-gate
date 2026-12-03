@@ -55,7 +55,13 @@ Signals flow one way, simulation to presentation: `impact`, `player_hurt`, `play
 
 ## Saves
 
-`user://wraith_gate_save.json`. Written to a `.tmp` file, then renamed into place. The 3D line restarts at `save_version` 1; migrations chain one step at a time in `SaveStore.migrate()`.
+`user://wraith_gate_save.json`, `save_version` 2 (M0-6). Written to a `.tmp` file, then renamed into place. Migrations chain one step at a time in `SaveStore.migrate()`; v1 (the slice) becomes v2 through `_migrate_1_to_2`.
+
+v2 shape: `seed`, `generation_version`, `mode` (`canon` or `new`), `playtime_ticks`, `player` (with `zone` and `level_choices`), `zones.<id>` (`visited`, its own `defeated` ledger and live `enemies` snapshot; enemy ids are unique per zone), `story` (`collected`, `beat`, `facts`, `flags`, `board`, `interviews`, `accused`), `quests`, `city` (`turn`, `accum`, `districts`, `characters`). Later items add keys with safe defaults instead of bumping the version. `SaveStore.pack()` starts from the previously loaded payload, so other zones, quests and keys this build does not know survive a save. `SaveStore.combat_view()` adapts one zone back to the dictionary `CombatSystem.apply_save()` reads (M1-8 retires the adapter).
+
+- Reading an older file copies it once to `wraith_gate_save.v<old>.bak.json`; the migrated data reaches disk with the next normal save.
+- A save from a newer build (`save_version` above this build's, or a generation version it does not know) is refused with a toast and the file is never touched.
+- The generation version travels with the save: `--gen=2` starts a new game on generator 2 (same roll on its own stream until M2-1), and a v1 save always regenerates with generator 1.
 
 Load order: regenerate the seeded world, then overlay the save. The defeated ledger marks enemies dead with `rewarded = true` (no posthumous XP), the live snapshot restores HP, position and aggro, and positions inside walls fall back to spawn.
 

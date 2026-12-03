@@ -4,7 +4,9 @@ extends Node
 ## version. LLMs never touch anything here; they only decorate the facts.
 ## Autoload name: Story.
 
-const GENERATION_VERSION := 1
+const GENERATION_VERSION_STABLE := 1
+const GENERATION_VERSION_NEXT := 2
+const GENERATION_VERSION := GENERATION_VERSION_STABLE  # kept so existing callers compile
 
 const SUSPECTS := [
 	{"id": "kade", "name": "Marcus Kade", "role": "Helix security chief"},
@@ -19,16 +21,37 @@ signal evidence_collected(evidence_id: String)
 signal case_file_complete
 
 var seed_text := ""
+var generation_version := GENERATION_VERSION_STABLE
 var rng := RandomNumberGenerator.new()
 var murderer := ""
 var motive := ""
 var evidence: Array = []  # [{id, kind, cell:[x,y], points_to, collected}]
 
 
-func generate(seed: String, district: Dictionary) -> void:
+static func is_known_version(version: int) -> bool:
+	return version == GENERATION_VERSION_STABLE or version == GENERATION_VERSION_NEXT
+
+
+## The stream is seeded from seed + version, so a save always regenerates
+## the world it was made in. Version 2 is behind --gen=2 until M2-1.
+func generate(seed: String, district: Dictionary, version: int = GENERATION_VERSION_STABLE) -> void:
+	if not is_known_version(version):
+		push_warning("StoryDirector: unknown generation version %d; using %d." % [version, GENERATION_VERSION_STABLE])
+		version = GENERATION_VERSION_STABLE
 	seed_text = seed
+	generation_version = version
 	rng = RandomNumberGenerator.new()
-	rng.seed = hash("%s::story::v%d" % [seed, GENERATION_VERSION])
+	rng.seed = hash("%s::story::v%d" % [seed, version])
+	match version:
+		GENERATION_VERSION_NEXT:
+			# M2-1 replaces this branch with the beat-sheet generator. Until then
+			# version 2 runs the version 1 roll on its own stream.
+			_roll_v1(district)
+		_:
+			_roll_v1(district)
+
+
+func _roll_v1(district: Dictionary) -> void:
 	murderer = SUSPECTS[rng.randi_range(0, SUSPECTS.size() - 1)]["id"]
 	motive = MOTIVES[rng.randi_range(0, MOTIVES.size() - 1)]
 	var sites: Array = district["evidence_candidates"].duplicate()

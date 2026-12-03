@@ -28,6 +28,9 @@ func _init() -> void:
 		"test_replay_codec_roundtrip", "test_bot_finishes_default_seed", "test_bot_finishes_ten_seeds",
 		"test_bot_is_deterministic", "test_replay_reproduces_run", "test_bot_reports_stall",
 		"test_bot_reports_blocked", "test_bot_death_keeps_ledger", "test_bot_never_strikes_passive",
+		"test_migrate_v1_to_v2", "test_migrate_is_idempotent", "test_v1_save_loads_with_ledger",
+		"test_save_v2_roundtrip", "test_pack_preserves_unknown_keys", "test_newer_save_refused",
+		"test_backup_written_on_migration", "test_generation_version_flag",
 	]
 	for t in tests:
 		_current = t
@@ -314,13 +317,14 @@ func test_save_roundtrip_ledger() -> void:
 	story.collect("ev_1")
 	var store := SaveStore.new()
 	store.save_path = "user://test_save.json"
-	var payload := {"seed": SEED, "combat": c.to_save(), "story": story.to_save()}
+	var payload := SaveStore.pack(SEED, story.generation_version, "new", 0, SaveStore.DEFAULT_ZONE,
+		c.to_save(), story.to_save(), {})
 	check(store.write(payload), "save writes")
 	var data := store.read()
 	check(int(data.get("save_version", 0)) == SaveStore.SAVE_VERSION, "version stamped")
 	var w2 := make_world()
 	var c2: CombatSystem = w2["combat"]
-	c2.apply_save(data["combat"])
+	c2.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
 	w2["story"].apply_save(data["story"])
 	var e2 = null
 	for x in c2.enemies:
@@ -332,6 +336,7 @@ func test_save_roundtrip_ledger() -> void:
 	check(w2["story"].collected_count() == 1, "collected evidence round-trips")
 	check(not FileAccess.file_exists("user://test_save.json.tmp"), "temp file swapped away")
 	store.delete()
+	store.free()
 
 
 func test_save_rejects_wall_positions() -> void:
@@ -761,3 +766,184 @@ func test_bot_never_strikes_passive() -> void:
 	w["combat"].step({})
 	check(bot.goal()["kind"] == "fight", "once it turns aggro it is")
 	w["story"].free()
+
+
+# --- save v2 (M0-6) --------------------------------------------------------------
+
+const V1_FIXTURE := "res://tests/fixtures/save_v1.json"
+
+
+func _v1() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(V1_FIXTURE))
+
+
+func _sorted_json(v) -> String:
+	return JSON.stringify(v, "", true)
+
+
+func _remove(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_migrate_v1_to_v2() -> void:
+	var v1 := _v1()
+	var store := SaveStore.new()
+	var v2 := store.migrate(v1.duplicate(true))
+	check(int(v2.get("save_version", 0)) == 2, "migrated to version 2")
+	check(v2["player"]["zone"] == "downtown", "player has a zone")
+	check(v2["player"]["xp"] == v1["combat"]["player"]["xp"], "xp carried")
+	check(v2["player"]["credits"] == v1["combat"]["player"]["credits"], "credits carried")
+	check(v2["player"]["pos"] == v1["combat"]["player"]["pos"], "position carried")
+	check(v2["player"]["level_choices"] == [], "level choices default empty")
+	check(v2["zones"]["downtown"]["defeated"] == v1["combat"]["defeated"], "ledger carried, same order")
+	check(v2["zones"]["downtown"]["visited"] == true, "downtown visited")
+	check(v2["zones"]["downtown"]["enemies"].size() == v1["combat"]["enemies"].size(), "snapshot carried")
+	check(v2["story"]["collected"] == ["ev_1"], "collected carried")
+	check(int(v2["story"]["beat"]) == 0 and v2["story"]["accused"] == "", "story defaults")
+	check(v2["story"]["board"] == {"links": []} and v2["story"]["facts"] == [], "board and facts defaults")
+	check(v2["mode"] == "new" and int(v2["playtime_ticks"]) == 0, "mode and playtime defaults")
+	check(v2["quests"] == {} and v2["city"]["characters"] == {}, "quests and city characters defaults")
+	check(v2["city"]["districts"] == v1["city"]["districts"], "city districts carried")
+	check(v2["seed"] == v1["seed"] and int(v2["generation_version"]) == 1, "seed and generation kept")
+	check(not v2.has("combat"), "no top-level combat key remains")
+	var bare := store.migrate({"save_version": 1, "seed": "S"})
+	check(int(bare["save_version"]) == 2 and bare["zones"]["downtown"]["defeated"] == [], "a v1 file with no combat migrates")
+	check(int(bare["generation_version"]) == 1, "missing generation version becomes 1")
+	store.free()
+
+
+func test_migrate_is_idempotent() -> void:
+	var store := SaveStore.new()
+	var once := store.migrate(_v1())
+	var twice := store.migrate(once.duplicate(true))
+	check(_sorted_json(once) == _sorted_json(twice), "migrating v2 again changes nothing")
+	store.free()
+
+
+func test_v1_save_loads_with_ledger() -> void:
+	var v1 := _v1()
+	var store := SaveStore.new()
+	var data := store.migrate(v1.duplicate(true))
+	store.free()
+	var w := make_world(String(data["seed"]))
+	var c: CombatSystem = w["combat"]
+	c.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
+	w["story"].apply_save(data["story"])
+	var dead := 0
+	for e in c.enemies:
+		if v1["combat"]["defeated"].has(e["id"]):
+			check(not e["alive"] and e["rewarded"], "%s stays dead and paid" % e["id"])
+			dead += 1
+	check(dead == 2, "both ledgered enemies found")
+	check(c.player["xp"] == int(v1["combat"]["player"]["xp"]), "xp matches the v1 save")
+	check(c.player["pos"] == Vector2(17.5, 14.5), "Clay stands where the v1 save put him")
+	check(w["story"].to_save()["collected"] == ["ev_1"], "collected evidence restored")
+
+
+func test_save_v2_roundtrip() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var story: StoryDirector = w["story"]
+	c._defeat(c.enemies[2])
+	c._defeat(c.enemies[5])
+	story.collect("ev_0")
+	var store := SaveStore.new()
+	store.save_path = "user://test_save_v2.json"
+	var payload := SaveStore.pack(SEED, story.generation_version, "new", 1234, SaveStore.DEFAULT_ZONE,
+		c.to_save(), story.to_save(), {"turn": 3, "accum": 1.5, "districts": {}})
+	check(store.write(payload), "v2 save writes")
+	var data := store.read()
+	check(int(data.get("save_version", 0)) == 2 and store.last_error() == "", "reads back as v2")
+	check(int(data["playtime_ticks"]) == 1234 and int(data["city"]["turn"]) == 3, "playtime and city kept")
+	var w2 := make_world()
+	var c2: CombatSystem = w2["combat"]
+	c2.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
+	w2["story"].apply_save(data["story"])
+	check(c2.defeated == c.defeated, "same ledger")
+	check(not c2.enemies[2]["alive"] and c2.enemies[2]["rewarded"], "ledgered enemy dead and paid")
+	check(c2.player["xp"] == c.player["xp"], "same xp")
+	check(w2["story"].to_save()["collected"] == ["ev_0"], "same evidence")
+	store.delete()
+	store.free()
+
+
+func test_pack_preserves_unknown_keys() -> void:
+	var previous := SaveStore.empty_v2(SEED, 1, "new")
+	previous["zones"]["stacks"] = {"visited": true, "defeated": ["x"], "enemies": []}
+	previous["quests"]["q1"] = {"state": "open"}
+	previous["future_key"] = {"kept": true}
+	previous["story"]["beat"] = 4
+	var w := make_world()
+	var out := SaveStore.pack(SEED, 1, "new", 10, SaveStore.DEFAULT_ZONE,
+		w["combat"].to_save(), w["story"].to_save(), {}, previous)
+	check(out["zones"].has("stacks") and out["zones"]["stacks"]["defeated"] == ["x"], "other zone's ledger survives")
+	check(out["quests"].get("q1", {}) == {"state": "open"}, "quests survive")
+	check(out.get("future_key", {}) == {"kept": true}, "unknown top-level key survives")
+	check(int(out["story"]["beat"]) == 4, "story keys beyond collected survive")
+	check(out["zones"]["downtown"]["defeated"] == [], "current zone overwritten from the live world")
+	check(not previous["zones"].has("downtown") or previous["zones"]["downtown"]["defeated"] == [], "previous not mutated into")
+
+
+func test_newer_save_refused() -> void:
+	var path := "user://test_save_newer.json"
+	var text := '{"save_version": 99, "seed": "FUTURE", "mystery": [1, 2, 3]}'
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+	var store := SaveStore.new()
+	store.save_path = path
+	check(store.read().is_empty(), "a newer save reads as {}")
+	check(store.last_error() == "newer_save", "last_error names it")
+	check(FileAccess.get_file_as_string(path) == text, "the file on disk is untouched")
+	check(store.migrate({"save_version": 99}).is_empty(), "migrate refuses newer data too")
+	_remove(path)
+	store.free()
+
+
+func test_backup_written_on_migration() -> void:
+	var path := "user://test_save_mig.json"
+	var bak := "user://test_save_mig.v1.bak.json"
+	_remove(bak)
+	var text := FileAccess.get_file_as_string(V1_FIXTURE)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+	var store := SaveStore.new()
+	store.save_path = path
+	var data := store.read()
+	check(int(data.get("save_version", 0)) == 2, "old file migrates on read")
+	check(FileAccess.file_exists(bak), "backup written beside the save")
+	check(FileAccess.get_file_as_string(bak) == text, "backup holds the original text")
+	check(FileAccess.get_file_as_string(path) == text, "the save itself is only rewritten by the next save")
+	_remove(path)
+	_remove(bak)
+	store.free()
+
+
+func test_generation_version_flag() -> void:
+	var a := StoryDirector.new()
+	a.generate(SEED, DistrictData.DOWNTOWN)
+	var manual := RandomNumberGenerator.new()
+	manual.seed = hash("%s::story::v1" % SEED)
+	var expect_murderer: String = StoryDirector.SUSPECTS[manual.randi_range(0, StoryDirector.SUSPECTS.size() - 1)]["id"]
+	check(a.murderer == expect_murderer, "default generation still rolls on the v1 stream")
+	check(a.generation_version == 1, "default generation version is 1")
+	var b := StoryDirector.new()
+	var c := StoryDirector.new()
+	b.generate(SEED, DistrictData.DOWNTOWN, 2)
+	c.generate(SEED, DistrictData.DOWNTOWN, 2)
+	check(b.generation_version == 2, "version 2 recorded")
+	check(b.murderer == c.murderer and JSON.stringify(b.evidence) == JSON.stringify(c.evidence), "version 2 is deterministic")
+	var differs := false
+	for i in 20:
+		a.generate("GV-%d" % i, DistrictData.DOWNTOWN, 1)
+		b.generate("GV-%d" % i, DistrictData.DOWNTOWN, 2)
+		if a.murderer != b.murderer or a.motive != b.motive or JSON.stringify(a.evidence) != JSON.stringify(b.evidence):
+			differs = true
+	check(differs, "versions 1 and 2 use different streams")
+	check(StoryDirector.is_known_version(1) and StoryDirector.is_known_version(2), "1 and 2 known")
+	check(not StoryDirector.is_known_version(3), "3 unknown")
+	a.free()
+	b.free()
+	c.free()

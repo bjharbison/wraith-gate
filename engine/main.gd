@@ -6,6 +6,7 @@ extends Node3D
 ## Command-line (after `--`):
 ##   --seed=TEXT          world seed (default HELIX-ALPHA-2049)
 ##   --load               continue from the save file
+##   --gen=N              story generation version for a new game (1 default, 2 next)
 ##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion | demo
 ##                        | kits[:<category>] (kit showcase: building, prop, industrial, ...)
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
@@ -39,6 +40,8 @@ var _capture_index := 0
 var _capture_total := 240
 var _pilot: DemoPilot
 var _bot: BotRunner
+var playtime_ticks := 0
+var _last_save := {}  # the payload last loaded or saved; pack() keeps what it does not own
 
 
 func _ready() -> void:
@@ -53,7 +56,7 @@ func _ready() -> void:
 	Story.evidence_collected.connect(_on_evidence)
 	Story.case_file_complete.connect(_on_case_complete)
 	City.city_event.connect(func(text): hud.toast(text))
-	new_game(seed_text)
+	new_game(seed_text, int(_args.get("gen", StoryDirector.GENERATION_VERSION_STABLE)))
 	if _args.has("load"):
 		load_game()
 	_apply_fixture(String(_args.get("fixture", "")))
@@ -76,10 +79,12 @@ func get_story() -> StoryDirector:
 	return Story
 
 
-func new_game(seed: String) -> void:
+func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STABLE) -> void:
 	seed_text = seed
+	playtime_ticks = 0
+	_last_save = {}
 	grid.build(district)
-	Story.generate(seed, district)
+	Story.generate(seed, district, version)
 	City.setup(seed)
 	combat = CombatSystem.new()
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
@@ -102,26 +107,32 @@ func new_game(seed: String) -> void:
 
 
 func save_game() -> void:
-	var ok := SaveSystem.write({
-		"seed": seed_text,
-		"generation_version": StoryDirector.GENERATION_VERSION,
-		"combat": combat.to_save(),
-		"story": Story.to_save(),
-		"city": City.to_save(),
-	})
+	var payload := SaveStore.pack(seed_text, Story.generation_version, "new", playtime_ticks,
+		SaveStore.DEFAULT_ZONE, combat.to_save(), Story.to_save(), City.to_save(), _last_save)
+	var ok := SaveSystem.write(payload)
+	if ok:
+		_last_save = payload
 	hud.toast("Case file saved." if ok else "Save failed.")
 
 
 func load_game() -> void:
 	var data := SaveSystem.read()
 	if data.is_empty():
-		hud.toast("No save on file.")
+		var newer := SaveSystem.last_error() == "newer_save"
+		hud.toast("Save is from a newer build." if newer else "No save on file.")
+		return
+	var gen := int(data.get("generation_version", StoryDirector.GENERATION_VERSION_STABLE))
+	if not StoryDirector.is_known_version(gen):
+		# Regenerating another world under this ledger would clear the wrong enemies.
+		hud.toast("Save is from a newer build.")
 		return
 	# Seeded world first, then the save overlays it (ledger, snapshot, story).
-	new_game(String(data.get("seed", DEFAULT_SEED)))
-	combat.apply_save(data.get("combat", {}))
+	new_game(String(data.get("seed", DEFAULT_SEED)), gen)
+	combat.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
 	Story.apply_save(data.get("story", {}))
 	City.apply_save(data.get("city", {}))
+	playtime_ticks = int(data.get("playtime_ticks", 0))
+	_last_save = data
 	rig.snap_to_target()
 	hud.toast("Case file loaded.")
 
@@ -132,6 +143,7 @@ func _physics_process(_delta: float) -> void:
 	if paused or downed or _shot_path != "" or _capture_dir != "":
 		return
 	if _bot:
+		playtime_ticks += 1
 		var r := _bot.tick()
 		City.advance(DT)
 		if r != "":
@@ -143,6 +155,7 @@ func _physics_process(_delta: float) -> void:
 			paused = true
 		return
 	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	playtime_ticks += 1
 	combat.step({
 		"move": Iso.screen_to_tile_dir(stick, rig.yaw_deg),
 		"attack": Input.is_action_just_pressed("attack"),
@@ -156,7 +169,7 @@ func _physics_process(_delta: float) -> void:
 ## --bot / --replay. Headless: a private world, one line, exit code. With a
 ## window: a runner drives the live world so a person can watch.
 func _start_bot() -> void:
-	var opts := {"clear_all": _args.has("bot-clear")}
+	var opts := {"clear_all": _args.has("bot-clear"), "generation_version": Story.generation_version}
 	if _args.has("bot-ticks"):
 		opts["max_ticks"] = int(_args["bot-ticks"])
 	var replay := {}
@@ -168,7 +181,7 @@ func _start_bot() -> void:
 				get_tree().quit(5)
 			return
 		opts["replay"] = replay
-		new_game(String(replay.get("seed", seed_text)))
+		new_game(String(replay.get("seed", seed_text)), int(replay.get("generation_version", StoryDirector.GENERATION_VERSION_STABLE)))
 	if DisplayServer.get_name() == "headless":
 		var res := BotRunner.run_headless(seed_text, opts)
 		print(_bot_line(res))
@@ -257,7 +270,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if SaveSystem.has_save():
 					load_game()
 				elif action == "restart":
-					new_game(seed_text)
+					new_game(seed_text, Story.generation_version)
 				else:
 					hud.toast("No save on file.")
 				return

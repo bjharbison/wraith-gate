@@ -5,13 +5,21 @@ extends Node
 ##
 ## Version line: the 3D rewrite restarts at v1. Add migrations as
 ## _migrate_<n>_to_<n+1>() and list them in migrate(); never jump versions.
+##
+## v2 is the frame for all of v0.1: player, zones.<id> (each with its own
+## defeated ledger and live snapshot), story, quests, city. Later items add
+## keys with safe defaults instead of bumping the version. A save from a newer
+## build is refused and never touched. Reading an older file copies it once to
+## <name>.v<old>.bak.json; the migrated data is written by the next save.
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
+const DEFAULT_ZONE := "downtown"
 
 signal saved
 signal loaded(data: Dictionary)
 
 var save_path := "user://wraith_gate_save.json"
+var _last_error := ""
 
 
 func has_save() -> bool:
@@ -41,19 +49,49 @@ func write(data: Dictionary) -> bool:
 
 
 func read() -> Dictionary:
+	_last_error = ""
 	if not has_save():
 		return {}
 	var f := FileAccess.open(save_path, FileAccess.READ)
 	if f == null:
+		_last_error = "unreadable"
 		return {}
-	var parsed = JSON.parse_string(f.get_as_text())
+	var text := f.get_as_text()
 	f.close()
+	var parsed = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		push_error("Wraith Gate: save unreadable; ignoring it.")
+		_last_error = "unreadable"
 		return {}
+	var old := int(parsed.get("save_version", 1))
 	var data: Dictionary = migrate(parsed)
+	if data.is_empty():
+		return {}  # newer build: refused, file left as it is
+	if old < SAVE_VERSION:
+		_write_backup(text, old)
 	loaded.emit(data)
 	return data
+
+
+## "", "newer_save" or "unreadable", for the last read() or migrate().
+func last_error() -> String:
+	return _last_error
+
+
+func backup_path(old_version: int) -> String:
+	return "%s.v%d.bak.json" % [save_path.get_basename(), old_version]
+
+
+func _write_backup(text: String, old_version: int) -> void:
+	var path := backup_path(old_version)
+	if FileAccess.file_exists(path):
+		return  # once: the first backup is the original
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_warning("Wraith Gate: could not write save backup %s." % path)
+		return
+	f.store_string(text)
+	f.close()
 
 
 func delete() -> void:
@@ -61,10 +99,115 @@ func delete() -> void:
 		DirAccess.open(save_path.get_base_dir()).remove(save_path.get_file())
 
 
+## Chains migrations one step at a time. Returns {} (and sets last_error to
+## "newer_save") for a save from a newer build. Idempotent on current data.
 func migrate(data: Dictionary) -> Dictionary:
 	var v := int(data.get("save_version", 1))
-	# Chain step by step as versions are added, e.g.
-	# if v < 2: data = _migrate_1_to_2(data)
 	if v > SAVE_VERSION:
-		push_warning("Wraith Gate: save is from a newer build (v%d)." % v)
+		push_warning("Wraith Gate: save is from a newer build (v%d); not loading it." % v)
+		_last_error = "newer_save"
+		return {}
+	if v < 2:
+		data = _migrate_1_to_2(data)
 	return data
+
+
+static func _migrate_1_to_2(data: Dictionary) -> Dictionary:
+	var gen := int(data.get("generation_version", 1))
+	var out := empty_v2(String(data.get("seed", "")), gen, "new")
+	var combat: Dictionary = data.get("combat", {})
+	var player: Dictionary = out["player"]
+	for k in combat.get("player", {}).keys():
+		player[k] = combat["player"][k]
+	player["zone"] = DEFAULT_ZONE
+	player["level_choices"] = []
+	var zone: Dictionary = out["zones"][DEFAULT_ZONE]
+	zone["defeated"] = combat.get("defeated", []).duplicate()
+	zone["enemies"] = combat.get("enemies", []).duplicate(true)
+	var story: Dictionary = out["story"]
+	for k in data.get("story", {}).keys():
+		story[k] = data["story"][k]
+	var city: Dictionary = out["city"]
+	for k in data.get("city", {}).keys():
+		city[k] = data["city"][k]
+	# Keys v1 did not know about are carried, so nothing is ever dropped.
+	for k in data.keys():
+		if not out.has(k) and not k in ["combat", "save_version"]:
+			out[k] = data[k]
+	out["save_version"] = 2
+	return out
+
+
+static func empty_v2(seed: String, generation_version: int, mode: String) -> Dictionary:
+	return {
+		"save_version": SAVE_VERSION,
+		"seed": seed,
+		"generation_version": generation_version,
+		"mode": mode,
+		"playtime_ticks": 0,
+		"player": {"zone": DEFAULT_ZONE, "level_choices": []},
+		"zones": {DEFAULT_ZONE: {"visited": true, "defeated": [], "enemies": []}},
+		"story": {
+			"collected": [], "beat": 0, "facts": [], "flags": {},
+			"board": {"links": []}, "interviews": {}, "accused": "",
+		},
+		"quests": {},
+		"city": {"turn": 0, "accum": 0.0, "districts": {}, "characters": {}},
+	}
+
+
+## Builds a v2 payload from what the systems hand out today. Starts from a
+## copy of previous when it is v2, so other zones, quests and keys this build
+## does not know survive a save.
+static func pack(seed: String, generation_version: int, mode: String, playtime_ticks: int,
+		zone_id: String, combat_save: Dictionary, story_save: Dictionary,
+		city_save: Dictionary, previous: Dictionary = {}) -> Dictionary:
+	var out: Dictionary
+	if int(previous.get("save_version", 0)) == SAVE_VERSION:
+		out = previous.duplicate(true)
+		var base := empty_v2(seed, generation_version, mode)
+		for k in base.keys():
+			if typeof(out.get(k)) != typeof(base[k]):
+				out[k] = base[k]
+		for section in ["story", "city"]:
+			for k in base[section].keys():
+				if not out[section].has(k):
+					out[section][k] = base[section][k]
+	else:
+		out = empty_v2(seed, generation_version, mode)
+	out["save_version"] = SAVE_VERSION
+	out["seed"] = seed
+	out["generation_version"] = generation_version
+	out["mode"] = mode
+	out["playtime_ticks"] = playtime_ticks
+	var player: Dictionary = combat_save.get("player", {}).duplicate(true)
+	var prev_player: Dictionary = out.get("player", {})
+	player["zone"] = zone_id
+	player["level_choices"] = prev_player.get("level_choices", []).duplicate(true)
+	for k in prev_player.keys():
+		if not player.has(k):
+			player[k] = prev_player[k]
+	out["player"] = player
+	var zone: Dictionary = out["zones"].get(zone_id, {}).duplicate(true)
+	zone["visited"] = true
+	zone["defeated"] = combat_save.get("defeated", []).duplicate()
+	zone["enemies"] = combat_save.get("enemies", []).duplicate(true)
+	out["zones"][zone_id] = zone
+	out["story"]["collected"] = story_save.get("collected", []).duplicate()
+	for k in ["turn", "accum", "districts"]:
+		if city_save.has(k):
+			out["city"][k] = city_save[k] if typeof(city_save[k]) != TYPE_DICTIONARY else city_save[k].duplicate(true)
+	return out
+
+
+## The inverse for one zone: the dictionary CombatSystem.apply_save() reads.
+static func combat_view(data: Dictionary, zone_id: String) -> Dictionary:
+	var zone: Dictionary = data.get("zones", {}).get(zone_id, {})
+	var player: Dictionary = data.get("player", {}).duplicate(true)
+	if String(player.get("zone", zone_id)) != zone_id:
+		player = {}  # Clay is elsewhere; keep spawn for this zone
+	return {
+		"player": player,
+		"defeated": zone.get("defeated", []).duplicate(),
+		"enemies": zone.get("enemies", []).duplicate(true),
+	}

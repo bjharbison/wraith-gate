@@ -63,8 +63,9 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	var district: Dictionary = DistrictData.DOWNTOWN
 	var grid := WorldGrid.new()
 	grid.build(district)
+	var gen := int(replay.get("generation_version", o.get("generation_version", StoryDirector.GENERATION_VERSION_STABLE)))
 	var story := StoryDirector.new()
-	story.generate(seed, district)
+	story.generate(seed, district, gen)
 	var combat := CombatSystem.new()
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
 	combat.spawn_roster(story.rng, district["enemy_candidates"])
@@ -176,7 +177,7 @@ func result() -> Dictionary:
 		"replay": {
 			"replay_version": ReplayCodec.REPLAY_VERSION,
 			"seed": seed_text,
-			"generation_version": StoryDirector.GENERATION_VERSION,
+			"generation_version": story.generation_version,
 			"ticks": ticks,
 			"deaths": deaths,
 			"result": _final,
@@ -205,7 +206,7 @@ func _take_checkpoint() -> void:
 ## checkpoint, then a retry starts at full hp. The ledger comes back through
 ## the checkpoint, so cleared stays cleared.
 func _restore() -> void:
-	story.generate(seed_text, district)
+	story.generate(seed_text, district, story.generation_version)
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
 	combat.spawn_roster(story.rng, district["enemy_candidates"])
 	combat.apply_save(_checkpoint["combat"])

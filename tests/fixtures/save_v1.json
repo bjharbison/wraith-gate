@@ -1,0 +1,101 @@
+{
+	"city": {
+		"accum": 0.0,
+		"districts": {
+			"downtown": {
+				"failed": false,
+				"hope": 60.0,
+				"panic": 25.0,
+				"stability": 80.0,
+				"threat": 20.0
+			}
+		},
+		"turn": 0
+	},
+	"combat": {
+		"defeated": [
+			"e00_bruiser",
+			"e04_swarm"
+		],
+		"enemies": [
+			{
+				"aggro": false,
+				"hp": 90.0,
+				"id": "e01_bruiser",
+				"pos": [
+					23.5,
+					22.5
+				]
+			},
+			{
+				"aggro": false,
+				"hp": 45.0,
+				"id": "e02_sniper",
+				"pos": [
+					30.5,
+					22.5
+				]
+			},
+			{
+				"aggro": false,
+				"hp": 45.0,
+				"id": "e03_sniper",
+				"pos": [
+					1.5,
+					14.5
+				]
+			},
+			{
+				"aggro": false,
+				"hp": 25.0,
+				"id": "e05_swarm",
+				"pos": [
+					23.5,
+					5.5
+				]
+			},
+			{
+				"aggro": false,
+				"hp": 25.0,
+				"id": "e06_swarm",
+				"pos": [
+					30.5,
+					4.5
+				]
+			},
+			{
+				"aggro": false,
+				"hp": 40.0,
+				"id": "e07_drifter",
+				"pos": [
+					23.5,
+					14.5
+				]
+			}
+		],
+		"player": {
+			"credits": 19,
+			"damage_taken_mult": 1.0,
+			"facing": [
+				0.0,
+				1.0
+			],
+			"hp": 100.0,
+			"pos": [
+				17.5,
+				14.5
+			],
+			"stamina": 100.0,
+			"weapon": "pulse",
+			"xp": 38
+		}
+	},
+	"generation_version": 1,
+	"save_version": 1,
+	"seed": "HELIX-ALPHA-2049",
+	"story": {
+		"collected": [
+			"ev_1"
+		]
+	}
+}
