@@ -10,8 +10,8 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 
 - [x] M0-1 [F] Write specs for M0-3 to M0-8. Update `docs/ARCHITECTURE.md` and `CLAUDE.md` for the v2 design (asset table rule, run rules pointer). Update the project brief if the Projects tool is available. (2026-12-03, dab059b)
 - [x] M0-2 [F] Story bible: `docs/story/BIBLE.md`. Core cast of 6 with voice, secret, lie and want; the 15 beats for the Canon Case; the fact vocabulary the generator uses; side-cast roster of 12+ with routines. (2026-12-03, dab059b; roster data in `story/data/cast.json`)
-- [ ] M0-3 [O] Asset table (`assets/asset_table.gd`) and material library (`assets/materials/`), plus the test that fails on asset paths outside them. Move existing primitives behind the table. (spec: yes)
-- [ ] M0-4 [O] Import the first CC0 kits (city, sci-fi base, characters), verify licenses, fill `assets/LICENSES.md`. Screenshot a kit showcase fixture. (spec: yes)
+- [x] M0-3 [O] Asset table (`assets/asset_table.gd`) and material library (`assets/materials/`), plus the test that fails on asset paths outside them. Move existing primitives behind the table. (spec: yes) (2026-12-03, dfadd4a)
+- [x] M0-4 [O] Import the first CC0 kits (city, sci-fi base, characters), verify licenses, fill `assets/LICENSES.md`. Screenshot a kit showcase fixture. (spec: yes) (2026-12-03, cc794f5)
 - [ ] M0-5 [O] Bot player v1 from `tools/demo_pilot.gd`: goal planner for move/fight/collect, replay record and `--replay=FILE`, headless `--bot` mode that exits non-zero on a stall. (spec: yes)
 - [ ] M0-6 [O] Save v2 scaffold and migration v1 -> v2; `GENERATION_VERSION` 2 behind a flag until M2. (spec: yes)
 - [x] M0-7 [O-free] Export presets for Windows and Linux, `docs/INSTALL.md` (PC and Steam Deck as non-Steam game), controller-first input audit at 1280x800. (2026-12-02, 73412cb)
@@ -22,7 +22,7 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 
 - [ ] M1-1 [F] Region and zone streaming design + core: `engine/region.gd`, zone data format, adjacency loading, simulation for unloaded zones. Specs for M1-3 to M1-9.
 - [ ] M1-2 [F] Downtown layout: 5 zones (Precinct Row, Neon Arcade, Helix Plaza, the Stacks, Canal Edge) at about 160x120 tiles total, landmarks, sightlines, beat gates, evidence and encounter candidate sites.
-- [ ] M1-3 [O] Build Precinct Row and Neon Arcade from kit pieces with seeded dressing.
+- [ ] M1-3 [O] Build Precinct Row and Neon Arcade from kit pieces with seeded dressing. Note from M0-4: restyled kit materials are shared, so occlusion fade on kit buildings needs per-instance copies (or a fade shader) while faded.
 - [ ] M1-4 [O] Build Helix Plaza, the Stacks and Canal Edge.
 - [ ] M1-5 [F] Shader set: wet street with puddle mask and rain ripples, triplanar grime, emissive signage with flicker, fog cards, light shafts, city-depth backdrop.
 - [ ] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data. (spec: yes)
