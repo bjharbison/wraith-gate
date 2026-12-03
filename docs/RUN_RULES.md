@@ -7,7 +7,7 @@ These runs are unattended. Nobody is watching. Never ask a question: take the mo
 1. Clone `bjharbison/wraith-gate` (push access) and set `git config user.name "Claude"`, `user.email "noreply@anthropic.com"`.
 2. Read, in order: `CLAUDE.md`, `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`, `docs/BACKLOG.md`, the last 6 entries of `docs/RUNLOG.md`, `docs/PLAYTEST_NOTES.md`, then `docs/ARCHITECTURE.md` and `docs/3D_MIGRATION.md`.
 3. Get Godot 4.4.1: download `Godot_v4.4.1-stable_linux.x86_64.zip` from `https://github.com/godotengine/godot/releases/download/4.4.1-stable/`, unzip outside the repo, export `GODOT_BIN`. Only GitHub is reachable from the shell; do not try other hosts, and do not try pip or npm installs.
-4. `git fetch origin` and list remote branches. If an unmerged `run/*` branch exists, finishing or fixing it is the first job, ahead of any new item.
+4. `git fetch origin` and list remote branches. If an unmerged `run/*` branch exists, finishing or fixing it is the first job, ahead of any new item. Exception: a branch whose last commit is less than 3 hours old may belong to a run still in progress; leave it alone and pick a different item.
 5. Run `bash tools/run_tests.sh`. If `main` is red, fixing `main` is the first job.
 
 ## Picking work
@@ -48,4 +48,4 @@ SendUserMessage, under 120 words, phone-friendly: item worked, whether it reache
 
 ## Stop condition
 
-When every item in `docs/BACKLOG.md` is done and section 2 of the design is fully met, the Design run publishes release `v0.1.0`, updates the project brief, calls `list_triggers`, turns off (`update_trigger` with `enabled=false`) the three scheduled tasks whose names start with "Wraith Gate —", and tells Brian. No run deletes a scheduled task.
+When every item in `docs/BACKLOG.md` is done and section 2 of the design is fully met, the Design run publishes release `v0.1.0`, updates the project brief, calls `list_triggers`, turns off (`update_trigger` with `enabled=false`) every scheduled task whose name starts with "Wraith Gate —", and tells Brian. No run deletes a scheduled task.
