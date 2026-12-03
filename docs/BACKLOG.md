@@ -1,0 +1,67 @@
+# Wraith Gate v0.1 backlog
+
+Work top to bottom. Roles: `[F]` Design run (Fable), `[O]` Build run (Opus, needs a spec in `docs/specs/<id>.md`), `[O-free]` Build run, no spec needed. Mark done as `- [x] ... (YYYY-MM-DD, abc1234)`. Rules: `docs/RUN_RULES.md`. Design: `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`.
+
+The Design run keeps at least four `[O]` items specced ahead at all times; writing those specs is part of every Design run and comes before its own `[F]` item when the buffer is low.
+
+## M0 Foundations
+
+- [ ] M0-1 [F] Write specs for M0-3 to M0-8. Update `docs/ARCHITECTURE.md` and `CLAUDE.md` for the v2 design (asset table rule, run rules pointer). Update the project brief if the Projects tool is available.
+- [ ] M0-2 [F] Story bible: `docs/story/BIBLE.md`. Core cast of 6 with voice, secret, lie and want; the 15 beats for the Canon Case; the fact vocabulary the generator uses; side-cast roster of 12+ with routines.
+- [ ] M0-3 [O] Asset table (`assets/asset_table.gd`) and material library (`assets/materials/`), plus the test that fails on asset paths outside them. Move existing primitives behind the table.
+- [ ] M0-4 [O] Import the first CC0 kits (city, sci-fi base, characters), verify licenses, fill `assets/LICENSES.md`. Screenshot a kit showcase fixture.
+- [ ] M0-5 [O] Bot player v1 from `tools/demo_pilot.gd`: goal planner for move/fight/collect, replay record and `--replay=FILE`, headless `--bot` mode that exits non-zero on a stall.
+- [ ] M0-6 [O] Save v2 scaffold and migration v1 -> v2; `GENERATION_VERSION` 2 behind a flag until M2.
+- [ ] M0-7 [O] Export presets for Windows and Linux, `docs/INSTALL.md` (PC and Steam Deck as non-Steam game), controller-first input audit at 1280x800.
+- [ ] M0-8 [O] Quality presets as data (Deck, PC) with a settings menu entry.
+
+## M1 The region (checkpoint CP1)
+
+- [ ] M1-1 [F] Region and zone streaming design + core: `engine/region.gd`, zone data format, adjacency loading, simulation for unloaded zones. Specs for M1-3 to M1-9.
+- [ ] M1-2 [F] Downtown layout: 5 zones (Precinct Row, Neon Arcade, Helix Plaza, the Stacks, Canal Edge) at about 160x120 tiles total, landmarks, sightlines, beat gates, evidence and encounter candidate sites.
+- [ ] M1-3 [O] Build Precinct Row and Neon Arcade from kit pieces with seeded dressing.
+- [ ] M1-4 [O] Build Helix Plaza, the Stacks and Canal Edge.
+- [ ] M1-5 [F] Shader set: wet street with puddle mask and rain ripples, triplanar grime, emissive signage with flicker, fog cards, light shafts, city-depth backdrop.
+- [ ] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data.
+- [ ] M1-7 [O] Particles and feedback: rain, steam, sparks, muzzle flash, katana trail, hit flash, knockback.
+- [ ] M1-8 [O] Encounters across the region: finite rosters per zone, per-zone defeated ledger, safe-opening and reachability tests at region scale.
+- [ ] M1-9 [O] Interiors framework and Clay's precinct office.
+- [ ] M1-10 [O-free] Performance pass: AI tiering, pooling, draw-call and light budgets per zone; record numbers in `docs/PERF.md`.
+- [ ] M1-11 [O-free] Checkpoint CP1 build and release.
+
+## M2 The Canon Case (checkpoint CP2)
+
+- [ ] M2-1 [F] Story Director v2 core: `beat_sheet.gd`, `case_generator.gd`, `case_validator.gd` with the mystery-novel rules as tests. Specs for M2-4 to M2-9.
+- [ ] M2-2 [F] Dialogue system design and schema; write the Canon Case dialogue for the core cast (all 15 beats).
+- [ ] M2-3 [F] Freeze `story/canon_case.json`; write case files, evidence text, journal entries and the epilogues for right and wrong accusations.
+- [ ] M2-4 [O] Dialogue runtime and UI (controller-first), conditions and effects, variant selection from facts.
+- [ ] M2-5 [O] Evidence system v2: five evidence kinds, examine view, links to facts.
+- [ ] M2-6 [O] Investigation Board: place clues, draw links, theory check.
+- [ ] M2-7 [O] Interviews: present evidence, catch a lie, unlock the secret.
+- [ ] M2-8 [O] Accusation flow and consequences; beat gating of zones and quests.
+- [ ] M2-9 [O] Bot player v2: plays dialogue, board and accusation; Canon Case end-to-end test.
+- [ ] M2-10 [O-free] Checkpoint CP2 build and release.
+
+## M3 New Case, city life, the fight (checkpoint CP3)
+
+- [ ] M3-1 [F] New Case generation for the full beat sheet; guilty/innocent dialogue variants for every core character who can be the culprit; 500-seed validation.
+- [ ] M3-2 [F] Side cast: dialogue trees, routines, wants, and reactions for 12+ characters. Specs for M3-4 to M3-10.
+- [ ] M3-3 [F] Quest slate: 6 to 10 quests with stakes and visible outcomes, tied to beats and side characters.
+- [ ] M3-4 [O] Living City v2: schedules across 4 day-parts, panic and hope effects on characters, permanent consequences.
+- [ ] M3-5 [O] Quest runtime, journal and world-state changes.
+- [ ] M3-6 [O] New Game flow: Canon Case or New Case, seed entry and display.
+- [ ] M3-7 [O] Cyberdeck weapon (stun, damage over time, brief turning) with glitch visuals.
+- [ ] M3-8 [O] Level-up choice UI and Character Sheet, clamped modifiers.
+- [ ] M3-9 [O] Helix Sublevel Seven interior and the Aperture Warden boss (420 HP, three 70 HP pylons).
+- [ ] M3-10 [O] One venue interior and the remaining enemy roles (Hacker, Stalker) with tests.
+- [ ] M3-11 [O-free] Bot sweep: Canon Case plus 50 New Case seeds, no dead ends. Checkpoint CP3 build and release.
+
+## M4 Polish and release (checkpoint CP4)
+
+- [ ] M4-1 [F] Read all playtest notes and the run log; write the polish list as new items here. Onboarding and tutorial design.
+- [ ] M4-2 [O] Tutorialized opening, pause and settings menus, accessibility (reduced motion, text size).
+- [ ] M4-3 [O] Audio: CC0 or code-generated ambience, weapon and UI sounds.
+- [ ] M4-4 [O-free] Deck preset tuning from Brian's FPS notes; save/load at every beat test.
+- [ ] M4-5 [F] Writing pass over all text for voice and consistency; art pass over each zone's lighting mood.
+- [ ] M4-6 [O-free] Bug sweep until the bot and tests are clean for three runs in a row.
+- [ ] M4-7 [F] Release `v0.1.0`, update the project brief, turn off the scheduled tasks, tell Brian.
