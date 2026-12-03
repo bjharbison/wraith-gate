@@ -1,0 +1,223 @@
+class_name BotRunner
+extends RefCounted
+## Drives a world with a bot or a replay, one tick at a time. Owns death and
+## retry (restore from an in-memory checkpoint through the real to_save /
+## apply_save path), stall detection and the replay recording.
+## run_headless() builds a private world with no autoloads, so tests and the
+## seed sweep call it directly.
+
+const STALL_TICKS := 1800  # 30 s with no progress
+const MAX_TICKS := 60 * 60 * 10  # 10 minutes of game time
+const MAX_DEATHS := 5
+const EVIDENCE_RADIUS := 0.8  # the pickup rule; main calls collect_nearby too
+const STALL_ESCAPE := 3.0  # tiles from the last reset point that count as progress
+
+## Plays a recorded input list back.
+class ReplaySource:
+	extends RefCounted
+	var _inputs: Array
+	var _i := 0
+
+	func _init(inputs: Array) -> void:
+		_inputs = inputs
+
+	func next_input() -> Dictionary:
+		if _i >= _inputs.size():
+			return {}
+		_i += 1
+		return _inputs[_i - 1]
+
+	func exhausted() -> bool:
+		return _i >= _inputs.size()
+
+
+var seed_text := ""
+var district: Dictionary
+var grid: WorldGrid
+var combat: CombatSystem
+var story: StoryDirector
+var source
+var clear_all := false
+var max_ticks := MAX_TICKS
+var record := true
+var replay_expect := {}
+
+var ticks := 0
+var deaths := 0
+var _inputs: Array = []
+var _checkpoint := {}
+var _cp_counts := [0, 0]  # collected, defeated at the last checkpoint
+var _progress: Array = []
+var _stall_clock := 0
+var _stall_anchor := Vector2.ZERO
+var _final := ""
+var _hash := 0
+
+
+## Builds a private world (no autoloads) and runs to the end.
+static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
+	var o := opts.duplicate()
+	var replay: Dictionary = o.get("replay", {})
+	if not replay.is_empty():
+		seed = String(replay.get("seed", seed))
+	var district: Dictionary = DistrictData.DOWNTOWN
+	var grid := WorldGrid.new()
+	grid.build(district)
+	var story := StoryDirector.new()
+	story.generate(seed, district)
+	var combat := CombatSystem.new()
+	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
+	combat.spawn_roster(story.rng, district["enemy_candidates"])
+	var src
+	if replay.is_empty():
+		src = BotPlayer.new(combat, grid, story, o)
+	else:
+		src = ReplaySource.new(ReplayCodec.decode(replay.get("inputs", [])))
+	var runner := BotRunner.new()
+	runner.attach(seed, district, grid, combat, story, src, o)
+	while runner.tick() == "":
+		pass
+	var r := runner.result()
+	story.free()
+	return r
+
+
+## Drives a world that already exists (main.gd uses this for visible runs).
+func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat: CombatSystem,
+		p_story: StoryDirector, p_source, opts: Dictionary = {}) -> void:
+	seed_text = p_seed
+	district = p_district
+	grid = p_grid
+	combat = p_combat
+	story = p_story
+	source = p_source
+	clear_all = bool(opts.get("clear_all", false))
+	max_ticks = int(opts.get("max_ticks", MAX_TICKS))
+	record = bool(opts.get("record", true))
+	replay_expect = opts.get("replay", {})
+	ticks = 0
+	deaths = 0
+	_inputs = []
+	_final = ""
+	_take_checkpoint()
+	_progress = _progress_now()
+	_stall_clock = 0
+	_stall_anchor = combat.player["pos"]
+
+
+## The single pickup rule: every uncollected evidence within EVIDENCE_RADIUS
+## of Clay's position is collected.
+static func collect_nearby(p_combat: CombatSystem, p_story: StoryDirector) -> void:
+	for e in p_story.evidence:
+		if e["collected"]:
+			continue
+		var c := Vector2i(int(e["cell"][0]), int(e["cell"][1]))
+		if p_combat.player["pos"].distance_to(Iso.cell_center(c)) < EVIDENCE_RADIUS:
+			p_story.collect(e["id"])
+
+
+## "" while running; otherwise the final result string.
+func tick() -> String:
+	if _final != "":
+		return _final
+	var input := ReplayCodec.quantize(source.next_input())
+	if record:
+		_inputs.append(input)
+	combat.step(input)
+	ticks += 1
+	collect_nearby(combat, story)
+
+	if story.collected_count() > _cp_counts[0] or combat.defeated.size() > _cp_counts[1]:
+		_take_checkpoint()
+
+	if combat.player["hp"] <= 0.0:
+		deaths += 1
+		if deaths >= MAX_DEATHS:
+			return _finish("died")
+		_restore()
+
+	var now := _progress_now()
+	if now != _progress or combat.player["pos"].distance_to(_stall_anchor) >= STALL_ESCAPE:
+		_progress = now
+		_stall_clock = 0
+		_stall_anchor = combat.player["pos"]
+	else:
+		_stall_clock += 1
+
+	if source is ReplaySource:
+		if source.exhausted():
+			if state_hash() == int(replay_expect.get("state_hash", -1)):
+				return _finish("done")
+			return _finish("diverged")
+	elif source.has_method("goal"):
+		if source.goal()["kind"] == "blocked":
+			return _finish("blocked")
+		if source.is_done():
+			return _finish("done")
+	if _stall_clock >= STALL_TICKS:
+		return _finish("stall")
+	if ticks >= max_ticks:
+		return _finish("timeout")
+	return ""
+
+
+func result() -> Dictionary:
+	var h := _hash if _final != "" else state_hash()
+	return {
+		"ok": _final == "done",
+		"result": _final,
+		"seed": seed_text,
+		"ticks": ticks,
+		"deaths": deaths,
+		"collected": story.collected_count(),
+		"evidence_total": story.evidence.size(),
+		"defeated": combat.defeated.size(),
+		"state_hash": h,
+		"replay": {
+			"replay_version": ReplayCodec.REPLAY_VERSION,
+			"seed": seed_text,
+			"generation_version": StoryDirector.GENERATION_VERSION,
+			"ticks": ticks,
+			"deaths": deaths,
+			"result": _final,
+			"state_hash": h,
+			"inputs": ReplayCodec.encode(_inputs),
+		},
+	}
+
+
+func state_hash() -> int:
+	return hash(JSON.stringify([combat.to_save(), story.to_save()]))
+
+
+func _finish(r: String) -> String:
+	_final = r
+	_hash = state_hash()
+	return r
+
+
+func _take_checkpoint() -> void:
+	_checkpoint = {"combat": combat.to_save(), "story": story.to_save()}
+	_cp_counts = [story.collected_count(), combat.defeated.size()]
+
+
+## Exactly like loading a save: regenerate the seeded world, overlay the
+## checkpoint, then a retry starts at full hp. The ledger comes back through
+## the checkpoint, so cleared stays cleared.
+func _restore() -> void:
+	story.generate(seed_text, district)
+	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
+	combat.spawn_roster(story.rng, district["enemy_candidates"])
+	combat.apply_save(_checkpoint["combat"])
+	story.apply_save(_checkpoint["story"])
+	combat.player["hp"] = combat.player["max_hp"]
+	if source.has_method("reset"):
+		source.reset()
+
+
+func _progress_now() -> Array:
+	var hp := 0.0
+	for e in combat.enemies:
+		if e["alive"]:
+			hp += e["hp"]
+	return [story.collected_count(), combat.defeated.size(), roundi(hp), deaths]

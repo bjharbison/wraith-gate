@@ -23,7 +23,10 @@ simulation/  living_city.gd         (autoload City)
 ai/          narrative_provider.gd  (autoload Narrative, offline templates)
 ui/          hud.gd
 tests/       validate_project.py (static), headless_tests.gd (behavioural)
-tools/       run_tests.sh
+tools/       run_tests.sh, demo_pilot.gd (README capture)
+             bot_player.gd (goal planner: survive/fight/collect/clear), bot_runner.gd (ticks a
+             world, death retry through to_save/apply_save, stall/blocked detection, recording),
+             replay_codec.gd (quantized inputs, run-length JSON replays); main: --bot, --replay
 ```
 
 ## Layers
@@ -71,7 +74,6 @@ engine/      region.gd, zones          5 streamed zones on one tile grid, interi
 story/       beat_sheet.gd, case_generator.gd, case_validator.gd, canon_case.json              M2-1, M2-3
              data/cast.json            core and side cast roster                               M0-2
              dialogue/*.json           authored dialogue with variant tags                     M2-2
-tools/       bot_player.gd, bot_runner.gd, replay_codec.gd                                     M0-5
 ui/          pause_menu.gd, dialogue, board, journal                                           M0-8, M2
 ```
 

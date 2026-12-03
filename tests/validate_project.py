@@ -23,6 +23,7 @@ REQUIRED = [
     "ui/hud.gd", "tests/headless_tests.gd", "docs/3D_MIGRATION.md",
     "docs/story/BIBLE.md", "story/data/cast.json", "docs/specs/README.md",
     "assets/asset_table.gd", "assets/materials/material_library.gd", "assets/primitives/primitive_kit.gd",
+    "tools/bot_player.gd", "tools/bot_runner.gd", "tools/replay_codec.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 

@@ -26,6 +26,9 @@ godot --path .                          # play
 godot --path . -- --seed=MY-SEED        # another world
 godot --path . -- --load                # continue from save
 godot --path . -- --fixture=combat      # jump to a test state (combat | evidence | lowhp | occlusion)
+godot --path . -- --bot                 # watch the bot player solve the slice (--bot-clear: also clear every hostile)
+godot --headless --path . -- --bot --record=run.json   # play to the end, print a BOT line; exit 0 done, 2 stall/blocked, 3 died, 4 timeout
+godot --headless --path . -- --replay=run.json         # play a recorded run back; exit 5 if it diverges
 ```
 
 Controls (controller first): left stick or D-pad / WASD to move, X or RT / J to attack, A / Space to dash, Y / Q to swap the Pulse Gun and Plasma Katana, bumpers / mouse wheel to zoom, Start / Esc to pause, Back / F5 to save, Start then Back / F9 to load.

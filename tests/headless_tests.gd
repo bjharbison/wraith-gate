@@ -25,6 +25,9 @@ func _init() -> void:
 		"test_hud_hints_fit_1280x800", "test_asset_table_contract", "test_material_library",
 		"test_kit_models_load", "test_kit_scale", "test_character_animations_present",
 		"test_restyle_shares_materials",
+		"test_replay_codec_roundtrip", "test_bot_finishes_default_seed", "test_bot_finishes_ten_seeds",
+		"test_bot_is_deterministic", "test_replay_reproduces_run", "test_bot_reports_stall",
+		"test_bot_reports_blocked", "test_bot_death_keeps_ledger", "test_bot_never_strikes_passive",
 	]
 	for t in tests:
 		_current = t
@@ -603,3 +606,158 @@ func test_restyle_shares_materials() -> void:
 	a.free()
 	b.free()
 	d.free()
+
+
+# --- bot player (M0-5) ---------------------------------------------------------
+
+const BOT_SEEDS := ["BOT-0", "BOT-1", "BOT-2", "BOT-3", "BOT-4", "BOT-5", "BOT-6", "BOT-7", "BOT-8", "BOT-9"]
+
+
+func _bot_line(r: Dictionary) -> String:
+	return "seed=%s result=%s ticks=%d deaths=%d evidence=%d/%d defeated=%d" % [r["seed"], r["result"],
+		r["ticks"], r["deaths"], r["collected"], r["evidence_total"], r["defeated"]]
+
+
+func _attach_runner(w: Dictionary, source, opts: Dictionary = {}) -> BotRunner:
+	var runner := BotRunner.new()
+	runner.attach(SEED, DistrictData.DOWNTOWN, w["grid"], w["combat"], w["story"], source, opts)
+	return runner
+
+
+class _Idle:
+	extends RefCounted
+	func next_input() -> Dictionary:
+		return {}
+
+
+func test_replay_codec_roundtrip() -> void:
+	var raw := {"move": Vector2(0.7071, -0.3333), "attack": true, "swap": true}
+	var q := ReplayCodec.quantize(raw)
+	check(ReplayCodec.quantize(q) == q, "quantize is idempotent")
+	check(q["dash"] == false and q["attack"] == true, "missing keys are false, bools kept")
+	check(ReplayCodec.unpack(ReplayCodec.pack(q)) == q, "unpack(pack(q)) == q")
+	check(ReplayCodec.pack({}) == [0, 0, 0], "an empty input packs to zeros")
+	var list: Array = []
+	for i in 5:
+		list.append(ReplayCodec.quantize({"move": Vector2(1, 0)}))
+	list.append(q)
+	list.append(q)
+	list.append(ReplayCodec.quantize({}))
+	check(ReplayCodec.decode(ReplayCodec.encode(list)) == list, "decode(encode(list)) == list")
+	check(ReplayCodec.encode(list).size() == 3, "runs collapse to one row each")
+	var flat: Array = []
+	for i in 600:
+		flat.append(ReplayCodec.quantize({"move": Vector2(0, -1)}))
+	check(ReplayCodec.encode(flat) == [[600, 0, -127, 0]], "600 constant ticks encode to one row")
+	check(ReplayCodec.load("user://no_such_replay.json").is_empty(), "missing replay loads as {}")
+	var path := "user://test_replay.json"
+	var rep := {"replay_version": 1, "seed": "X", "generation_version": 1, "ticks": 8, "deaths": 0,
+		"result": "done", "state_hash": 1234567890, "inputs": ReplayCodec.encode(list)}
+	check(ReplayCodec.save(path, rep), "replay saves")
+	check(ReplayCodec.load(path) == rep, "save then load returns the same dictionary")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_bot_finishes_default_seed() -> void:
+	var r := BotRunner.run_headless(SEED)
+	print("  BOT " + _bot_line(r))
+	check(r["ok"], "bot finishes the default seed: " + _bot_line(r))
+	check(r["collected"] == r["evidence_total"] and r["evidence_total"] == 3, "all three evidence collected")
+	check(r["ticks"] < 60 * 240, "finished inside four minutes of game time (%d ticks)" % r["ticks"])
+
+
+func test_bot_finishes_ten_seeds() -> void:
+	var failed := 0
+	for s in BOT_SEEDS:
+		var r := BotRunner.run_headless(s)
+		print("  BOT " + _bot_line(r))
+		if not r["ok"]:
+			failed += 1
+			check(false, "bot failed " + _bot_line(r))
+	check(failed == 0, "bot finishes all ten seeds")
+
+
+func test_bot_is_deterministic() -> void:
+	var a := BotRunner.run_headless("BOT-3")
+	var b := BotRunner.run_headless("BOT-3")
+	check(a["ticks"] == b["ticks"] and a["state_hash"] == b["state_hash"], "same seed, same run")
+	check(a["replay"]["inputs"] == b["replay"]["inputs"], "same seed, same inputs")
+
+
+func test_replay_reproduces_run() -> void:
+	var rec := BotRunner.run_headless(SEED)
+	var replay: Dictionary = rec["replay"]
+	var back := BotRunner.run_headless("ignored", {"replay": replay})
+	check(back["result"] == "done", "replay plays back to done (got %s)" % back["result"])
+	check(back["state_hash"] == rec["state_hash"] and back["ticks"] == rec["ticks"], "replay reaches the same state")
+	var inputs := ReplayCodec.decode(replay["inputs"])
+	var mid := inputs.size() / 2
+	var flipped: Dictionary = inputs[mid].duplicate()
+	flipped["move"] = -flipped["move"] if flipped["move"] != Vector2.ZERO else Vector2(1, 0)
+	inputs[mid] = flipped
+	var bad := replay.duplicate()
+	bad["inputs"] = ReplayCodec.encode(inputs)
+	var off := BotRunner.run_headless("ignored", {"replay": bad})
+	check(not off["ok"], "one flipped move does not reproduce (got %s)" % off["result"])
+
+
+func test_bot_reports_stall() -> void:
+	var w := make_world()
+	for e in w["combat"].enemies:
+		e["alive"] = false
+	var runner := _attach_runner(w, _Idle.new())
+	var out := ""
+	for i in BotRunner.STALL_TICKS + 1:
+		out = runner.tick()
+		if out != "":
+			break
+	check(out == "stall", "an idle source stalls (got '%s' after %d ticks)" % [out, runner.ticks])
+	w["story"].free()
+
+
+func test_bot_reports_blocked() -> void:
+	var w := make_world()
+	var story: StoryDirector = w["story"]
+	story.evidence[0]["cell"] = [3, 3]  # inside the first building
+	check(not w["grid"].is_walkable(Vector2i(3, 3)), "the test cell is inside a building")
+	var bot := BotPlayer.new(w["combat"], w["grid"], story)
+	var runner := _attach_runner(w, bot)
+	var out := ""
+	while out == "":
+		out = runner.tick()
+	check(out == "blocked", "unreachable evidence gives blocked (got %s after %d ticks)" % [out, runner.ticks])
+	check(runner.ticks < BotRunner.STALL_TICKS, "blocked comes from the unreachable rule, not the stall clock")
+	check(bot.goal()["id"] == "ev_0", "blocked names the evidence")
+	story.free()
+
+
+func test_bot_death_keeps_ledger() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var story: StoryDirector = w["story"]
+	var bot := BotPlayer.new(c, w["grid"], story)
+	var runner := _attach_runner(w, bot)
+	var victim: Dictionary = c.enemies[0]
+	c._defeat(victim)
+	story.collect("ev_1")
+	runner.tick()  # the checkpoint picks up the kill and the pickup
+	c.player["hp"] = 0.0
+	runner.tick()
+	var again: Dictionary = c.enemies[0]
+	check(runner.deaths == 1, "one death counted")
+	check(not again["alive"] and again["rewarded"], "the defeated enemy stays dead and rewarded")
+	check(c.defeated.has(victim["id"]), "ledger survives the retry")
+	check(c.player["hp"] == c.player["max_hp"], "Clay retries at full hp")
+	check(story.to_save()["collected"].has("ev_1"), "collected evidence stays collected")
+	check(not is_same(again, victim), "the world was rebuilt, not patched")
+	story.free()
+
+
+func test_bot_never_strikes_passive() -> void:
+	var w := duel("drifter", Vector2(1.0, 0))
+	var bot := BotPlayer.new(w["combat"], w["grid"], w["story"])
+	check(bot.goal()["kind"] == "collect", "a passive, calm Drifter is not a fight target (got %s)" % bot.goal()["kind"])
+	w["enemy"]["aggro"] = true
+	w["combat"].step({})
+	check(bot.goal()["kind"] == "fight", "once it turns aggro it is")
+	w["story"].free()

@@ -12,6 +12,12 @@ extends Node3D
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
 ##                        2 ticks per rendered frame and saves PNG frames to DIR
 ##                        (--frames=N, --zoom=SIZE)
+##   --bot                bot player (tools/bot_player.gd). Headless: plays to the end,
+##                        prints one BOT line and exits (0 done, 2 stall/blocked, 3 died,
+##                        4 timeout, 5 diverged or unreadable replay). With a window: watch it.
+##   --replay=FILE        play a recorded run back, same two modes
+##   --record=FILE        write the run's replay (headless --bot)
+##   --bot-ticks=N        tick limit; --bot-clear also hunts every hostile enemy
 
 const DEFAULT_SEED := "HELIX-ALPHA-2049"
 const DT := 1.0 / 60.0
@@ -32,6 +38,7 @@ var _capture_dir := ""
 var _capture_index := 0
 var _capture_total := 240
 var _pilot: DemoPilot
+var _bot: BotRunner
 
 
 func _ready() -> void:
@@ -61,6 +68,8 @@ func _ready() -> void:
 		rig.set_process(false)  # driven at a fixed step below
 		rig.zoom = float(_args.get("zoom", rig.zoom))
 		rig.camera.size = rig.zoom
+	if _args.has("bot") or _args.has("replay"):
+		_start_bot()
 
 
 func get_story() -> StoryDirector:
@@ -122,6 +131,17 @@ func _physics_process(_delta: float) -> void:
 	# physics catch-up would otherwise fast-forward the fight.
 	if paused or downed or _shot_path != "" or _capture_dir != "":
 		return
+	if _bot:
+		var r := _bot.tick()
+		City.advance(DT)
+		if r != "":
+			var res := _bot.result()
+			print(_bot_line(res))
+			hud.show_center("Bot: %s\n%d ticks, %d deaths, evidence %d/%d" % [r, res["ticks"],
+				res["deaths"], res["collected"], res["evidence_total"]])
+			_bot = null
+			paused = true
+		return
 	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	combat.step({
 		"move": Iso.screen_to_tile_dir(stick, rig.yaw_deg),
@@ -131,6 +151,57 @@ func _physics_process(_delta: float) -> void:
 	})
 	City.advance(DT)
 	_check_evidence()
+
+
+## --bot / --replay. Headless: a private world, one line, exit code. With a
+## window: a runner drives the live world so a person can watch.
+func _start_bot() -> void:
+	var opts := {"clear_all": _args.has("bot-clear")}
+	if _args.has("bot-ticks"):
+		opts["max_ticks"] = int(_args["bot-ticks"])
+	var replay := {}
+	if _args.has("replay"):
+		replay = ReplayCodec.load(String(_args["replay"]))
+		if replay.is_empty():
+			print("BOT replay unreadable: ", _args["replay"])
+			if DisplayServer.get_name() == "headless":
+				get_tree().quit(5)
+			return
+		opts["replay"] = replay
+		new_game(String(replay.get("seed", seed_text)))
+	if DisplayServer.get_name() == "headless":
+		var res := BotRunner.run_headless(seed_text, opts)
+		print(_bot_line(res))
+		if _args.has("record"):
+			ReplayCodec.save(String(_args["record"]), res["replay"])
+		get_tree().quit(bot_exit_code(String(res["result"])))
+		return
+	var source
+	if replay.is_empty():
+		source = BotPlayer.new(combat, grid, Story, opts)
+	else:
+		source = BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"]))
+	_bot = BotRunner.new()
+	_bot.attach(seed_text, district, grid, combat, Story, source, opts)
+	hud.toast("Bot at the wheel." if replay.is_empty() else "Replaying a recorded run.")
+
+
+static func bot_exit_code(result: String) -> int:
+	match result:
+		"done":
+			return 0
+		"stall", "blocked":
+			return 2
+		"died":
+			return 3
+		"timeout":
+			return 4
+	return 5
+
+
+static func _bot_line(r: Dictionary) -> String:
+	return "BOT seed=%s result=%s ticks=%d deaths=%d evidence=%d/%d defeated=%d hash=%d" % [r["seed"],
+		r["result"], r["ticks"], r["deaths"], r["collected"], r["evidence_total"], r["defeated"], r["state_hash"]]
 
 
 func _process(delta: float) -> void:
@@ -193,12 +264,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _check_evidence() -> void:
-	for e in Story.evidence:
-		if e["collected"]:
-			continue
-		var c := Vector2i(int(e["cell"][0]), int(e["cell"][1]))
-		if combat.player["pos"].distance_to(Iso.cell_center(c)) < 0.8:
-			Story.collect(e["id"])
+	BotRunner.collect_nearby(combat, Story)
 
 
 func _on_evidence(evidence_id: String) -> void:
@@ -218,6 +284,8 @@ func _on_enemy_defeated(_id: String, xp: int, credits: int) -> void:
 
 
 func _on_player_died() -> void:
+	if _bot:
+		return  # the bot runner owns death and retry
 	downed = true
 	hud.show_center("Clay is down.\nR / Back to retry from the last save.")
 
