@@ -24,6 +24,10 @@ var _faded := {}  # StaticBody3D -> true
 
 
 func _ready() -> void:
+	# Player setting (M0-8); read by path so the rig still works without the autoload.
+	var settings := get_node_or_null("/root/Settings")
+	if settings:
+		reduced_motion = bool(settings.get_value("reduced_motion"))
 	rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL

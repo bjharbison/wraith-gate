@@ -5,7 +5,7 @@
 - Gameplay logic lives in tile space (`Vector2`). Only `Iso` converts to 3D. Never decide an outcome in the view, and never serialize a Vector2 or Vector3.
 - All combat numbers go in `combat/combat_data.gd`. Clamp anything that stacks.
 - Never call the global `randi()` / `randf()`. Use the owning system's RNG, or `hash()` for presentation.
-- GDScript: tabs only. Autoload names (Story, City, Narrative, SaveSystem) must not match a `class_name` (StoryDirector, LivingCity, NarrativeProvider, SaveStore).
+- GDScript: tabs only. Autoload names (Story, City, Narrative, SaveSystem, Settings) must not match a `class_name` (StoryDirector, LivingCity, NarrativeProvider, SaveStore, SettingsStore).
 - Before calling a change done, run `GODOT_BIN=... bash tools/run_tests.sh` and keep it green. Visual changes: render with `--screenshot=PATH` (add `--fixture=...`) and look at the image.
 - v0.1 is built by scheduled runs. The approved design is `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`; run rules are `docs/RUN_RULES.md`; the work queue is `docs/BACKLOG.md`. Build specs are `docs/specs/<item-id>.md`: follow the spec's names and order, and fix the spec in the same commit if it turns out wrong.
 - Story content, cast and the fact vocabulary are in `docs/story/BIBLE.md` (roster as data: `story/data/cast.json`). Text for the game is original and follows the bible's voices; new names and facts go into the bible first.

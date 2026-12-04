@@ -1,0 +1,190 @@
+class_name PauseMenu
+extends Control
+## The pause screen doubles as the settings menu: one centred column, five
+## rows, no nesting. Driven by Godot's built-in ui_* actions (D-pad, left stick,
+## A, B by default). Holds no settings itself: it emits setting_changed and the
+## orchestrator stores and applies the value. M4-2 extends this menu.
+
+const ITEMS := ["resume", "quality", "reduced_motion", "load", "quit"]
+const VALUE_ITEMS := ["quality", "reduced_motion"]
+
+## Layout is authored for 1280x800 (Steam Deck), like the HUD.
+const MARGIN := 24.0
+const TITLE_SIZE := 28
+const ROW_SIZE := 22
+const FOOTER_SIZE := 15
+const ROW_GAP := 8.0
+const SECTION_GAP := 24.0
+const ROW_COLOR := Color("#cfe9ff")
+
+signal resume_requested
+signal load_requested
+signal quit_requested
+signal setting_changed(key: String, value)
+
+var index := 0
+var _settings := {}
+var _rows: Array[Label] = []
+var _markers: Array[Label] = []
+var _footer: Label
+var _pad := false
+
+
+static func next_index(index: int, dir: int, count: int) -> int:
+	return posmod(index + dir, count)
+
+
+static func item_label(item: String, settings: Dictionary) -> String:
+	match item:
+		"resume":
+			return "Resume"
+		"quality":
+			var id := String(settings.get("quality", ""))
+			if not QualityPresets.is_valid(id):
+				id = QualityPresets.detect_default()
+			return "Quality   < %s >" % QualityPresets.LABELS[id]
+		"reduced_motion":
+			return "Reduced motion   < %s >" % ("On" if bool(settings.get("reduced_motion", false)) else "Off")
+		"load":
+			return "Load last save"
+		"quit":
+			return "Quit to desktop"
+	return item
+
+
+static func footer_text(pad: bool) -> String:
+	if pad:
+		return "D-pad  choose   A  change   B  resume   Back  load last save"
+	return "Arrows  choose   Enter  change   Esc  resume   R  load last save"
+
+
+func _init() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visible = false
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.0, 0.0, 0.0, 0.55)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", int(ROW_GAP))
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_child(col)
+	var title := _label(col, "PAUSED", TITLE_SIZE, Color.WHITE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_spacer(col)
+	for item in ITEMS:
+		# Marker in its own fixed-width cell so the row text never shifts.
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(row)
+		var marker := _label(row, ">", ROW_SIZE, Palette.CYAN)
+		marker.custom_minimum_size = Vector2(ROW_SIZE * 1.2, 0)
+		_markers.append(marker)
+		_rows.append(_label(row, "", ROW_SIZE, ROW_COLOR))
+	_spacer(col)
+	_footer = _label(col, "", FOOTER_SIZE, Color("#7f8aa8"))
+	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func open(settings: Dictionary) -> void:
+	_settings = settings.duplicate()
+	_pad = not Input.get_connected_joypads().is_empty()
+	visible = true
+	_refresh()
+
+
+func close() -> void:
+	visible = false
+
+
+## Keeps the shown values in step after the orchestrator stores a change.
+func update_settings(settings: Dictionary) -> void:
+	_settings = settings.duplicate()
+	_refresh()
+
+
+func select(i: int) -> void:
+	index = posmod(i, ITEMS.size())
+	_refresh()
+
+
+func handle_action(action: String) -> void:
+	var item: String = ITEMS[index]
+	match action:
+		"up":
+			index = next_index(index, -1, ITEMS.size())
+		"down":
+			index = next_index(index, 1, ITEMS.size())
+		"left", "right":
+			if item in VALUE_ITEMS:
+				_change(item, -1 if action == "left" else 1)
+		"accept":
+			match item:
+				"resume":
+					resume_requested.emit()
+				"load":
+					load_requested.emit()
+				"quit":
+					quit_requested.emit()
+				_:
+					_change(item, 1)
+		"cancel":
+			resume_requested.emit()
+	_refresh()
+
+
+func _change(item: String, dir: int) -> void:
+	var value
+	if item == "quality":
+		var id := String(_settings.get("quality", ""))
+		value = QualityPresets.cycle(id if QualityPresets.is_valid(id) else QualityPresets.detect_default(), dir)
+	else:
+		value = not bool(_settings.get(item, false))
+	_settings[item] = value
+	setting_changed.emit(item, value)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	for pair in [["ui_up", "up"], ["ui_down", "down"], ["ui_left", "left"], ["ui_right", "right"],
+			["ui_accept", "accept"], ["ui_cancel", "cancel"]]:
+		if event.is_action_pressed(pair[0], true):
+			handle_action(pair[1])
+			get_viewport().set_input_as_handled()
+			return
+
+
+func _refresh() -> void:
+	if _rows.is_empty():
+		return
+	for i in ITEMS.size():
+		var selected := i == index
+		_markers[i].modulate.a = 1.0 if selected else 0.0
+		_rows[i].text = item_label(ITEMS[i], _settings)
+		_rows[i].add_theme_color_override("font_color", Palette.CYAN if selected else ROW_COLOR)
+	_footer.text = footer_text(_pad)
+
+
+func _spacer(parent: Control) -> void:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, SECTION_GAP - ROW_GAP)
+	parent.add_child(c)
+
+
+func _label(parent: Control, text: String, font_size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("outline_size", 4)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l

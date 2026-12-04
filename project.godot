@@ -17,6 +17,7 @@ SaveSystem="*res://engine/save_system.gd"
 Story="*res://story/story_director.gd"
 City="*res://simulation/living_city.gd"
 Narrative="*res://ai/narrative_provider.gd"
+Settings="*res://engine/settings_store.gd"
 
 [display]
 

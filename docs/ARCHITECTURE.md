@@ -12,6 +12,8 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              camera_rig.gd (ortho iso camera, shake, occlusion fade)
              world_view_3d.gd (3D drawing of the simulation)
              input_setup.gd, palette.gd (named colours, get_color), save_system.gd
+             quality.gd (QualityPresets: Deck and PC as data, apply), settings_store.gd
+             (autoload Settings, class SettingsStore: user://settings.json, not the save)
 assets/      asset_table.gd (role -> file; the only place with asset paths)
              materials/material_library.gd (the only place that makes materials)
              primitives/primitive_kit.gd (code-built stand-ins and the actor contract)
@@ -21,7 +23,7 @@ combat/      combat_data.gd (all numbers, frame data), combat_system.gd
 story/       story_director.gd      (autoload Story)
 simulation/  living_city.gd         (autoload City)
 ai/          narrative_provider.gd  (autoload Narrative, offline templates)
-ui/          hud.gd
+ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)
 tests/       validate_project.py (static), headless_tests.gd (behavioural)
 tools/       run_tests.sh, demo_pilot.gd (README capture)
              bot_player.gd (goal planner: survive/fight/collect/clear), bot_runner.gd (ticks a
@@ -75,12 +77,10 @@ assets/      materials/                shaders                                  
 engine/      region.gd, zones          5 streamed zones on one tile grid, interiors            M1-1
              actor_view.gd             animation picked from sim state, seeked to frame data   M1-6
              fx/                       fx_pool.gd, fx_library.gd, weather.gd                   M1-7
-             quality.gd                Deck and PC presets as data                             M0-8
-             settings_store.gd         autoload Settings (class SettingsStore)                 M0-8
 story/       beat_sheet.gd, case_generator.gd, case_validator.gd, canon_case.json              M2-1, M2-3
              data/cast.json            core and side cast roster                               M0-2
              dialogue/*.json           authored dialogue with variant tags                     M2-2
-ui/          pause_menu.gd, dialogue, board, journal                                           M0-8, M2
+ui/          dialogue, board, journal                                                          M2
 ```
 
 ### Rules that hold across all of it

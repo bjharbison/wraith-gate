@@ -31,6 +31,9 @@ func _init() -> void:
 		"test_migrate_v1_to_v2", "test_migrate_is_idempotent", "test_v1_save_loads_with_ledger",
 		"test_save_v2_roundtrip", "test_pack_preserves_unknown_keys", "test_newer_save_refused",
 		"test_backup_written_on_migration", "test_generation_version_flag",
+		"test_quality_presets_shape", "test_deck_preset_is_cheap", "test_quality_lookup_and_cycle",
+		"test_quality_apply_sets_viewport", "test_settings_roundtrip", "test_pause_menu_navigation",
+		"test_pause_menu_fits_1280x800", "test_view_light_budget",
 	]
 	for t in tests:
 		_current = t
@@ -947,3 +950,172 @@ func test_generation_version_flag() -> void:
 	a.free()
 	b.free()
 	c.free()
+
+
+# --- quality presets and settings (M0-8) -------------------------------------------
+
+func test_quality_presets_shape() -> void:
+	var keys: Array = QualityPresets.PRESETS[QualityPresets.ORDER[0]].keys()
+	keys.sort()
+	for id in QualityPresets.PRESETS:
+		var k: Array = QualityPresets.PRESETS[id].keys()
+		k.sort()
+		check(k == keys, "preset %s has the same keys as the others" % id)
+		var p: Dictionary = QualityPresets.PRESETS[id]
+		check(p["particles_scale"] >= 0.1 and p["particles_scale"] <= 1.0, "%s particles_scale in 0.1..1" % id)
+		check(p["crowd_scale"] >= 0.1 and p["crowd_scale"] <= 1.0, "%s crowd_scale in 0.1..1" % id)
+		check(int(p["max_dynamic_lights"]) >= 4, "%s keeps at least 4 lights" % id)
+		check(not p.has("sdfgi"), "%s has no SDFGI switch" % id)
+	var order: Array = QualityPresets.ORDER.duplicate()
+	order.sort()
+	var pk: Array = QualityPresets.PRESETS.keys()
+	pk.sort()
+	var lk: Array = QualityPresets.LABELS.keys()
+	lk.sort()
+	check(order == pk and order == lk, "ORDER, PRESETS and LABELS name the same ids")
+	check(QualityPresets.ids() == QualityPresets.ORDER, "ids() is ORDER")
+
+
+func test_deck_preset_is_cheap() -> void:
+	var d: Dictionary = QualityPresets.PRESETS["deck"]
+	for k in ["ssr", "ssao", "volumetric_fog", "omni_shadows"]:
+		check(d[k] == false, "deck keeps %s off" % k)
+	check(d["reflections"] == "fake", "deck uses fake reflections")
+
+
+func test_quality_lookup_and_cycle() -> void:
+	var fallback := QualityPresets.get_preset("nope")
+	check(not fallback.is_empty() and fallback.has("msaa_3d"), "unknown id gives a valid preset")
+	var pc := QualityPresets.get_preset("pc")
+	pc["glow_intensity"] = 99.0
+	check(QualityPresets.PRESETS["pc"]["glow_intensity"] != 99.0, "get_preset returns a copy")
+	check(QualityPresets.cycle("deck", 1) == "pc", "deck -> pc")
+	check(QualityPresets.cycle("pc", 1) == "deck", "pc wraps to deck")
+	check(QualityPresets.cycle("deck", -1) == "pc", "deck back wraps to pc")
+	check(QualityPresets.is_valid(QualityPresets.detect_default()), "detect_default is valid")
+	check(QualityPresets.is_valid("deck") and not QualityPresets.is_valid(""), "is_valid")
+
+
+func test_quality_apply_sets_viewport() -> void:
+	var vp := SubViewport.new()
+	var env := Environment.new()
+	QualityPresets.apply("pc", vp, env, null)
+	check(vp.msaa_3d == Viewport.MSAA_4X, "pc gives MSAA 4x")
+	check(env.ssr_enabled and env.ssao_enabled, "pc turns SSR and SSAO on")
+	check(vp.positional_shadow_atlas_size == 4096, "pc shadow atlas 4096")
+	QualityPresets.apply("deck", vp, env, null)
+	check(vp.msaa_3d == Viewport.MSAA_2X, "deck gives MSAA 2x")
+	check(not env.ssr_enabled and not env.volumetric_fog_enabled, "deck turns SSR and volumetric fog off")
+	var sun := DirectionalLight3D.new()
+	QualityPresets.apply("deck", vp, null, sun)
+	check(sun.shadow_enabled, "deck keeps the sun's shadow")
+	sun.free()
+	vp.free()
+
+
+func test_settings_roundtrip() -> void:
+	var path := "user://test_settings.json"
+	_remove(path)
+	var s := SettingsStore.new()
+	s.path = path
+	s.load_settings()
+	check(s.get_value("quality") == "" and s.get_value("reduced_motion") == false, "defaults when missing")
+	check(QualityPresets.is_valid(s.quality()), "auto resolves to a valid preset")
+	s.set_value("quality", "pc")
+	var s2 := SettingsStore.new()
+	s2.path = path
+	s2.load_settings()
+	check(s2.get_value("quality") == "pc" and s2.quality() == "pc", "choice survives a new store")
+	s2.set_value("quality", "ultra")
+	check(s2.get_value("quality") == "pc", "unknown preset ignored")
+	s2.set_value("text_scale", 9.0)
+	check(is_equal_approx(float(s2.get_value("text_scale")), 1.5), "text_scale clamps to 1.5")
+	s2.set_value("reduced_motion", "yes")
+	check(s2.get_value("reduced_motion") == false, "non-bool reduced_motion ignored")
+	s2.set_value("mystery", 1)
+	check(not s2.values.has("mystery"), "unknown key ignored")
+	check(not FileAccess.file_exists(path + ".tmp"), "no .tmp file left")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("not json")
+	f.close()
+	var s3 := SettingsStore.new()
+	s3.path = path
+	s3.load_settings()
+	check(s3.get_value("quality") == "" and is_equal_approx(float(s3.get_value("text_scale")), 1.0), "corrupt file loads defaults")
+	_remove(path)
+	s.free()
+	s2.free()
+	s3.free()
+
+
+func test_pause_menu_navigation() -> void:
+	check(PauseMenu.next_index(0, -1, 5) == 4, "up from the top wraps")
+	check(PauseMenu.next_index(4, 1, 5) == 0, "down from the bottom wraps")
+	check(PauseMenu.item_label("quality", {"quality": "pc"}).contains("PC"), "quality label names PC")
+	var auto_label: String = QualityPresets.LABELS[QualityPresets.detect_default()]
+	check(PauseMenu.item_label("quality", {"quality": ""}).contains(auto_label), "auto shows the detected preset")
+	check(PauseMenu.item_label("reduced_motion", {"reduced_motion": true}).contains("On"), "reduced motion On")
+	check(PauseMenu.item_label("reduced_motion", {"reduced_motion": false}).contains("Off"), "reduced motion Off")
+	var m := PauseMenu.new()
+	var got := []
+	m.setting_changed.connect(func(k, v): got.append([k, v]))
+	m.resume_requested.connect(func(): got.append(["resume"]))
+	m.open({"quality": "deck", "reduced_motion": false})
+	m.handle_action("down")
+	m.handle_action("right")
+	check(got.size() == 1 and got[0] == ["quality", "pc"], "right on quality asks for the next preset")
+	m.handle_action("down")
+	m.handle_action("accept")
+	check(got.size() == 2 and got[1] == ["reduced_motion", true], "accept on reduced motion toggles it")
+	m.handle_action("cancel")
+	check(got.size() == 3 and got[2] == ["resume"], "cancel resumes")
+	m.free()
+
+
+func test_pause_menu_fits_1280x800() -> void:
+	var font := ThemeDB.fallback_font
+	var room_w := 1280.0 - 2.0 * PauseMenu.MARGIN
+	var room_h := 800.0 - 2.0 * PauseMenu.MARGIN
+	var widest := 0.0
+	for item in PauseMenu.ITEMS:
+		for st in [{"quality": "deck", "reduced_motion": false}, {"quality": "pc", "reduced_motion": true}]:
+			var text := "> " + PauseMenu.item_label(item, st)
+			widest = maxf(widest, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.ROW_SIZE).x)
+	check(widest < room_w, "widest row fits (%d of %d)" % [widest, room_w])
+	for pad in [false, true]:
+		var fw := font.get_string_size(PauseMenu.footer_text(pad), HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.FOOTER_SIZE).x
+		check(fw < room_w, "footer fits (pad=%s)" % pad)
+	check(PauseMenu.footer_text(true).contains("Back") and PauseMenu.footer_text(false).contains("R"), "footer names the load button")
+	var h := font.get_height(PauseMenu.TITLE_SIZE) + PauseMenu.ITEMS.size() * (font.get_height(PauseMenu.ROW_SIZE) + PauseMenu.ROW_GAP) \
+		+ font.get_height(PauseMenu.FOOTER_SIZE) + 2.0 * PauseMenu.SECTION_GAP
+	check(h < room_h, "menu height fits (%d of %d)" % [h, room_h])
+
+
+func test_view_light_budget() -> void:
+	# Built world, no renderer needed: the budget hides sign/street lights past the cap.
+	var w := make_world()
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(DistrictData.DOWNTOWN, w["combat"], w["story"], rig)
+	var total: int = view.budget_lights.size()
+	check(total >= 13, "sign and street lights are tracked (%d)" % total)
+	view.apply_quality(QualityPresets.get_preset("deck"))
+	var cap: int = QualityPresets.PRESETS["deck"]["max_dynamic_lights"]
+	check(_visible_count(view.budget_lights) == mini(total, cap), "deck shows at most %d lights" % cap)
+	check(view.budget_lights[0].visible and not view.budget_lights[total - 1].visible, "lights hidden from the end of build order")
+	check(not view.budget_lights[0].shadow_enabled, "deck lights cast no shadow")
+	view.apply_quality(QualityPresets.get_preset("pc"))
+	check(_visible_count(view.budget_lights) == total, "pc shows every light")
+	check(view.budget_lights[0].shadow_enabled, "pc lights cast shadows")
+	check(view.env != null and view.moon != null, "view exposes env and moon")
+	view.free()
+	rig.free()
+	w["story"].free()
+
+
+func _visible_count(lights: Array) -> int:
+	var n := 0
+	for l in lights:
+		if l.visible:
+			n += 1
+	return n

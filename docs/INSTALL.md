@@ -50,6 +50,8 @@ The game is laid out for the Deck's 1280x800 screen and scales up on larger disp
 | Save | Back (during play) | F5 |
 | Load last save | Start, then Back (or Back when Clay is down) | F9, or R while paused |
 
+Quality (Deck or PC) and reduced motion are changed in the pause menu (Start / Esc); the D-pad chooses a row and left/right changes it. The game picks Deck on a Steam Deck or a 1280x800 screen and PC otherwise until you choose. The choice is kept in `settings.json` next to the save; delete it to go back to automatic.
+
 ## Saves
 
 One save file, written safely (a temporary file renamed into place):
@@ -65,6 +67,7 @@ Add these after `--`, for example `./WraithGate.x86_64 -- --seed=MY-SEED`. On th
 
 - `--seed=TEXT`: a different world and case
 - `--load`: continue from the save at start-up
+- `--quality=deck` or `--quality=pc`: use that quality preset for this launch only
 
 ## If something goes wrong
 

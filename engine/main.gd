@@ -19,6 +19,8 @@ extends Node3D
 ##   --replay=FILE        play a recorded run back, same two modes
 ##   --record=FILE        write the run's replay (headless --bot)
 ##   --bot-ticks=N        tick limit; --bot-clear also hunts every hostile enemy
+##   --quality=deck|pc    quality preset for this run only (not saved); default is the
+##                        stored setting, or auto-detect. --fixture=pause opens the menu.
 
 const DEFAULT_SEED := "HELIX-ALPHA-2049"
 const DT := 1.0 / 60.0
@@ -29,6 +31,7 @@ var combat := CombatSystem.new()
 var view: WorldView3D
 var rig: CameraRig
 var hud: Hud
+var pause_menu: PauseMenu
 var seed_text := DEFAULT_SEED
 var paused := false
 var downed := false
@@ -53,6 +56,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
+	_setup_pause_menu()
 	Story.evidence_collected.connect(_on_evidence)
 	Story.case_file_complete.connect(_on_case_complete)
 	City.city_event.connect(func(text): hud.toast(text))
@@ -100,8 +104,9 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	view.build(district, combat, Story, rig)
 	rig.target = view.player_view
 	rig.snap_to_target()
+	_apply_quality()
 	downed = false
-	paused = false
+	_set_paused(false)
 	hud.show_center("")
 	hud.toast("Downtown, 02:40. Dr. Elara Voss is dead. Three leads glow green in the rain.")
 
@@ -252,8 +257,7 @@ func _capture_step() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and not downed:
-		paused = not paused
-		hud.show_center("PAUSED\nBack / R  load last save" if paused else "")
+		_set_paused(not paused)
 	elif event.is_action_pressed("zoom_in"):
 		rig.zoom_by(-1.5)
 	elif event.is_action_pressed("zoom_out"):
@@ -274,6 +278,73 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					hud.toast("No save on file.")
 				return
+
+
+# --- pause menu and quality (M0-8) ------------------------------------------------
+
+func _setup_pause_menu() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10  # above the HUD
+	add_child(layer)
+	pause_menu = PauseMenu.new()
+	layer.add_child(pause_menu)
+	pause_menu.resume_requested.connect(func(): _set_paused(false))
+	pause_menu.load_requested.connect(_on_menu_load)
+	pause_menu.quit_requested.connect(func(): get_tree().quit())
+	pause_menu.setting_changed.connect(_on_setting_changed)
+
+
+func _set_paused(on: bool) -> void:
+	paused = on
+	if pause_menu == null:
+		return
+	if on:
+		hud.show_center("")
+		pause_menu.open(_menu_settings())
+	else:
+		pause_menu.close()
+
+
+## What the menu shows: the stored settings, with a --quality override on top.
+func _menu_settings() -> Dictionary:
+	var shown: Dictionary = Settings.values.duplicate()
+	if _args.has("quality"):
+		shown["quality"] = active_quality()
+	return shown
+
+
+## --quality=ID for this run only, else the stored choice, else auto-detect.
+func active_quality() -> String:
+	var forced := String(_args.get("quality", ""))
+	if QualityPresets.is_valid(forced):
+		return forced
+	return Settings.quality()
+
+
+func _apply_quality() -> void:
+	if view == null:
+		return
+	var id := active_quality()
+	QualityPresets.apply(id, get_viewport(), view.env, view.moon)
+	view.apply_quality(QualityPresets.get_preset(id))
+
+
+func _on_setting_changed(key: String, value) -> void:
+	if key == "quality":
+		_args.erase("quality")  # a menu choice replaces the one-run override
+	Settings.set_value(key, value)
+	if key == "quality":
+		_apply_quality()
+	elif key == "reduced_motion":
+		rig.reduced_motion = bool(Settings.get_value("reduced_motion"))
+	pause_menu.update_settings(_menu_settings())
+
+
+func _on_menu_load() -> void:
+	if SaveSystem.has_save():
+		load_game()
+	else:
+		hud.toast("No save on file.")
 
 
 func _check_evidence() -> void:
@@ -334,6 +405,9 @@ func _apply_fixture(name: String) -> void:
 				i += 1
 		"occlusion":
 			combat.player["pos"] = Vector2(12.5, 14.4)  # just behind building J
+		"pause":
+			_set_paused(true)
+			pause_menu.select(1)
 	if name != "":
 		view.sync(0.0)
 		rig.snap_to_target()

@@ -14,6 +14,11 @@ var enemy_views := {}  # enemy id -> Node3D
 var projectile_views := {}  # projectile id -> MeshInstance3D
 var evidence_views := {}  # evidence id -> Node3D
 var katana_arc: MeshInstance3D
+var env: Environment
+var moon: DirectionalLight3D
+## Sign and street lights in build order; the quality preset's light budget hides
+## from the end. Clay's key light and evidence lights are not in it.
+var budget_lights: Array[OmniLight3D] = []
 var _time := 0.0
 
 func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirector, rig: CameraRig) -> void:
@@ -149,10 +154,23 @@ func _flash(v: Node3D, on: bool, dash: bool) -> void:
 		mat.emission_energy_multiplier = 1.6 if on else 0.6
 
 
+# --- quality ---------------------------------------------------------------------
+
+## Reads the view keys of a quality preset (QualityPresets.apply sets the
+## renderer-level ones). Sign and street lights past max_dynamic_lights are
+## hidden in build order; omni_shadows switches their shadows.
+func apply_quality(preset: Dictionary) -> void:
+	var cap := int(preset.get("max_dynamic_lights", budget_lights.size()))
+	var shadows := bool(preset.get("omni_shadows", false))
+	for i in budget_lights.size():
+		budget_lights[i].visible = i < cap
+		budget_lights[i].shadow_enabled = shadows
+
+
 # --- environment and city ---------------------------------------------------------
 
 func _build_environment() -> void:
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Palette.BG
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -170,7 +188,7 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var moon := DirectionalLight3D.new()
+	moon = DirectionalLight3D.new()
 	moon.light_color = Palette.MOON
 	moon.light_energy = 0.45
 	moon.shadow_enabled = true
@@ -277,6 +295,7 @@ func _build_building(b: Array, idx: int) -> void:
 		light.omni_range = 6.5
 		light.position = Vector3(x + w - 0.5, 1.8, y + d + 0.9)
 		add_child(light)
+		budget_lights.append(light)
 	body.set_meta("fade_materials", fade)
 
 
@@ -284,6 +303,8 @@ func _build_street_light(cell: Vector2i) -> void:
 	var lamp := AssetTable.spawn("prop.street_light")
 	lamp.position = Iso.to_world(Iso.cell_center(cell))
 	add_child(lamp)
+	for child in lamp.find_children("*", "OmniLight3D", true, false):
+		budget_lights.append(child)
 
 
 func _build_evidence(e: Dictionary) -> void:
