@@ -15,8 +15,8 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [x] M0-5 [O] Bot player v1 from `tools/demo_pilot.gd`: goal planner for move/fight/collect, replay record and `--replay=FILE`, headless `--bot` mode that exits non-zero on a stall. (spec: yes) (2026-12-03, 2f1f112)
 - [x] M0-6 [O] Save v2 scaffold and migration v1 -> v2; `GENERATION_VERSION` 2 behind a flag until M2. (spec: yes) (2026-12-03, a7e0290)
 - [x] M0-7 [O-free] Export presets for Windows and Linux, `docs/INSTALL.md` (PC and Steam Deck as non-Steam game), controller-first input audit at 1280x800. (2026-12-02, 73412cb)
-- [ ] M0-9 [O-free] Exports must carry story data: add `*.json` under `story/` to the include filter of both presets in `export_presets.cfg`, and a static check that fails if a preset would leave `story/data/cast.json` out. Smoke-test that an exported build can read it. (found 2026-12-03)
-- [ ] M0-8 [O] Quality presets as data (Deck, PC) with a settings menu entry. (spec: yes)
+- [x] M0-9 [O-free] Exports must carry story data: add `*.json` under `story/` to the include filter of both presets in `export_presets.cfg`, and a static check that fails if a preset would leave `story/data/cast.json` out. Smoke-test that an exported build can read it. (found 2026-12-03) (2026-12-03, d9c6d20)
+- [x] M0-8 [O] Quality presets as data (Deck, PC) with a settings menu entry. (spec: yes) (2026-12-03, ddc0f36)
 
 ## M1 The region (checkpoint CP1)
 
