@@ -23,7 +23,7 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [x] M1-1 [F] Region and zone streaming design + core: `engine/region.gd`, zone data format, adjacency loading, simulation for unloaded zones. Specs for M1-3 to M1-9. (2026-12-04, ac5b7be; design in `docs/REGION.md`; `--gen=2` plays the region)
 - [x] M1-2 [F] Downtown layout: 5 zones (Precinct Row, Neon Arcade, Helix Plaza, the Stacks, Canal Edge) at about 160x120 tiles total, landmarks, sightlines, beat gates, evidence and encounter candidate sites. (2026-12-04, ac5b7be; data in `engine/zones/`, map in `docs/maps/downtown.txt`)
 - [x] M1-3 [O] Build Precinct Row and Neon Arcade from kit pieces with seeded dressing: kit buildings fitted to lots, sign boards with names, kerbs and paint, clutter from the seed, fading of kit buildings. (spec: yes) (2026-12-04, 73c051a)
-- [ ] M1-4 [O] Build Helix Plaza, the Stacks and Canal Edge; dress the Overline and the zone walls. Needs M1-3. (spec: yes)
+- [x] M1-4 [O] Build Helix Plaza, the Stacks and Canal Edge; dress the Overline and the zone walls. Needs M1-3. (spec: yes) (2026-12-04, 46a812e)
 - [ ] M1-5 [F] Shader set: wet street with puddle mask and rain ripples, triplanar grime, emissive signage with flicker, fog cards, light shafts, city-depth backdrop.
 - [ ] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data. (spec: yes)
 - [ ] M1-7 [O] Particles and feedback: rain, steam, sparks, muzzle flash, katana trail, hit flash, knockback. (spec: yes)
