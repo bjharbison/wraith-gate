@@ -38,7 +38,7 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 		_build_bounds()
 		region_view = RegionView.new()
 		add_child(region_view)
-		region_view.setup(region)
+		region_view.setup(region, story.seed_text)
 		region_view.load_now(combat.player["pos"])
 	else:
 		_build_ground()
@@ -376,21 +376,10 @@ func _kit_extent(role: String) -> Vector2:
 	if not scene is PackedScene:
 		return Vector2.ONE
 	var inst: Node = scene.instantiate()
-	var widest := 0.0
-	var top := 0.0
-	var stack: Array = [[inst, Transform3D.IDENTITY]]
-	while not stack.is_empty():
-		var item: Array = stack.pop_back()
-		var n: Node = item[0]
-		var xf: Transform3D = item[1]
-		if n is MeshInstance3D and n.mesh != null:
-			var box: AABB = xf * n.mesh.get_aabb()
-			widest = maxf(widest, maxf(box.size.x, box.size.z))
-			top = maxf(top, box.end.y)
-		for c in n.get_children():
-			if not c is BoneAttachment3D:
-				stack.append([c, xf * c.transform if c is Node3D else xf])
+	var box := BuildingKit.aabb_of(inst)
 	inst.free()
+	var widest := maxf(box.size.x, box.size.z)
+	var top := box.end.y
 	return Vector2(widest, top)
 
 

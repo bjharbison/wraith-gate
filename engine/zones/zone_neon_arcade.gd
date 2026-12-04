@@ -101,6 +101,9 @@ const LAYOUT := {
 		[94, 117, 6, 3, 4.8, "", "shop"],
 		[102, 110, 6, 5, 3.4, "", "arcade"],
 		[102, 115, 6, 5, 4.0, "", "shop"],
+		# Blocking props (M1-3).
+		[66, 86, 1, 1, 1.9, "yellow", "cart"],          # Mama Seo's cart; you talk to her from (66, 85)
+		[60, 56, 1, 3, 2.4, "cyan", "stop_shelter"],    # the shuttle stop
 	],
 	"water": [],
 	# Named places the story and the side cast refer to. rect is the footprint,

@@ -40,6 +40,10 @@ func _init() -> void:
 		"test_region_safe_opening", "test_world_for_generation_version", "test_region_story_content_reachable",
 		"test_bot_finishes_region", "test_region_save_roundtrip", "test_building_kit_kinds",
 		"test_region_view_streams", "test_region_view_gates_and_budget",
+		"test_building_kinds_resolve", "test_kit_fit_matches_lot", "test_kit_building_splits_long_lots",
+		"test_kit_building_fades_without_touching_shared_materials", "test_sign_names",
+		"test_dressing_deterministic", "test_dressing_keeps_clear", "test_blocking_props_in_grid",
+		"test_zone_view_dressed", "test_zone_node_budget",
 	]
 	for t in tests:
 		_current = t
@@ -1575,3 +1579,213 @@ func test_region_view_gates_and_budget() -> void:
 	rig.free()
 	rv.free()
 	story.free()
+
+
+# --- M1-3: kit buildings, signs and dressing -------------------------------------
+
+const DRESSED_ZONES := ["precinct_row", "neon_arcade"]
+
+
+func test_building_kinds_resolve() -> void:
+	for kind in AssetTable.BUILDING_KINDS.keys():
+		for role in AssetTable.BUILDING_KINDS[kind]:
+			check(AssetTable.MODELS.has(role), "building kind %s: %s is a model" % [kind, role])
+	for zone in AssetTable.PROP_SETS.keys():
+		for role in AssetTable.PROP_SETS[zone]:
+			check(AssetTable.MODELS.has(role), "props for %s: %s is a model" % [zone, role])
+	var r := Region.downtown()
+	for id in DRESSED_ZONES:
+		for b in r.layout(id)["buildings"]:
+			var kind := String(b[6])
+			check(AssetTable.BUILDING_KINDS.has(kind) or kind in BuildingKit.PROP_KINDS, "%s: kind %s is a kit kind or a code-built prop" % [id, kind])
+
+
+func test_kit_fit_matches_lot() -> void:
+	var roles: Array = []
+	for kind in AssetTable.BUILDING_KINDS.keys():
+		for role in AssetTable.BUILDING_KINDS[kind]:
+			if not roles.has(role):
+				roles.append(role)
+	for role in roles:
+		for lot in [Vector3(3, 2.8, 3), Vector3(6, 4.8, 4), Vector3(7, 6.6, 7)]:
+			var n := BuildingKit.fit(String(role), lot.x, lot.z, lot.y)
+			check(n != null, "%s fits" % role)
+			if n == null:
+				continue
+			var box := BuildingKit.aabb_of(n, true)
+			var ok := absf(box.size.x - lot.x) < 0.05 and absf(box.size.z - lot.z) < 0.05 and absf(box.size.y - lot.y) < 0.05
+			ok = ok and absf(box.position.y) < 0.05 and box.get_center().distance_to(Vector3(0, lot.y * 0.5, 0)) < 0.05
+			check(ok, "%s fitted to %s sits on the ground, centred (%s)" % [role, lot, box])
+			n.free()
+	check(BuildingKit.fit("building.no_such_block", 3, 3, 3) == null, "a role with no model gives null")
+
+
+func test_kit_building_splits_long_lots() -> void:
+	var root := Node3D.new()
+	var lights: Array = []
+	var small := BuildingKit.build(root, [10, 10, 11, 5, 4.0, "", "shop"], 1, lights)
+	check(_kit_pieces(small).size() == 2, "an 11x5 lot is 2 pieces")
+	var big := BuildingKit.build(root, [15, 69, 15, 11, 5.0, "cyan", "precinct"], 2, lights)
+	var pieces := _kit_pieces(big)
+	check(pieces.size() == 6, "the 15x11 precinct is 3 by 2 pieces (%d)" % pieces.size())
+	var inside := true
+	for pc in pieces:
+		var box: AABB = big.transform * BuildingKit.aabb_of(pc, true)
+		inside = inside and box.position.x >= 15.0 - 0.01 and box.end.x <= 30.0 + 0.01 and box.position.z >= 69.0 - 0.01 and box.end.z <= 80.0 + 0.01
+	check(inside, "every piece lies inside the lot")
+	check(big.collision_layer == CameraRig.OCCLUDER_LAYER and big.has_meta("fade_meshes"), "a kit building is an occluder with fade meshes")
+	root.free()
+
+
+func _kit_pieces(body: Node) -> Array:
+	var out: Array = []
+	for c in body.get_children():
+		if String(c.name).begins_with("Kit"):
+			out.append(c)
+	return out
+
+
+func test_kit_building_fades_without_touching_shared_materials() -> void:
+	var root := Node3D.new()
+	var lights: Array = []
+	var a := BuildingKit.build(root, [0, 0, 5, 5, 4.0, "", "precinct"], 1, lights)
+	var b := BuildingKit.build(root, [10, 0, 5, 5, 4.0, "", "precinct"], 2, lights)
+	var a_meshes: Array = a.get_meta("fade_meshes")
+	var b_meshes: Array = b.get_meta("fade_meshes")
+	check(not a_meshes.is_empty() and not b_meshes.is_empty(), "kit buildings list their meshes")
+	var shared_before: Material = b_meshes[0].get_active_material(0)
+	check(a_meshes[0].get_active_material(0) == shared_before, "both use the same shared kit material")
+	var rig := CameraRig.new()
+	rig._set_fade(a, true)
+	check(a_meshes[0].material_override != null and a_meshes[0].material_override.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "the faded building is transparent")
+	check(b_meshes[0].material_override == null and b_meshes[0].get_active_material(0) == shared_before, "the other building keeps the shared material")
+	check(shared_before.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "the shared material itself never fades")
+	check(MaterialLibrary.faded(shared_before, CameraRig.FADED_ALPHA) == a_meshes[0].material_override, "one cached twin per source material")
+	var board: Array = a.get_meta("fade_materials")
+	check(not board.is_empty() and board[0].transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "the sign board fades with it")
+	rig._set_fade(a, false)
+	check(a_meshes[0].material_override == null and a_meshes[0].get_active_material(0) == shared_before, "restoring clears the override")
+	check(board[0].transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "and the board comes back")
+	rig.free()
+	root.free()
+
+
+func test_sign_names() -> void:
+	for zone in DRESSED_ZONES:
+		check(SignNames.pick(zone, SEED, 47, 59) == SignNames.pick(zone, SEED, 47, 59), "%s: pick is stable" % zone)
+		var seen := {}
+		for sd in ["A", "B", "C", "D", "E", "F"]:
+			var n := SignNames.pick(zone, sd, 72, 57)
+			seen[n] = true
+			check(SignNames.NAMES[zone].has(n), "%s: %s is from the zone's list" % [zone, n])
+		check(seen.size() >= 2, "%s: seeds reshuffle the names" % zone)
+	var r := Region.downtown()
+	for zone in DRESSED_ZONES:
+		var zv := ZoneView.new()
+		zv.setup(r, zone, SEED)
+		while not zv.build_step(1000):
+			pass
+		var lm: Dictionary = r.layout(zone)["landmarks"]
+		for b in r.layout(zone)["buildings"]:
+			if not SignNames.FIXED.has(String(b[6])):
+				continue
+			var found := false
+			for body in zv.get_children():
+				if body is StaticBody3D and body.position.is_equal_approx(Vector3(float(b[0]) + float(b[2]) * 0.5, float(b[4]) * 0.5, float(b[1]) + float(b[3]) * 0.5)):
+					found = body.find_child("Sign", false, false) != null
+			check(found or String(b[6]) == "stop_shelter", "%s: the %s building has a board named Sign" % [zone, b[6]])
+		check(lm.size() > 0, "%s has landmarks" % zone)
+		zv.free()
+
+
+func test_dressing_deterministic() -> void:
+	var r := Region.downtown()
+	var walk_before := r.grid.walkable_cells().size()
+	for zone in DRESSED_ZONES:
+		var a := ZoneDressing.plan(r, zone, SEED)
+		var b := ZoneDressing.plan(r, zone, SEED)
+		check(a == b, "%s: the same seed dresses the same way" % zone)
+		var differ := false
+		for sd in ["A", "B", "C", "D", "E", "F"]:
+			if ZoneDressing.plan(r, zone, sd) != a:
+				differ = true
+		check(differ, "%s: seeds change the clutter" % zone)
+	check(r.grid.walkable_cells().size() == walk_before, "dressing never touches the grid")
+
+
+func test_dressing_keeps_clear() -> void:
+	var r := Region.downtown()
+	var keep := ZoneDressing.keep_clear_cells(r)
+	for zone in DRESSED_ZONES:
+		var counts: Array = []
+		for i in 10:
+			var plan := ZoneDressing.plan(r, zone, "SEED-%d" % i)
+			counts.append(plan.size())
+			var ok := true
+			var cells: Array = []
+			for p in plan:
+				var cell := Vector2i(floori(p["pos"].x), floori(p["pos"].y))
+				if not (r.zone_at(cell) == zone and r.grid.is_walkable(cell) and ZoneDressing.wall_side(r, cell) != Vector2i.ZERO):
+					ok = false
+				for k in keep:
+					if Vector2(cell - k).length() < ZoneDressing.KEEP_CLEAR:
+						ok = false
+				for c in cells:
+					if Vector2(cell - c).length() < 2.0:
+						ok = false
+				cells.append(cell)
+				if not AssetTable.PROP_SETS[zone].has(p["role"]):
+					ok = false
+			check(ok, "%s seed %d: every prop is against a wall, clear of sites, gates, doors and lights, and spaced" % [zone, i])
+			check(plan.size() >= 15 and plan.size() <= 120, "%s seed %d: %d props" % [zone, i, plan.size()])
+
+
+func test_blocking_props_in_grid() -> void:
+	var r := Region.downtown()
+	for cell in [Vector2i(35, 74), Vector2i(36, 77), Vector2i(41, 79), Vector2i(42, 82), Vector2i(66, 86), Vector2i(60, 58)]:
+		check(not r.grid.is_walkable(cell), "%s is a blocking prop" % cell)
+	check(r.grid.is_walkable(r.landmark("seo_cart")["cell"]) and r.grid.is_walkable(r.landmark("car_pool")["cell"]) and r.grid.is_walkable(r.landmark("shuttle_stop")["cell"]), "you can still stand at the cart, the car pool and the stop")
+
+
+func test_zone_view_dressed() -> void:
+	var r := Region.downtown()
+	for zone in DRESSED_ZONES:
+		var zv := ZoneView.new()
+		zv.setup(r, zone, SEED)
+		while not zv.build_step(1000):
+			pass
+		var borders := 0
+		for b in r.data["borders"]:
+			if r.zone_rect(zone).has_point(Vector2i(int(b[0]), int(b[1]))):
+				borders += 1
+		check(zv.building_count == r.layout(zone)["buildings"].size() + borders, "%s: one building per row" % zone)
+		check(zv.find_children("Sign", "", true, false).size() >= 1, "%s has signs" % zone)
+		var paint := zv.find_child("Paint", false, false)
+		check(paint is MultiMeshInstance3D and paint.multimesh.instance_count > 20, "%s: lane paint is one multimesh" % zone)
+		check(zv.prop_count == ZoneDressing.plan(r, zone, SEED).size(), "%s: every planned prop is built" % zone)
+		check(zv.budget_lights.size() >= r.layout(zone)["street_lights"].size(), "%s: street and sign lights are in the budget (%d)" % [zone, zv.budget_lights.size()])
+		zv.free()
+	var arcade := ZoneView.new()
+	arcade.setup(r, "neon_arcade", SEED)
+	while not arcade.build_step(1000):
+		pass
+	check(arcade.find_child("Bulbs", false, false) is MultiMeshInstance3D, "bulbs over Lantern Street")
+	var cart_light := arcade.find_child("CartLight", true, false)
+	check(cart_light is OmniLight3D and not arcade.budget_lights.has(cart_light), "the cart's warm light is outside the budget")
+	arcade.free()
+
+
+func test_zone_node_budget() -> void:
+	var r := Region.downtown()
+	var caps := {"precinct_row": 1000, "neon_arcade": 1800}
+	for zone in DRESSED_ZONES:
+		var zv := ZoneView.new()
+		zv.setup(r, zone, SEED)
+		var t0 := Time.get_ticks_usec()
+		while not zv.build_step(1000):
+			pass
+		var ms := (Time.get_ticks_usec() - t0) / 1000.0
+		var meshes := zv.find_children("*", "MeshInstance3D", true, false).size()
+		print("  %s: %d meshes, %d props, %d lights, built in %.1f ms" % [zone, meshes, zv.prop_count, zv.budget_lights.size(), ms])
+		check(meshes <= int(caps[zone]), "%s: %d meshes (cap %d)" % [zone, meshes, caps[zone]])
+		zv.free()

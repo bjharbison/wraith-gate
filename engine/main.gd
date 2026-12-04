@@ -11,7 +11,7 @@ extends Node3D
 ##   --beat=N             region only: open and close zone gates as at story beat N
 ##                        (default: every gate open, until M2-8 drives beats)
 ##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion | demo
-##                        (slice street) | at:<landmark> (region: stand at a landmark)
+##                        (slice street) | at:<landmark> or at:X,Y (region: stand there)
 ##                        | kits[:<category>] (kit showcase: building, prop, industrial, ...)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
@@ -415,7 +415,11 @@ func _apply_fixture(name: String) -> void:
 		return
 	if name.begins_with("at:"):
 		# Region fixture: Clay at a named landmark, enemies parked so the frame is calm.
-		var mark := region.landmark(name.trim_prefix("at:")) if region != null else {}
+		# Also "at:X,Y" for a bare tile (M1-3 fade check: a building between camera and Clay).
+		var where := name.trim_prefix("at:")
+		var mark := region.landmark(where) if region != null else {}
+		if region != null and mark.is_empty() and where.split(",").size() == 2:
+			mark = {"cell": Vector2i(int(where.get_slice(",", 0)), int(where.get_slice(",", 1)))}
 		if mark.is_empty():
 			push_warning("Wraith Gate: --fixture=%s needs --gen=2 and a known landmark." % name)
 			return

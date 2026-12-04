@@ -197,7 +197,31 @@ const MODEL_SCALE := {
 }
 
 ## role -> float, default 0.0 (kits that face -Z need 180). KayKit faces +Z.
-const MODEL_YAW_DEG := {}
+## City buildings: measured in docs/screenshots/kits-building.png, every block has
+## its shopfront and awnings on +Z (south, the camera's left face) at yaw 0, and
+## a turn of 180 would hide it, so they stay at 0 (M1-3).
+const MODEL_YAW_DEG := {
+	"building.block_a": 0.0, "building.block_b": 0.0, "building.block_c": 0.0, "building.block_d": 0.0,
+	"building.block_e": 0.0, "building.block_f": 0.0, "building.block_g": 0.0, "building.block_h": 0.0,
+}
+
+## Layout kind -> model roles to pick from (by hash of the lot position). Kinds
+## not listed keep the stand-in (BuildingKit). M1-3.
+const BUILDING_KINDS := {
+	"shop": ["building.block_a", "building.block_b"],
+	"arcade": ["building.block_a", "building.block_e"],
+	"brick": ["building.block_c", "building.block_d"],
+	"office": ["building.block_e", "building.block_f"],
+	"tenement": ["building.block_g", "building.block_h"],
+	"precinct": ["building.block_f"], "morgue": ["building.block_e"], "booth": ["building.block_a"],
+	"paper_lantern": ["building.block_g"], "feed_booth": ["building.block_b"],
+}
+
+## Small street clutter by zone (ZoneDressing); never blocks.
+const PROP_SETS := {
+	"precinct_row": ["prop.hydrant", "prop.trash_a", "prop.trash_b", "prop.bench", "prop.crate_a"],
+	"neon_arcade": ["prop.trash_a", "prop.trash_b", "prop.crate_a", "prop.crate_b", "prop.dumpster", "prop.bench"],
+}
 
 const TEXTURES := {}        # "tex.puddle_mask" -> path
 

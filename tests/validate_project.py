@@ -8,6 +8,7 @@
 - no global randi()/randf()/randomize() in gameplay code (determinism)
 - story roster (story/data/cast.json) is complete and matches docs/story/BIBLE.md
 - every backlog item marked as specced has its spec file
+- every shop sign name is in the bible
 """
 import json
 import re
@@ -27,6 +28,7 @@ REQUIRED = [
     "engine/quality.gd", "engine/settings_store.gd", "ui/pause_menu.gd", "tools/export_smoke.gd",
     "engine/region.gd", "engine/region_view.gd", "engine/zone_view.gd", "engine/building_kit.gd",
     "engine/zones/downtown_region.gd", "docs/REGION.md", "docs/maps/downtown.txt",
+    "engine/zone_dressing.gd", "engine/zones/sign_names.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -262,6 +264,21 @@ if region_path.exists() and cast_path.exists():
         for mark in re.findall(r'^\t\t"(\w+)": \{"name": "', zf.read_text(encoding="utf-8"), re.M):
             if f"`{mark}`" not in bible_text:
                 errors.append(f"{zf.name}: landmark {mark} is not in docs/story/BIBLE.md (names go into the bible first)")
+
+# Sign names (M1-3): every board name in sign_names.gd is in the bible's "Signs" list.
+signs_path = ROOT / "engine/zones/sign_names.gd"
+if signs_path.exists() and bible_path.exists():
+    bible_signs = bible_path.read_text(encoding="utf-8")
+    m = re.search(r"^### Signs.*?(?=^### |^## |\Z)", bible_signs, re.M | re.S)
+    allowed = set()
+    if m:
+        for line in m.group(0).splitlines():
+            if line.startswith("- **"):
+                body = line.split(":**", 1)[-1].strip().rstrip(".")
+                allowed.update(n.strip().upper() for n in body.split(","))
+    for name in re.findall(r'"([A-Z0-9][A-Z0-9 &\']+)"', signs_path.read_text(encoding="utf-8")):
+        if name not in allowed:
+            errors.append(f"engine/zones/sign_names.gd: sign \"{name}\" is not in docs/story/BIBLE.md section 7 Signs")
 
 view = ROOT / "engine/world_view_3d.gd"
 if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):

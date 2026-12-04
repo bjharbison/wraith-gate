@@ -50,6 +50,9 @@ const LAYOUT := {
 		[34, 115, 10, 5, 4.2, "", "brick"],
 		[47, 105, 5, 5, 4.2, "", "brick"],
 		[47, 110, 5, 10, 3.6, "", "brick"],
+		# The car pool: parked cars (blocking props, M1-3), long axis north-south.
+		[35, 74, 2, 4, 1.5, "", "car"], [35, 79, 2, 4, 1.5, "", "car"],
+		[41, 74, 2, 4, 1.5, "", "car"], [41, 79, 2, 4, 1.5, "", "car"],
 	],
 	"water": [],
 	# Named places the story and the side cast refer to. rect is the footprint,

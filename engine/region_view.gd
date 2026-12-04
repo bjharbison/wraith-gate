@@ -14,10 +14,12 @@ var region: Region
 var zones := {}  # zone id -> ZoneView
 var gate_views := {}  # gate id -> Node3D
 var _preset := {}
+var seed := ""  # presentation only: shop names and clutter (ZoneView)
 
 
-func setup(p_region: Region) -> void:
+func setup(p_region: Region, p_seed := "") -> void:
 	region = p_region
+	seed = p_seed
 	for id in region.gate_ids():
 		var cells: Rect2i = region.gate(id)["cells"]
 		var root := Node3D.new()
@@ -106,7 +108,7 @@ func _retarget(pos: Vector2) -> bool:
 	for id in want:
 		if not zones.has(id):
 			var zv := ZoneView.new()
-			zv.setup(region, id)
+			zv.setup(region, id, seed)
 			add_child(zv)
 			zones[id] = zv
 			changed = true

@@ -29,6 +29,7 @@ const STYLES := {
 
 static var _cache := {}
 static var _styled := {}  # [texture, style] key -> StandardMaterial3D
+static var _faded := {}  # [source material, alpha] key -> transparent twin
 static var _warned := {}
 
 
@@ -121,3 +122,30 @@ static func _styled_material(tex: Texture2D, style: String) -> StandardMaterial3
 		mat.albedo_texture = tex
 		_styled[key] = mat
 	return _styled[key]
+
+
+## One transparent twin per (source material, alpha), cached for the whole game.
+## The camera puts it in a kit mesh's material_override to fade a building, so
+## the shared kit materials themselves are never touched. Never mutate it.
+static func faded(src: Material, a: float) -> Material:
+	var key := "%s|%.3f" % [src.get_instance_id() if src else 0, a]
+	if not _faded.has(key):
+		var mat: StandardMaterial3D
+		if src is StandardMaterial3D:
+			mat = (src as StandardMaterial3D).duplicate()
+		else:
+			mat = solid(Palette.FACADE, 0.85)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color.a = a
+		_faded[key] = mat
+	return _faded[key]
+
+
+## Unshaded, coloured per instance (MultiMesh colours): strings of bulbs and
+## other small lights that are one draw call for many colours. Fresh copy.
+static func bulbs() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color.WHITE
+	return mat

@@ -68,6 +68,7 @@ All coordinates are region tiles. `Vector2i` and `Rect2i` are fine in authored d
 ```
 
 - A building row blocks walking, sight and shots over its whole rectangle. `kind` picks how it is drawn (`brick`, `office`, `shop`, `tenement`, `arcade`, `lab`, `tower`, `warehouse`, `boathouse`, `container`, `fence`, `post`, and one kind per landmark building such as `precinct` or `paper_lantern`). A kind `BuildingKit` does not know draws as the plain facade.
+- Since M1-3, kinds listed in `AssetTable.BUILDING_KINDS` (`shop`, `arcade`, `brick`, `office`, `tenement` and the landmark kinds `precinct`, `morgue`, `booth`, `paper_lantern`, `feed_booth`) are KayKit blocks fitted to the lot, with a name board when the row has a sign key (landmarks always have one). Three **blocking prop** kinds are drawn by `BuildingKit` and are still ordinary rows in the grid: `car` (a fitted police car or sedan, the car pool), `cart` (Mama Seo's cart) and `stop_shelter` (the shuttle stop). Clutter that does not block (bins, crates, benches) is not layout data: `ZoneDressing.plan` places it from the seed, and it never enters the grid.
 - Water blocks walking only. Bridges and the pier are simply tiles that are not water.
 - A landmark's `cell` is where a person stands to use it; it is always a street tile. Mood values are `Palette` constant names.
 - Mood `lamp` tints the zone's street lights; `ambient`, `fog` and `fog_density` are what the environment drifts toward while Clay is in the zone.

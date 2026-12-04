@@ -24,6 +24,15 @@
 - Clay carries a soft key light so he reads in dark alleys.
 - Lights are assigned per mesh, so large surfaces (the ground) are split into 4x4 chunks.
 
+## Zones
+
+Each zone keeps one look so you know where you are without the map (M1-3; the other three in M1-4).
+
+- **Precinct Row:** sodium street lights on brick and tired offices (KayKit blocks C and D, E and F). Few signs: the precinct's board, the car pool, the morgue and one shop or so. Blue and red beacons on the precinct roof. Clutter is hydrants, bins, benches and the odd crate.
+- **Neon Arcade:** magenta and cyan. Shopfronts and tall tenements (blocks A, B, G, H), a lit name board on about every second lot, strings of coloured bulbs across Lantern Street every 8 tiles, the Paper Lantern's vertical board. Busier clutter: dumpsters and crates as well as bins. Mama Seo's cart is the one warm light on the street.
+- Shop boards: dark backing, bright rim, the name in light letters on the camera side (south, or east where the south is not street). Names come from the bible's list; a seed decides which lot carries which.
+- Kit buildings are fitted to their lots by non-uniform scale; lots longer than 7 tiles are split into equal pieces so nothing stretches past about 1.4x.
+
 ## Replacement tracker
 
 Art is CC0 only (public repo): no Mixamo, Synty or Sketchfab files. Every model is looked up by role through `assets/asset_table.gd`, so a replacement is a one-line change there.
@@ -32,7 +41,7 @@ Art is CC0 only (public repo): no Mixamo, Synty or Sketchfab files. Every model 
 | --- | --- | --- |
 | Clay (capsule + hat) | KayKit Rogue body, tinted, with code-built hat, coat, visor, pulse gun and katana | M1-6 |
 | Enemy primitives | KayKit bodies per role with code-built accessories; the Drifter stays a translucent column | M1-6 |
-| Box buildings | KayKit City Builder and Space Base pieces, restyled to the night palette; keep footprints and the occluder collider | M1-3, M1-4 |
+| Box buildings | KayKit City Builder and Space Base pieces, restyled to the night palette; keep footprints and the occluder collider | M1-3 (Row, Arcade: done), M1-4 |
 | Window strips | Emissive signage and window shader | M1-5 |
 
 ### How to swap a model

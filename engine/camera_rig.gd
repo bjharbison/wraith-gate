@@ -102,10 +102,23 @@ func _update_occlusion() -> void:
 			_faded[body] = true
 
 
+## Code-built parts fade by editing their own (unique) materials. Kit meshes
+## share their materials with the whole game, so they fade by putting a cached
+## transparent twin in material_override and restore by clearing it (every city
+## kit mesh has one surface; restyle's surface overrides sit underneath).
 func _set_fade(body: Object, faded: bool) -> void:
-	if not is_instance_valid(body) or not body.has_meta("fade_materials"):
+	if not is_instance_valid(body):
 		return
-	for m in body.get_meta("fade_materials"):
+	for m in body.get_meta("fade_materials", []):
 		var mat: StandardMaterial3D = m
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if faded else BaseMaterial3D.TRANSPARENCY_DISABLED
 		mat.albedo_color.a = FADED_ALPHA if faded else 1.0
+	for mesh in body.get_meta("fade_meshes", []):
+		if not is_instance_valid(mesh):
+			continue
+		var mi: MeshInstance3D = mesh
+		if faded:
+			mi.material_override = null
+			mi.material_override = MaterialLibrary.faded(mi.get_active_material(0), FADED_ALPHA)
+		else:
+			mi.material_override = null
