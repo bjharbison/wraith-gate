@@ -244,6 +244,52 @@ Zone ids: `precinct_row`, `helix_plaza`, `neon_arcade`, `the_stacks`, `canal_edg
 | `the_stacks` | container towers, amber work lights | where things are hidden; the first Gate | Ruk's cutter shop, the container yard, the Stacks shelter |
 | `canal_edge` | black water, reflections, the quiet zone | the back way in | Tam's ferry stage, Sister Amparo's mission, the tower outflow |
 
+### Places on the map (M1-2)
+
+The layout is data (`engine/zones/`, rules in `docs/REGION.md`, map in `docs/maps/downtown.txt`). Text refers to places by these names; a static test fails if a landmark id in the layout is missing here.
+
+**The Overline (call).** An elevated freight and shuttle line crosses Downtown from west to east and cuts it in two: the Plaza and the canal to the north, the Row, the Arcade and the Stacks to the south. You pass under it only at a gate. People give directions by it ("north of the Line", "under the Line at Gantry"). When the city closes a district it closes the gates under the Overline, which is how a zone can be shut on Clay at beat 11.
+
+**Streets (call).** *The Row* is both the precinct's street and the district's nickname; it runs east into the Arcade and becomes *Lantern Street*. *Gantry Street* runs north from the Row, under the Line, to the Plaza. *Shuttle Lane* runs from the Arcade under the Line to the Helix shuttle dock. *Signal Street* is the Arcade's southern street and the way into the Stacks. *Quay Road* follows the south bank of the canal.
+
+| Id | The text calls it | Zone | What it is for |
+| --- | --- | --- | --- |
+| `precinct` | the precinct | `precinct_row` | Clay's office is upstairs (door to `clay_office`); Greaves's desk and the evidence room are inside |
+| `car_pool` | the car pool | `precinct_row` | the walk in beat 1; the first Drifter watches from across the Row |
+| `morgue` | the city morgue | `precinct_row` | Castellan and Auberon work here |
+| `row_corner` | the Row at Gantry Street | `precinct_row` | where the first echoes stand in beat 3 |
+| `helix_tower` | Helix Tower | `helix_plaza` | the tower you cannot get into |
+| `sealed_lift` | the sealed lift | `helix_plaza` | the way down to Sublevel Seven that Kade will not open |
+| `plaza_gate` | the plaza gate | `helix_plaza` | Kade's line; Corporal Marsh's post |
+| `shuttle_dock` | the shuttle dock | `helix_plaza` | Finch, the shuttle log, the camera |
+| `examiners_bay` | the examiner's bay | `helix_plaza` | the van, the stretcher rail with the frost burn |
+| `seo_cart` | Mama Seo's cart | `neon_arcade` | the one warm light on Lantern Street |
+| `paper_lantern` | the Paper Lantern | `neon_arcade` | Okafor's booth, Pim's bar, Dragan's stage (door to the interior) |
+| `shuttle_stop` | the shuttle stop | `neon_arcade` | where the Helix shuttle lets people off, on Shuttle Lane |
+| `feed_booth` | Nine's feed booth | `neon_arcade` | street-camera feeds, sold by the minute |
+| `arcade_court` | Arcade Court | `neon_arcade` | the open square south of Lantern Street; crowds, then echoes |
+| `cutter_shop` | Ruk's cutter shop | `the_stacks` | keys and scrap |
+| `container_yard` | the container yard | `the_stacks` | the Midpoint; the first Gate opens over it |
+| `stacks_shelter` | the Stacks shelter | `the_stacks` | fills after the Gate opens |
+| `ferry_stage` | Tam's ferry stage | `canal_edge` | the crossing to the outflow |
+| `mission` | Sister Amparo's mission | `canal_edge` | on the north bank |
+| `tower_outflow` | the tower outflow | `canal_edge` | the way under the tower (door to `sublevel_seven`), at the west end of the north bank |
+| `west_bridge` | the west bridge | `canal_edge` | the long way round to the outflow if Tam will not cross |
+| `east_bridge` | the east bridge | `canal_edge` | the quiet crossing by the Stacks gate |
+
+**Gates and beats.** The Row opens to the Plaza at beat 4, the Row and the Plaza open to the Arcade at 6, the Arcade to the Stacks at 9, the Arcade and the Stacks to the canal at 13. Both Plaza gates close at beat 11 and stay closed; the Finale goes in through the outflow.
+
+### Signs (M1-3, M1-4)
+
+Names on boards and awnings. A seed decides which lot carries which name; the landmark boards are fixed. All invented for this game.
+
+- **Fixed boards:** ROW PRECINCT, CITY MORGUE, CAR POOL, PAPER LANTERN, NINE FEEDS, SHUTTLE, HELIX, SHUTTLE DOCK, RUK CUTTER & KEY, STACKS SHELTER, WHITLOCK FERRY, MISSION OF THE QUAY, OUTFLOW 7 KEEP CLEAR.
+- **Precinct Row:** Bail Bonds Open Late, Row Diner, Gantry Hardware, Legal Aid, Union Hall 41, Lost Property, Night Court Annex, Dry Cleaner, Brick & Barrel, Row Pharmacy, Second Shift Coffee, Keys Cut.
+- **Neon Arcade:** Seo Noodle, Ohm & Sons Repair, Lucky Volt, Blue Hour Pawn, Tin Orchid, Halcyon Baths, Kestrel Loans, Night Shift Pharmacy, Golden Relay, Static Records, Moth & Flame, Bay Signal News, Wren Tailor, Cobalt Karaoke, Third Rail Bar, Ghost Pepper, Understory Books, Vesper Cab Co, Glass Koi, Afterimage Photo, Two Moons Tea, Parallax Arcade, Low Tide Tattoo, Open All Night.
+- **Helix Plaza:** Zero Point Programme, Visitors Report To Gate, Helix Quantum Laboratory, Authorised Staff Only, Lattice Wing, Run Control.
+- **The Stacks:** Berth 7, Berth 9, No Stacking Above 3, Bonded Store, Weighbridge, Yard Office, Cold Chain, Customs Hold.
+- **Canal Edge:** Quay Road Cold Store, Bay Rope & Chandlery, Tide Tables Here, Lock Keeper, Boat Hire, Net Loft, Salt House, Ferry Tickets.
+
 ## 8. Side cast
 
 Fourteen people. Each has a home, a workplace and a haunt, a place in each of the four day-parts (`late_night` 00 to 06, `morning` 06 to 12, `afternoon` 12 to 18, `evening` 18 to 24), one thing they want, and a way the case can leave a mark on them. Exact schedules are in `story/data/cast.json`.
@@ -288,3 +334,5 @@ Rule for all of them: a side character can make the case **easier, faster or kin
 - The crime scene, Sublevel Seven, is **kept shut until the Finale**; the early investigation works from the plaza, the van and the people.
 - A **wrong accusation is permanent**: the case still ends, with a worse fight and a different epilogue.
 - The hook: **someone above Lin ordered the figures changed.**
+- **The Overline** divides Downtown, and the street names are **the Row, Lantern Street, Gantry Street, Shuttle Lane, Signal Street, Quay Road** (section 7).
+- The **precinct holds Clay's office**; the **city morgue is on the Row**; the **outflow is on the north bank**, so the Finale needs the ferry or the west bridge.

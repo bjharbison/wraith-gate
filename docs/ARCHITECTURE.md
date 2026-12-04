@@ -24,6 +24,11 @@ story/       story_director.gd      (autoload Story)
 simulation/  living_city.gd         (autoload City)
 ai/          narrative_provider.gd  (autoload Narrative, offline templates)
 ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)
+             region.gd (Region: five zones on one 160x120 grid, gates set from the story
+             beat, wanted_zones / active_zones, world_for(version)); zones/downtown_region.gd
+             and zones/zone_<id>.gd (authored layout data); region_view.gd + zone_view.gd
+             (the view streams zones in and out around Clay); building_kit.gd (one layout
+             row in, one building out; stand-ins until M1-3/M1-4). Design: docs/REGION.md
 tests/       validate_project.py (static), headless_tests.gd (behavioural)
 tools/       run_tests.sh, demo_pilot.gd (README capture)
              bot_player.gd (goal planner: survive/fight/collect/clear), bot_runner.gd (ticks a
@@ -38,6 +43,16 @@ tools/       run_tests.sh, demo_pilot.gd (README capture)
 3. **HUD** (read-only): `Hud` reads the orchestrator's state.
 
 Signals flow one way, simulation to presentation: `impact`, `player_hurt`, `player_died`, `enemy_defeated`, `shot_fired` (combat); `evidence_collected`, `case_file_complete` (Story); `city_event` (City).
+
+## The region (generation 2)
+
+`--gen=2` plays Downtown instead of the slice street; M1-8 makes it the default. Full design in `docs/REGION.md`. The short version:
+
+- **The generation version picks the map.** `Region.world_for(version)` is the one place a world is built (1 = slice street, 2 = Downtown); `main.gd` and `BotRunner` both use it, and the version already travels in saves and replays.
+- **The simulation never streams.** One `WorldGrid` holds the whole region, so `find_path` works across zones. `WorldGrid` knows water (stops feet, not sight or shots) and gates (`set_rect_blocked`).
+- **Gates are a pure function of the story beat** (`Region.apply_beat`), so a save needs only the beat number. `Region.OPEN_ALL` is the default until M2-8.
+- **The view streams.** `RegionView` keeps a `ZoneView` for every zone within `LOAD_MARGIN` of Clay (kept until `UNLOAD_MARGIN`), built a few items per frame, each with its own light budget. The simulation never asks what is loaded.
+- **Far zones are simulated less, by a rule from simulation state only** (`Region.active_zones`; enemies in M1-8).
 
 ## Determinism
 
@@ -74,7 +89,8 @@ Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact voca
 ```
 assets/      materials/                shaders                                                 M1-5
              characters/               character_kit.gd: kit body + accessories per role       M1-6
-engine/      region.gd, zones          5 streamed zones on one tile grid, interiors            M1-1
+engine/      zone_dressing.gd, zones/sign_names.gd   kit buildings, signs, seeded clutter      M1-3, M1-4
+             interior.gd, world_spaces.gd, interior_view.gd   rooms as their own grids      M1-9
              actor_view.gd             animation picked from sim state, seeked to frame data   M1-6
              fx/                       fx_pool.gd, fx_library.gd, weather.gd                   M1-7
 story/       beat_sheet.gd, case_generator.gd, case_validator.gd, canon_case.json              M2-1, M2-3

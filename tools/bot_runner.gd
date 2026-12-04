@@ -60,10 +60,13 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	var replay: Dictionary = o.get("replay", {})
 	if not replay.is_empty():
 		seed = String(replay.get("seed", seed))
-	var district: Dictionary = DistrictData.DOWNTOWN
-	var grid := WorldGrid.new()
-	grid.build(district)
 	var gen := int(replay.get("generation_version", o.get("generation_version", StoryDirector.GENERATION_VERSION_STABLE)))
+	if not StoryDirector.is_known_version(gen):
+		gen = StoryDirector.GENERATION_VERSION_STABLE
+	# Same seam as main.gd: the generation version picks the map.
+	var world := Region.world_for(gen)
+	var district: Dictionary = world["district"]
+	var grid: WorldGrid = world["grid"]
 	var story := StoryDirector.new()
 	story.generate(seed, district, gen)
 	var combat := CombatSystem.new()

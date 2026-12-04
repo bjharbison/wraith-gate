@@ -16,6 +16,7 @@ const DEFS := {
 	"pole":        {"kind": "solid", "color": "POLE", "rough": 0.5},
 	"hat":         {"kind": "solid", "color": "HAT", "rough": 0.6},
 	"skin":        {"kind": "solid", "color": "SKIN", "rough": 0.8},
+	"water":       {"kind": "solid", "color": "WATER", "rough": 0.05, "metal": 0.7},
 }
 
 ## Palette styles for kit models: the atlas stays as albedo, multiplied by the tint.

@@ -6,9 +6,14 @@ extends Node3D
 ## Command-line (after `--`):
 ##   --seed=TEXT          world seed (default HELIX-ALPHA-2049)
 ##   --load               continue from the save file
-##   --gen=N              story generation version for a new game (1 default, 2 next)
+##   --gen=N              generation version for a new game: 1 (default) is the slice
+##                        street, 2 is the Downtown region (five streamed zones)
+##   --beat=N             region only: open and close zone gates as at story beat N
+##                        (default: every gate open, until M2-8 drives beats)
 ##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion | demo
+##                        (slice street) | at:<landmark> (region: stand at a landmark)
 ##                        | kits[:<category>] (kit showcase: building, prop, industrial, ...)
+##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
 ##                        2 ticks per rendered frame and saves PNG frames to DIR
@@ -27,6 +32,8 @@ const DT := 1.0 / 60.0
 
 var district: Dictionary = DistrictData.DOWNTOWN
 var grid := WorldGrid.new()
+var region: Region  # null on the slice street (generation 1)
+var zone_id := ""  # the zone Clay stands in; "" on the slice street
 var combat := CombatSystem.new()
 var view: WorldView3D
 var rig: CameraRig
@@ -67,6 +74,9 @@ func _ready() -> void:
 	if _args.has("screenshot"):
 		_shot_path = String(_args["screenshot"])
 		_shot_frames = 90
+		if _args.has("zoom"):
+			rig.zoom = float(_args["zoom"])  # may exceed ZOOM_MAX: overview shots only
+			rig.camera.size = rig.zoom
 	if _args.has("capture"):
 		_capture_dir = String(_args["capture"])
 		_capture_total = int(_args.get("frames", 240))
@@ -87,7 +97,16 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	seed_text = seed
 	playtime_ticks = 0
 	_last_save = {}
-	grid.build(district)
+	if not StoryDirector.is_known_version(version):
+		version = StoryDirector.GENERATION_VERSION_STABLE
+	# The generation version picks the map: 1 the slice street, 2 Downtown.
+	var world := Region.world_for(version)
+	district = world["district"]
+	grid = world["grid"]
+	region = world["region"]
+	if region != null and _args.has("beat"):
+		region.apply_beat(int(_args["beat"]))
+	zone_id = region.zone_at(district["player_spawn"]) if region != null else ""
 	Story.generate(seed, district, version)
 	City.setup(seed)
 	combat = CombatSystem.new()
@@ -101,7 +120,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 		view.queue_free()
 	view = WorldView3D.new()
 	add_child(view)
-	view.build(district, combat, Story, rig)
+	view.build(district, combat, Story, rig, region)
 	rig.target = view.player_view
 	rig.snap_to_target()
 	_apply_quality()
@@ -138,6 +157,9 @@ func load_game() -> void:
 	City.apply_save(data.get("city", {}))
 	playtime_ticks = int(data.get("playtime_ticks", 0))
 	_last_save = data
+	_enter_zone(false)
+	view.snap_streaming()
+	view.sync(0.0)
 	rig.snap_to_target()
 	hud.toast("Case file loaded.")
 
@@ -169,6 +191,19 @@ func _physics_process(_delta: float) -> void:
 	})
 	City.advance(DT)
 	_check_evidence()
+	_enter_zone(true)
+
+
+## Region only: notices Clay crossing into another zone and names it.
+func _enter_zone(announce: bool) -> void:
+	if region == null:
+		return
+	var id := region.zone_of(combat.player["pos"])
+	if id == "" or id == zone_id:
+		return
+	zone_id = id
+	if announce:
+		hud.toast(region.zone_name(id))
 
 
 ## --bot / --replay. Headless: a private world, one line, exit code. With a
@@ -377,6 +412,18 @@ func _on_player_died() -> void:
 func _apply_fixture(name: String) -> void:
 	if name == "kits" or name.begins_with("kits:"):
 		_apply_kit_showcase(name.trim_prefix("kits").trim_prefix(":"))
+		return
+	if name.begins_with("at:"):
+		# Region fixture: Clay at a named landmark, enemies parked so the frame is calm.
+		var mark := region.landmark(name.trim_prefix("at:")) if region != null else {}
+		if mark.is_empty():
+			push_warning("Wraith Gate: --fixture=%s needs --gen=2 and a known landmark." % name)
+			return
+		combat.player["pos"] = Iso.cell_center(mark["cell"])
+		_enter_zone(false)
+		view.snap_streaming()
+		view.sync(0.0)
+		rig.snap_to_target()
 		return
 	match name:
 		"combat":

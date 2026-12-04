@@ -420,7 +420,7 @@ func _step_projectiles() -> void:
 	for pr in projectiles:
 		pr["pos"] += pr["dir"] * pr["speed"] * DT
 		pr["frames"] -= 1
-		if pr["frames"] <= 0 or not grid.is_walkable(Iso.cell_of(pr["pos"])):
+		if pr["frames"] <= 0 or grid.blocks_sight(Iso.cell_of(pr["pos"])):  # shots cross water
 			continue
 		var hit := false
 		if pr["owner"] == "player":

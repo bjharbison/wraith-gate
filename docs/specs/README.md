@@ -29,3 +29,19 @@ M0-6 save v2      (independent; touches main.gd save/load only)
 ```
 
 If two Build runs land on the same day, the later one rebases; the files each spec touches are chosen to overlap as little as possible.
+
+## Dependency order inside M1
+
+```
+M1-1 region core ─┬─> M1-3 Row + Arcade dressing ──> M1-4 Helix, Stacks, canal ──┐
+M1-2 layout ──────┤                                                              ├──> M1-10 perf ──> M1-11 CP1
+                  ├─> M1-8 encounters (also makes the region the default) ───────┤
+                  └─> M1-9 interiors + the precinct ─────────────────────────────┘
+M1-6 characters   (independent; slice street)        M1-5 shaders [F] (after M1-3 so there is something to shade)
+M1-7 particles    (independent; slice street)
+```
+
+- M1-3, M1-8 and M1-9 touch different files apart from `engine/main.gd` and `engine/world_view_3d.gd`; whoever lands second rebases. M1-4 must wait for M1-3.
+- M1-6 and M1-7 were written against the slice street. After M1-8 a plain launch is the region, and the slice fixtures (`combat`, `cast`, `fx`, ...) pin generation 1, so those specs' fixtures keep working unchanged.
+- M1-9 says what to do with saves both before and after M1-8.
+- The map everyone works from: `docs/REGION.md` and `docs/maps/downtown.txt`.

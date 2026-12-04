@@ -19,22 +19,36 @@ var moon: DirectionalLight3D
 ## Sign and street lights in build order; the quality preset's light budget hides
 ## from the end. Clay's key light and evidence lights are not in it.
 var budget_lights: Array[OmniLight3D] = []
+## Set when the world is a region (generation 2): zones stream through this
+## and each zone keeps its own light budget, so budget_lights stays empty.
+var region: Region
+var region_view: RegionView
 var _time := 0.0
+var _mood_zone := ""
 
-func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirector, rig: CameraRig) -> void:
+func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirector, rig: CameraRig,
+		p_region: Region = null) -> void:
 	district = p_district
 	combat = p_combat
 	story = p_story
 	camera_rig = rig
+	region = p_region
 	_build_environment()
-	_build_ground()
-	_build_bounds()
-	var i := 0
-	for b in district["buildings"]:
-		_build_building(b, i)
-		i += 1
-	for cell in district["street_lights"]:
-		_build_street_light(cell)
+	if region != null:
+		_build_bounds()
+		region_view = RegionView.new()
+		add_child(region_view)
+		region_view.setup(region)
+		region_view.load_now(combat.player["pos"])
+	else:
+		_build_ground()
+		_build_bounds()
+		var i := 0
+		for b in district["buildings"]:
+			BuildingKit.build(self, b, i, budget_lights)
+			i += 1
+		for cell in district["street_lights"]:
+			_build_street_light(cell)
 	for e in story.evidence:
 		_build_evidence(e)
 	player_view = AssetTable.spawn("char.clay")
@@ -53,6 +67,9 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 func sync(delta: float) -> void:
 	_time += delta
 	var p: Dictionary = combat.player
+	if region_view != null:
+		region_view.update(p["pos"])
+		_sync_mood(p["pos"], delta)
 	_place_actor(player_view, p["pos"], p["facing"])
 	var katana: bool = p["weapon"] == "katana"
 	player_view.get_node("Body/Gun").visible = not katana
@@ -160,11 +177,40 @@ func _flash(v: Node3D, on: bool, dash: bool) -> void:
 ## renderer-level ones). Sign and street lights past max_dynamic_lights are
 ## hidden in build order; omni_shadows switches their shadows.
 func apply_quality(preset: Dictionary) -> void:
+	if region_view != null:
+		region_view.apply_quality(preset)
 	var cap := int(preset.get("max_dynamic_lights", budget_lights.size()))
 	var shadows := bool(preset.get("omni_shadows", false))
 	for i in budget_lights.size():
 		budget_lights[i].visible = i < cap
 		budget_lights[i].shadow_enabled = shadows
+
+
+# --- region ----------------------------------------------------------------------
+
+## After Clay is moved by a load or a fixture: every zone wanted at his
+## position is built before the next frame, and the mood snaps.
+func snap_streaming() -> void:
+	if region_view == null:
+		return
+	region_view.load_now(combat.player["pos"])
+	_mood_zone = ""
+	_sync_mood(combat.player["pos"], 0.0)
+
+
+## Ambient and fog drift toward the mood of the zone Clay stands in.
+func _sync_mood(pos: Vector2, delta: float) -> void:
+	var id := region.zone_of(pos)
+	if id == "":
+		return
+	var mood: Dictionary = region.zone(id).get("mood", {})
+	if mood.is_empty():
+		return
+	var k := 1.0 if _mood_zone == "" else 1.0 - exp(-1.5 * delta)
+	_mood_zone = id
+	env.ambient_light_color = env.ambient_light_color.lerp(Palette.get_color(String(mood["ambient"])), k)
+	env.fog_light_color = env.fog_light_color.lerp(Palette.get_color(String(mood["fog"])), k)
+	env.fog_density = lerpf(env.fog_density, float(mood["fog_density"]), k)
 
 
 # --- environment and city ---------------------------------------------------------
@@ -231,72 +277,6 @@ func _build_bounds() -> void:
 	]:
 		PrimitiveKit.box(spec[0], spec[1], mat, self)
 		PrimitiveKit.box(spec[0] + Vector3(0, 0.27, 0), Vector3(spec[1].x, 0.04, spec[1].z), edge, self)
-
-
-func _build_building(b: Array, idx: int) -> void:
-	var x := float(b[0])
-	var y := float(b[1])
-	var w := float(b[2])
-	var d := float(b[3])
-	var height := float(b[4])
-	var sign_key := String(b[5])
-	var center := Vector3(x + w * 0.5, height * 0.5, y + d * 0.5)
-
-	var body := StaticBody3D.new()
-	body.collision_layer = CameraRig.OCCLUDER_LAYER
-	body.collision_mask = 0
-	body.position = center
-	add_child(body)
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(w, height, d)
-	shape.shape = box
-	body.add_child(shape)
-
-	var fade: Array = []
-	var facade := MaterialLibrary.unique("facade")
-	fade.append(facade)
-	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), facade, body)
-	var roof := MaterialLibrary.unique("facade_roof")
-	fade.append(roof)
-	PrimitiveKit.box(Vector3(0, height * 0.5 + 0.06, 0), Vector3(w + 0.1, 0.12, d + 0.1), roof, body)
-	PrimitiveKit.box(Vector3(-w * 0.2, height * 0.5 + 0.35, -d * 0.15), Vector3(0.8, 0.5, 0.6), roof, body)
-
-	# Window bands on the two camera-facing sides (+Z south, +X east).
-	# Lit/unlit and colour come from a hash, not an RNG, so the view can never
-	# touch a simulation stream.
-	var floors := int(height / 0.9)
-	for f in range(1, floors):
-		var fy := -height * 0.5 + f * 0.9
-		var hsh := absi(hash("%d:%d" % [idx, f]))
-		if hsh % 3 != 0:
-			var col := Palette.CYAN if hsh % 2 == 0 else Palette.YELLOW
-			var win := MaterialLibrary.emissive(col.darkened(0.4), 0.8)
-			fade.append(win)
-			PrimitiveKit.box(Vector3(0, fy, d * 0.5 + 0.02), Vector3(w - 0.7, 0.16, 0.04), win, body)
-		if (hsh / 3) % 3 != 0:
-			var col2 := Palette.YELLOW if hsh % 2 == 0 else Palette.CYAN
-			var win2 := MaterialLibrary.emissive(col2.darkened(0.4), 0.8)
-			fade.append(win2)
-			PrimitiveKit.box(Vector3(w * 0.5 + 0.02, fy, 0), Vector3(0.04, 0.16, d - 0.7), win2, body)
-
-	# Curb slab (visual only; outside the fade set).
-	PrimitiveKit.box(Vector3(center.x, 0.04, center.z), Vector3(w + 0.5, 0.08, d + 0.5), MaterialLibrary.shared("curb"), self)
-
-	if sign_key != "":
-		var col: Color = Palette.SIGNS[sign_key]
-		var sign_mat := MaterialLibrary.emissive(col, 3.0)
-		fade.append(sign_mat)
-		PrimitiveKit.box(Vector3(w * 0.5 - 0.5, -height * 0.5 + 1.7, d * 0.5 + 0.12), Vector3(0.24, 1.3, 0.14), sign_mat, body)
-		PrimitiveKit.box(Vector3(-w * 0.1, -height * 0.5 + 0.95, d * 0.5 + 0.06), Vector3(w * 0.5, 0.12, 0.06), sign_mat, body)
-		var light := OmniLight3D.new()
-		light.light_color = col
-		light.light_energy = 2.6
-		light.omni_range = 6.5
-		light.position = Vector3(x + w - 0.5, 1.8, y + d + 0.9)
-		add_child(light)
-		budget_lights.append(light)
-	body.set_meta("fade_materials", fade)
 
 
 func _build_street_light(cell: Vector2i) -> void:

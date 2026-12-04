@@ -34,6 +34,12 @@ func _init() -> void:
 		"test_quality_presets_shape", "test_deck_preset_is_cheap", "test_quality_lookup_and_cycle",
 		"test_quality_apply_sets_viewport", "test_settings_roundtrip", "test_pause_menu_navigation",
 		"test_pause_menu_fits_1280x800", "test_view_light_budget",
+		"test_grid_water_and_gates", "test_region_shape", "test_region_zone_lookup",
+		"test_region_content_inside_zones", "test_region_connected_when_open", "test_region_gates_seal_zones",
+		"test_region_beat_progression", "test_region_gate_rule_is_pure", "test_region_streaming_sets",
+		"test_region_safe_opening", "test_world_for_generation_version", "test_region_story_content_reachable",
+		"test_bot_finishes_region", "test_region_save_roundtrip", "test_building_kit_kinds",
+		"test_region_view_streams", "test_region_view_gates_and_budget",
 	]
 	for t in tests:
 		_current = t
@@ -1119,3 +1125,453 @@ func _visible_count(lights: Array) -> int:
 		if l.visible:
 			n += 1
 	return n
+
+
+# --- region and zone streaming (M1-1, M1-2) ---------------------------------------
+
+const STORY_ZONES := ["precinct_row", "helix_plaza", "neon_arcade", "the_stacks", "canal_edge"]
+## Landmarks the story bible names (section 7); the layout must have every one.
+const STORY_LANDMARKS := ["precinct", "car_pool", "morgue", "plaza_gate", "shuttle_dock",
+	"examiners_bay", "sealed_lift", "seo_cart", "paper_lantern", "shuttle_stop", "feed_booth",
+	"cutter_shop", "container_yard", "stacks_shelter", "ferry_stage", "mission", "tower_outflow"]
+
+
+## Cells reachable from start on foot (4-way), straight off the grid.
+func _flood(g: WorldGrid, start: Vector2i) -> Dictionary:
+	var seen := {start: true}
+	var queue: Array = [start]
+	var head := 0
+	while head < queue.size():
+		var c: Vector2i = queue[head]
+		head += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if not seen.has(n) and g.is_walkable(n):
+				seen[n] = true
+				queue.append(n)
+	return seen
+
+
+func test_grid_water_and_gates() -> void:
+	var g := WorldGrid.new()
+	g.build({"size": Vector2i(12, 8), "buildings": [[5, 0, 1, 3, 3.0, ""]], "water": [[0, 4, 12, 2]]})
+	check(not g.is_walkable(Vector2i(3, 4)) and g.is_water(Vector2i(3, 4)), "water is not walkable")
+	check(not g.blocks_sight(Vector2i(3, 4)) and g.blocks_sight(Vector2i(5, 1)), "water is see-through, walls are not")
+	check(g.blocks_sight(Vector2i(-1, 0)), "outside the map blocks sight")
+	check(g.line_of_sight(Vector2(3.5, 2.5), Vector2(3.5, 7.5)), "line of sight crosses water")
+	check(g.find_path(Vector2(3.5, 2.5), Vector2(3.5, 7.5)).is_empty(), "no path across water")
+	check(not g.line_of_sight(Vector2(2.5, 1.5), Vector2(8.5, 1.5)), "walls still block sight")
+	var gap := Rect2i(5, 3, 1, 1)
+	check(not g.find_path(Vector2(2.5, 1.5), Vector2(8.5, 1.5)).is_empty(), "path through the open gap")
+	g.set_rect_blocked(gap, true)
+	check(not g.is_walkable(Vector2i(5, 3)), "closed gate cell is a wall")
+	check(g.find_path(Vector2(2.5, 1.5), Vector2(8.5, 1.5)).is_empty(), "closed gate cuts the path")
+	g.set_rect_blocked(gap, false)
+	check(not g.find_path(Vector2(2.5, 1.5), Vector2(8.5, 1.5)).is_empty(), "reopened gate restores the path")
+	# A shot flies over water and dies in a wall.
+	var c := CombatSystem.new()
+	c.setup(g, Vector2(3.5, 2.5))
+	c._spawn_projectile("player", Vector2(3.5, 3.0), Vector2(0, 1), 10.0, 1.0, 40, 0.2)
+	run(c, 15)
+	check(c.projectiles.size() == 1 and c.projectiles[0]["pos"].y > 5.0, "a shot crosses the canal")
+
+
+func test_region_shape() -> void:
+	var r := Region.downtown()
+	check(r.size() == Vector2i(160, 120), "Downtown is 160x120 tiles")
+	check(r.zone_ids() == STORY_ZONES, "the five zones, in the fixed order")
+	var area := 0
+	for id in r.zone_ids():
+		var rect := r.zone_rect(id)
+		area += rect.get_area()
+		check(Rect2i(Vector2i.ZERO, r.size()).encloses(rect), "%s is inside the map" % id)
+		for other in r.zone_ids():
+			if other != id:
+				check(not rect.intersects(r.zone_rect(other)), "%s and %s do not overlap" % [id, other])
+		check(r.zone_name(id) != "" and not r.zone(id)["mood"].is_empty(), "%s has a name and a mood" % id)
+		for key in ["ambient", "fog", "lamp"]:
+			check(Palette.BY_NAME.has(String(r.zone(id)["mood"][key])), "%s mood %s is a palette colour" % [id, key])
+		check(r.layout(id)["id"] == id, "%s layout carries its id" % id)
+		check(r.sites("evidence_sites", id).size() >= 8, "%s has 8+ evidence sites" % id)
+		check(r.sites("encounter_sites", id).size() >= 14, "%s has 14+ encounter sites" % id)
+		check(r.sites("street_lights", id).size() >= 10, "%s has 10+ street lights" % id)
+		check(r.landmark_names(id).size() >= 3, "%s has 3+ landmarks" % id)
+	check(area == 160 * 120, "the zones tile the whole map")
+	for name in STORY_LANDMARKS:
+		check(not r.landmark(name).is_empty(), "landmark %s exists" % name)
+	check(r.landmark("paper_lantern")["zone"] == "neon_arcade", "the Paper Lantern is in the Arcade")
+	check(r.landmark("nowhere").is_empty(), "unknown landmark is empty")
+	for id in ["clay_office", "paper_lantern", "sublevel_seven"]:
+		var d := r.door(id)
+		check(not d.is_empty() and r.zone_at(d["cell"]) == d["zone"], "door %s is in its zone" % id)
+		check(not r.landmark(String(d["landmark"])).is_empty(), "door %s names a landmark" % id)
+	check(r.gate_ids().size() == 6, "six gates")
+	for gid in r.gate_ids():
+		var g := r.gate(gid)
+		check(r.has_zone(g["a"]) and r.has_zone(g["b"]) and g["a"] != g["b"], "gate %s joins two zones" % gid)
+		check(int(g["open_from"]) >= 1 and int(g["open_from"]) <= 15, "gate %s opens on a real beat" % gid)
+
+
+func test_region_zone_lookup() -> void:
+	var r := Region.downtown()
+	check(r.zone_at(Vector2i(22, 82)) == "precinct_row", "spawn is on Precinct Row")
+	check(r.zone_at(Vector2i(54, 10)) == "helix_plaza" and r.zone_at(Vector2i(80, 86)) == "neon_arcade", "zone_at by rect")
+	check(r.zone_at(Vector2i(140, 85)) == "the_stacks" and r.zone_at(Vector2i(116, 28)) == "canal_edge", "east zones")
+	check(r.zone_at(Vector2i(-1, 5)) == "" and r.zone_at(Vector2i(160, 5)) == "", "outside the map is no zone")
+	check(r.zone_of(Vector2(51.9, 60.0)) == "precinct_row" and r.zone_of(Vector2(52.0, 60.0)) == "neon_arcade", "zone edge is exact")
+	check(r.distance_to_zone(Vector2(22.5, 82.5), "precinct_row") == 0.0, "distance inside a zone is 0")
+	check(absf(r.distance_to_zone(Vector2(22.5, 82.5), "neon_arcade") - 29.5) < 0.001, "distance to the zone edge")
+	check(absf(r.distance_to_zone(Vector2(49.0, 56.0), "canal_edge") - Vector2(23.0, 4.0).length()) < 0.001, "corner distance")
+	check(r.player_spawn() == Vector2i(22, 82), "spawn on the precinct forecourt")
+
+
+func test_region_content_inside_zones() -> void:
+	var r := Region.downtown()
+	var g := r.grid
+	var used := {}
+	var overlap := 0
+	var gate_cells := {}
+	for gid in r.gate_ids():
+		var cells: Rect2i = r.gate(gid)["cells"]
+		for x in range(cells.position.x, cells.end.x):
+			for y in range(cells.position.y, cells.end.y):
+				gate_cells[Vector2i(x, y)] = gid
+	for id in r.zone_ids():
+		var rect := r.zone_rect(id)
+		var lay := r.layout(id)
+		for b in lay["buildings"] + lay["water"]:
+			var br := Rect2i(int(b[0]), int(b[1]), int(b[2]), int(b[3]))
+			check(rect.encloses(br), "%s: %s lies inside the zone" % [id, br])
+			for x in range(br.position.x, br.end.x):
+				for y in range(br.position.y, br.end.y):
+					var c := Vector2i(x, y)
+					if used.has(c) or gate_cells.has(c):
+						overlap += 1
+					used[c] = true
+		for b in lay["buildings"]:
+			check(b.size() == 7 and float(b[4]) > 0.0 and String(b[6]) != "", "%s: building row %s is complete" % [id, b])
+			check(String(b[5]) == "" or Palette.SIGNS.has(String(b[5])), "%s: sign key %s is known" % [id, b[5]])
+		for kind in ["evidence_sites", "encounter_sites", "street_lights"]:
+			for c in lay[kind]:
+				check(rect.has_point(c) and g.is_walkable(c), "%s: %s %s is a street tile in the zone" % [id, kind, c])
+		for name in lay["landmarks"].keys():
+			var m: Dictionary = lay["landmarks"][name]
+			check(rect.has_point(m["cell"]) and g.is_walkable(m["cell"]), "%s: you can stand at %s" % [id, name])
+			check(rect.encloses(m["rect"]) and String(m["name"]) != "", "%s: landmark %s has a footprint and a name" % [id, name])
+	for b in r.data["borders"]:
+		for x in range(int(b[0]), int(b[0]) + int(b[2])):
+			for y in range(int(b[1]), int(b[1]) + int(b[3])):
+				var c := Vector2i(x, y)
+				if used.has(c) or gate_cells.has(c):
+					overlap += 1
+				used[c] = true
+	check(overlap == 0, "no building, wall, water or gate overlaps another (%d cells)" % overlap)
+	for d in r.data["doors"]:
+		check(g.is_walkable(d["cell"]), "door %s opens onto the street" % d["id"])
+	var seen := {}
+	for c in r.sites("evidence_sites") + r.sites("encounter_sites"):
+		check(not seen.has(c), "site %s is listed once" % c)
+		seen[c] = true
+
+
+func test_region_connected_when_open() -> void:
+	var r := Region.downtown()
+	var reach := _flood(r.grid, r.player_spawn())
+	var walkable := r.grid.walkable_cells()
+	check(reach.size() == walkable.size(), "no unreachable pockets with every gate open (%d of %d)" % [reach.size(), walkable.size()])
+	check(walkable.size() > 8000, "plenty of street (%d tiles)" % walkable.size())
+	var spawn := Iso.cell_center(r.player_spawn())
+	for name in STORY_LANDMARKS:
+		var cell: Vector2i = r.landmark(name)["cell"]
+		check(not r.grid.find_path(spawn, Iso.cell_center(cell)).is_empty(), "find_path reaches %s" % name)
+
+
+func test_region_gates_seal_zones() -> void:
+	var r := Region.downtown(0)  # before beat 1: every gate closed
+	for gid in r.gate_ids():
+		check(not r.is_gate_open(gid), "gate %s closed at beat 0" % gid)
+	var all_cells := 0
+	for id in r.zone_ids():
+		var rect := r.zone_rect(id)
+		var start := Vector2i(-1, -1)
+		var count := 0
+		for x in range(rect.position.x, rect.end.x):
+			for y in range(rect.position.y, rect.end.y):
+				if r.grid.is_walkable(Vector2i(x, y)):
+					count += 1
+					if start.x < 0:
+						start = Vector2i(x, y)
+		var reach := _flood(r.grid, start)
+		check(reach.size() == count, "%s is sealed and whole with its gates closed (%d of %d)" % [id, reach.size(), count])
+		all_cells += count
+	check(all_cells == r.grid.walkable_cells().size(), "closed gates are the only tiles between zones")
+
+
+func test_region_beat_progression() -> void:
+	var expect := {
+		0: ["precinct_row"], 1: ["precinct_row"], 3: ["precinct_row"],
+		4: ["precinct_row", "helix_plaza"], 5: ["precinct_row", "helix_plaza"],
+		6: ["precinct_row", "helix_plaza", "neon_arcade"],
+		9: ["precinct_row", "helix_plaza", "neon_arcade", "the_stacks"],
+		10: ["precinct_row", "helix_plaza", "neon_arcade", "the_stacks"],
+		11: ["precinct_row", "neon_arcade", "the_stacks"],
+		12: ["precinct_row", "neon_arcade", "the_stacks"],
+		13: ["precinct_row", "neon_arcade", "the_stacks", "canal_edge"],
+		15: ["precinct_row", "neon_arcade", "the_stacks", "canal_edge"],
+	}
+	var first := {"precinct_row": "precinct", "helix_plaza": "plaza_gate", "neon_arcade": "paper_lantern",
+		"the_stacks": "container_yard", "canal_edge": "ferry_stage"}
+	for b in expect.keys():
+		var r := Region.downtown(b)
+		check(r.open_zones() == expect[b], "beat %d opens %s (got %s)" % [b, expect[b], r.open_zones()])
+		var spawn := Iso.cell_center(r.player_spawn())
+		for id in r.zone_ids():
+			var goal := Iso.cell_center(r.landmark(first[id])["cell"])
+			var reachable := not r.grid.find_path(spawn, goal).is_empty()
+			check(reachable == expect[b].has(id), "beat %d: walking to %s is %s" % [b, id, "possible" if expect[b].has(id) else "blocked"])
+	var open_all := Region.downtown()
+	check(open_all.open_zones() == STORY_ZONES and open_all.is_zone_open("canal_edge"), "OPEN_ALL opens everything")
+	check(Region.downtown(4).neighbors("precinct_row") == ["helix_plaza"], "neighbours follow open gates")
+	check(Region.downtown(9).neighbors("neon_arcade") == ["precinct_row", "helix_plaza", "the_stacks"], "neighbours in data order")
+	# The canal door to Sublevel Seven is the way into the Finale after the Plaza is sealed.
+	check(Region.downtown(14).is_zone_open(String(open_all.door("sublevel_seven")["zone"])), "the Finale's door is in an open zone")
+	check(not Region.downtown(14).is_zone_open("helix_plaza"), "the Plaza stays sealed after beat 11")
+
+
+func test_region_gate_rule_is_pure() -> void:
+	var a := Region.downtown(13)
+	var changed := a.apply_beat(1)
+	check(changed.size() == 4, "going back to beat 1 closes the four open gates (%s)" % [changed])
+	var b := Region.downtown(1)
+	var same := true
+	for gid in a.gate_ids():
+		var cells: Rect2i = a.gate(gid)["cells"]
+		if a.is_gate_open(gid) != b.is_gate_open(gid):
+			same = false
+		for x in range(cells.position.x, cells.end.x):
+			for y in range(cells.position.y, cells.end.y):
+				if a.grid.is_walkable(Vector2i(x, y)) != b.grid.is_walkable(Vector2i(x, y)):
+					same = false
+	check(same, "gate state depends on the beat alone, not on history")
+	check(a.apply_beat(1).is_empty(), "applying the same beat changes nothing")
+	check(a.apply_beat(4) == ["row_plaza"], "beat 4 opens the Plaza gate only")
+	check(a.grid.is_walkable(Vector2i(31, 50)) and not a.grid.is_walkable(Vector2i(61, 50)), "grid follows the gates")
+	var g := {"open_from": 4, "closed_from": 11}
+	check(not Region.gate_open_at(g, 3) and Region.gate_open_at(g, 4) and Region.gate_open_at(g, 10)
+		and not Region.gate_open_at(g, 11) and Region.gate_open_at(g, Region.OPEN_ALL), "gate_open_at window")
+	check(Region.gate_open_at({"open_from": 6, "closed_from": 0}, 15), "closed_from 0 never closes")
+
+
+func test_region_streaming_sets() -> void:
+	var r := Region.downtown()
+	var spawn := Iso.cell_center(r.player_spawn())
+	check(r.wanted_zones(spawn) == ["precinct_row", "helix_plaza", "neon_arcade"], "spawn draws the Row and its two near neighbours (%s)" % [r.wanted_zones(spawn)])
+	check(r.active_zones(spawn) == ["precinct_row"], "only the Row is simulated at spawn")
+	var sw := Vector2(5.5, 115.5)
+	check(r.wanted_zones(sw) == ["precinct_row"], "deep in the Row only the Row is drawn")
+	# Hysteresis: 36 tiles from the Arcade is between the two margins.
+	var p := Vector2(16.0, 110.0)
+	check(not r.wanted_zones(p).has("neon_arcade"), "a far zone is not loaded")
+	check(r.wanted_zones(p, ["neon_arcade"]).has("neon_arcade"), "a loaded zone is kept until the unload margin")
+	check(not r.wanted_zones(Vector2(10.0, 110.0), ["neon_arcade"]).has("neon_arcade"), "and dropped beyond it")
+	check(Region.UNLOAD_MARGIN > Region.LOAD_MARGIN and Region.LOAD_MARGIN > Region.ACTIVE_MARGIN, "margins are ordered")
+	check(Region.LOAD_MARGIN >= 31.0, "the load margin covers the camera at full zoom-out")
+	check(Region.ACTIVE_MARGIN >= 11.0 + 6.0, "the active margin covers the longest aggro radius plus a chase")
+	for x in range(2, 160, 9):
+		for y in range(2, 120, 9):
+			var q := Vector2(x + 0.5, y + 0.5)
+			var want := r.wanted_zones(q)
+			var act := r.active_zones(q)
+			check(want.has(r.zone_of(q)) and act.has(r.zone_of(q)), "the zone Clay is in is always drawn and simulated (%s)" % q)
+			for id in act:
+				if not want.has(id):
+					check(false, "an active zone is always a drawn zone (%s)" % q)
+
+
+func test_region_safe_opening() -> void:
+	var r := Region.downtown()
+	var spawn := Iso.cell_center(r.player_spawn())
+	for c in r.sites("encounter_sites"):
+		check(spawn.distance_to(Iso.cell_center(c)) >= 12.0, "encounter site %s is 12+ tiles from the opening" % c)
+		for gid in r.gate_ids():
+			var cells: Rect2i = r.gate(gid)["cells"]
+			var mid := Vector2(cells.position) + Vector2(cells.size) * 0.5
+			check(mid.distance_to(Iso.cell_center(c)) >= 6.5, "encounter site %s keeps off gate %s" % [c, gid])
+	var w := Region.world_for(2)
+	var story := StoryDirector.new()
+	story.generate(SEED, w["district"], 2)
+	var c2 := CombatSystem.new()
+	c2.setup(w["grid"], spawn)
+	c2.spawn_roster(story.rng, w["district"]["enemy_candidates"])
+	var hurt := [false]
+	c2.player_hurt.connect(func(_a): hurt[0] = true)
+	run(c2, 180)
+	check(not hurt[0], "standing at the precinct door is safe for the first 3 seconds")
+	story.free()
+
+
+func test_world_for_generation_version() -> void:
+	var one := Region.world_for(1)
+	check(one["region"] == null and one["district"]["size"] == Vector2i(32, 24), "generation 1 is the slice street")
+	check(one["grid"].size == Vector2i(32, 24), "with its own grid")
+	var two := Region.world_for(2)
+	check(two["region"] != null and two["district"]["size"] == Vector2i(160, 120), "generation 2 is Downtown")
+	check(two["grid"] == two["region"].grid, "the region owns the grid")
+	var d: Dictionary = two["district"]
+	check(d["id"] == "downtown" and d["evidence_candidates"].size() == 40 and d["enemy_candidates"].size() == 70, "the region reads as one district")
+	check(d["player_spawn"] == Vector2i(22, 82) and not d["water"].is_empty(), "spawn and water carried")
+
+
+func test_region_story_content_reachable() -> void:
+	for i in 6:
+		var w := Region.world_for(2)
+		var story := StoryDirector.new()
+		story.generate("REGION-%d" % i, w["district"], 2)
+		var again := StoryDirector.new()
+		again.generate("REGION-%d" % i, Region.world_for(2)["district"], 2)
+		check(JSON.stringify(story.evidence) == JSON.stringify(again.evidence), "same seed, same evidence in the region")
+		var spawn := Iso.cell_center(w["district"]["player_spawn"])
+		for e in story.evidence:
+			var c := Vector2i(int(e["cell"][0]), int(e["cell"][1]))
+			check(not w["grid"].find_path(spawn, Iso.cell_center(c)).is_empty(), "evidence %s at %s is reachable" % [e["id"], c])
+		story.free()
+		again.free()
+
+
+func test_bot_finishes_region() -> void:
+	for seed in [SEED, "REGION-A"]:
+		var r := BotRunner.run_headless(seed, {"generation_version": 2})
+		check(r["result"] == "done" and r["collected"] == r["evidence_total"],
+			"bot finishes %s in the region (%s, %d ticks, %d deaths)" % [seed, r["result"], r["ticks"], r["deaths"]])
+		check(int(r["replay"]["generation_version"]) == 2, "the replay records generation 2")
+	var a := BotRunner.run_headless("REGION-A", {"generation_version": 2})
+	var b := BotRunner.run_headless("REGION-A", {"generation_version": 2})
+	check(a["state_hash"] == b["state_hash"] and a["ticks"] == b["ticks"], "region runs are deterministic")
+	var rep := BotRunner.run_headless("ignored", {"replay": a["replay"]})
+	check(rep["result"] == "done", "a region replay reproduces the run (%s)" % rep["result"])
+
+
+func test_region_save_roundtrip() -> void:
+	var w := Region.world_for(2)
+	var story := StoryDirector.new()
+	story.generate(SEED, w["district"], 2)
+	var c := CombatSystem.new()
+	c.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	c.spawn_roster(story.rng, w["district"]["enemy_candidates"])
+	c.player["pos"] = Vector2(98.5, 23.5)  # on the west bridge, over the canal
+	c.enemies[0]["alive"] = false
+	c.defeated.append(c.enemies[0]["id"])
+	var payload := SaveStore.pack(SEED, 2, "new", 10, SaveStore.DEFAULT_ZONE, c.to_save(), story.to_save(), {})
+	var parsed: Dictionary = JSON.parse_string(JSON.stringify(payload))
+	var w2 := Region.world_for(int(parsed["generation_version"]))
+	var story2 := StoryDirector.new()
+	story2.generate(String(parsed["seed"]), w2["district"], 2)
+	var c2 := CombatSystem.new()
+	c2.setup(w2["grid"], Iso.cell_center(w2["district"]["player_spawn"]))
+	c2.spawn_roster(story2.rng, w2["district"]["enemy_candidates"])
+	c2.apply_save(SaveStore.combat_view(parsed, SaveStore.DEFAULT_ZONE))
+	check(c2.player["pos"] == Vector2(98.5, 23.5), "a save made in the region loads in the region")
+	check(not c2.enemies[0]["alive"] and c2.enemies[0]["rewarded"], "cleared stays cleared across the region save")
+	check(w2["region"].zone_of(c2.player["pos"]) == "canal_edge", "and Clay is where he was")
+	story.free()
+	story2.free()
+
+
+func test_building_kit_kinds() -> void:
+	var root := Node3D.new()
+	var lights: Array = []
+	var plain := BuildingKit.build(root, [2, 2, 5, 4, 3.5, "magenta"], 0, lights)
+	check(plain is StaticBody3D and plain.has_meta("fade_materials") and lights.size() == 1, "slice rows (six values) still build, with their sign light")
+	check(plain.collision_layer == CameraRig.OCCLUDER_LAYER, "buildings are occluders")
+	var box := BuildingKit.build(root, [10, 2, 6, 2, 5.2, "", "container"], 1, lights)
+	check(box is StaticBody3D and box.get_meta("fade_materials").size() == 2, "a 5.2 high stack is two containers")
+	var fence := BuildingKit.build(root, [20, 2, 8, 2, 1.6, "", "fence"], 2, lights)
+	check(not (fence is StaticBody3D), "a fence is too low to be an occluder")
+	var wall := BuildingKit.build(root, [30, 2, 2, 20, 6.0, "", "overline"], 3, lights)
+	check(wall is StaticBody3D and wall.has_meta("fade_materials"), "zone walls fade like buildings")
+	var odd := BuildingKit.build(root, [40, 2, 4, 4, 3.0, "", "a_kind_from_the_future"], 4, lights)
+	check(odd is StaticBody3D, "an unknown kind falls back to the plain facade")
+	check(lights.size() == 1, "only signed buildings add lights")
+	root.free()
+
+
+func test_region_view_streams() -> void:
+	var r := Region.downtown()
+	var rv := RegionView.new()
+	rv.setup(r)
+	var events := [0]
+	rv.zones_changed.connect(func(_l): events[0] += 1)
+	var spawn := Iso.cell_center(r.player_spawn())
+	rv.load_now(spawn)
+	check(rv.loaded_ids() == r.wanted_zones(spawn) and rv.is_settled(), "load_now builds exactly the wanted zones")
+	var row: ZoneView = rv.zones["precinct_row"]
+	var borders_here := 0
+	for b in r.data["borders"]:
+		if r.zone_rect("precinct_row").has_point(Vector2i(int(b[0]), int(b[1]))):
+			borders_here += 1
+	check(row.building_count == r.layout("precinct_row")["buildings"].size() + borders_here, "every building row of the zone was built")
+	check(row.budget_lights.size() >= 10, "the zone tracks its lights (%d)" % row.budget_lights.size())
+	var all_borders := 0
+	rv.load_now(Vector2(80.5, 60.5))
+	for id in rv.loaded_ids():
+		all_borders += rv.zones[id].building_count - r.layout(id)["buildings"].size()
+	check(rv.loaded_ids() == STORY_ZONES and all_borders == r.data["borders"].size(), "every border wall belongs to exactly one zone")
+	# Walk east: the Stacks start building a few items a frame, the Row drops out.
+	rv.load_now(Vector2(5.5, 115.5))
+	check(rv.loaded_ids() == ["precinct_row"], "deep in the Row the other zones are freed")
+	var far := Vector2(150.5, 110.5)
+	events[0] = 0
+	rv.update(far)
+	check(rv.zones.has("the_stacks") and not rv.zones.has("precinct_row") and not rv.zones.has("helix_plaza"), "zones follow Clay")
+	var frames := 1
+	while not rv.is_settled() and frames < 500:
+		rv.update(far)
+		frames += 1
+	check(rv.is_settled() and frames > 1, "zones in view finish over several frames (%d)" % frames)
+	check(events[0] >= 1, "zones_changed fires when the set changes")
+	check(rv.loaded_ids() == r.wanted_zones(far, rv.loaded_ids()), "the loaded set matches the region's answer")
+	# Standing still never churns.
+	var before := rv.loaded_ids()
+	for i in 20:
+		rv.update(far)
+	check(rv.loaded_ids() == before, "no load/unload churn while standing still")
+	rv.free()
+
+
+func test_region_view_gates_and_budget() -> void:
+	var r := Region.downtown(4)
+	var rv := RegionView.new()
+	rv.setup(r)
+	rv.apply_quality(QualityPresets.get_preset("deck"))
+	rv.load_now(Iso.cell_center(r.player_spawn()))
+	check(not rv.gate_views["row_plaza"].visible and rv.gate_views["row_arcade"].visible, "a barrier shows on closed gates only")
+	r.apply_beat(6)
+	rv.update(Iso.cell_center(r.player_spawn()))
+	check(not rv.gate_views["row_arcade"].visible, "the barrier follows the gate")
+	var cap: int = QualityPresets.PRESETS["deck"]["max_dynamic_lights"]
+	for id in rv.loaded_ids():
+		var zv: ZoneView = rv.zones[id]
+		check(_visible_count(zv.budget_lights) == mini(cap, zv.budget_lights.size()), "%s keeps to the Deck light budget" % id)
+	rv.apply_quality(QualityPresets.get_preset("pc"))
+	var arcade: ZoneView = rv.zones["neon_arcade"]
+	check(_visible_count(arcade.budget_lights) == mini(int(QualityPresets.PRESETS["pc"]["max_dynamic_lights"]), arcade.budget_lights.size()), "PC raises the per-zone budget")
+	# The whole view builds a region world and follows Clay.
+	var w := Region.world_for(2)
+	var story := StoryDirector.new()
+	story.generate(SEED, w["district"], 2)
+	var c := CombatSystem.new()
+	c.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	c.spawn_roster(story.rng, w["district"]["enemy_candidates"])
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(w["district"], c, story, rig, w["region"])
+	check(view.region_view != null and view.region_view.zones.has("precinct_row"), "the world view streams a region")
+	check(view.env.ambient_light_color.is_equal_approx(Palette.MOOD_ROW_AMBIENT), "the Row's mood is applied at the start")
+	c.player["pos"] = Iso.cell_center(w["region"].landmark("container_yard")["cell"])
+	view.snap_streaming()
+	view.sync(0.0)
+	check(view.region_view.zones.has("the_stacks") and view.env.ambient_light_color.is_equal_approx(Palette.MOOD_STACKS_AMBIENT), "after a jump the zone and its mood are there")
+	view.free()
+	rig.free()
+	rv.free()
+	story.free()

@@ -1,0 +1,151 @@
+# The region: zones, gates and streaming
+
+Design for backlog M1-1 (region core) and M1-2 (Downtown layout). Written by the Design run, 2026-12-04. This is the reference for everything that touches the map: M1-3, M1-4, M1-8, M1-9 and the story's beat gating (M2-8).
+
+Map: `docs/maps/downtown.txt` (one character per tile). Place names: `docs/story/BIBLE.md` section 7.
+
+## 1. The model in five sentences
+
+1. Downtown is **one tile grid, 160x120**, shared by five zones. A position is a `Vector2` in that grid everywhere: simulation, saves, paths, replays.
+2. A **zone** is a rectangle of that grid with its own authored layout, mood and content sites. The five rectangles tile the map exactly.
+3. Zones are separated by **walls** (the Overline and three zone walls). The only openings are **gates**, and a gate is open or closed purely as a function of the story beat.
+4. The **simulation never streams**. The grid for the whole region is always in memory (19,200 cells), so `find_path` stays the single pathfinding seam and works across zones.
+5. The **view streams**. `RegionView` builds a `ZoneView` for each zone near Clay, a few items per frame, and frees zones that fall out of range.
+
+```
+            x 0        52       72       108      160
+        y 0 +----------+--------+---------+--------+
+            |   helix_plaza     |      canal_edge  |
+            |   72 x 52         |      88 x 52     |
+       50   |==== the Overline (2 tiles thick, 4 gates) ====|
+       52   +--------+----------+-------+----------+
+            | precinct_row | neon_arcade | the_stacks |
+            | 52 x 68      | 56 x 68     | 52 x 68    |
+      120   +--------------+-------------+------------+
+```
+
+## 2. Files
+
+| File | What it holds |
+| --- | --- |
+| `engine/region.gd` (`Region`) | Simulation side. Owns the `WorldGrid`; zone lookup; gates and beats; the two distance questions (`wanted_zones`, `active_zones`); lookups for landmarks, doors and sites; `world_for(version)`. |
+| `engine/zones/downtown_region.gd` (`DowntownRegion.REGION`) | Region data: size, spawn, zones (id, name, rect, mood), borders, gates, doors. |
+| `engine/zones/zone_<id>.gd` (`ZonePrecinctRow.LAYOUT`, ...) | One zone's authored layout. |
+| `engine/region_view.gd` (`RegionView`) | View side: which zones exist as nodes, incremental building, gate barriers. |
+| `engine/zone_view.gd` (`ZoneView`) | One zone's nodes: ground, water, walls, buildings, street lights, its light budget. |
+| `engine/building_kit.gd` (`BuildingKit`) | One layout row in, one building out. Stand-ins today; kit pieces from M1-3. |
+| `engine/world_grid.gd` | Gained water (stops feet, not sight or shots) and `set_rect_blocked` (gates). |
+
+## 3. Data shapes
+
+All coordinates are region tiles. `Vector2i` and `Rect2i` are fine in authored data; they are never written to a save.
+
+**Region** (`DowntownRegion.REGION`):
+
+```gdscript
+{
+	"id": "downtown", "name": "Downtown", "size": Vector2i(160, 120),
+	"start_zone": "precinct_row", "player_spawn": Vector2i(22, 82),
+	"zones": [ {"id", "name", "rect": Rect2i, "mood": {"ambient", "fog", "fog_density", "lamp"}} ],  # fixed order
+	"borders": [ [x, y, w, h, height, "", kind] ],          # same row shape as buildings
+	"gates": [ {"id", "a", "b", "cells": Rect2i, "open_from": int, "closed_from": int} ],
+	"doors": [ {"id", "zone", "landmark", "cell": Vector2i, "open_from": int} ],   # interiors, M1-9
+}
+```
+
+**Zone layout** (`LAYOUT`):
+
+```gdscript
+{
+	"id": "neon_arcade",
+	"buildings": [ [x, y, w, h, height, sign_key_or_empty, kind] ],
+	"water": [ [x, y, w, h] ],
+	"landmarks": { "paper_lantern": {"name": "the Paper Lantern", "rect": Rect2i, "cell": Vector2i} },
+	"evidence_sites": [Vector2i],    # 8 per zone
+	"encounter_sites": [Vector2i],   # 14 per zone
+	"street_lights": [Vector2i],
+}
+```
+
+- A building row blocks walking, sight and shots over its whole rectangle. `kind` picks how it is drawn (`brick`, `office`, `shop`, `tenement`, `arcade`, `lab`, `tower`, `warehouse`, `boathouse`, `container`, `fence`, `post`, and one kind per landmark building such as `precinct` or `paper_lantern`). A kind `BuildingKit` does not know draws as the plain facade.
+- Water blocks walking only. Bridges and the pier are simply tiles that are not water.
+- A landmark's `cell` is where a person stands to use it; it is always a street tile. Mood values are `Palette` constant names.
+- Mood `lamp` tints the zone's street lights; `ambient`, `fog` and `fog_density` are what the environment drifts toward while Clay is in the zone.
+
+Rules the tests enforce (`test_region_*` in `tests/headless_tests.gd`): zones tile the map; every building, water rect, site and landmark lies inside its zone; nothing overlaps anything, gates included; every site and landmark cell is walkable; with every gate open there are no unreachable pockets; with every gate closed each zone is sealed and whole; encounter sites are 12+ tiles from the opening spawn and clear of gates; the zone list matches `story/data/cast.json`; every landmark id is in the bible.
+
+Editing a layout by hand is expected. Run the tests; they say exactly which rule broke. Regenerate the map picture by eye or leave it: `docs/maps/downtown.txt` is a reading aid, not data.
+
+## 4. Gates and beats
+
+| Gate | Joins | Where | Open from beat | Closed from beat |
+| --- | --- | --- | --- | --- |
+| `row_plaza` | Precinct Row, Helix Plaza | Gantry Street under the Overline | 4 | 11 |
+| `row_arcade` | Precinct Row, Neon Arcade | the Row becomes Lantern Street | 6 | never |
+| `plaza_arcade` | Helix Plaza, Neon Arcade | Shuttle Lane under the Overline | 6 | 11 |
+| `arcade_stacks` | Neon Arcade, the Stacks | Signal Street | 9 | never |
+| `arcade_canal` | Neon Arcade, Canal Edge | under the Overline | 13 | never |
+| `stacks_canal` | the Stacks, Canal Edge | under the Overline | 13 | never |
+
+- `Region.gate_open_at(gate, beat)` is the whole rule: `beat >= open_from and (closed_from == 0 or beat < closed_from)`.
+- `Region.apply_beat(beat)` sets every gate from the beat alone and updates the grid. A save therefore needs only the beat number (`story.beat`, already in save v2); there is no gate state to store and no history to replay.
+- `Region.OPEN_ALL` (-1) opens everything. It is the default until M2-8 drives beats, so CP1 is fully walkable. `--beat=N` on the command line applies a beat for testing.
+- A closed gate is a wall: it blocks paths, sight and shots. An enemy cannot see or chase through one.
+- The matching table for the story is the "Opens" column of the bible's beat sheet. Zones reachable by beat: 1 the Row; 4 plus the Plaza; 6 plus the Arcade; 9 plus the Stacks; 11 the Plaza is sealed for good; 13 plus the canal. The Finale enters Sublevel Seven through the outflow door on the canal's north bank, which is why the Plaza can stay sealed.
+- **For M2-8:** before a beat that closes a zone is applied, if Clay stands in that zone move him to the cell just outside the closing gate on the open side. Beat 11 is triggered on the Row, so in the Canon Case this never fires; it exists so a New Case cannot trap him.
+
+## 5. Streaming (the view)
+
+`Region.wanted_zones(pos, loaded)` returns the zones that should exist as nodes: the zone Clay is in, every zone within `LOAD_MARGIN` (32 tiles), and any already loaded zone still within `UNLOAD_MARGIN` (40 tiles). The gap between the two margins is what stops a zone flickering in and out when Clay stands near a line.
+
+- 32 tiles is the camera's reach: at maximum zoom-out (ortho size 26, 16:10) the far corners of the screen are about 31 tiles from Clay along a grid axis.
+- Loading goes by distance, not by open gates: you can see across a closed gate.
+- `RegionView.update(pos)` runs every rendered frame. It starts and frees `ZoneView`s to match `wanted_zones`, then gives the nearest unfinished zone `BUILD_ITEMS_PER_FRAME` (10) build items. `load_now(pos)` does the same without the budget, for new game, load, fixtures and screenshots.
+- Each `ZoneView` keeps its own `budget_lights`; the quality preset's `max_dynamic_lights` is a cap **per loaded zone**.
+- In the middle of the Arcade all five zones are within 40 tiles, so all can be loaded at once. That is accepted for v0.1: off-screen meshes and lights are culled by the engine, and the cost that streaming bounds is build time and memory. M1-10 measures it and may lower the margins or split zones into smaller pieces.
+- The view never tells the simulation what is loaded.
+
+## 6. Simulation for zones that are not drawn
+
+Nothing in the simulation depends on what is drawn. What changes with distance is **how much of a far zone is stepped**, and that is decided from simulation state alone:
+
+- `Region.active_zones(pos)`: the zone Clay is in plus any zone within `ACTIVE_MARGIN` (18 tiles: the longest aggro radius, 11, plus room for a chase).
+- **Enemies (M1-8):** an enemy is skipped for a tick only if it is idle, not aggro, and its home zone is not active. An idle enemy further than its aggro radius does nothing in a tick anyway, so skipping it cannot change an outcome; M1-8 proves that with a test that plays the same inputs with tiering on and off and compares state hashes.
+- **City:** `LivingCity` turns are global and never skipped. Per-zone pressure, schedules and character movement between zones (M3-4) advance for every zone every turn, loaded or not.
+- **Story:** facts, beats and gates are global.
+- Because of this, a replay recorded on one machine plays back exactly on another whatever its zoom, quality preset or frame rate.
+
+## 7. The generation version picks the map
+
+`Region.world_for(version)` is the one place a world is built: version 1 is the slice street (`DistrictData.DOWNTOWN`), version 2 is Downtown. `main.gd` and `BotRunner.run_headless` both call it, and the version already travels in saves and replays, so a save or replay always regenerates the map it was made on. `--gen=2` plays the region today; M1-8 makes it the default for a new game.
+
+Until M1-8 lands, generation 2 uses the old three-clue roll and the old eight-enemy roster on the region's sites, and saves the whole region under the `downtown` zone key. Those saves are development saves; M1-8 drops that key on load.
+
+## 8. Interiors (M1-9)
+
+An interior is **its own small grid**, not part of the region grid: a room does not have to fit a footprint on the street, and a boss arena can be any size. A door is a street tile (`doors` in the region data) paired with an exit tile inside. While Clay is inside, the interior's grid is the grid: `find_path`, line of sight and movement all go through the same `WorldGrid` API, so pathfinding keeps one seam. Outdoor enemies are not stepped while Clay is inside, and the reverse. Save v2 already has what this needs: `player.zone` holds the interior id, and `zones.<interior id>` holds its ledger. Details: `docs/specs/M1-9.md`.
+
+## 9. Downtown, zone by zone (M1-2)
+
+| Zone | Rect (x, y, w, h) | Shape | Landmarks | Sightline it is built around |
+| --- | --- | --- | --- | --- |
+| `precinct_row` | 0, 52, 52, 68 | regular brick blocks, wide streets, 41 buildings | precinct (forecourt on the Row), car pool, city morgue, the Row at Gantry | east along the Row to the Arcade's glow; north up Gantry Street to the Overline and the tower beyond |
+| `helix_plaza` | 0, 0, 72, 52 | few, large, clean: the tower (28x20, 16 high), two lab slabs, a fence line with one opening, an open plaza | Helix Tower, sealed lift, plaza gate, shuttle dock, examiner's bay | from either gate across the open plaza up to the tower; the fence line makes you walk to Kade |
+| `neon_arcade` | 52, 52, 56, 68 | dense small lots, 2-tile alleys, 92 buildings, most signs | Paper Lantern, Mama Seo's cart, shuttle stop, Nine's feed booth, Arcade Court | along Lantern Street from the Row gate to the Lantern's sign; Arcade Court as the one open square |
+| `the_stacks` | 108, 52, 52, 68 | rows of container stacks one to three high with 2-tile aisles, rows turned 90 degrees between sectors | Ruk's cutter shop, the container yard (18x18, open), the Stacks shelter | none on purpose: short sightlines everywhere, then the yard opens up |
+| `canal_edge` | 72, 0, 88, 52 | a 10-tile canal east to west, two bridges, quays on both banks, warehouses behind | Tam's ferry stage and pier, Sister Amparo's mission, the tower outflow, west and east bridges | across the water: you see the north bank and the outflow long before you can reach them |
+
+Streets and the Overline are named in the bible. Each zone has 8 evidence sites and 14 encounter sites spread by farthest-point sampling, so seeded content can land anywhere but never in a doorway, on a landmark or in a gate. Encounter sites all have a clear tile on every side (room for a Swarm pack, M1-8).
+
+**Known weak spot: narrow aisles and a fixed camera.** The Arcade's alleys and the Stacks' aisles are 2 tiles wide between tall things, and the camera looks from the south-east, so a tall block hides the aisle behind it. The occlusion fade handles Clay; container stacks are kept to two high near the yard and the roads; backlog M1-12 extends the fade to enemies that are hunting him. If CP1 still reads badly, lower `height` values in the layout before touching street widths.
+
+The layout was drafted with a throwaway script (street grid, lot splitting, container lattice, site sampling) and then checked in as plain data; the data files are the source of truth and are meant to be edited by hand.
+
+## 10. Calls made here (for Brian to check)
+
+- **One grid for the whole region; only the view streams.** 19,200 cells cost nothing, and it keeps paths, saves and replays simple.
+- **Gate state is a pure function of the beat.** Nothing to save, nothing to get out of step.
+- **Generation version 2 means the Downtown map.** The slice street stays playable as version 1 and old saves keep loading.
+- **The Overline** as the wall across the middle, and the zone arrangement (Plaza north-west, canal north-east behind the tower, the Row south-west, the Arcade in the middle, the Stacks south-east).
+- **The Plaza stays sealed after beat 11**; the Finale goes in by the canal.
+- **Interiors are separate grids.**

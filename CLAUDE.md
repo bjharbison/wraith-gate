@@ -3,6 +3,7 @@
 - Read `docs/3D_MIGRATION.md` and `docs/ARCHITECTURE.md` before changing code.
 - The hard boundaries in the project brief still apply: LLMs decorate and never decide, offline play always works, the world derives deterministically from the seed, and cleared stays cleared.
 - Gameplay logic lives in tile space (`Vector2`). Only `Iso` converts to 3D. Never decide an outcome in the view, and never serialize a Vector2 or Vector3.
+- The map is one tile grid for the whole region (`docs/REGION.md`). Build a world only through `Region.world_for(version)`; open and close zones only through `Region.apply_beat`; the view streams zones and the simulation never asks what is loaded. Layout data is in `engine/zones/`; a prop that blocks is a layout row, never a view-only node.
 - All combat numbers go in `combat/combat_data.gd`. Clamp anything that stacks.
 - Never call the global `randi()` / `randf()`. Use the owning system's RNG, or `hash()` for presentation.
 - GDScript: tabs only. Autoload names (Story, City, Narrative, SaveSystem, Settings) must not match a `class_name` (StoryDirector, LivingCity, NarrativeProvider, SaveStore, SettingsStore).

@@ -90,6 +90,9 @@ func _update_occlusion() -> void:
 		hits[r["collider"]] = true
 		exclude.append(r["rid"])
 	for body in _faded.keys():
+		if not is_instance_valid(body):
+			_faded.erase(body)  # its zone was streamed out while faded
+			continue
 		if not hits.has(body):
 			_set_fade(body, false)
 			_faded.erase(body)

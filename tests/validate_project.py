@@ -25,6 +25,8 @@ REQUIRED = [
     "assets/asset_table.gd", "assets/materials/material_library.gd", "assets/primitives/primitive_kit.gd",
     "tools/bot_player.gd", "tools/bot_runner.gd", "tools/replay_codec.gd",
     "engine/quality.gd", "engine/settings_store.gd", "ui/pause_menu.gd", "tools/export_smoke.gd",
+    "engine/region.gd", "engine/region_view.gd", "engine/zone_view.gd", "engine/building_kit.gd",
+    "engine/zones/downtown_region.gd", "docs/REGION.md", "docs/maps/downtown.txt",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -239,6 +241,27 @@ for f in (ROOT / "assets").rglob("*"):
                 errors.append(f"{rel}: texture {w}x{h} is over 2048 px")
 if assets_total > 150 * 1024 * 1024:
     errors.append(f"assets/ is {assets_total // (1024 * 1024)} MB, over 150 MB")
+
+# Region (M1-1, M1-2): the zone list in the region data, the roster and the files agree.
+region_path = ROOT / "engine/zones/downtown_region.gd"
+if region_path.exists() and cast_path.exists():
+    region_text = region_path.read_text(encoding="utf-8")
+    region_zones = re.findall(r'\{"id": "(\w+)", "name": "[^"]+", "rect": Rect2i', region_text)
+    cast_zones = json.loads(cast_path.read_text(encoding="utf-8")).get("zones", [])
+    if sorted(region_zones) != sorted(cast_zones):
+        errors.append(f"downtown_region.gd zones {region_zones} do not match cast.json zones {cast_zones}")
+    for z in region_zones:
+        if not (ROOT / f"engine/zones/zone_{z}.gd").exists():
+            errors.append(f"missing zone layout engine/zones/zone_{z}.gd")
+    cast_interiors = json.loads(cast_path.read_text(encoding="utf-8")).get("interiors", [])
+    doors = re.findall(r'\{"id": "(\w+)", "zone": "\w+", "landmark"', region_text)
+    if sorted(doors) != sorted(cast_interiors):
+        errors.append(f"downtown_region.gd doors {doors} do not match cast.json interiors {cast_interiors}")
+    bible_text = bible_path.read_text(encoding="utf-8") if bible_path.exists() else ""
+    for zf in sorted((ROOT / "engine/zones").glob("zone_*.gd")):
+        for mark in re.findall(r'^\t\t"(\w+)": \{"name": "', zf.read_text(encoding="utf-8"), re.M):
+            if f"`{mark}`" not in bible_text:
+                errors.append(f"{zf.name}: landmark {mark} is not in docs/story/BIBLE.md (names go into the bible first)")
 
 view = ROOT / "engine/world_view_3d.gd"
 if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
