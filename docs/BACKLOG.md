@@ -2,7 +2,7 @@
 
 Work top to bottom. Roles: `[F]` Design run (Fable), `[O]` Build run (Opus, needs a spec in `docs/specs/<id>.md`), `[O-free]` Build run, no spec needed. Mark done as `- [x] ... (YYYY-MM-DD, abc1234)`. Rules: `docs/RUN_RULES.md`. Design: `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`.
 
-An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. M1-6 and M1-7 are specced early because they do not depend on the region work; Build runs still finish M0 first.
+An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. Inside M1 every `[O]` item is specced. Take them top to bottom; the only hard dependency is that M1-4 needs M1-3 on `main`. If the top item's branch is in progress from an earlier run today, take the next one.
 
 The Design run keeps at least six `[O]` items specced ahead at all times; writing those specs is part of every Design run and comes before its own `[F]` item when the buffer is low.
 
@@ -20,15 +20,16 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 
 ## M1 The region (checkpoint CP1)
 
-- [ ] M1-1 [F] Region and zone streaming design + core: `engine/region.gd`, zone data format, adjacency loading, simulation for unloaded zones. Specs for M1-3 to M1-9.
-- [ ] M1-2 [F] Downtown layout: 5 zones (Precinct Row, Neon Arcade, Helix Plaza, the Stacks, Canal Edge) at about 160x120 tiles total, landmarks, sightlines, beat gates, evidence and encounter candidate sites.
-- [ ] M1-3 [O] Build Precinct Row and Neon Arcade from kit pieces with seeded dressing. Note from M0-4: restyled kit materials are shared, so occlusion fade on kit buildings needs per-instance copies (or a fade shader) while faded.
-- [ ] M1-4 [O] Build Helix Plaza, the Stacks and Canal Edge.
+- [x] M1-1 [F] Region and zone streaming design + core: `engine/region.gd`, zone data format, adjacency loading, simulation for unloaded zones. Specs for M1-3 to M1-9. (2026-12-04, ac5b7be; design in `docs/REGION.md`; `--gen=2` plays the region)
+- [x] M1-2 [F] Downtown layout: 5 zones (Precinct Row, Neon Arcade, Helix Plaza, the Stacks, Canal Edge) at about 160x120 tiles total, landmarks, sightlines, beat gates, evidence and encounter candidate sites. (2026-12-04, ac5b7be; data in `engine/zones/`, map in `docs/maps/downtown.txt`)
+- [ ] M1-3 [O] Build Precinct Row and Neon Arcade from kit pieces with seeded dressing: kit buildings fitted to lots, sign boards with names, kerbs and paint, clutter from the seed, fading of kit buildings. (spec: yes)
+- [ ] M1-4 [O] Build Helix Plaza, the Stacks and Canal Edge; dress the Overline and the zone walls. Needs M1-3. (spec: yes)
 - [ ] M1-5 [F] Shader set: wet street with puddle mask and rain ripples, triplanar grime, emissive signage with flicker, fog cards, light shafts, city-depth backdrop.
 - [ ] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data. (spec: yes)
 - [ ] M1-7 [O] Particles and feedback: rain, steam, sparks, muzzle flash, katana trail, hit flash, knockback. (spec: yes)
-- [ ] M1-8 [O] Encounters across the region: finite rosters per zone, per-zone defeated ledger, safe-opening and reachability tests at region scale.
-- [ ] M1-9 [O] Interiors framework and Clay's precinct office.
+- [ ] M1-8 [O] Encounters across the region: finite rosters per zone (56 enemies), per-zone defeated ledger and saves, idle-enemy tiering for far zones, safe-opening and reachability tests at region scale; a new game starts in the region. (spec: yes)
+- [ ] M1-9 [O] Interiors framework (rooms as their own grids, doors, Interact) and the precinct interior with Clay's office. (spec: yes)
+- [ ] M1-12 [O-free] Occlusion at region scale: besides the ray to Clay, the camera fades any building that hides an aggro enemy or a telegraph within 14 tiles of him (one ray per such enemy, at most 6 a frame), so nothing winds up unseen in a 2-tile alley. Test with a Bruiser behind an Arcade block; screenshot before and after. Do after M1-8. (found 2026-12-04)
 - [ ] M1-10 [O-free] Performance pass: AI tiering, pooling, draw-call and light budgets per zone; record numbers in `docs/PERF.md`.
 - [ ] M1-11 [O-free] Checkpoint CP1 build and release.
 
