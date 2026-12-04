@@ -84,4 +84,11 @@ godot --headless --path . --export-release "Windows Desktop" build/windows/Wrait
 ./build/linux/WraithGate.x86_64 --headless --quit-after 300   # smoke test
 ```
 
+To check that an export carries the story data (no templates needed), export just the pack and run the smoke script against it from outside the project:
+
+```
+godot --headless --path . --export-pack "Linux" build/smoke.pck
+cd /tmp && godot --headless --main-pack "$OLDPWD/build/smoke.pck" --script "$OLDPWD/tools/export_smoke.gd"   # prints EXPORT SMOKE ok
+```
+
 `build/` is gitignored; builds go to releases, never into git.

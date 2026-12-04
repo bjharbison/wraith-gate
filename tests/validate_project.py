@@ -24,7 +24,7 @@ REQUIRED = [
     "docs/story/BIBLE.md", "story/data/cast.json", "docs/specs/README.md",
     "assets/asset_table.gd", "assets/materials/material_library.gd", "assets/primitives/primitive_kit.gd",
     "tools/bot_player.gd", "tools/bot_runner.gd", "tools/replay_codec.gd",
-    "engine/quality.gd", "engine/settings_store.gd", "ui/pause_menu.gd",
+    "engine/quality.gd", "engine/settings_store.gd", "ui/pause_menu.gd", "tools/export_smoke.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -80,6 +80,22 @@ else:
     for excl in re.findall(r'^exclude_filter="([^"]*)"', cfg, re.M):
         if "tools/" in excl:
             errors.append("export_presets.cfg: tools/ is needed at runtime (DemoPilot); do not exclude it")
+    # M0-9: every preset must carry the story data files (cast roster and later case JSON).
+    from fnmatch import fnmatchcase
+    def _patterns(v):
+        return [x.strip() for x in v.split(",") if x.strip()]
+    sections = re.split(r'^\[preset\.\d+\]\s*$', cfg, flags=re.M)[1:]
+    for sec in sections:
+        name = (re.search(r'^name="([^"]*)"', sec, re.M) or [None, "?"])[1]
+        inc = re.search(r'^include_filter="([^"]*)"', sec, re.M)
+        exc = re.search(r'^exclude_filter="([^"]*)"', sec, re.M)
+        for data in ("story/data/cast.json", "story/canon_case.json"):
+            if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
+                errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
+            if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
+                errors.append(f"export_presets.cfg: preset {name} excludes {data}")
+    if len(sections) < 2:
+        errors.append("export_presets.cfg: expected a preset section per platform")
 if not (ROOT / "docs/INSTALL.md").exists():
     errors.append("missing docs/INSTALL.md")
 
