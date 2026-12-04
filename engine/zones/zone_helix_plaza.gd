@@ -23,6 +23,8 @@ const LAYOUT := {
 		[36, 41, 2, 2, 2.6, "", "post"],
 		[54, 36, 2, 2, 2.6, "", "post"],
 		[54, 41, 2, 2, 2.6, "", "post"],
+		[24, 40, 2, 4, 1.8, "", "van"],  # the examiner's van, in front of the bay; you stand at (26, 40)
+		[63, 39, 2, 5, 2.2, "cyan", "shuttle"],  # the shuttle at the dock; you stand at (66, 40)
 	],
 	"water": [],
 	# Named places the story and the side cast refer to. rect is the footprint,

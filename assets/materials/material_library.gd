@@ -7,7 +7,7 @@ extends RefCounted
 ## Anything that fades (camera occlusion) or flashes (hits, dash) must come
 ## from unique(), solid(), emissive() or alpha(), which return fresh copies.
 
-## Optional keys: "lighten" (Color.lightened amount), "metal" (metallic).
+## Optional keys: "lighten" / "darken" (Color.lightened / darkened amount), "metal" (metallic).
 const DEFS := {
 	"asphalt":     {"kind": "solid", "color": "ASPHALT", "rough": 0.16, "lighten": 0.1, "metal": 0.35},
 	"curb":        {"kind": "solid", "color": "CURB", "rough": 0.6},
@@ -17,6 +17,7 @@ const DEFS := {
 	"hat":         {"kind": "solid", "color": "HAT", "rough": 0.6},
 	"skin":        {"kind": "solid", "color": "SKIN", "rough": 0.8},
 	"water":       {"kind": "solid", "color": "WATER", "rough": 0.05, "metal": 0.7},
+	"helix_glass": {"kind": "solid", "color": "KIT_HELIX", "rough": 0.25, "darken": 0.55, "metal": 0.5},
 }
 
 ## Palette styles for kit models: the atlas stays as albedo, multiplied by the tint.
@@ -25,6 +26,7 @@ const STYLES := {
 	"industrial": {"tint": "KIT_INDUSTRIAL", "rough": 0.6, "metallic": 0.25},
 	"interior":   {"tint": "KIT_INTERIOR", "rough": 0.8, "metallic": 0.0},
 	"character":  {"tint": "KIT_CHARACTER", "rough": 0.7, "metallic": 0.0},
+	"helix_white": {"tint": "KIT_HELIX", "rough": 0.35, "metallic": 0.3},  # Helix Plaza's buildings only
 }
 
 static var _cache := {}
@@ -79,6 +81,8 @@ static func _make(name: String) -> StandardMaterial3D:
 	var col := Palette.get_color(String(d["color"]))
 	if d.has("lighten"):
 		col = col.lightened(float(d["lighten"]))
+	if d.has("darken"):
+		col = col.darkened(float(d["darken"]))
 	var mat: StandardMaterial3D
 	match String(d["kind"]):
 		"emissive":

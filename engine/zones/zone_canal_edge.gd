@@ -51,6 +51,7 @@ const LAYOUT := {
 		[155, 34, 5, 6, 5.4, "", "warehouse"],
 		[150, 40, 5, 6, 5.4, "", "tenement"],
 		[155, 40, 5, 6, 3.8, "", "warehouse"],
+		[114, 29, 2, 1, 1.4, "yellow", "ferry_hut"],  # Tam's hut beside the stage; you stand at (116, 28)
 	],
 	# x, y, w, h. Water stops feet, not eyes or shots.
 	"water": [

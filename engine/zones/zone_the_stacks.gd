@@ -80,6 +80,10 @@ const LAYOUT := {
 		[136, 118, 6, 2, 2.6, "", "container"],
 		[144, 118, 6, 2, 5.2, "", "container"],
 		[152, 118, 6, 2, 2.6, "", "container"],
+		# Yard vehicles (M1-4); the middle stays open: the Gate tears open over (139, 85).
+		[134, 77, 2, 4, 2.0, "", "truck"],
+		[145, 88, 2, 5, 2.0, "", "truck"],
+		[133, 91, 3, 2, 1.2, "", "crates"],
 	],
 	"water": [],
 	# Named places the story and the side cast refer to. rect is the footprint,

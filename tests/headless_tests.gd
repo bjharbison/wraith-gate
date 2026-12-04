@@ -44,6 +44,9 @@ func _init() -> void:
 		"test_kit_building_fades_without_touching_shared_materials", "test_sign_names",
 		"test_dressing_deterministic", "test_dressing_keeps_clear", "test_blocking_props_in_grid",
 		"test_zone_view_dressed", "test_zone_node_budget",
+		"test_all_layout_kinds_resolve", "test_helix_style", "test_tower_is_one_occluder",
+		"test_overline_fades_as_one", "test_container_levels", "test_low_kinds_have_no_occluder",
+		"test_blocking_props_in_grid_all_zones", "test_water_dressing", "test_zone_light_budget_order",
 	]
 	for t in tests:
 		_current = t
@@ -1488,7 +1491,7 @@ func test_building_kit_kinds() -> void:
 	check(plain is StaticBody3D and plain.has_meta("fade_materials") and lights.size() == 1, "slice rows (six values) still build, with their sign light")
 	check(plain.collision_layer == CameraRig.OCCLUDER_LAYER, "buildings are occluders")
 	var box := BuildingKit.build(root, [10, 2, 6, 2, 5.2, "", "container"], 1, lights)
-	check(box is StaticBody3D and box.get_meta("fade_materials").size() == 2, "a 5.2 high stack is two containers")
+	check(box is StaticBody3D and box.find_child("Level1", false, false) != null and box.find_child("Level2", false, false) == null, "a 5.2 high stack is two containers")
 	var fence := BuildingKit.build(root, [20, 2, 8, 2, 1.6, "", "fence"], 2, lights)
 	check(not (fence is StaticBody3D), "a fence is too low to be an occluder")
 	var wall := BuildingKit.build(root, [30, 2, 2, 20, 6.0, "", "overline"], 3, lights)
@@ -1583,7 +1586,7 @@ func test_region_view_gates_and_budget() -> void:
 
 # --- M1-3: kit buildings, signs and dressing -------------------------------------
 
-const DRESSED_ZONES := ["precinct_row", "neon_arcade"]
+const DRESSED_ZONES := ["precinct_row", "neon_arcade", "helix_plaza", "the_stacks", "canal_edge"]
 
 
 func test_building_kinds_resolve() -> void:
@@ -1597,7 +1600,7 @@ func test_building_kinds_resolve() -> void:
 	for id in DRESSED_ZONES:
 		for b in r.layout(id)["buildings"]:
 			var kind := String(b[6])
-			check(AssetTable.BUILDING_KINDS.has(kind) or kind in BuildingKit.PROP_KINDS, "%s: kind %s is a kit kind or a code-built prop" % [id, kind])
+			check(AssetTable.BUILDING_KINDS.has(kind) or kind in BuildingKit.CODE_KINDS, "%s: kind %s is a kit kind or code-built" % [id, kind])
 
 
 func test_kit_fit_matches_lot() -> void:
@@ -1693,7 +1696,7 @@ func test_sign_names() -> void:
 			for body in zv.get_children():
 				if body is StaticBody3D and body.position.is_equal_approx(Vector3(float(b[0]) + float(b[2]) * 0.5, float(b[4]) * 0.5, float(b[1]) + float(b[3]) * 0.5)):
 					found = body.find_child("Sign", false, false) != null
-			check(found or String(b[6]) == "stop_shelter", "%s: the %s building has a board named Sign" % [zone, b[6]])
+			check(found or String(b[6]) in BuildingKit.PROP_KINDS, "%s: the %s building has a board named Sign" % [zone, b[6]])
 		check(lm.size() > 0, "%s has landmarks" % zone)
 		zv.free()
 
@@ -1737,7 +1740,8 @@ func test_dressing_keeps_clear() -> void:
 				if not AssetTable.PROP_SETS[zone].has(p["role"]):
 					ok = false
 			check(ok, "%s seed %d: every prop is against a wall, clear of sites, gates, doors and lights, and spaced" % [zone, i])
-			check(plan.size() >= 15 and plan.size() <= 120, "%s seed %d: %d props" % [zone, i, plan.size()])
+			var low := 5 if zone == "helix_plaza" else 15  # Helix is kept clean (density 0.02)
+			check(plan.size() >= low and plan.size() <= 120, "%s seed %d: %d props" % [zone, i, plan.size()])
 
 
 func test_blocking_props_in_grid() -> void:
@@ -1761,7 +1765,8 @@ func test_zone_view_dressed() -> void:
 		check(zv.building_count == r.layout(zone)["buildings"].size() + borders, "%s: one building per row" % zone)
 		check(zv.find_children("Sign", "", true, false).size() >= 1, "%s has signs" % zone)
 		var paint := zv.find_child("Paint", false, false)
-		check(paint is MultiMeshInstance3D and paint.multimesh.instance_count > 20, "%s: lane paint is one multimesh" % zone)
+		var min_paint := 12 if zone == "the_stacks" else 20  # the Stacks are 2-tile container aisles: few wide runs
+		check(paint is MultiMeshInstance3D and paint.multimesh.instance_count > min_paint, "%s: lane paint is one multimesh (%d)" % [zone, paint.multimesh.instance_count if paint is MultiMeshInstance3D else -1])
 		check(zv.prop_count == ZoneDressing.plan(r, zone, SEED).size(), "%s: every planned prop is built" % zone)
 		check(zv.budget_lights.size() >= r.layout(zone)["street_lights"].size(), "%s: street and sign lights are in the budget (%d)" % [zone, zv.budget_lights.size()])
 		zv.free()
@@ -1777,7 +1782,7 @@ func test_zone_view_dressed() -> void:
 
 func test_zone_node_budget() -> void:
 	var r := Region.downtown()
-	var caps := {"precinct_row": 1000, "neon_arcade": 1800}
+	var caps := {"precinct_row": 1000, "neon_arcade": 1800, "helix_plaza": 900, "the_stacks": 1200, "canal_edge": 1400}
 	for zone in DRESSED_ZONES:
 		var zv := ZoneView.new()
 		zv.setup(r, zone, SEED)
@@ -1789,3 +1794,193 @@ func test_zone_node_budget() -> void:
 		print("  %s: %d meshes, %d props, %d lights, built in %.1f ms" % [zone, meshes, zv.prop_count, zv.budget_lights.size(), ms])
 		check(meshes <= int(caps[zone]), "%s: %d meshes (cap %d)" % [zone, meshes, caps[zone]])
 		zv.free()
+
+
+# --- M1-4: Helix Plaza, the Stacks, Canal Edge, the Overline -----------------------
+
+func test_all_layout_kinds_resolve() -> void:
+	var r := Region.downtown()
+	var rows: Array = r.data["borders"].duplicate()
+	for id in r.zone_ids():
+		rows.append_array(r.layout(id)["buildings"])
+	for b in rows:
+		var kind := String(b[6])
+		check(AssetTable.BUILDING_KINDS.has(kind) or kind in BuildingKit.CODE_KINDS, "kind %s (row %s) is a kit kind or code-built" % [kind, b])
+	for kind in BuildingKit.CODE_KINDS:
+		check(not AssetTable.BUILDING_KINDS.has(kind), "%s is built one way only" % kind)
+
+
+func _first_kit_material(body: Node) -> Material:
+	var meshes: Array = body.get_meta("fade_meshes", [])
+	return meshes[0].get_active_material(0) if not meshes.is_empty() else null
+
+
+func test_helix_style() -> void:
+	var root := Node3D.new()
+	var lights: Array = []
+	var plain := BuildingKit.build(root, [0, 0, 6, 6, 5.0, "", "lab"], 1, lights)
+	var white := BuildingKit.build(root, [10, 0, 6, 6, 5.0, "", "lab"], 1, lights, {"style": "helix_white"})
+	var white2 := BuildingKit.build(root, [20, 0, 6, 6, 5.0, "", "lab"], 1, lights, {"style": "helix_white"})
+	var a := _first_kit_material(plain)
+	var b := _first_kit_material(white)
+	check(a != null and b != null and a != b, "a helix_white piece has its own material")
+	check(b == _first_kit_material(white2), "two helix pieces share theirs")
+	check(b is StandardMaterial3D and (b as StandardMaterial3D).albedo_color.is_equal_approx(Palette.KIT_HELIX), "the helix style is the white tint")
+	root.free()
+
+
+func _bodies(n: Node) -> Array:
+	var out: Array = []
+	if n is StaticBody3D:
+		out.append(n)
+	for c in n.find_children("*", "StaticBody3D", true, false):
+		out.append(c)
+	return out
+
+
+func test_tower_is_one_occluder() -> void:
+	var root := Node3D.new()
+	var lights: Array = []
+	var tower := BuildingKit.build(root, [40, 2, 28, 20, 16.0, "cyan", "tower"], 1, lights)
+	var bodies := _bodies(root)
+	check(bodies.size() == 1 and bodies[0] == tower, "the tower is one occluder body (%d)" % bodies.size())
+	var shape: CollisionShape3D = tower.get_child(0) if tower.get_child_count() > 0 else null
+	check(shape != null and shape.shape is BoxShape3D and (shape.shape as BoxShape3D).size.is_equal_approx(Vector3(28, 16, 20)), "its shape covers 28x16x20")
+	check(not tower.get_meta("fade_materials", []).is_empty(), "the tower fades")
+	check(tower.find_child("Sign", false, false) != null, "the tower carries the HELIX board")
+	root.free()
+
+
+func test_overline_fades_as_one() -> void:
+	var root := Node3D.new()
+	var lights: Array = []
+	var line := BuildingKit.build(root, [34, 50, 26, 2, 6.0, "", "overline"], 1, lights)
+	check(_bodies(root).size() == 1, "the Overline row is one occluder")
+	var fade: Array = line.get_meta("fade_materials", [])
+	var parts := {"Wall": false, "Pylon": false, "Deck": false}
+	for m in line.find_children("*", "MeshInstance3D", true, false):
+		for p in parts.keys():
+			if String(m.name).begins_with(p):
+				parts[p] = fade.has(m.material_override)
+	for p in parts.keys():
+		check(parts[p], "the Overline's %s is in its fade set" % p)
+	var rig := CameraRig.new()
+	rig._set_fade(line, true)
+	var all_faded := true
+	for m in fade:
+		all_faded = all_faded and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
+	check(all_faded, "fading the Overline fades wall, pylons and deck together")
+	rig._set_fade(line, false)
+	var restored := true
+	for m in fade:
+		restored = restored and m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and is_equal_approx(m.albedo_color.a, 1.0)
+	check(restored, "and restores all of them")
+	rig.free()
+	root.free()
+
+
+func test_container_levels() -> void:
+	var root := Node3D.new()
+	var lights: Array = []
+	var i := 0
+	for pair in [[2.6, 1], [5.2, 2], [7.8, 3]]:
+		var h: float = pair[0]
+		var stack := BuildingKit.build(root, [i * 10, 0, 6, 2, h, "", "container"], i, lights)
+		i += 1
+		var levels := 0
+		for c in stack.get_children():
+			if String(c.name).begins_with("Level"):
+				levels += 1
+		check(stack is StaticBody3D and levels == int(pair[1]), "a %.1f high stack has %d levels (%d)" % [h, pair[1], levels])
+		var box := BuildingKit.aabb_of(stack)
+		var ok := absf(box.size.x - 6.0) < 0.1 + 0.001 and absf(box.size.z - 2.0) < 0.1 + 0.001 and absf(box.size.y - h) < 0.1
+		check(ok, "a %.1f stack fills its row (%s)" % [h, box.size])
+	root.free()
+
+
+func test_low_kinds_have_no_occluder() -> void:
+	var lights: Array = []
+	for kind in ["fence", "post", "van", "truck", "shuttle", "crates", "ferry_hut", "car", "cart"]:
+		var root := Node3D.new()
+		BuildingKit.build(root, [0, 0, 2, 4, 1.8, "", kind], 1, lights)
+		check(_bodies(root).is_empty() and root.get_child_count() > 0, "%s is drawn and is not an occluder" % kind)
+		root.free()
+
+
+func test_blocking_props_in_grid_all_zones() -> void:
+	var r := Region.downtown()
+	var g := r.grid
+	var rows := [
+		[24, 40, 2, 4], [63, 39, 2, 5],  # van, shuttle
+		[134, 77, 2, 4], [145, 88, 2, 5], [133, 91, 3, 2],  # trucks, crates
+		[114, 29, 2, 1],  # ferry hut
+	]
+	for b in rows:
+		for x in range(int(b[0]), int(b[0]) + int(b[2])):
+			for y in range(int(b[1]), int(b[1]) + int(b[3])):
+				check(not g.is_walkable(Vector2i(x, y)), "prop row %s blocks %s" % [b, Vector2i(x, y)])
+	for id in r.zone_ids():
+		for name in r.layout(id)["landmarks"].keys():
+			check(g.is_walkable(r.layout(id)["landmarks"][name]["cell"]), "you can still stand at %s" % name)
+	# The Gate tears open over (139, 85): a clear 10x10 of yard around it. Rows 81 to 90,
+	# because the north truck's last tile is on row 80.
+	var clear := true
+	for x in range(134, 144):
+		for y in range(81, 91):
+			clear = clear and g.is_walkable(Vector2i(x, y))
+	check(clear, "the container yard keeps a clear 10x10 in the middle")
+
+
+func test_water_dressing() -> void:
+	var r := Region.downtown()
+	var water_before := 0
+	for x in r.grid.size.x:
+		for y in r.grid.size.y:
+			if r.grid.is_water(Vector2i(x, y)):
+				water_before += 1
+	var zv := ZoneView.new()
+	zv.setup(r, "canal_edge", SEED)
+	while not zv.build_step(1000):
+		pass
+	for mark in ["west_bridge", "east_bridge", "ferry_stage"]:
+		var deck := zv.find_child("Deck_" + mark, false, false)
+		check(deck is MeshInstance3D, "a deck on %s" % mark)
+		if deck is MeshInstance3D:
+			var box: AABB = deck.transform * deck.mesh.get_aabb()
+			var dry := true
+			for x in range(floori(box.position.x + 0.01), ceili(box.end.x - 0.01)):
+				for y in range(floori(box.position.z + 0.01), ceili(box.end.z - 0.01)):
+					dry = dry and not r.grid.is_water(Vector2i(x, y))
+			check(dry, "the %s deck is over no water tile" % mark)
+	var bollards := zv.find_child("Bollards", false, false)
+	check(bollards is MultiMeshInstance3D and bollards.multimesh.instance_count > 10, "bollards along the quay")
+	if bollards is MultiMeshInstance3D:
+		var on_bank := true
+		for i in bollards.multimesh.instance_count:
+			var p: Vector3 = bollards.multimesh.get_instance_transform(i).origin
+			var cell := Vector2i(floori(p.x), floori(p.z))
+			on_bank = on_bank and not r.grid.is_water(cell)
+		check(on_bank, "every bollard stands on a bank tile")
+	check(zv.find_child("Ferry", false, false) != null, "the ferry is moored by the pier")
+	var water_after := 0
+	for x in r.grid.size.x:
+		for y in r.grid.size.y:
+			if r.grid.is_water(Vector2i(x, y)):
+				water_after += 1
+	check(water_after == water_before and water_before > 0, "dressing never edits the grid's water")
+	zv.free()
+
+
+func test_zone_light_budget_order() -> void:
+	var r := Region.downtown()
+	var zv := ZoneView.new()
+	zv.setup(r, "the_stacks", SEED)
+	while not zv.build_step(1000):
+		pass
+	var first_four := zv.budget_lights.size() >= 4
+	for i in mini(4, zv.budget_lights.size()):
+		first_four = first_four and String(zv.budget_lights[i].name).begins_with("WorkLight")
+	check(first_four, "the yard's four work lights are first in the Stacks' budget")
+	zv.apply_quality(QualityPresets.get_preset("deck"))
+	check(zv.budget_lights[0].visible and zv.budget_lights[3].visible, "the Deck cap keeps them")
+	zv.free()

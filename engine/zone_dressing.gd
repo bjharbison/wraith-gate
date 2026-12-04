@@ -5,7 +5,7 @@ extends RefCounted
 ## Story.rng, never saved), so the same seed always dresses a zone the same way
 ## and the map itself never changes. Props never block: they are not in the grid.
 
-const DENSITY := {"precinct_row": 0.06, "neon_arcade": 0.11}  # props per wall-side street tile; default 0.05
+const DENSITY := {"precinct_row": 0.06, "neon_arcade": 0.11, "helix_plaza": 0.02, "the_stacks": 0.09, "canal_edge": 0.07}  # props per wall-side street tile; default 0.05
 const DEFAULT_DENSITY := 0.05
 const KEEP_CLEAR := 2.0  # tiles from sites, landmarks, doors, gates, lights
 const MIN_SPACING := 2.0  # tiles between two props

@@ -215,12 +215,23 @@ const BUILDING_KINDS := {
 	"tenement": ["building.block_g", "building.block_h"],
 	"precinct": ["building.block_f"], "morgue": ["building.block_e"], "booth": ["building.block_a"],
 	"paper_lantern": ["building.block_g"], "feed_booth": ["building.block_b"],
+	# M1-4: Helix Plaza, the Stacks, Canal Edge (industrial kit)
+	"lab": ["industrial.module_a", "industrial.module_c", "industrial.module_e"],
+	"bay": ["industrial.garage"], "dock": ["industrial.depot_a"],
+	"warehouse": ["industrial.depot_a", "industrial.depot_b", "industrial.depot_c"],
+	"boathouse": ["industrial.garage", "industrial.depot_b"],
+	"mission": ["building.block_d"], "outflow": ["industrial.structure_low"],
+	"cutter_shop": ["industrial.garage"], "shelter": ["industrial.depot_c"],
+	# "container" is code-built (BuildingKit): the kit has no shipping container.
 }
 
 ## Small street clutter by zone (ZoneDressing); never blocks.
 const PROP_SETS := {
 	"precinct_row": ["prop.hydrant", "prop.trash_a", "prop.trash_b", "prop.bench", "prop.crate_a"],
 	"neon_arcade": ["prop.trash_a", "prop.trash_b", "prop.crate_a", "prop.crate_b", "prop.dumpster", "prop.bench"],
+	"helix_plaza": ["prop.bench", "industrial.lights"],
+	"the_stacks": ["prop.crate_a", "prop.crate_b", "interior.barrel_a", "interior.barrel_b", "interior.pallet_small"],
+	"canal_edge": ["prop.crate_a", "interior.barrel_c", "interior.pallet_small", "prop.bench", "prop.trash_a"],
 }
 
 const TEXTURES := {}        # "tex.puddle_mask" -> path

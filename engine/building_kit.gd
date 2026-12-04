@@ -11,35 +11,69 @@ extends RefCounted
 const WALL_KINDS := ["overline", "tower_wall", "arcade_wall", "stacks_wall"]
 const LOW_KINDS := ["fence", "post"]
 const CONTAINER_COLORS := ["CONTAINER_RUST", "CONTAINER_TEAL", "CONTAINER_OCHRE", "CONTAINER_SLATE"]
-const PROP_KINDS := ["car", "cart", "stop_shelter"]  # blocking props: code-built or a fitted vehicle
+const PROP_KINDS := ["car", "cart", "stop_shelter", "van", "truck", "shuttle", "crates", "ferry_hut"]  # blocking props: never occluders
+## Kinds built here in code (or from fixed vehicle roles) rather than from AssetTable.BUILDING_KINDS.
+const CODE_KINDS := ["container", "tower", "fence", "post", "overline", "tower_wall", "arcade_wall", "stacks_wall",
+	"car", "cart", "stop_shelter", "van", "truck", "shuttle", "crates", "ferry_hut"]
 const KIT_PIECE_MAX := 7.0  # tiles: a longer lot side is split so no piece stretches past ~1.4x
 const SIGN_HEIGHT := 2.2  # board centre above the street
 const VEHICLE_ROLES := ["vehicle.police", "vehicle.sedan"]
 ## Landmark kinds without a sign key still get a lit board in this colour.
-const LANDMARK_SIGN_COLOURS := {"morgue": "cyan"}
+const LANDMARK_SIGN_COLOURS := {"morgue": "cyan", "outflow": "yellow"}
+const CONTAINER_LEVEL := 2.6  # height of one shipping container
+## The Overline: a solid wall to OVERLINE_BASE, pylons, then a deck on top.
+const OVERLINE_BASE := 3.2
+const OVERLINE_DECK_T := 0.4
+const OVERLINE_DECK_W := 2.4
+const OVERLINE_PYLON_STEP := 6.0
+## The Helix tower's four setbacks, bottom up, as shares of the row height (16 units: 6, 4, 3, 3).
+const TOWER_SETBACKS := [0.375, 0.25, 0.1875, 0.1875]
+const TOWER_BOARD_UP := 8.0
 
 
 ## Builds one row under parent and returns its body. key feeds the window and
 ## colour hashes (presentation only, never an RNG). A sign's light is appended
 ## to lights, the caller's budget list.
 ## opts (from ZoneView, optional): "face" ("south" or "east") is the side the
-## sign board goes on; "sign_text" is the shop name for a row with a sign key.
+## sign board goes on; "sign_text" is the shop name for a row with a sign key;
+## "style" restyles kit pieces (MaterialLibrary.STYLES, Helix's white); for the
+## Overline, "deck_east" (tiles the deck runs on past the row's east end, over a
+## gate) and "board" (the street board over that gate).
 static func build(parent: Node3D, b: Array, key: int, lights: Array, opts := {}) -> Node3D:
 	var kind := String(b[6]) if b.size() > 6 else ""
-	if kind == "car":
-		return _car(parent, b, key)
-	if kind == "cart":
-		return _cart(parent, b)
-	if kind == "stop_shelter":
-		return _stop_shelter(parent, b)
+	match kind:
+		"car":
+			return _car(parent, b, key)
+		"cart":
+			return _cart(parent, b)
+		"stop_shelter":
+			return _stop_shelter(parent, b)
+		"van", "truck":
+			return _vehicle(parent, b, "vehicle.truck", kind.capitalize())
+		"shuttle":
+			return _shuttle(parent, b)
+		"crates":
+			return _crates(parent, b)
+		"ferry_hut":
+			return _ferry_hut(parent, b)
+		"container":
+			return _container(parent, b, key)
+		"tower":
+			return _tower(parent, b, key, lights)
+		"fence":
+			return _fence(parent, b)
+		"post":
+			return _post(parent, b)
+		"overline":
+			return _overline(parent, b, opts)
+		"tower_wall":
+			return _tower_wall(parent, b)
+		"arcade_wall":
+			return _arcade_wall(parent, b)
+		"stacks_wall":
+			return _stacks_wall(parent, b)
 	if AssetTable.BUILDING_KINDS.has(kind):
 		return _kit_building(parent, b, key, lights, opts)
-	if kind == "container":
-		return _container(parent, b, key)
-	if kind in LOW_KINDS:
-		return _low(parent, b)
-	if kind in WALL_KINDS:
-		return _wall(parent, b)
 	return _facade(parent, b, key, lights)
 
 
@@ -85,53 +119,6 @@ static func _body(parent: Node3D, b: Array) -> StaticBody3D:
 	box.size = Vector3(w, height, d)
 	shape.shape = box
 	body.add_child(shape)
-	return body
-
-
-## A shipping container stack: one box per level, colour from a hash.
-static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
-	var w := float(b[2])
-	var d := float(b[3])
-	var height := float(b[4])
-	var body := _body(parent, b)
-	var fade: Array = []
-	var levels := maxi(1, roundi(height / 2.6))
-	var step := height / levels
-	for i in levels:
-		var hsh := absi(hash("c:%d:%d" % [key, i]))
-		var col := Palette.get_color(CONTAINER_COLORS[hsh % CONTAINER_COLORS.size()])
-		var mat := MaterialLibrary.solid(col, 0.7)
-		fade.append(mat)
-		var inset := 0.06 * float((hsh / 7) % 3)
-		PrimitiveKit.box(Vector3(0, -height * 0.5 + step * (i + 0.5), 0), Vector3(w - 0.1 - inset, step - 0.06, d - 0.1 - inset), mat, body)
-	body.set_meta("fade_materials", fade)
-	return body
-
-
-## Fences and security posts: too low to hide Clay, so no occluder body.
-static func _low(parent: Node3D, b: Array) -> Node3D:
-	var w := float(b[2])
-	var d := float(b[3])
-	var height := float(b[4])
-	var root := Node3D.new()
-	root.position = Vector3(float(b[0]) + w * 0.5, 0.0, float(b[1]) + d * 0.5)
-	parent.add_child(root)
-	PrimitiveKit.box(Vector3(0, height * 0.5, 0), Vector3(w - 0.3, height, d - 0.3), MaterialLibrary.shared("pole"), root)
-	PrimitiveKit.box(Vector3(0, height + 0.04, 0), Vector3(w - 0.2, 0.08, d - 0.2), MaterialLibrary.emissive(Palette.CYAN.darkened(0.6), 0.5), root)
-	return root
-
-
-## Zone walls and the Overline: a plain slab with one trim line, no windows.
-static func _wall(parent: Node3D, b: Array) -> StaticBody3D:
-	var w := float(b[2])
-	var d := float(b[3])
-	var height := float(b[4])
-	var body := _body(parent, b)
-	var mat := MaterialLibrary.unique("facade_roof")
-	var trim := MaterialLibrary.emissive(Palette.CYAN.darkened(0.55), 0.8)
-	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), mat, body)
-	PrimitiveKit.box(Vector3(0, height * 0.5 - 0.3, 0), Vector3(w + 0.06, 0.1, d + 0.06), trim, body)
-	body.set_meta("fade_materials", [mat, trim])
 	return body
 
 
@@ -255,6 +242,8 @@ static func _kit_building(parent: Node3D, b: Array, key: int, lights: Array, opt
 			continue
 		# Body origin is the lot centre at half height; pieces stand on the street.
 		piece.name = "Kit%d" % i
+		if opts.has("style"):
+			MaterialLibrary.restyle(piece, String(opts["style"]))
 		piece.position = Vector3(float(pc[0]) + float(pc[2]) * 0.5 - w * 0.5, -height * 0.5, float(pc[1]) + float(pc[3]) * 0.5 - d * 0.5)
 		body.add_child(piece)
 		for m in piece.find_children("*", "MeshInstance3D", true, false):
@@ -402,5 +391,352 @@ static func _stop_shelter(parent: Node3D, b: Array) -> Node3D:
 	var board := sign_board(String(SignNames.FIXED["stop_shelter"]), col, minf(d - 0.4, 2.2))
 	board.position = Vector3(w * 0.5 + 0.12, height - 0.45, 0)
 	board.rotation_degrees.y = 90.0
+	root.add_child(board)
+	return root
+
+
+# --- M1-4: Helix, the Stacks, the canal, the Overline and the zone walls -------------
+
+## A multimesh of boxes (one draw call): each transform scales a unit box.
+static func _boxes(xforms: Array, mat: Material, parent: Node3D, name: String) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var unit := BoxMesh.new()
+	unit.size = Vector3.ONE
+	mm.mesh = unit
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	parent.add_child(mmi)
+	return mmi
+
+
+static func _unit_box(pos: Vector3, size: Vector3) -> Transform3D:
+	return Transform3D(Basis.from_scale(size), pos)
+
+
+## A low root node centred on the row, standing on the street (not an occluder).
+static func _low_root(parent: Node3D, b: Array, name: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = name
+	root.position = Vector3(float(b[0]) + float(b[2]) * 0.5, 0.0, float(b[1]) + float(b[3]) * 0.5)
+	parent.add_child(root)
+	return root
+
+
+## Shipping containers, code-built: one box per level in a container colour
+## (hash), corrugation ribs and door rods on the camera-facing sides in one
+## multimesh per stack. The industrial kit has no shipping container (its
+## containers_* are gas canisters and its cargo crates stretch into cushions).
+static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var body := _body(parent, b)
+	var levels := maxi(1, roundi(height / CONTAINER_LEVEL))
+	var step := height / levels
+	var along_x := w >= d
+	var length := (w if along_x else d) - 0.1
+	var depth := (d if along_x else w) - 0.1
+	var fade: Array = []
+	var ribs: Array = []
+	for i in levels:
+		var hsh := absi(hash("c:%d:%d" % [key, i]))
+		var col := Palette.get_color(CONTAINER_COLORS[hsh % CONTAINER_COLORS.size()]).lightened(0.12)
+		var mat := MaterialLibrary.solid(col, 0.7)
+		fade.append(mat)
+		var cy := -height * 0.5 + step * (i + 0.5)
+		var inset := 0.0 if i == 0 else 0.04 * float((hsh / 7) % 3)  # the bottom box fills the row
+		var size := Vector3(w - 0.1 - inset, step - 0.06, d - 0.1 - inset)
+		PrimitiveKit.box(Vector3(0, cy, 0), size, mat, body).name = "Level%d" % i
+		var rib_h := step - 0.3
+		var side := depth * 0.5 - inset * 0.5 + 0.02  # the long face toward +Z (or +X)
+		var t := 0.35
+		while t < length - 0.2:
+			var off := -length * 0.5 + t
+			ribs.append(_unit_box(Vector3(off, cy, side) if along_x else Vector3(side, cy, off), Vector3(0.07, rib_h, 0.04) if along_x else Vector3(0.04, rib_h, 0.07)))
+			t += 0.45
+		var end := length * 0.5 - inset * 0.5 + 0.02  # the door end toward +X (or +Z)
+		for rod in [-0.3, -0.1, 0.1, 0.3]:
+			var o: float = rod * depth
+			ribs.append(_unit_box(Vector3(end, cy, o) if along_x else Vector3(o, cy, end), Vector3(0.04, rib_h, 0.06) if along_x else Vector3(0.06, rib_h, 0.04)))
+	var rib_mat := MaterialLibrary.unique("facade_roof")
+	fade.append(rib_mat)
+	_boxes(ribs, rib_mat, body, "Ribs")
+	body.set_meta("fade_materials", fade)
+	return body
+
+
+## The Helix tower: four white setbacks, cyan window bands, a crown of fins and
+## the HELIX board. Code-built: nothing in the kits is that big. One occluder.
+static func _tower(parent: Node3D, b: Array, key: int, lights: Array) -> StaticBody3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var body := _body(parent, b)
+	var glass := MaterialLibrary.unique("helix_glass")
+	var band := MaterialLibrary.emissive(Palette.CYAN.darkened(0.4), 0.8)
+	var fin := MaterialLibrary.emissive(Palette.CYAN, 2.2)
+	var fade: Array = [glass, band, fin]
+	var y := 0.0
+	var board_depth := d
+	for i in TOWER_SETBACKS.size():
+		var h: float = float(TOWER_SETBACKS[i]) * height
+		var sw := w - 2.0 * i
+		var sd := d - 2.0 * i
+		var base := -height * 0.5 + y
+		PrimitiveKit.box(Vector3(0, base + h * 0.5, 0), Vector3(sw, h, sd), glass, body).name = "Setback%d" % i
+		var f := 1
+		while f * 0.9 < h - 0.3:
+			var fy := base + f * 0.9
+			var hsh := absi(hash("t:%d:%d:%d" % [key, i, f]))
+			if hsh % 4 != 0:
+				PrimitiveKit.box(Vector3(0, fy, sd * 0.5 + 0.02), Vector3(sw - 1.0, 0.16, 0.04), band, body)
+			if (hsh / 4) % 4 != 0:
+				PrimitiveKit.box(Vector3(sw * 0.5 + 0.02, fy, 0), Vector3(0.04, 0.16, sd - 1.0), band, body)
+			f += 1
+		if y <= TOWER_BOARD_UP and TOWER_BOARD_UP < y + h:
+			board_depth = sd
+		y += h
+	var top_w := w - 2.0 * (TOWER_SETBACKS.size() - 1)
+	var top_d := d - 2.0 * (TOWER_SETBACKS.size() - 1)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			PrimitiveKit.box(Vector3(sx * (top_w * 0.5 - 0.4), height * 0.5 + 1.2, sz * (top_d * 0.5 - 0.4)), Vector3(0.25, 2.4, 2.0), fin, body).name = "Fin"
+	var board := sign_board(String(SignNames.FIXED["tower"]), Palette.CYAN, 8.0, 1.8)
+	board.position = Vector3(0, -height * 0.5 + TOWER_BOARD_UP, board_depth * 0.5 + 0.08)
+	body.add_child(board)
+	fade.append_array(board.get_meta("fade_materials"))
+	var light := OmniLight3D.new()
+	light.light_color = Palette.CYAN
+	light.light_energy = 2.6
+	light.omni_range = 6.5
+	light.position = Vector3(body.position.x, 1.8, body.position.z + d * 0.5 + 0.9)
+	parent.add_child(light)
+	lights.append(light)
+	body.set_meta("fade_materials", fade)
+	return body
+
+
+## A security fence: posts every 2 tiles and two cyan rails. Low: no occluder.
+static func _fence(parent: Node3D, b: Array) -> Node3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var root := _low_root(parent, b, "Fence")
+	var along_x := w >= d
+	var length := w if along_x else d
+	var posts: Array = []
+	var t := 0.5
+	while t < length:
+		var off := -length * 0.5 + t
+		posts.append(_unit_box(Vector3(off, height * 0.5, 0) if along_x else Vector3(0, height * 0.5, off), Vector3(0.12, height, 0.12)))
+		t += 2.0
+	_boxes(posts, MaterialLibrary.shared("pole"), root, "Posts")
+	var rail := MaterialLibrary.emissive(Palette.CYAN.darkened(0.3), 1.2)
+	for ry in [height * 0.45, height - 0.04]:
+		PrimitiveKit.box(Vector3(0, ry, 0), Vector3(length, 0.06, 0.06) if along_x else Vector3(0.06, 0.06, length), rail, root).name = "Rail"
+	return root
+
+
+## A security post: a low base, a mast and a cyan beacon (no light).
+static func _post(parent: Node3D, b: Array) -> Node3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var root := _low_root(parent, b, "Post")
+	PrimitiveKit.box(Vector3(0, 0.25, 0), Vector3(w - 0.3, 0.5, d - 0.3), MaterialLibrary.shared("curb"), root)
+	PrimitiveKit.box(Vector3(0, 0.5 + height * 0.5, 0), Vector3(0.16, height, 0.16), MaterialLibrary.shared("pole"), root)
+	PrimitiveKit.box(Vector3(0, 0.5 + height + 0.15, 0), Vector3(0.3, 0.3, 0.3), MaterialLibrary.emissive(Palette.CYAN, 3.0), root).name = "Beacon"
+	return root
+
+
+## The Overline: a solid wall to OVERLINE_BASE (what the grid says is there) with
+## a hazard stripe, pylons every 6 tiles, and the elevated deck with a cyan rail
+## light. The deck may run on over a gate east of the row (opts "deck_east"),
+## carrying that street's board; its collider is part of the same occluder, so
+## wall, pylons and deck fade together.
+static func _overline(parent: Node3D, b: Array, opts: Dictionary) -> StaticBody3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var body := _body(parent, b)
+	var half := height * 0.5
+	var along_x := w >= d
+	var length := w if along_x else d
+	var ext := float(opts.get("deck_east", 0.0))
+	var wall := MaterialLibrary.unique("facade_roof")
+	var stripe := MaterialLibrary.emissive(Palette.YELLOW, 0.2)
+	var pylon := MaterialLibrary.unique("pole")
+	var deck := MaterialLibrary.unique("curb")
+	var rail := MaterialLibrary.emissive(Palette.CYAN, 1.6)
+	var fade: Array = [wall, stripe, pylon, deck, rail]
+	PrimitiveKit.box(Vector3(0, -half + OVERLINE_BASE * 0.5, 0), Vector3(w, OVERLINE_BASE, d), wall, body).name = "Wall"
+	PrimitiveKit.box(Vector3(0, -half + 1.0, 0), Vector3(w + 0.04, 0.14, d + 0.04), stripe, body).name = "Stripe"
+	var py_h := height - OVERLINE_BASE - OVERLINE_DECK_T
+	var t := OVERLINE_PYLON_STEP * 0.5
+	var n := 0
+	while t < length:
+		var off := -length * 0.5 + t
+		var pos := Vector3(off, -half + OVERLINE_BASE + py_h * 0.5, 0) if along_x else Vector3(0, -half + OVERLINE_BASE + py_h * 0.5, off)
+		PrimitiveKit.box(pos, Vector3(0.9, py_h, 0.9), pylon, body).name = "Pylon%d" % n
+		n += 1
+		t += OVERLINE_PYLON_STEP
+	var deck_len := length + ext
+	var shift := ext * 0.5
+	var deck_y := half - OVERLINE_DECK_T * 0.5
+	if along_x:
+		PrimitiveKit.box(Vector3(shift, deck_y, 0), Vector3(deck_len, OVERLINE_DECK_T, OVERLINE_DECK_W), deck, body).name = "Deck"
+		PrimitiveKit.box(Vector3(shift, deck_y - 0.12, OVERLINE_DECK_W * 0.5 + 0.03), Vector3(deck_len, 0.08, 0.06), rail, body).name = "Rail"
+	else:
+		PrimitiveKit.box(Vector3(0, deck_y, shift), Vector3(OVERLINE_DECK_W, OVERLINE_DECK_T, deck_len), deck, body).name = "Deck"
+		PrimitiveKit.box(Vector3(OVERLINE_DECK_W * 0.5 + 0.03, deck_y - 0.12, shift), Vector3(0.06, 0.08, deck_len), rail, body).name = "Rail"
+	if ext > 0.0:
+		# The deck over the gate is part of this occluder.
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(ext, OVERLINE_DECK_T, OVERLINE_DECK_W) if along_x else Vector3(OVERLINE_DECK_W, OVERLINE_DECK_T, ext)
+		shape.shape = box
+		var mid := length * 0.5 + ext * 0.5
+		shape.position = Vector3(mid, deck_y, 0) if along_x else Vector3(0, deck_y, mid)
+		body.add_child(shape)
+		var text := String(opts.get("board", ""))
+		if text != "" and along_x:
+			var board := sign_board(text, Palette.CYAN, minf(ext - 0.4, 3.2))
+			board.position = Vector3(mid, deck_y - 0.05, OVERLINE_DECK_W * 0.5 + 0.1)
+			body.add_child(board)
+			fade.append_array(board.get_meta("fade_materials"))
+	body.set_meta("fade_materials", fade)
+	return body
+
+
+## The Helix tower's side wall along the canal: white like the tower, one cyan strip.
+static func _tower_wall(parent: Node3D, b: Array) -> StaticBody3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var body := _body(parent, b)
+	var glass := MaterialLibrary.unique("helix_glass")
+	var strip := MaterialLibrary.emissive(Palette.CYAN.darkened(0.2), 1.2)
+	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), glass, body).name = "Wall"
+	PrimitiveKit.box(Vector3(0, height * 0.5 - 1.0, 0), Vector3(w + 0.06, 0.12, d + 0.06), strip, body).name = "Strip"
+	body.set_meta("fade_materials", [glass, strip])
+	return body
+
+
+## The backs of Arcade buildings: a facade with small unlit windows and one pipe run.
+static func _arcade_wall(parent: Node3D, b: Array) -> StaticBody3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var body := _body(parent, b)
+	var along_x := w >= d
+	var length := w if along_x else d
+	var face := (d if along_x else w) * 0.5 + 0.02  # the face toward +X (or +Z): the Arcade side
+	var facade := MaterialLibrary.unique("facade")
+	var dark := MaterialLibrary.unique("facade_roof")
+	var pipe := MaterialLibrary.unique("pole")
+	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), facade, body).name = "Wall"
+	var wins: Array = []
+	var t := 1.5
+	while t < length - 0.5:
+		var off := -length * 0.5 + t
+		for wy in [-height * 0.5 + 1.6, -height * 0.5 + 3.2]:
+			if wy > height * 0.5 - 0.5:
+				continue
+			wins.append(_unit_box(Vector3(face, wy, off) if not along_x else Vector3(off, wy, face), Vector3(0.04, 0.5, 0.7) if not along_x else Vector3(0.7, 0.5, 0.04)))
+		t += 3.0
+	_boxes(wins, dark, body, "Windows")
+	var py := height * 0.5 - 0.9
+	var pf := face + 0.12
+	if along_x:
+		PrimitiveKit.box(Vector3(0, py, pf), Vector3(length - 0.6, 0.14, 0.14), pipe, body).name = "Pipe"
+		for sx in [-0.3, 0.3]:
+			PrimitiveKit.box(Vector3(length * sx, py - height * 0.4, pf), Vector3(0.14, height * 0.8, 0.14), pipe, body).name = "Pipe"
+	else:
+		PrimitiveKit.box(Vector3(pf, py, 0), Vector3(0.14, 0.14, length - 0.6), pipe, body).name = "Pipe"
+		for sz in [-0.3, 0.3]:
+			PrimitiveKit.box(Vector3(pf, py - height * 0.4, length * sz), Vector3(0.14, height * 0.8, 0.14), pipe, body).name = "Pipe"
+	body.set_meta("fade_materials", [facade, dark, pipe])
+	return body
+
+
+## The Stacks' corrugated fence: vertical ribs every tile and amber strip lights
+## every 8 tiles (emissive, not lights).
+static func _stacks_wall(parent: Node3D, b: Array) -> StaticBody3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var body := _body(parent, b)
+	var along_x := w >= d
+	var length := w if along_x else d
+	var face := (d if along_x else w) * 0.5 + 0.06
+	var slab := MaterialLibrary.unique("facade_roof")
+	var rib := MaterialLibrary.unique("pole")
+	var amber := MaterialLibrary.emissive(Palette.MOOD_STACKS_LAMP, 1.8)
+	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), slab, body).name = "Wall"
+	var ribs: Array = []
+	for i in int(length):
+		var off := -length * 0.5 + i + 0.5
+		ribs.append(_unit_box(Vector3(off, 0, face) if along_x else Vector3(face, 0, off), Vector3(0.12, height, 0.12)))
+	_boxes(ribs, rib, body, "Ribs")
+	var t := 4.0
+	while t < length:
+		var off := -length * 0.5 + t
+		var pos := Vector3(off, height * 0.5 - 0.6, face + 0.08) if along_x else Vector3(face + 0.08, height * 0.5 - 0.6, off)
+		PrimitiveKit.box(pos, Vector3(1.2, 0.15, 0.06) if along_x else Vector3(0.06, 0.15, 1.2), amber, body).name = "Amber"
+		t += 8.0
+	body.set_meta("fade_materials", [slab, rib, amber])
+	return body
+
+
+## A fitted vehicle on the street (the examiner's van, the yard trucks). Low: no occluder.
+static func _vehicle(parent: Node3D, b: Array, role: String, name: String) -> Node3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var root := _low_root(parent, b, name)
+	var v := fit(role, w - 0.3, d - 0.3, float(b[4]))
+	if v != null:
+		root.add_child(v)
+	else:
+		PrimitiveKit.box(Vector3(0, float(b[4]) * 0.5, 0), Vector3(w - 0.3, float(b[4]), d - 0.3), MaterialLibrary.shared("pole"), root)
+	return root
+
+
+## The Helix shuttle at its dock: the large truck, a cyan strip and a SHUTTLE board.
+static func _shuttle(parent: Node3D, b: Array) -> Node3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var root := _vehicle(parent, b, "vehicle.truck_large", "Shuttle")
+	var col: Color = Palette.SIGNS.get(String(b[5]), Palette.CYAN)
+	PrimitiveKit.box(Vector3(0, height * 0.55, 0), Vector3(w - 0.24, 0.08, d - 0.24), MaterialLibrary.emissive(col, 1.8), root).name = "Strip"
+	var board := sign_board(String(SignNames.FIXED["shuttle"]), col, minf(d - 1.0, 2.4))
+	board.position = Vector3(w * 0.5 - 0.1, height + 0.45, 0)
+	board.rotation_degrees.y = 90.0
+	root.add_child(board)
+	return root
+
+
+static func _crates(parent: Node3D, b: Array) -> Node3D:
+	return _vehicle(parent, b, "industrial.cargo_a_stack", "Crates")
+
+
+## Old Tam's hut by the ferry stage: a small box, a yellow lamp and his board.
+static func _ferry_hut(parent: Node3D, b: Array) -> Node3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var root := _low_root(parent, b, "FerryHut")
+	PrimitiveKit.box(Vector3(0, height * 0.5, 0), Vector3(w - 0.2, height, d - 0.1), MaterialLibrary.shared("facade"), root)
+	PrimitiveKit.box(Vector3(0, height + 0.05, 0), Vector3(w, 0.1, d + 0.1), MaterialLibrary.shared("facade_roof"), root)
+	var col: Color = Palette.SIGNS.get(String(b[5]), Palette.YELLOW)
+	PrimitiveKit.box(Vector3(w * 0.5 - 0.3, height - 0.3, d * 0.5 + 0.05), Vector3(0.2, 0.2, 0.12), MaterialLibrary.emissive(col, 3.0), root).name = "Lamp"
+	var board := sign_board(String(SignNames.FIXED["ferry_hut"]), col, w - 0.3)
+	board.position = Vector3(-0.1, height - 0.45, d * 0.5 + 0.02)
 	root.add_child(board)
 	return root

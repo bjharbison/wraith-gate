@@ -26,10 +26,14 @@
 
 ## Zones
 
-Each zone keeps one look so you know where you are without the map (M1-3; the other three in M1-4).
+Each zone keeps one look so you know where you are without the map (M1-3 and M1-4).
 
 - **Precinct Row:** sodium street lights on brick and tired offices (KayKit blocks C and D, E and F). Few signs: the precinct's board, the car pool, the morgue and one shop or so. Blue and red beacons on the precinct roof. Clutter is hydrants, bins, benches and the odd crate.
 - **Neon Arcade:** magenta and cyan. Shopfronts and tall tenements (blocks A, B, G, H), a lit name board on about every second lot, strings of coloured bulbs across Lantern Street every 8 tiles, the Paper Lantern's vertical board. Busier clutter: dumpsters and crates as well as bins. Mama Seo's cart is the one warm light on the street.
+- **Helix Plaza:** white and cyan. Every building is white (the `helix_white` kit style, used nowhere else); the tower is four white setbacks with cyan window bands, a crown of cyan fins and the HELIX board, visible from Gantry Street over the Overline. A cyan-railed fence with security posts closes the forecourt, ringed by small white ground lights; the sealed lift is a dull red bar on the tower face. The cleanest zone: benches and service lights only.
+- **The Stacks:** amber, tight, stacked. Shipping containers in four dull colours, one box per level with ribs and door rods, two or three high; a corrugated fence with amber strips along the Arcade side. Four amber work lights on poles over the container yard (first in the zone's light budget), a painted 7 on the yard floor, trucks and a crate stack. Heavy clutter: crates, barrels and pallets.
+- **Canal Edge:** black water and warm mission light. The water sits below a stone quay with bollards, a dim cyan line under the lip; bridges and the pier have plank decks and railings; the ferry is moored by the pier. Warehouses and boathouses from industrial pieces, tenements on Quay Road. The mission's warm window strip and door light; a grated arch with a faint green glow over the tower outflow.
+- **The Overline and the walls:** the Overline is a dark wall to 3.2 with a yellow hazard stripe, pylons, and a deck at 6.0 with a cyan rail light; the deck runs over each gate and carries the street's board (GANTRY ST, SHUTTLE LN, QUAY RD). The tower wall is white with a cyan strip; the Arcade's back wall has small dark windows and a pipe run.
 - Shop boards: dark backing, bright rim, the name in light letters on the camera side (south, or east where the south is not street). Names come from the bible's list; a seed decides which lot carries which.
 - Kit buildings are fitted to their lots by non-uniform scale; lots longer than 7 tiles are split into equal pieces so nothing stretches past about 1.4x.
 
@@ -41,7 +45,7 @@ Art is CC0 only (public repo): no Mixamo, Synty or Sketchfab files. Every model 
 | --- | --- | --- |
 | Clay (capsule + hat) | KayKit Rogue body, tinted, with code-built hat, coat, visor, pulse gun and katana | M1-6 |
 | Enemy primitives | KayKit bodies per role with code-built accessories; the Drifter stays a translucent column | M1-6 |
-| Box buildings | KayKit City Builder and Space Base pieces, restyled to the night palette; keep footprints and the occluder collider | M1-3 (Row, Arcade: done), M1-4 |
+| Box buildings | KayKit City Builder and Space Base pieces, restyled to the night palette; keep footprints and the occluder collider | M1-3, M1-4 (done) |
 | Window strips | Emissive signage and window shader | M1-5 |
 
 ### How to swap a model

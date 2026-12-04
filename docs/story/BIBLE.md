@@ -283,7 +283,7 @@ The layout is data (`engine/zones/`, rules in `docs/REGION.md`, map in `docs/map
 
 Names on boards and awnings. A seed decides which lot carries which name; the landmark boards are fixed. All invented for this game.
 
-- **Fixed boards:** ROW PRECINCT, CITY MORGUE, CAR POOL, PAPER LANTERN, NINE FEEDS, SHUTTLE, HELIX, SHUTTLE DOCK, RUK CUTTER & KEY, STACKS SHELTER, WHITLOCK FERRY, MISSION OF THE QUAY, OUTFLOW 7 KEEP CLEAR.
+- **Fixed boards:** ROW PRECINCT, CITY MORGUE, CAR POOL, PAPER LANTERN, NINE FEEDS, SHUTTLE, HELIX, SHUTTLE DOCK, RUK CUTTER & KEY, STACKS SHELTER, WHITLOCK FERRY, MISSION OF THE QUAY, OUTFLOW 7 KEEP CLEAR, GANTRY ST, SHUTTLE LN, QUAY RD.
 - **Precinct Row:** Bail Bonds Open Late, Row Diner, Gantry Hardware, Legal Aid, Union Hall 41, Lost Property, Night Court Annex, Dry Cleaner, Brick & Barrel, Row Pharmacy, Second Shift Coffee, Keys Cut.
 - **Neon Arcade:** Seo Noodle, Ohm & Sons Repair, Lucky Volt, Blue Hour Pawn, Tin Orchid, Halcyon Baths, Kestrel Loans, Night Shift Pharmacy, Golden Relay, Static Records, Moth & Flame, Bay Signal News, Wren Tailor, Cobalt Karaoke, Third Rail Bar, Ghost Pepper, Understory Books, Vesper Cab Co, Glass Koi, Afterimage Photo, Two Moons Tea, Parallax Arcade, Low Tide Tattoo, Open All Night.
 - **Helix Plaza:** Zero Point Programme, Visitors Report To Gate, Helix Quantum Laboratory, Authorised Staff Only, Lattice Wing, Run Control.

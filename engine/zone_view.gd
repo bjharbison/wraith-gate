@@ -11,6 +11,12 @@ extends Node3D
 ## changes presentation (shop names, clutter); walls never move.
 
 const GROUND_CHUNK := 4  # tiles; small because lights are assigned per mesh
+const FERRY_AT := Vector2(118.5, 26.5)  # the moored boat, over water beside the pier
+## Helix Plaza: every building is white glass (MaterialLibrary.STYLES).
+const ZONE_STYLE := {"helix_plaza": "helix_white"}
+## The tower forecourt inside the Helix fence: from this column east, down to the fence row.
+const HELIX_FORECOURT_X0 := 20
+const HELIX_FENCE_Y := 30
 
 var zone_id := ""
 var region: Region
@@ -31,8 +37,8 @@ func setup(p_region: Region, p_zone_id: String, p_seed := "") -> void:
 	var rect := region.zone_rect(zone_id)
 	var lay := region.layout(zone_id)
 	_steps = [["ground", rect]]
-	for w in lay.get("water", []):
-		_steps.append(["water", w])
+	if not lay.get("water", []).is_empty():
+		_steps.append(["water", lay["water"]])
 	_steps.append(["paint", rect])
 	var rows: Array = []
 	for b in region.data.get("borders", []):
@@ -85,6 +91,16 @@ func build_step(max_items: int) -> bool:
 	return _built
 
 
+## Every water tile of the zone, as a set.
+func _water_cells() -> Dictionary:
+	var out := {}
+	for w in region.layout(zone_id).get("water", []):
+		for x in range(int(w[0]), int(w[0]) + int(w[2])):
+			for y in range(int(w[1]), int(w[1]) + int(w[3])):
+				out[Vector2i(x, y)] = true
+	return out
+
+
 ## Lights past the preset's cap are hidden in build order (per zone).
 func apply_quality(preset: Dictionary) -> void:
 	var cap := int(preset.get("max_dynamic_lights", budget_lights.size()))
@@ -94,44 +110,180 @@ func apply_quality(preset: Dictionary) -> void:
 		budget_lights[i].shadow_enabled = shadows
 
 
+## Asphalt in GROUND_CHUNK squares. Chunks that touch water are cut into
+## per-row runs of dry tiles, because the water sits below the street (M1-4).
 func _build_ground(rect: Rect2i) -> void:
-	var mat := MaterialLibrary.shared("asphalt")
+	var wet := _water_cells()
 	for cx in range(rect.position.x, rect.end.x, GROUND_CHUNK):
 		for cz in range(rect.position.y, rect.end.y, GROUND_CHUNK):
 			var w := mini(GROUND_CHUNK, rect.end.x - cx)
 			var d := mini(GROUND_CHUNK, rect.end.y - cz)
-			var m := MeshInstance3D.new()
-			var plane := PlaneMesh.new()
-			plane.size = Vector2(w, d)
-			m.mesh = plane
-			m.position = Vector3(cx + w * 0.5, 0.0, cz + d * 0.5)
-			m.material_override = mat
-			add_child(m)
+			var any_wet := false
+			for x in range(cx, cx + w):
+				for z in range(cz, cz + d):
+					any_wet = any_wet or wet.has(Vector2i(x, z))
+			if not any_wet:
+				_ground_plane(Vector3(cx + w * 0.5, 0.0, cz + d * 0.5), Vector2(w, d))
+				continue
+			for z in range(cz, cz + d):
+				var x := cx
+				while x < cx + w:
+					if wet.has(Vector2i(x, z)):
+						x += 1
+						continue
+					var start := x
+					while x < cx + w and not wet.has(Vector2i(x, z)):
+						x += 1
+					_ground_plane(Vector3((start + x) * 0.5, 0.0, z + 0.5), Vector2(x - start, 1))
 
 
-func _build_water(w: Array) -> void:
+func _ground_plane(pos: Vector3, size: Vector2) -> void:
 	var m := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(float(w[2]), float(w[3]))
+	plane.size = size
 	m.mesh = plane
-	m.position = Vector3(float(w[0]) + float(w[2]) * 0.5, 0.03, float(w[1]) + float(w[3]) * 0.5)
-	m.material_override = MaterialLibrary.shared("water")
+	m.position = pos
+	m.material_override = MaterialLibrary.shared("asphalt")
 	add_child(m)
-	# A lit edge wherever the water meets a bank (not where two water rows meet),
-	# so the quay reads at gameplay zoom.
-	var edge := MaterialLibrary.emissive(Palette.CYAN.darkened(0.5), 0.9)
-	var x0 := int(w[0])
-	var x1 := int(w[0]) + int(w[2])
-	for side in [[int(w[1]) - 1, float(w[1])], [int(w[1]) + int(w[3]), float(w[1]) + float(w[3])]]:
-		var run_start := -1
-		for x in range(x0, x1 + 1):
-			var bank: bool = x < x1 and not region.grid.is_water(Vector2i(x, int(side[0])))
-			if bank and run_start < 0:
-				run_start = x
-			elif not bank and run_start >= 0:
-				var len := float(x - run_start)
-				PrimitiveKit.box(Vector3(run_start + len * 0.5, 0.05, float(side[1])), Vector3(len, 0.06, 0.12), edge, self)
-				run_start = -1
+
+
+const WATER_Y := -0.4  # the water sits below the quay
+const LIP_H := 0.5
+const LIP_T := 0.3
+const BOLLARD_STEP := 4
+
+
+## The canal (M1-4): water planes below the street, a stone quay lip with
+## bollards on every bank, a dark skirt and a dim cyan strip under the edge,
+## decks and railings on the bridges and the pier, and the moored ferry.
+## Purely visual: the grid's water is never touched.
+func _build_water(rows: Array) -> void:
+	var wet := _water_cells()
+	var decks := _deck_rects()
+	for w in rows:
+		var m := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(float(w[2]), float(w[3]))
+		m.mesh = plane
+		m.position = Vector3(float(w[0]) + float(w[2]) * 0.5, WATER_Y, float(w[1]) + float(w[3]) * 0.5)
+		m.material_override = MaterialLibrary.shared("water")
+		add_child(m)
+	# Every edge between a water tile and a dry one, grouped into straight runs.
+	# A run is [axis, line, start, end, bank side (+1/-1), quay (true) or deck side (false)].
+	var lips: Array = []
+	var skirts: Array = []
+	var bollards: Array[Transform3D] = []
+	var strip := MaterialLibrary.emissive(Palette.CYAN.darkened(0.6), 0.6)
+	var lip_mat := MaterialLibrary.shared("curb")
+	var skirt_mat := MaterialLibrary.shared("facade_roof")
+	for dir in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+		var edges := {}  # "line|is_quay" -> [positions along]
+		for c in wet.keys():
+			var n: Vector2i = c + dir
+			if wet.has(n) or not region.grid.in_bounds(n):
+				continue
+			var on_deck := false
+			for r in decks:
+				on_deck = on_deck or (r as Rect2i).has_point(n)
+			var quay := region.grid.is_walkable(n) and not on_deck
+			var line: int = (c.y if dir.y < 0 else c.y + 1) if dir.x == 0 else (c.x if dir.x < 0 else c.x + 1)
+			var along: int = c.x if dir.x == 0 else c.y
+			var key := "%d|%s" % [line, quay]
+			if not edges.has(key):
+				edges[key] = []
+			edges[key].append(along)
+		for key in edges.keys():
+			var line := int(key.get_slice("|", 0))
+			var quay: bool = key.get_slice("|", 1) == "true"
+			var along: Array = edges[key]
+			along.sort()
+			var i := 0
+			while i < along.size():
+				var j := i
+				while j + 1 < along.size() and int(along[j + 1]) == int(along[j]) + 1:
+					j += 1
+				var a0 := float(along[i])
+				var a1 := float(along[j]) + 1.0
+				var side: float = float(dir.x + dir.y)  # +1: the bank is toward +axis
+				var len := a1 - a0
+				var mid := (a0 + a1) * 0.5
+				if dir.x == 0:
+					if quay:
+						PrimitiveKit.box(Vector3(mid, WATER_Y + LIP_H * 0.5, line + side * LIP_T * 0.5), Vector3(len, LIP_H, LIP_T), lip_mat, self).name = "Quay"
+					else:
+						PrimitiveKit.box(Vector3(mid, WATER_Y * 0.5, line + side * 0.05), Vector3(len, -WATER_Y, 0.1), skirt_mat, self).name = "Skirt"
+					PrimitiveKit.box(Vector3(mid, WATER_Y + 0.12, line - side * 0.02), Vector3(len, 0.05, 0.04), strip, self).name = "QuayStrip"
+				else:
+					if quay:
+						PrimitiveKit.box(Vector3(line + side * LIP_T * 0.5, WATER_Y + LIP_H * 0.5, mid), Vector3(LIP_T, LIP_H, len), lip_mat, self).name = "Quay"
+					else:
+						PrimitiveKit.box(Vector3(line + side * 0.05, WATER_Y * 0.5, mid), Vector3(0.1, -WATER_Y, len), skirt_mat, self).name = "Skirt"
+					PrimitiveKit.box(Vector3(line - side * 0.02, WATER_Y + 0.12, mid), Vector3(0.04, 0.05, len), strip, self).name = "QuayStrip"
+				if quay:
+					var k := int(a0) + 1
+					while float(k) < a1 - 0.5:
+						var bank_line := line + side * 0.45
+						var pos := Vector3(k + 0.5, 0.25, bank_line) if dir.x == 0 else Vector3(bank_line, 0.25, k + 0.5)
+						bollards.append(Transform3D(Basis.from_scale(Vector3(0.22, 0.5, 0.22)), pos))
+						k += BOLLARD_STEP
+				i = j + 1
+	if not bollards.is_empty():
+		BuildingKit._boxes(bollards, MaterialLibrary.shared("pole"), self, "Bollards")
+	for mark in decks.size():
+		_build_deck(_deck_names()[mark], decks[mark])
+	_build_ferry()
+
+
+## Bridges and the pier in this zone (landmark rects): they get a deck, not a quay.
+func _deck_names() -> Array:
+	var out: Array = []
+	var marks: Dictionary = region.layout(zone_id).get("landmarks", {})
+	for id in ["west_bridge", "east_bridge", "ferry_stage"]:
+		if marks.has(id):
+			out.append(id)
+	return out
+
+
+func _deck_rects() -> Array:
+	var out: Array = []
+	for id in _deck_names():
+		out.append(region.layout(zone_id)["landmarks"][id]["rect"])
+	return out
+
+
+## A deck slab over a bridge or the pier, with railings along its long sides
+## (posts in one multimesh, one rail box a side). No new lights.
+func _build_deck(id: String, r: Rect2i) -> void:
+	var deck := PrimitiveKit.box(Vector3(r.position.x + r.size.x * 0.5, 0.0, r.position.y + r.size.y * 0.5), Vector3(r.size.x, 0.12, r.size.y), MaterialLibrary.solid(Palette.CURB.lightened(0.1), 0.6), self)
+	deck.name = "Deck_" + id
+	var along_z := r.size.y >= r.size.x
+	var posts: Array = []
+	var rail := MaterialLibrary.shared("pole")
+	for s in [0.0, 1.0]:
+		var side: float = (r.position.x + 0.08 + s * (r.size.x - 0.16)) if along_z else (r.position.y + 0.08 + s * (r.size.y - 0.16))
+		var length := float(r.size.y if along_z else r.size.x)
+		var start := float(r.position.y if along_z else r.position.x)
+		var t := 0.5
+		while t < length:
+			posts.append(Transform3D(Basis.from_scale(Vector3(0.08, 0.9, 0.08)), Vector3(side, 0.45, start + t) if along_z else Vector3(start + t, 0.45, side)))
+			t += 1.5
+		var mid := start + length * 0.5
+		PrimitiveKit.box(Vector3(side, 0.9, mid) if along_z else Vector3(mid, 0.9, side), Vector3(0.08, 0.08, length) if along_z else Vector3(length, 0.08, 0.08), rail, self).name = "Railing"
+	BuildingKit._boxes(posts, rail, self, "RailPosts_" + id)
+
+
+## The ferry, moored beside the pier: a code-built hull (three boxes). M3-5 moves it.
+func _build_ferry() -> void:
+	if not region.layout(zone_id).get("landmarks", {}).has("ferry_stage"):
+		return
+	var boat := Node3D.new()
+	boat.name = "Ferry"
+	boat.position = Vector3(FERRY_AT.x, WATER_Y, FERRY_AT.y)
+	add_child(boat)
+	PrimitiveKit.box(Vector3(0, 0.15, 0), Vector3(1.4, 0.4, 3.2), MaterialLibrary.shared("facade_roof"), boat).name = "Hull"
+	PrimitiveKit.box(Vector3(0, 0.38, 0), Vector3(1.5, 0.06, 3.3), MaterialLibrary.shared("curb"), boat).name = "Gunwale"
+	PrimitiveKit.box(Vector3(0, 0.75, -0.5), Vector3(1.0, 0.7, 1.2), MaterialLibrary.shared("facade"), boat).name = "Cabin"
+	PrimitiveKit.box(Vector3(0, 0.85, 0.12), Vector3(0.8, 0.2, 0.04), MaterialLibrary.emissive(Palette.YELLOW, 1.2), boat).name = "CabinLight"
 
 
 func _build_street_light(cell: Vector2i) -> void:
@@ -191,6 +343,15 @@ func _sign_opts(b: Array) -> Dictionary:
 	var opts := {"face": face}
 	if String(b[5]) != "":
 		opts["sign_text"] = SignNames.pick(zone_id, seed, x, y)
+	if ZONE_STYLE.has(zone_id):
+		opts["style"] = ZONE_STYLE[zone_id]
+	if b.size() > 6 and String(b[6]) == "overline":
+		# The deck runs on over a gate east of the row and carries its street board.
+		for gid in region.gate_ids():
+			var cells: Rect2i = region.gate(gid)["cells"]
+			if cells.position.x == x + w and cells.position.y == y:
+				opts["deck_east"] = cells.size.x
+				opts["board"] = String(SignNames.GATE_BOARDS.get(gid, ""))
 	return opts
 
 
@@ -285,7 +446,9 @@ func _walk(rect: Rect2i, horizontal: bool, a: int, b: int) -> bool:
 
 
 ## Small and cheap: the precinct's roof beacons; the Arcade's bulb strings over
-## Lantern Street and the awning over the Lantern's door.
+## Lantern Street and the awning over the Lantern's door; Helix's ground lights
+## and sealed lift; the yard's work lights and number; the mission's warm light
+## and the outflow's grate (M1-4).
 func _build_flavour() -> void:
 	var lay := region.layout(zone_id)
 	var marks: Dictionary = lay.get("landmarks", {})
@@ -304,6 +467,12 @@ func _build_flavour() -> void:
 				door_x = float(d["cell"].x) + 0.5
 		# Below the name board (centred 2.2 up), so its glow never covers the letters.
 		PrimitiveKit.box(Vector3(door_x, 1.55, lr.end.y + 0.35), Vector3(3.2, 0.06, 0.7), MaterialLibrary.emissive(Palette.MAGENTA.darkened(0.3), 0.9), self).name = "Awning"
+	if marks.has("helix_tower"):
+		_build_helix_flavour(marks)
+	if marks.has("container_yard"):
+		_build_yard_flavour(marks["container_yard"]["rect"])
+	if marks.has("mission"):
+		_build_canal_flavour(marks)
 
 
 ## Strings of bulbs across Lantern Street (the street the Row gate opens onto)
@@ -359,3 +528,107 @@ func _height_of(r: Rect2i) -> float:
 		if int(b[0]) == r.position.x and int(b[1]) == r.position.y:
 			return float(b[4])
 	return 4.0
+
+
+## A ring of small white ground lights around the tower forecourt, inside the
+## fence (one multimesh), and the red bar across the sealed lift.
+func _build_helix_flavour(marks: Dictionary) -> void:
+	var tower: Rect2i = marks["helix_tower"]["rect"]
+	var ring := Rect2i(HELIX_FORECOURT_X0, tower.end.y, region.zone_rect(zone_id).end.x - HELIX_FORECOURT_X0, HELIX_FENCE_Y - tower.end.y)
+	var xforms: Array[Transform3D] = []
+	var cells: Array[Vector2i] = []
+	for x in range(ring.position.x, ring.end.x, 3):
+		cells.append(Vector2i(x, ring.position.y))
+		cells.append(Vector2i(x, ring.end.y - 1))
+	for y in range(ring.position.y + 3, ring.end.y - 1, 3):
+		cells.append(Vector2i(ring.position.x, y))
+		cells.append(Vector2i(ring.end.x - 1, y))
+	for c in cells:
+		if region.grid.is_walkable(c):
+			xforms.append(Transform3D(Basis.from_scale(Vector3(0.36, 0.04, 0.36)), Vector3(c.x + 0.5, 0.02, c.y + 0.5)))
+	if not xforms.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.5
+		disc.bottom_radius = 0.5
+		disc.height = 1.0
+		disc.radial_segments = 10
+		disc.rings = 1
+		mm.mesh = disc
+		mm.instance_count = xforms.size()
+		for i in xforms.size():
+			mm.set_instance_transform(i, xforms[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "GroundLights"
+		mmi.multimesh = mm
+		mmi.material_override = MaterialLibrary.emissive(Palette.MOOD_HELIX_LAMP, 1.6)
+		add_child(mmi)
+	if marks.has("sealed_lift"):
+		var lift: Rect2i = marks["sealed_lift"]["rect"]
+		PrimitiveKit.box(Vector3(lift.position.x + lift.size.x * 0.5, 1.6, tower.end.y + 0.06), Vector3(lift.size.x, 3.2, 0.06), MaterialLibrary.emissive(Palette.RED.darkened(0.35), 0.6), self).name = "SealedLift"
+
+
+## Amber work lights on poles at the yard's four corners (first in the budget, so
+## the Deck cap keeps them: the Midpoint is staged here) and the yard number on the ground.
+func _build_yard_flavour(yard: Rect2i) -> void:
+	var corners := [
+		Vector2(yard.position.x + 0.5, yard.position.y + 0.5), Vector2(yard.end.x - 0.5, yard.position.y + 0.5),
+		Vector2(yard.position.x + 0.5, yard.end.y - 0.5), Vector2(yard.end.x - 0.5, yard.end.y - 0.5),
+	]
+	var pole := MaterialLibrary.shared("pole")
+	var lamp := MaterialLibrary.emissive(Palette.MOOD_STACKS_LAMP, 3.0)
+	var work: Array[OmniLight3D] = []
+	for i in corners.size():
+		var c: Vector2 = corners[i]
+		PrimitiveKit.box(Vector3(c.x, 2.7, c.y), Vector3(0.18, 5.4, 0.18), pole, self).name = "WorkPole"
+		PrimitiveKit.box(Vector3(c.x, 5.45, c.y), Vector3(0.7, 0.2, 0.4), lamp, self).name = "WorkLamp"
+		var light := OmniLight3D.new()
+		light.name = "WorkLight%d" % i
+		light.light_color = Palette.MOOD_STACKS_LAMP
+		light.light_energy = 2.4
+		light.omni_range = 9.0
+		light.shadow_enabled = false
+		light.position = Vector3(c.x, 5.0, c.y)
+		add_child(light)
+		work.append(light)
+	for i in work.size():
+		budget_lights.insert(i, work[i])
+	var number := Label3D.new()
+	number.name = "YardNumber"
+	number.text = "7"
+	number.font_size = 128
+	number.outline_size = 0
+	number.modulate = Palette.YELLOW.darkened(0.35)
+	var font := number.font if number.font != null else ThemeDB.fallback_font
+	number.pixel_size = 6.0 / font.get_height(128)
+	number.rotation_degrees.x = -90.0
+	number.position = Vector3(yard.position.x + yard.size.x * 0.5, 0.02, yard.position.y + yard.size.y * 0.5)
+	add_child(number)
+
+
+## The mission's warm window strip and door light; the outflow's grated arch.
+func _build_canal_flavour(marks: Dictionary) -> void:
+	var warm := Palette.YELLOW.lerp(Palette.MOOD_ROW_LAMP, 0.6)
+	var m: Rect2i = marks["mission"]["rect"]
+	# Above the name board (centred 2.2 up), so the strip never crowds the letters.
+	PrimitiveKit.box(Vector3(m.position.x + m.size.x * 0.5, 3.4, m.end.y + 0.04), Vector3(m.size.x - 2.0, 0.3, 0.05), MaterialLibrary.emissive(warm.darkened(0.2), 0.9), self).name = "MissionWindows"
+	var door: Vector2i = marks["mission"]["cell"]
+	var light := OmniLight3D.new()
+	light.name = "MissionLight"
+	light.light_color = warm
+	light.light_energy = 1.8
+	light.omni_range = 6.0
+	light.position = Vector3(door.x + 0.5, 2.2, m.end.y + 0.8)
+	add_child(light)
+	budget_lights.append(light)
+	if marks.has("tower_outflow"):
+		var o: Rect2i = marks["tower_outflow"]["rect"]
+		var cx := o.position.x + o.size.x * 0.5
+		var face := float(o.end.y) + 0.1
+		var grate := MaterialLibrary.shared("pole")
+		# Kept under the OUTFLOW board (centred 2.2 up).
+		for sx in [-1.0, 1.0]:
+			PrimitiveKit.box(Vector3(cx + sx * 1.4, 0.8, face), Vector3(0.3, 1.6, 0.3), grate, self).name = "Arch"
+		PrimitiveKit.box(Vector3(cx, 1.6, face), Vector3(3.1, 0.25, 0.3), grate, self).name = "Arch"
+		PrimitiveKit.box(Vector3(cx, 0.75, face - 0.12), Vector3(2.5, 1.4, 0.05), MaterialLibrary.emissive(Palette.GREEN.darkened(0.5), 0.4), self).name = "OutflowGlow"
