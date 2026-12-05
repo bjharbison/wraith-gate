@@ -10,6 +10,7 @@ First play on the Deck: the build installed and ran. What Brian said, and what h
 - **Add a run button with a stamina meter, up to 60% faster.** -> M1-14. The Design run decides the button (LT and Left Ctrl are free; Shift and A are dash), whether sprint drains the same stamina as dash and the katana or its own meter, and how sprint mixes with combat.
 - **Seeing through buildings is good, but they did not turn see-through soon enough.** Done in chat: the camera used one ray to Clay's middle, so a building faded only once it already covered him. It now aims rays at his head, feet and both sides (1.1 m wide), plus one at where he will be in 0.35 s. M1-12 (fading for enemies) still stands.
 - **Pickups when enemies die, but not every time.** -> M1-15. Brian does not know which resources the game needs; that is the Design run's call. Today only health matters (stamina refills on its own, credits are earned but nothing spends them yet), so health should be most of it.
+- **Decided by Brian later the same day:** sprint goes on **LT**. All of these are part of the v0.1 plan (design section 2, goal 9), and he added: **players can remap every button** in the final game -> M4-8.
 - **Characters look okay; shadows and lighting are liked a lot.** Keep.
 - **Buildings look very boring, and there are not many textures.** -> M1-16. The blocks read as plain boxes with neon stripes.
 

@@ -1,6 +1,6 @@
 # Installing Wraith Gate
 
-Builds are attached to each GitHub release (`v0.1-cpN` checkpoints, then `v0.1.0`). Each release has two zips:
+Builds are on the [`playtest-builds` branch](https://github.com/bjharbison/wraith-gate/tree/playtest-builds) (or a GitHub release, where one exists). Each build has two zips:
 
 - `WraithGate-windows-x86_64.zip`: one file, `WraithGate.exe`
 - `WraithGate-linux-x86_64.zip`: one file, `WraithGate.x86_64` (also the one for Steam Deck)

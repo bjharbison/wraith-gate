@@ -39,7 +39,7 @@ These runs are unattended. Nobody is watching. Never ask a question: take the mo
 When the last item of a milestone is done, the run that finishes it:
 1. Downloads `Godot_v4.4.1-stable_export_templates.tpz` from the same GitHub release and installs the templates.
 2. Exports Windows x86_64 and Linux x86_64 with the presets in `export_presets.cfg`, zips each, and smoke-tests the Linux build headless.
-3. Publishes a GitHub pre-release `v0.1-cpN` with both zips and `docs/INSTALL.md` (try `gh release create`; if GitHub refuses, send Brian the zips with SendUserFile and say why).
+3. Publishes the build. Try a GitHub pre-release `v0.1-cpN` with both zips and `docs/INSTALL.md` (`gh release create`). Claude sessions are refused that (HTTP 403, seen 2026-12-05); then commit both zips, `INSTALL.md` and an updated `README.md` (build name, main commit, download links) to the `playtest-builds` branch, which never merges into main. Brian downloads from `https://github.com/bjharbison/wraith-gate/raw/playtest-builds/WraithGate-linux-x86_64.zip`. This is the one place build outputs are committed.
 4. Tells Brian the checkpoint is ready and what to look for. Runs do not wait for him.
 
 ## Report
