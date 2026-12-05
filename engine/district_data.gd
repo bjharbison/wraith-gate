@@ -34,6 +34,9 @@ const DOWNTOWN := {
 		Vector2i(1, 14), Vector2i(30, 4), Vector2i(23, 14), Vector2i(9, 20),
 		Vector2i(16, 21), Vector2i(23, 22), Vector2i(30, 22), Vector2i(1, 22),
 	],
+	# Steam vents (M1-7): street cells directly south or east of a building, the
+	# faces the camera sees. Presentation only; a test keeps them on the street.
+	"steam_vents": [Vector2i(4, 6), Vector2i(12, 11), Vector2i(15, 17), Vector2i(20, 13), Vector2i(23, 19), Vector2i(27, 7)],
 	"street_lights": [
 		Vector2i(8, 7), Vector2i(15, 7), Vector2i(24, 8), Vector2i(7, 15),
 		Vector2i(17, 15), Vector2i(24, 16), Vector2i(10, 22), Vector2i(31, 15),

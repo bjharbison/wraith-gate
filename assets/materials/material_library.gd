@@ -211,6 +211,102 @@ static func bulbs() -> StandardMaterial3D:
 	return mat
 
 
+# --- particles (M1-7) ---------------------------------------------------------------
+
+static var _particle_mats := {}  # [kind, colour, energy] key -> shared material
+static var _soft_dot: GradientTexture2D
+
+
+## A round dot that fades to nothing at the rim, generated here (no file).
+static func _soft() -> GradientTexture2D:
+	if _soft_dot == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.35, Color(1, 1, 1, 0.8))
+		_soft_dot = GradientTexture2D.new()
+		_soft_dot.gradient = g
+		_soft_dot.fill = GradientTexture2D.FILL_RADIAL
+		_soft_dot.fill_from = Vector2(0.5, 0.5)
+		_soft_dot.fill_to = Vector2(1.0, 0.5)
+		_soft_dot.width = 64
+		_soft_dot.height = 64
+	return _soft_dot
+
+
+## Sparks, flashes and trails: unshaded, additive, facing the camera, a soft
+## round dot brightened by energy so glow picks it up. Particle colour (the
+## emitter's colour ramp) multiplies it. Cached per colour and energy: never mutate.
+static func particle(col: Color, energy: float) -> StandardMaterial3D:
+	var key := ["spark", col.to_html(), snappedf(energy, 0.01)]
+	if not _particle_mats.has(key):
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_color = Color(col.r * energy, col.g * energy, col.b * energy, 1.0)
+		mat.albedo_texture = _soft()
+		mat.disable_receive_shadows = true
+		_particle_mats[key] = mat
+	return _particle_mats[key]
+
+
+## Rain streaks: thin quads kept upright (rain falls almost straight down) and
+## turned to the camera. Alpha-mixed so rain never brightens a telegraph.
+static func rain(col: Color, a: float) -> StandardMaterial3D:
+	var key := ["rain", col.to_html(), snappedf(a, 0.01)]
+	if not _particle_mats.has(key):
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		mat.billboard_keep_scale = true
+		mat.albedo_color = Color(col, a)
+		mat.disable_receive_shadows = true
+		_particle_mats[key] = mat
+	return _particle_mats[key]
+
+
+## Steam: soft camera-facing puffs, alpha-mixed, colour ramp from the emitter.
+static func steam(col: Color, a: float) -> StandardMaterial3D:
+	var key := ["steam", col.to_html(), snappedf(a, 0.01)]
+	if not _particle_mats.has(key):
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_color = Color(col, a)
+		mat.albedo_texture = _soft()
+		mat.disable_receive_shadows = true
+		_particle_mats[key] = mat
+	return _particle_mats[key]
+
+
+## The katana trail fan: additive, unshaded, two-sided; alpha comes from the
+## mesh's vertex colours (fading along the fan) times fade. Fresh copy: the
+## view changes its alpha as the trail fades.
+static func trail(col: Color, energy: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(col.r * energy, col.g * energy, col.b * energy, 1.0)
+	mat.disable_receive_shadows = true
+	return mat
+
+
+## Fade a trail() material: 0 gone .. 1 full.
+static func set_trail_alpha(mat: Material, a: float) -> void:
+	if mat is StandardMaterial3D:
+		var c: Color = mat.albedo_color
+		mat.albedo_color = Color(c.r, c.g, c.b, clampf(a, 0.0, 1.0))
+
+
 # --- shaders (M1-5) -----------------------------------------------------------------
 
 ## The loaded shader, cached. An unknown name warns once and gives null.

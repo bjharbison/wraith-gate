@@ -9,6 +9,12 @@ signal player_hurt(amount: float)
 signal player_died
 signal enemy_defeated(enemy_id: String, xp: int, credits: int)
 signal shot_fired(owner: String)
+## Positional events for effects and, later, audio (M1-7). Emitted once per
+## damage application; never when i-frames absorb a hit.
+## kind: "pulse" | "katana" (pos = the enemy) | "enemy_melee" | "enemy_shot" (pos = Clay).
+signal hit_landed(pos: Vector2, dir: Vector2, kind: String, lethal: bool)
+## reason: "wall" | "expired" | "hit".
+signal projectile_ended(pos: Vector2, dir: Vector2, reason: String)
 
 const DT := 1.0 / CombatData.FPS
 
@@ -220,6 +226,7 @@ func _katana_contact(a: Dictionary, V: Dictionary) -> void:
 			continue
 		a["hit_ids"].append(e["id"])  # each swing hits each target once
 		_damage_enemy(e, V["damage"])
+		hit_landed.emit(e["pos"], a["dir"], "katana", not e["alive"])
 		if e["alive"]:
 			e["pos"] = grid.move_and_slide(e["pos"], d.normalized() * V["knockback"], CombatData.ENEMY_RADIUS)
 			_stagger(e, V["stagger"])
@@ -274,6 +281,7 @@ func _step_enemy(e: Dictionary) -> void:
 		"attack":
 			if R["kind"] == "melee" and not e["hit_this_attack"] and _in_melee_arc(e, R, to_p, dist):
 				if _hurt_player(R["damage"]):
+					hit_landed.emit(player["pos"], e["attack_dir"], "enemy_melee", player["hp"] <= 0.0)
 					e["hit_this_attack"] = true
 			if e["state_frame"] >= R["active"]:
 				_set_state(e, "recover")
@@ -461,18 +469,24 @@ func _step_projectiles() -> void:
 		pr["pos"] += pr["dir"] * pr["speed"] * DT
 		pr["frames"] -= 1
 		if pr["frames"] <= 0 or grid.blocks_sight(Iso.cell_of(pr["pos"])):  # shots cross water
+			projectile_ended.emit(pr["pos"], pr["dir"], "expired" if pr["frames"] <= 0 else "wall")
 			continue
 		var hit := false
 		if pr["owner"] == "player":
 			for e in enemies:
 				if e["alive"] and e["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.ENEMY_RADIUS:
 					_damage_enemy(e, pr["damage"])
+					hit_landed.emit(e["pos"], pr["dir"], "pulse", not e["alive"])
 					impact.emit(0.25)
 					hit = true
 					break
 		elif player["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.PLAYER["radius"]:
 			hit = _hurt_player(pr["damage"])  # dodged shots pass through
-		if not hit:
+			if hit:
+				hit_landed.emit(player["pos"], pr["dir"], "enemy_shot", player["hp"] <= 0.0)
+		if hit:
+			projectile_ended.emit(pr["pos"], pr["dir"], "hit")
+		else:
 			keep.append(pr)
 	projectiles = keep
 

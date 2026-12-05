@@ -13,6 +13,9 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              world_view_3d.gd (3D drawing of the simulation; --fixture=cast)
              actor_view.gd (ActorView: one drawn character; picks a clip from sim state
              and seeks it to the frame counter, M1-6)
+             fx/ (M1-7) fx_library.gd (FxLibrary: effects as data, emitter factory),
+             fx_pool.gd (FxPool: fixed round-robin pools, 49 emitters), weather.gd (Weather:
+             rain box over the view, steam at district["steam_vents"], makes the street wet)
              input_setup.gd, palette.gd (named colours, get_color), save_system.gd
              quality.gd (QualityPresets: Deck and PC as data, apply), settings_store.gd
              (autoload Settings, class SettingsStore: user://settings.json, not the save;
@@ -55,7 +58,9 @@ tools/       run_tests.sh, demo_pilot.gd (README capture)
 2. **View** (3D, read-only): `WorldView3D` and `CameraRig` read simulation state in `_process`. They never write it. Building colliders exist only for the camera occlusion ray (layer 2).
 3. **HUD** (read-only): `Hud` reads the orchestrator's state.
 
-Signals flow one way, simulation to presentation: `impact`, `player_hurt`, `player_died`, `enemy_defeated`, `shot_fired` (combat); `evidence_collected`, `case_file_complete` (Story); `city_event` (City).
+Signals flow one way, simulation to presentation: `impact`, `player_hurt`, `player_died`, `enemy_defeated`, `shot_fired`, `hit_landed(pos, dir, kind, lethal)`, `projectile_ended(pos, dir, reason)` (combat); `evidence_collected`, `case_file_complete` (Story); `city_event` (City).
+
+**Effects (M1-7).** `WorldView3D` owns an `FxPool` and a `Weather` and listens to `hit_landed`, `projectile_ended`, `shot_fired` and `enemy_defeated`; handlers only call `fx.play` and set view fields (a knockback lean, the katana trail's linger). Sparks, muzzle flashes, hurt and defeat bursts, a dash trail, the katana trail fan, a scale punch on a fresh hit and a lean away from a katana hit are all view state; reduced motion drops the punch, the lean and the flash lights and halves the rain. Particle spread is `CPUParticles3D`'s own randomness and never touches a simulation stream; no script in `engine/fx/` calls an RNG. `--fixture=fx` freezes a katana hit mid-swing. Numbers in `docs/PERF.md`.
 
 ## The region (generation 2)
 
@@ -106,7 +111,6 @@ Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact voca
 
 ```
 engine/      interior.gd, world_spaces.gd, interior_view.gd   rooms as their own grids      M1-9
-             fx/                       fx_pool.gd, fx_library.gd, weather.gd                   M1-7
 story/       beat_sheet.gd, case_generator.gd, case_validator.gd, canon_case.json              M2-1, M2-3
              data/cast.json            core and side cast roster                               M0-2
              dialogue/*.json           authored dialogue with variant tags                     M2-2
@@ -126,4 +130,4 @@ ui/          dialogue, board, journal                                           
 
 ### Planned signals (simulation to presentation)
 
-Existing plus: `hit_landed(pos, dir, kind, lethal)`, `projectile_ended(pos, dir, reason)` (M1-7); `beat_changed`, `fact_revealed`, `lie_caught` (M2); `quest_changed`, `character_changed` (M3).
+Existing plus: `beat_changed`, `fact_revealed`, `lie_caught` (M2); `quest_changed`, `character_changed` (M3).

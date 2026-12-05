@@ -15,7 +15,18 @@ var enemy_views := {}  # enemy id -> ActorView
 var _last_player_pos := Vector2.INF
 var projectile_views := {}  # projectile id -> MeshInstance3D
 var evidence_views := {}  # evidence id -> Node3D
-var katana_arc: MeshInstance3D
+## Katana trail (M1-7): 8 fan segments revealed over the active frames.
+var katana_trail: Node3D
+var _trail_mat: StandardMaterial3D
+var _trail_linger := 0
+## Effects (M1-7): fed by CombatSystem signals; view state only.
+var fx: FxPool
+var weather: Weather
+var reduced_motion := false
+var _last_dash_frames := 0
+var _dash_fx: CPUParticles3D
+var _hold_after := -1  # fixtures: rendered frames until effects freeze
+var _held := false
 var env: Environment
 var moon: DirectionalLight3D
 ## Sign and street lights in build order; the quality preset's light budget hides
@@ -55,12 +66,25 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 		_build_evidence(e)
 	player_view = ActorView.create("char.clay")
 	add_child(player_view)
-	katana_arc = PrimitiveKit.flat_disc(0.85, Palette.MAGENTA, 0.45)
-	add_child(katana_arc)
+	katana_trail = _build_trail()
+	add_child(katana_trail)
 	for e in combat.enemies:
 		var v := ActorView.create("char." + String(e["role"]))
 		add_child(v)
 		enemy_views[e["id"]] = v
+	fx = FxPool.new()
+	fx.name = "Fx"
+	add_child(fx)
+	fx.setup(1.0, false)  # apply_quality re-sizes for the preset
+	weather = Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(district, 1.0)
+	combat.hit_landed.connect(_on_hit_landed)
+	combat.projectile_ended.connect(_on_projectile_ended)
+	combat.shot_fired.connect(_on_shot_fired)
+	combat.enemy_defeated.connect(_on_enemy_defeated_fx)
+	_last_dash_frames = int(combat.player["dash_frames"])
 	sync(0.0)
 
 
@@ -80,10 +104,15 @@ func sync(delta: float) -> void:
 	player_view.apply(ActorView.pick_player(p, tiles_per_sec), delta)
 	player_view.show_weapon(p["weapon"] == "katana")
 	_flash(player_view, p["flash"] > 0, p["dash_frames"] > 0)
-	katana_arc.visible = combat.is_katana_active()
-	if katana_arc.visible:
-		var dir: Vector2 = p["action"]["dir"]
-		katana_arc.position = Iso.to_world(p["pos"] + dir * 0.75, 0.03)
+	_pose_body(player_view, p["facing"], p["flash"], 0.0, Vector3.ZERO)
+	_sync_trail(p)
+	_sync_dash(p)
+	weather.follow(Iso.to_world(p["pos"]))
+	if _hold_after > 0 and delta > 0.0:
+		_hold_after -= 1
+		if _hold_after == 0:
+			fx.hold()
+			_held = true
 
 	var cam_basis := camera_rig.camera.global_transform.basis if camera_rig and camera_rig.camera else Basis()
 	for e in combat.enemies:
@@ -103,6 +132,7 @@ func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0
 	var R: Dictionary = CombatData.ROLES[e["role"]]
 	v.apply(ActorView.pick_enemy(e), delta)
 	if not e["alive"]:
+		v.get_node("Body").transform.basis = Basis()  # drop any punch or lean
 		v.get_node("Telegraph").visible = false
 		v.get_node("Bar").visible = false
 		v.get_node("Ring").visible = false
@@ -117,6 +147,11 @@ func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0
 		hover = sin(_time * 3.0 + e["index"]) * 0.08
 	_place_actor(v, e["pos"], e["facing"], hover)
 	_flash(v, e["flash"] > 0, false)
+	var lean: float = v.get_meta("lean", 0.0)
+	if not _held:
+		lean = maxf(0.0, lean - delta * LEAN_DECAY)
+		v.set_meta("lean", lean)
+	_pose_body(v, e["facing"], e["flash"], lean, v.get_meta("lean_dir", Vector3.ZERO))
 
 	var tele: MeshInstance3D = v.get_node("Telegraph")
 	var showing: bool = e["state"] == "windup" or (e["state"] == "attack" and R["kind"] == "melee")
@@ -171,6 +206,178 @@ func _place_actor(v: Node3D, pos: Vector2, facing: Vector2, lift: float = 0.0) -
 		v.get_node("Body").rotation.y = atan2(facing.x, facing.y)
 
 
+# --- effects (M1-7) ------------------------------------------------------------------
+
+const TRAIL_SEGMENTS := 8
+const TRAIL_LINGER := 4  # rendered frames the fan stays, fading, after the last active frame
+const TRAIL_HEIGHT := 0.9
+const PUNCH := 0.12  # body scale at a fresh hit (flash 6)
+const LEAN_MAX := 0.35  # radians at a fresh katana hit
+const LEAN_DECAY := 5.0  # per second
+const SPARK_SURFACE := 0.45  # tiles from an enemy's centre to its struck side
+
+
+## Segments of the fan shown at action frame f: ceil(8 * (f - startup) / active), 0..8.
+static func trail_segments(f: int, startup: int, active: int) -> int:
+	return clampi(int(ceil(float(TRAIL_SEGMENTS) * float(f - startup) / float(active))), 0, TRAIL_SEGMENTS)
+
+
+## The fan, built once: 8 band segments spanning the katana's arc at its reach,
+## centred on local +Z, brighter toward the leading edge.
+func _build_trail() -> Node3D:
+	var V: Dictionary = CombatData.VERBS["katana"]
+	var root := Node3D.new()
+	root.name = "KatanaTrail"
+	_trail_mat = MaterialLibrary.trail(Palette.MAGENTA, 3.0)
+	var arc := deg_to_rad(float(V["arc_deg"]))
+	var outer := float(V["reach"])
+	var inner := outer * 0.45
+	for i in TRAIL_SEGMENTS:
+		var a0 := -arc * 0.5 + arc * i / TRAIL_SEGMENTS
+		var a1 := -arc * 0.5 + arc * (i + 1) / TRAIL_SEGMENTS
+		var c0 := Color(1, 1, 1, 0.45 + 0.55 * i / TRAIL_SEGMENTS)
+		var c1 := Color(1, 1, 1, 0.45 + 0.55 * (i + 1) / TRAIL_SEGMENTS)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var pts := [Vector3(sin(a0), 0, cos(a0)) * inner, Vector3(sin(a0), 0, cos(a0)) * outer,
+			Vector3(sin(a1), 0, cos(a1)) * outer, Vector3(sin(a1), 0, cos(a1)) * inner]
+		var cols := [Color(c0, c0.a * 0.35), c0, c1, Color(c1, c1.a * 0.35)]
+		for t in [[0, 1, 2], [0, 2, 3]]:
+			for k in t:
+				st.set_color(cols[k])
+				st.set_normal(Vector3.UP)
+				st.add_vertex(pts[k])
+		var m := MeshInstance3D.new()
+		m.name = "Seg%d" % i
+		m.mesh = st.commit()
+		m.material_override = _trail_mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(m)
+	root.visible = false
+	return root
+
+
+func _sync_trail(p: Dictionary) -> void:
+	var a: Dictionary = p.get("action", {})
+	if combat.is_katana_active():
+		var V: Dictionary = CombatData.VERBS["katana"]
+		var n := trail_segments(int(a["frame"]), int(V["startup"]), int(V["active"]))
+		for i in TRAIL_SEGMENTS:
+			katana_trail.get_child(i).visible = i < n
+		var dir: Vector2 = a["dir"]
+		katana_trail.position = Iso.to_world(p["pos"], TRAIL_HEIGHT)
+		katana_trail.rotation.y = atan2(dir.x, dir.y)
+		katana_trail.visible = true
+		_trail_linger = TRAIL_LINGER
+		MaterialLibrary.set_trail_alpha(_trail_mat, 1.0)
+	elif _trail_linger > 0:
+		katana_trail.visible = true
+		MaterialLibrary.set_trail_alpha(_trail_mat, float(_trail_linger) / float(TRAIL_LINGER + 1))
+		if not _held:
+			_trail_linger -= 1
+		katana_trail.position = Iso.to_world(p["pos"], TRAIL_HEIGHT)
+	else:
+		katana_trail.visible = false
+
+
+func _sync_dash(p: Dictionary) -> void:
+	var frames := int(p["dash_frames"])
+	var at := Iso.to_world(p["pos"], 0.9)
+	if frames > 0 and _last_dash_frames == 0:
+		var d: Vector2 = p["dash_dir"]
+		_dash_fx = fx.play("dash_trail", at, Vector3(-d.x, 0.0, -d.y))
+	elif frames > 0 and _dash_fx != null:
+		_dash_fx.position = at
+	if frames == 0:
+		_dash_fx = null
+	_last_dash_frames = frames
+
+
+## Scale punch on a hit (flash, capped at 6) and a lean away from a katana hit,
+## on the actor's Body. View state only; reduced motion turns both off.
+func _pose_body(v: Node3D, facing: Vector2, flash: int, lean: float, lean_dir: Vector3) -> void:
+	var body: Node3D = v.get_node("Body")
+	var yaw := body.rotation.y
+	if facing.length_squared() > 0.0001:
+		yaw = atan2(facing.x, facing.y)
+	var punch := 1.0
+	var tilt := 0.0
+	if not reduced_motion:
+		punch = 1.0 + PUNCH * mini(flash, 6) / 6.0
+		tilt = lean * LEAN_MAX
+	var b := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * punch)
+	if tilt > 0.0 and lean_dir.length_squared() > 0.0001:
+		var axis := Vector3.UP.cross(lean_dir).normalized()
+		b = Basis(axis, tilt) * b
+	body.transform.basis = b
+
+
+func set_reduced_motion(on: bool) -> void:
+	reduced_motion = on
+	fx.flashes_enabled = not on
+	weather.set_reduced_motion(on)
+
+
+## Fixtures: effects step at a fixed 60 fps (so a slow software frame moves
+## them at most 0.1 s), run this many rendered frames, then freeze.
+func hold_effects_after(frames: int) -> void:
+	_hold_after = frames
+	fx.fixed_step(true)
+
+
+func _on_hit_landed(pos: Vector2, dir: Vector2, kind: String, _lethal: bool) -> void:
+	# Sparks start on the struck side of the body and spray back toward the
+	# attacker; started at the centre they flew into the body and were hidden.
+	var back := Vector3(-dir.x, 0.35, -dir.y)
+	var face := Iso.to_world(pos - dir * SPARK_SURFACE, 1.0)
+	match kind:
+		"pulse":
+			fx.play("spark_pulse", face, back)
+		"katana":
+			fx.play("spark_katana", face, back)
+			for e in combat.enemies:
+				if e["pos"].distance_squared_to(pos) < 0.0001 and enemy_views.has(e["id"]):
+					var v: Node3D = enemy_views[e["id"]]
+					v.set_meta("lean", 1.0)
+					v.set_meta("lean_dir", Vector3(dir.x, 0.0, dir.y).normalized())
+					break
+		"enemy_melee", "enemy_shot":
+			fx.play("hurt_burst", Iso.to_world(pos, 1.0), Vector3.UP)
+
+
+func _on_projectile_ended(pos: Vector2, dir: Vector2, reason: String) -> void:
+	if reason == "wall":
+		fx.play("spark_wall", Iso.to_world(pos, 1.0), -Vector3(dir.x, -0.25, dir.y))
+
+
+## shot_fired passes "player" or "enemy" (not an id); the new projectile is the
+## last one in the list, so the flash sits where the shot starts.
+func _on_shot_fired(owner: String) -> void:
+	if combat.projectiles.is_empty():
+		return
+	var pr: Dictionary = combat.projectiles.back()
+	var d: Vector2 = pr["dir"]
+	if owner == "player":
+		fx.play("muzzle_pulse", Iso.to_world(combat.player["pos"] + d * 0.5, 1.0), Vector3(d.x, 0.0, d.y))
+	else:
+		fx.play("muzzle_enemy", Iso.to_world(pr["pos"], 1.0), Vector3(d.x, 0.0, d.y))
+
+
+func _on_enemy_defeated_fx(enemy_id: String, _xp: int, _credits: int) -> void:
+	for e in combat.enemies:
+		if e["id"] == enemy_id:
+			fx.play("defeat_burst", Iso.to_world(e["pos"], 0.9), Vector3.UP, role_color(String(e["role"])))
+			return
+
+
+## The role's saturated colour: its ground ring.
+static func role_color(role: String) -> Color:
+	var c: Dictionary = AssetTable.CHARACTERS.get("char." + role, {})
+	if c.has("ring"):
+		return Palette.get_color(String(c["ring"]))
+	return PrimitiveKit.ROLE_COLORS.get(role, Palette.CYAN)
+
+
 func _flash(v: Node3D, on: bool, dash: bool) -> void:
 	for m in v.get_meta("flash_materials", []):
 		var mat: StandardMaterial3D = m
@@ -188,6 +395,10 @@ func apply_quality(preset: Dictionary) -> void:
 	if region_view != null:
 		region_view.apply_quality(preset)
 	MaterialLibrary.set_backdrop_layers(int(preset.get("backdrop_layers", 2)))
+	var p_scale := float(preset.get("particles_scale", 1.0))
+	fx.setup(p_scale, int(preset.get("max_dynamic_lights", 32)) <= 12)
+	fx.flashes_enabled = not reduced_motion
+	weather.set_particles_scale(p_scale)
 	var cap := int(preset.get("max_dynamic_lights", budget_lights.size()))
 	var shadows := bool(preset.get("omni_shadows", false))
 	for i in budget_lights.size():

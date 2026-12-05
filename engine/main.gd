@@ -14,6 +14,7 @@ extends Node3D
 ##                        (slice street) | at:<landmark> or at:X,Y (region: stand there)
 ##                        | kits[:<category>] (kit showcase: building, prop, industrial, ...)
 ##                        | cast (every character at its hit pose; cast:primitives for the stand-ins)
+##                        | fx (slice street: a katana hit mid-swing, sparks and trail in flight)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
@@ -130,6 +131,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	rig.snap_to_target()
 	_apply_quality()
 	MaterialLibrary.set_motion(not bool(Settings.get_value("reduced_motion")))
+	view.set_reduced_motion(bool(Settings.get_value("reduced_motion")))
 	downed = false
 	_set_paused(false)
 	hud.show_center("")
@@ -418,6 +420,7 @@ func _on_setting_changed(key: String, value) -> void:
 	elif key == "reduced_motion":
 		rig.reduced_motion = bool(Settings.get_value("reduced_motion"))
 		MaterialLibrary.set_motion(not rig.reduced_motion)
+		view.set_reduced_motion(rig.reduced_motion)
 	pause_menu.update_settings(_menu_settings())
 
 
@@ -525,12 +528,64 @@ func _apply_fixture(name: String) -> void:
 				i += 1
 		"occlusion":
 			combat.player["pos"] = Vector2(12.5, 14.4)  # just behind building J
+		"fx":
+			_apply_fx_fixture()
 		"pause":
 			_set_paused(true)
 			pause_menu.select(1)
 	if name != "":
 		view.sync(0.0)
 		rig.snap_to_target()
+
+
+## M1-7: Clay with the katana on the open south street (14.5, 22.5; nothing
+## between it and the camera), a Bruiser 1.2 tiles east, a Sniper 6 tiles west
+## aiming down the street and a second melee enemy winding up to the west (so
+## the red telegraph is in frame). The simulation is stepped from a swing on
+## tick 0 to the katana's second active frame; the effects then run on a fixed
+## 60 fps step (at most 0.1 s per slow software frame) for 2 rendered frames
+## and freeze for the screenshot.
+func _apply_fx_fixture() -> void:
+	view.hold_effects_after(2)
+	var p := combat.player
+	p["pos"] = Vector2(14.5, 22.5)
+	p["weapon"] = "katana"
+	p["facing"] = Vector2(1, 0)
+	var picks := {}
+	for e in combat.enemies:
+		for want in ["bruiser", "sniper", "melee2"]:
+			if picks.has(want):
+				continue
+			var ok: bool = e["role"] == want or (want == "melee2" and CombatData.ROLES[e["role"]]["kind"] == "melee" and not CombatData.ROLES[e["role"]]["passive"])
+			if ok:
+				picks[want] = e
+				break
+	var spots := {"bruiser": Vector2(15.7, 22.5), "sniper": Vector2(8.5, 22.5), "melee2": Vector2(12.8, 21.4)}
+	for e in combat.enemies:
+		var role_of := ""
+		for k in picks:
+			if picks[k] == e:
+				role_of = k
+		if role_of == "":
+			e["alive"] = false
+			e["pos"] = Vector2(-40, -40)  # parked out of frame
+			continue
+		e["pos"] = spots[role_of]
+		e["home"] = e["pos"]
+		e["aggro"] = true
+		var to_p: Vector2 = (p["pos"] - e["pos"]).normalized()
+		e["attack_dir"] = to_p
+		e["facing"] = to_p
+		if role_of != "bruiser":
+			e["state"] = "windup"
+			e["windup_frames"] = CombatSystem.windup_frames_of(e)
+			e["state_frame"] = int(e["windup_frames"] * 0.5)
+	var startup := int(CombatData.VERBS["katana"]["startup"])
+	combat.step({"attack": true})
+	for i in 30:
+		if p["action"].is_empty() or int(p["action"]["frame"]) >= startup + 2:
+			break
+		combat.step({})
 
 
 ## Hides the street, parks every enemy dead off to the side and frames the

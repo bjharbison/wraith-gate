@@ -58,6 +58,9 @@ func _init() -> void:
 		"test_health_steps_keep_fraction", "test_save_keeps_hp_fraction", "test_settings_difficulty_roundtrip",
 		"test_pause_menu_difficulty_rows", "test_hud_hp_bar_width", "test_view_reads_windup_frames",
 		"test_bot_finishes_each_difficulty", "test_replay_carries_tuning", "test_tuning_never_changes_the_world",
+		"test_hit_signals_match_damage", "test_projectile_end_reasons", "test_signals_do_not_change_sim",
+		"test_fx_pool_is_fixed", "test_fx_scale", "test_fx_definitions_complete", "test_steam_vents_on_street",
+		"test_weather_rain_and_steam", "test_view_wires_fx", "test_katana_trail_reveal", "test_fx_reduced_motion",
 	]
 	for t in tests:
 		_current = t
@@ -2779,3 +2782,341 @@ func test_tuning_never_changes_the_world() -> void:
 		var w := _tuned_world(t[0], t[1])
 		check(w["enemies"] == base["enemies"], "%s / %d: same enemies, homes and hp" % t)
 		check(w["evidence"] == base["evidence"], "%s / %d: same evidence cells" % t)
+
+
+# --- particles and feedback (M1-7) ----------------------------------------------------
+
+func _collect_hits(c: CombatSystem) -> Array:
+	var hits: Array = []
+	c.hit_landed.connect(func(pos, dir, kind, lethal): hits.append({"pos": pos, "dir": dir, "kind": kind, "lethal": lethal}))
+	return hits
+
+
+func test_hit_signals_match_damage() -> void:
+	var w := duel("bruiser", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	var hits := _collect_hits(c)
+	c.player["weapon"] = "katana"
+	c.player["facing"] = Vector2(1, 0)
+	var at: Vector2 = e["pos"]
+	c.step({"attack": true})
+	run(c, 40)
+	check(hits.size() == 1, "a connecting katana swing emits hit_landed once (%d)" % hits.size())
+	if hits.size() == 1:
+		check(hits[0]["kind"] == "katana" and not hits[0]["lethal"], "kind katana, not lethal (%s)" % hits[0])
+		check(hits[0]["pos"].distance_to(at) < 0.01, "pos is the enemy's position at the hit")
+		check(hits[0]["dir"].distance_to(Vector2(1, 0)) < 0.01, "dir is the swing direction")
+	w["story"].free()
+
+	w = duel("swarm", Vector2(3, 0))
+	c = w["combat"]
+	e = w["enemy"]
+	e["hp"] = 1.0
+	hits = _collect_hits(c)
+	for i in 60:
+		c.step({"attack": true})
+		if not e["alive"]:
+			break
+	check(not e["alive"], "the pulse kills the weakened drone")
+	check(hits.size() == 1 and hits[0]["kind"] == "pulse" and hits[0]["lethal"], "one lethal pulse hit (%s)" % [hits])
+	w["story"].free()
+
+	w = duel("bruiser", Vector2(1.0, 0))
+	c = w["combat"]
+	e = w["enemy"]
+	hits = _collect_hits(c)
+	e["aggro"] = true
+	c._set_state(e, "windup")
+	e["attack_dir"] = Vector2(-1, 0)
+	e["state_frame"] = CombatData.ROLES["bruiser"]["windup"] - 2
+	c.step({"dash": true, "move": Vector2(0, 1)})
+	run(c, 8)
+	check(c.player["hp"] == c.player["max_hp"] and hits.is_empty(), "a hit absorbed by i-frames emits nothing (%d)" % hits.size())
+	w["story"].free()
+
+	w = duel("bruiser", Vector2(1.0, 0))
+	c = w["combat"]
+	e = w["enemy"]
+	hits = _collect_hits(c)
+	e["aggro"] = true
+	c._set_state(e, "pursue")
+	e["state_frame"] = CombatData.MIN_DWELL
+	var hurt := [0]
+	c.player_hurt.connect(func(_a): hurt[0] += 1)
+	run(c, 120)
+	var melee := hits.filter(func(h): return h["kind"] == "enemy_melee")
+	check(hurt[0] > 0 and melee.size() == hurt[0], "one enemy_melee per landed blow (%d / %d)" % [melee.size(), hurt[0]])
+	if not melee.is_empty():
+		check(melee[0]["pos"].distance_to(c.player["pos"]) < 1.0, "enemy hits are placed on Clay")
+	w["story"].free()
+
+
+func _shoot_reasons(pos: Vector2, facing: Vector2, enemy_at: Variant) -> Array:
+	var w := duel("swarm", Vector2(3, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	if enemy_at == null:
+		e["alive"] = false
+	else:
+		e["pos"] = enemy_at
+	c.player["pos"] = pos
+	c.player["facing"] = facing
+	var out: Array = []
+	c.projectile_ended.connect(func(p, d, reason): out.append([reason, p, d]))
+	c.step({"attack": true})
+	run(c, 80)
+	w["story"].free()
+	return out
+
+
+func test_projectile_end_reasons() -> void:
+	var r := _shoot_reasons(Vector2(12.5, 12.5), Vector2(0, -1), null)  # building F is two tiles north
+	check(r.size() == 1 and r[0][0] == "wall", "a shot into a building ends on wall (%s)" % [r])
+	r = _shoot_reasons(Vector2(1.5, 14.5), Vector2(1, 0), null)  # row 14 is open for 30 tiles
+	check(r.size() == 1 and r[0][0] == "expired", "a free shot ends on expired (%s)" % [r])
+	if r.size() == 1:
+		var reach: float = CombatData.VERBS["pulse"]["projectile_speed"] * CombatData.VERBS["pulse"]["projectile_frames"] / CombatData.FPS
+		check(absf(r[0][1].x - (1.5 + 0.4 + reach)) < 0.5, "it expires at the end of its range (%.2f)" % r[0][1].x)
+	r = _shoot_reasons(Vector2(14.5, 12.5), Vector2(1, 0), Vector2(17.5, 12.5))
+	check(r.size() == 1 and r[0][0] == "hit", "a shot that hits ends on hit (%s)" % [r])
+
+
+## A fixed 600-tick fight: walk at the pack, swing, shoot, dash.
+func _scripted_fight(listen: bool) -> String:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var log: Array = []
+	if listen:
+		c.hit_landed.connect(func(a, b, k, l): log.append([a, b, k, l]))
+		c.projectile_ended.connect(func(a, b, r): log.append([a, b, r]))
+		c.shot_fired.connect(func(o): log.append(o))
+		c.impact.connect(func(s): log.append(s))
+		c.player_hurt.connect(func(a): log.append(a))
+		c.enemy_defeated.connect(func(i, x, cr): log.append(i))
+		c.player_died.connect(func(): log.append("died"))
+	c.player["pos"] = Vector2(22.5, 14.5)
+	for e in c.enemies:
+		if e["role"] != "drifter":
+			e["pos"] = c.player["pos"] + Vector2(2.5, 0).rotated(e["index"] * 0.8)
+			if not w["grid"].is_walkable_point(e["pos"]):
+				e["pos"] = e["home"]
+	for t in 600:
+		var inp := {"move": Vector2(cos(t * 0.05), sin(t * 0.07)).normalized()}
+		inp["attack"] = t % 17 == 0
+		inp["dash"] = t % 97 == 50
+		inp["swap"] = t % 150 == 75
+		c.step(inp)
+	if listen:
+		check(log.size() > 10, "the scripted fight emits signals (%d)" % log.size())
+	var out := JSON.stringify(c.to_save())
+	w["story"].free()
+	return out
+
+
+func test_signals_do_not_change_sim() -> void:
+	check(_scripted_fight(true) == _scripted_fight(false), "listening to every signal changes nothing")
+	# Hashes recorded on main 5f89462, before M1-7.
+	var r := BotRunner.run_headless(SEED)
+	check(r["state_hash"] == 2498580834 and r["ticks"] == 635, "the default bot run is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
+	r = BotRunner.run_headless("BOT-3")
+	check(r["state_hash"] == 710572956 and r["ticks"] == 776, "BOT-3 is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
+
+
+func test_fx_pool_is_fixed() -> void:
+	var pool := FxPool.new()
+	pool.setup(1.0, false)
+	var expected := 0
+	for k in FxLibrary.EFFECTS:
+		expected += int(FxLibrary.EFFECTS[k]["pool"])
+	check(expected == 49, "the table adds up to 49 emitters (%d)" % expected)
+	check(pool.total_nodes() == expected, "setup builds every emitter (%d)" % pool.total_nodes())
+	var names: Array = FxLibrary.EFFECTS.keys()
+	for i in 1000:
+		pool.play(names[i % names.size()], Vector3(i % 7, 0, i % 5), Vector3.UP, Palette.RED)
+	check(pool.total_nodes() == expected, "1000 plays allocate nothing (%d)" % pool.total_nodes())
+	var size := pool.pool_size("spark_katana")
+	var start := pool.next_index("spark_katana")
+	for i in size:
+		pool.play("spark_katana", Vector3.ZERO)
+	check(pool.next_index("spark_katana") == start, "the index wraps after pool_size plays")
+	pool.play("no_such_effect", Vector3.ZERO)
+	check(pool.total_nodes() == expected, "an unknown effect is ignored")
+	var flashes := 0
+	for n in pool.find_children("Flash", "OmniLight3D", true, false):
+		flashes += 1
+	var low := FxPool.new()
+	low.setup(0.5, true)
+	var low_flashes := low.find_children("Flash", "OmniLight3D", true, false).size()
+	check(low_flashes < flashes and low_flashes == 12, "the Deck budget keeps flashes on muzzle_pulse and spark_katana only (%d)" % low_flashes)
+	pool.free()
+	low.free()
+
+
+func test_fx_scale() -> void:
+	var a: CPUParticles3D = FxLibrary.build("spark_pulse", 0.5)
+	check(a.amount == 5, "half scale halves the amount (%d)" % a.amount)
+	var b: CPUParticles3D = FxLibrary.build("spark_pulse", 0.01)
+	check(b.amount == 1, "never fewer than one particle (%d)" % b.amount)
+	check(a.one_shot and is_equal_approx(a.explosiveness, 1.0) and not a.local_coords and not a.emitting, "one-shot burst in world space, idle until played")
+	check(a.get_node_or_null("Flash") is OmniLight3D, "a lit effect carries its Flash light")
+	var c: CPUParticles3D = FxLibrary.build("spark_wall", 1.0)
+	check(c.get_node_or_null("Flash") == null, "an unlit effect has none")
+	c.free()
+	a.free()
+	b.free()
+
+
+func test_fx_definitions_complete() -> void:
+	var keys: Array = FxLibrary.EFFECTS["spark_pulse"].keys()
+	keys.sort()
+	for name in FxLibrary.EFFECTS:
+		var d: Dictionary = FxLibrary.EFFECTS[name]
+		var k: Array = d.keys()
+		k.sort()
+		check(k == keys, "%s has the shared key set" % name)
+		check(d["color"] == "ROLE" or Palette.BY_NAME.has(d["color"]), "%s colour %s is a palette name" % [name, d["color"]])
+		check(int(d["pool"]) >= 1 and int(d["pool"]) <= 16, "%s pool size 1..16" % name)
+	check(Palette.BY_NAME.has("RAIN") and Palette.BY_NAME.has("STEAM"), "rain and steam colours are named")
+
+
+func test_steam_vents_on_street() -> void:
+	var grid := WorldGrid.new()
+	grid.build(DistrictData.DOWNTOWN)
+	var vents: Array = DistrictData.DOWNTOWN["steam_vents"]
+	check(vents.size() == 6, "six vents on the slice street")
+	for v in vents:
+		var blocked := 0
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if not grid.is_walkable(v + d):
+				blocked += 1
+		check(grid.is_walkable(v) and blocked >= 1, "vent %s is street against a building" % v)
+
+
+func test_weather_rain_and_steam() -> void:
+	MaterialLibrary.set_wet(0.0)
+	var wx := Weather.new()
+	wx.setup(DistrictData.DOWNTOWN, 0.5)
+	check(wx.rain.amount == 450, "rain is 900 x scale (%d)" % wx.rain.amount)
+	check(wx.rain.emitting and not wx.rain.one_shot and not wx.rain.local_coords, "rain is continuous, world space")
+	check(wx.rain.preprocess >= 1.0, "rain is already falling on the first frame")
+	check(wx.steam.size() == DistrictData.DOWNTOWN["steam_vents"].size(), "one steam column per vent")
+	check(wx.steam[0].amount == 7, "steam is 14 x scale (%d)" % wx.steam[0].amount)
+	check(is_equal_approx(MaterialLibrary.wet, 1.0), "weather makes the street wet")
+	wx.follow(Vector3(10, 0, 20))
+	check(wx.rain.position.is_equal_approx(Vector3(10, 12, 20)), "the rain box sits 12 units over the focus")
+	wx.set_reduced_motion(true)
+	check(wx.rain.amount == 225, "reduced motion halves the rain (%d)" % wx.rain.amount)
+	wx.set_reduced_motion(false)
+	check(wx.rain.amount == 450, "and restores it")
+	wx.free()
+	var region_wx := Weather.new()
+	region_wx.setup({}, 1.0)
+	check(region_wx.rain.amount == 900 and region_wx.steam.is_empty(), "a map without vents still rains")
+	region_wx.free()
+
+
+func _fx_view() -> Dictionary:
+	var w := make_world()
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(DistrictData.DOWNTOWN, w["combat"], w["story"], rig)
+	w["view"] = view
+	w["rig"] = rig
+	return w
+
+
+func _free_view(w: Dictionary) -> void:
+	w["view"].free()
+	w["rig"].free()
+	w["story"].free()
+
+
+func test_view_wires_fx() -> void:
+	var w := _fx_view()
+	var view: WorldView3D = w["view"]
+	var c: CombatSystem = w["combat"]
+	check(view.fx != null and view.fx.total_nodes() == 49, "the view owns a full pool")
+	check(view.weather != null and view.weather.steam.size() == 6, "the view owns the weather")
+	var before := {}
+	for k in FxLibrary.EFFECTS:
+		before[k] = view.fx.plays(k)
+	var e: Dictionary = c.enemies[0]
+	c.hit_landed.emit(e["pos"], Vector2(1, 0), "katana", false)
+	c.hit_landed.emit(e["pos"], Vector2(1, 0), "pulse", false)
+	c.hit_landed.emit(c.player["pos"], Vector2(-1, 0), "enemy_melee", false)
+	c.projectile_ended.emit(Vector2(3, 3), Vector2(1, 0), "wall")
+	c.projectile_ended.emit(Vector2(3, 3), Vector2(1, 0), "expired")
+	c.enemy_defeated.emit(e["id"], 0, 0)
+	for k in ["spark_katana", "spark_pulse", "hurt_burst", "spark_wall", "defeat_burst"]:
+		check(view.fx.plays(k) == before[k] + 1, "%s played once" % k)
+	var ev: ActorView = view.enemy_views[e["id"]]
+	check(ev.get_meta("lean", 0.0) > 0.9, "a katana hit starts the lean")
+	var save := JSON.stringify(c.to_save())
+	c.player["dash_frames"] = 0
+	view.sync(0.016)
+	c.player["dash_frames"] = 5
+	c.player["dash_dir"] = Vector2(1, 0)
+	view.sync(0.016)
+	view.sync(0.016)
+	check(view.fx.plays("dash_trail") == before["dash_trail"] + 1, "a dash start plays the trail once")
+	c.player["dash_frames"] = 0
+	check(JSON.stringify(c.to_save()) == save, "handlers and sync leave the simulation alone")
+	# A real shot: the muzzle flash sits at the new projectile.
+	var mp := view.fx.plays("muzzle_pulse")
+	c._spawn_projectile("player", c.player["pos"], Vector2(1, 0), 10.0, 1.0, 10, 0.2)
+	check(view.fx.plays("muzzle_pulse") == mp + 1, "a player shot flashes the muzzle")
+	var me := view.fx.plays("muzzle_enemy")
+	c._spawn_projectile("enemy", e["pos"], Vector2(1, 0), 10.0, 1.0, 10, 0.2)
+	check(view.fx.plays("muzzle_enemy") == me + 1, "an enemy shot flashes its muzzle")
+	_free_view(w)
+
+
+func test_katana_trail_reveal() -> void:
+	var V: Dictionary = CombatData.VERBS["katana"]
+	var s: int = V["startup"]
+	var act: int = V["active"]
+	check(WorldView3D.trail_segments(s, s, act) == 0, "nothing before the first active frame")
+	check(WorldView3D.trail_segments(s + 1, s, act) == int(ceil(8.0 / act)), "the first active frame reveals ceil(8/active)")
+	check(WorldView3D.trail_segments(s + act, s, act) == 8, "the last active frame shows the whole fan")
+	check(WorldView3D.trail_segments(s + act + 3, s, act) == 8, "the fan stays whole as it fades")
+	var w := _fx_view()
+	var view: WorldView3D = w["view"]
+	var c: CombatSystem = w["combat"]
+	c.player["action"] = {"verb": "katana", "frame": s + act, "dir": Vector2(1, 0), "hit_ids": []}
+	view.sync(0.016)
+	check(view.katana_trail.visible, "the trail shows on an active frame")
+	c.player["action"] = {}
+	for i in 4:
+		view.sync(0.016)
+		check(view.katana_trail.visible, "the trail lingers for 4 frames (%d)" % i)
+	view.sync(0.016)
+	check(not view.katana_trail.visible, "then it is gone")
+	_free_view(w)
+
+
+func test_fx_reduced_motion() -> void:
+	var w := _fx_view()
+	var view: WorldView3D = w["view"]
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = c.enemies[0]
+	var ev: ActorView = view.enemy_views[e["id"]]
+	e["flash"] = 6
+	view.sync(0.0)
+	var body: Node3D = ev.get_node("Body")
+	check(_near(body.scale.x, 1.12, 0.01), "a fresh hit punches the body to 1.12 (%.3f)" % body.scale.x)
+	c.hit_landed.emit(e["pos"], Vector2(1, 0), "katana", false)
+	view.sync(0.0)
+	var tilt := body.transform.basis.y.angle_to(Vector3.UP)
+	check(_near(tilt, 0.35, 0.02), "a fresh katana hit leans the body 0.35 rad (%.3f)" % tilt)
+	check(body.transform.basis.y.x > 0.0, "the lean is away from the hit (+x)")
+	view.sync(0.1)
+	check(_near(body.transform.basis.y.angle_to(Vector3.UP), 0.35 * 0.5, 0.02), "the lean decays at 5 per second")
+	view.set_reduced_motion(true)
+	c.hit_landed.emit(e["pos"], Vector2(1, 0), "katana", false)
+	view.sync(0.0)
+	check(_near(body.scale.x, 1.0, 0.001), "reduced motion: no punch")
+	check(_near(body.transform.basis.y.angle_to(Vector3.UP), 0.0, 0.001), "reduced motion: no lean")
+	check(not view.fx.flashes_enabled, "reduced motion: no flash lights")
+	check(view.weather.rain.amount == int(round(900 * view.weather.particles_scale * 0.5)), "reduced motion: half the rain")
+	_free_view(w)
