@@ -44,6 +44,7 @@ const SHADERS := [
 	"wet_street", "grime", "grime_fade", "neon_sign", "neon_sign_fade",
 	"fog_card", "light_shaft", "backdrop",
 ]
+const SHADER_INCLUDES := ["noise", "grime", "neon_sign"]  # SHADER_DIR/name.gdshaderinc
 const GRIME_COLOR := "BG"  # dirt is the night's own colour, darkened
 
 ## Ground and water. "base" is a Palette name; the rest are wet_street uniforms.
@@ -222,6 +223,17 @@ static func shader(name: String) -> Shader:
 			return null
 		_shaders[name] = load(SHADER_DIR + name + ".gdshader")
 	return _shaders[name]
+
+
+## Every shader file and include the game needs, as res:// paths (the export
+## smoke test checks a pack carries them all).
+static func shader_files() -> Array:
+	var out: Array = []
+	for name in SHADERS:
+		out.append(SHADER_DIR + name + ".gdshader")
+	for name in SHADER_INCLUDES:
+		out.append(SHADER_DIR + name + ".gdshaderinc")
+	return out
 
 
 ## A fresh ShaderMaterial on a listed shader, with its parameters set. The

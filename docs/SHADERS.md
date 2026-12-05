@@ -42,7 +42,7 @@ What makes Downtown look wet, dirty and lit. Everything here is presentation: no
 
 ## Adding a shader
 
-1. Put `name.gdshader` in `assets/materials/shaders/`, add `name` to `SHADERS`. Includes use full `res://` paths.
+1. Put `name.gdshader` in `assets/materials/shaders/`, add `name` to `SHADERS` (and a new include to `SHADER_INCLUDES`: the export smoke test checks a pack carries every file in `MaterialLibrary.shader_files()`). Includes use full `res://` paths.
 2. Add a builder to `MaterialLibrary` that returns a material from `shader_material(name, params)`; add it to `_shader_materials()` in the tests so its parameters are checked against the source.
 3. If it animates, declare `global uniform float wg_motion;` and multiply by it. If it must fade, write the body in a `.gdshaderinc` and add a `name_fade` twin.
 4. Render a fixture under xvfb and read the log: a compile error prints `SHADER ERROR` there and nowhere else.

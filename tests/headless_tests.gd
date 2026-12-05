@@ -2254,6 +2254,15 @@ func test_shader_set_loads() -> void:
 		if name.ends_with("_fade"):
 			check(MaterialLibrary.SHADERS.has(name.trim_suffix("_fade")), "%s has its opaque twin" % name)
 			check(_shader_source(name).contains("#define FADE"), "%s writes alpha" % name)
+	var files := MaterialLibrary.shader_files()
+	check(files.size() == MaterialLibrary.SHADERS.size() + MaterialLibrary.SHADER_INCLUDES.size(), "shader_files lists shaders and includes")
+	for path in files:
+		check(FileAccess.file_exists(path), "%s exists" % path)
+	var inc := RegEx.new()
+	inc.compile('#include "res://assets/materials/shaders/(\\w+)\\.gdshaderinc"')
+	for name in MaterialLibrary.SHADERS:
+		for m in inc.search_all(_shader_source(name)):
+			check(MaterialLibrary.SHADER_INCLUDES.has(m.get_string(1)), "%s: include %s is listed in SHADER_INCLUDES" % [name, m.get_string(1)])
 	check(MaterialLibrary.shader("no_such_shader") == null, "an unknown shader is null, not a crash")
 	check(MaterialLibrary.shader_material("fog_card", {"density": 0.5}).get_shader_parameter("density") == 0.5, "shader_material sets parameters")
 
