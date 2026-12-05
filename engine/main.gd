@@ -68,7 +68,7 @@ func _ready() -> void:
 	Story.evidence_collected.connect(_on_evidence)
 	Story.case_file_complete.connect(_on_case_complete)
 	City.city_event.connect(func(text): hud.toast(text))
-	new_game(seed_text, int(_args.get("gen", StoryDirector.GENERATION_VERSION_STABLE)))
+	new_game(seed_text, int(_args.get("gen", 2)))
 	if _args.has("load"):
 		load_game()
 	_apply_fixture(String(_args.get("fixture", "")))
