@@ -2,7 +2,7 @@
 
 Playable builds, kept on this branch so `main` stays free of binaries.
 
-Current build: v0.1 checkpoint 1, from `main` at `171074d` (backlog through M1-13), exported 2026-12-05 with Godot 4.4.1. Linux build smoke-tested headless.
+Current build: v0.1 checkpoint 1b, from `main` at `53a62db` (playtest fixes: Clay 25% faster, buildings fade sooner), exported 2026-12-05 with Godot 4.4.1. Linux build smoke-tested headless.
 
 | Platform | Download |
 | --- | --- |
