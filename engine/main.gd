@@ -18,7 +18,8 @@ extends Node3D
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
 ##                        2 ticks per rendered frame and saves PNG frames to DIR
-##                        (--frames=N, --zoom=SIZE)
+##                        (--frames=N, --zoom=SIZE, --capture-ticks=N ticks per frame;
+##                        with --bot the bot plays and the capture ends when it does)
 ##   --bot                bot player (tools/bot_player.gd). Headless: plays to the end,
 ##                        prints one BOT line and exits (0 done, 2 stall/blocked, 3 died,
 ##                        4 timeout, 5 diverged or unreadable replay). With a window: watch it.
@@ -284,12 +285,24 @@ func _capture_step() -> void:
 		get_tree().quit()
 		return
 	_capture_index += 1
-	for i in 2:
-		if not downed:
+	# --capture-ticks=N: simulation ticks per saved frame (default 2). With --bot
+	# the bot plays instead of the scripted pilot, and the capture ends shortly
+	# after the bot does.
+	var steps := maxi(1, int(_args.get("capture-ticks", 2)))
+	for i in steps:
+		if _bot:
+			playtime_ticks += 1
+			var r := _bot.tick()
+			if r != "":
+				print(_bot_line(_bot.result()))
+				_bot = null
+				_capture_total = mini(_capture_total, _capture_index + 20)
+			_enter_zone(true)
+		elif not _args.has("bot") and not downed:
 			combat.step(_pilot.next_input())
 			_check_evidence()
-	view.sync(1.0 / 30.0)
-	rig._process(1.0 / 30.0)
+	view.sync(steps / 60.0)
+	rig._process(steps / 60.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -397,7 +410,10 @@ func _on_evidence(evidence_id: String) -> void:
 
 
 func _on_case_complete() -> void:
-	hud.show_center("Case file complete.\nThe Investigation Board opens in the next slice.")
+	if _capture_dir != "" and _bot:
+		hud.toast("Case file complete.")  # a bot capture keeps the middle of the frame clear
+	else:
+		hud.show_center("Case file complete.\nThe Investigation Board opens in the next slice.")
 
 
 func _on_enemy_defeated(_id: String, xp: int, credits: int) -> void:
