@@ -7,8 +7,9 @@ extends RefCounted
 ## A role with no model (or a model that fails to load) falls back to a
 ## PrimitiveKit stand-in, so a missing file never crashes the game.
 
-## role -> a .gltf or .glb under assets/kits/<pack>/. Gameplay roles (char.clay,
-## char.bruiser, ...) stay out until M1-6, so the street keeps its primitives.
+## role -> a .gltf or .glb under assets/kits/<pack>/. Gameplay characters
+## (char.clay, char.bruiser, ...) are not here: they are in CHARACTERS below and
+## built by CharacterKit from one of these bodies (M1-6).
 const MODELS := {
 	"building.block_a": "res://assets/kits/kaykit_city_builder_bits/building_A.gltf",
 	"building.block_b": "res://assets/kits/kaykit_city_builder_bits/building_B.gltf",
@@ -253,6 +254,56 @@ const ANIMATIONS := {
 	"char.model.knight": ADVENTURER_CLIPS,
 	"char.model.barbarian": ADVENTURER_CLIPS,
 	"char.model.mage": ADVENTURER_CLIPS,
+}
+
+## Gameplay characters (M1-6): a kit body from MODELS, recoloured and given
+## code-built accessories (CharacterKit.ACCESSORIES) so the role reads from the
+## silhouette. "scale" replaces MODEL_SCALE for the body; "tint" and "ring" are
+## Palette names; "anims" maps the view's keys (ActorView picks) to logical clip
+## names in ANIMATIONS. The Drifter is not here: it stays a PrimitiveKit column.
+const CHARACTERS := {
+	"char.clay": {
+		"model": "char.model.rogue", "scale": 0.82, "tint": "COAT_LIGHT",
+		"accessories": ["hat_fedora", "coat_tails", "visor_cyan", "pulse_gun", "katana"],
+		"ring": "CYAN",
+		"anims": {"idle": "idle", "move": "run", "dash": "dash", "pulse": "shoot",
+			"katana": "slash", "hurt": "hurt", "down": "die"},
+	},
+	"char.bruiser": {
+		"model": "char.model.barbarian", "scale": 1.05, "tint": "ROLE_BRUISER",
+		"accessories": ["shoulder_plates", "gauntlets_red"],
+		"ring": "RED",
+		"anims": {"idle": "idle", "move": "walk", "windup": "smash", "attack": "smash",
+			"recover": "idle", "stagger": "hurt", "down": "die"},
+	},
+	"char.sniper": {
+		"model": "char.model.mage", "scale": 0.9, "tint": "ROLE_SNIPER",
+		"accessories": ["long_rifle", "scope_yellow"],
+		"ring": "YELLOW",
+		"anims": {"idle": "idle", "move": "walk", "windup": "aim", "attack": "shoot_heavy",
+			"recover": "idle", "stagger": "hurt", "down": "die"},
+	},
+	"char.swarm": {
+		"model": "char.model.rogue_hooded", "scale": 0.55, "tint": "ROLE_SWARM",
+		"accessories": ["claws_magenta"],
+		"ring": "MAGENTA",
+		"anims": {"idle": "idle", "move": "run", "windup": "punch", "attack": "punch",
+			"recover": "idle", "stagger": "hurt", "down": "die"},
+	},
+	"char.hacker": {
+		"model": "char.model.mage", "scale": 0.82, "tint": "ROLE_HACKER",
+		"accessories": ["deck_cyan", "visor_cyan", "antenna"],
+		"ring": "CYAN_DIM",
+		"anims": {"idle": "idle", "move": "walk", "windup": "cast", "attack": "cast",
+			"recover": "idle", "stagger": "hurt", "down": "die"},
+	},
+	"char.stalker": {
+		"model": "char.model.rogue_hooded", "scale": 0.92, "tint": "ROLE_STALKER",
+		"accessories": ["twin_blades", "eyes_magenta"],
+		"ring": "MAGENTA",
+		"anims": {"idle": "idle", "move": "run", "windup": "slash", "attack": "slash",
+			"recover": "idle", "stagger": "hurt", "down": "die"},
+	},
 }
 
 const AUDIO := {}           # "sfx.pulse" -> path

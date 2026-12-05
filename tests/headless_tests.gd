@@ -47,6 +47,9 @@ func _init() -> void:
 		"test_all_layout_kinds_resolve", "test_helix_style", "test_tower_is_one_occluder",
 		"test_overline_fades_as_one", "test_container_levels", "test_low_kinds_have_no_occluder",
 		"test_blocking_props_in_grid_all_zones", "test_water_dressing", "test_zone_light_budget_order",
+		"test_actor_pick_player", "test_actor_pick_enemy", "test_action_fraction_monotonic",
+		"test_character_table_complete", "test_character_meets_actor_contract",
+		"test_view_never_writes_sim", "test_fallback_when_model_missing", "test_actor_view_poses_in_tree",
 	]
 	for t in tests:
 		_current = t
@@ -1984,3 +1987,220 @@ func test_zone_light_budget_order() -> void:
 	zv.apply_quality(QualityPresets.get_preset("deck"))
 	check(zv.budget_lights[0].visible and zv.budget_lights[3].visible, "the Deck cap keeps them")
 	zv.free()
+
+
+# --- characters (M1-6) -------------------------------------------------------------
+
+func _near(a: float, b: float, eps: float = 0.001) -> bool:
+	return absf(a - b) <= eps
+
+
+func test_actor_pick_player() -> void:
+	var p := CombatSystem.new_player(Vector2(5, 5))
+	var pk := ActorView.pick_player(p)
+	check(pk["logical"] == "idle" and pk["mode"] == "loop", "standing still picks idle loop (%s)" % pk)
+	pk = ActorView.pick_player(p, 5.0)
+	check(pk["logical"] == "move" and pk["mode"] == "loop" and _near(pk["speed"], 1.0), "running at full speed picks move at 1.0 (%s)" % pk)
+	pk = ActorView.pick_player(p, 20.0)
+	check(_near(pk["speed"], 1.5), "move speed clamps at 1.5")
+	pk = ActorView.pick_player(p, 1.0)
+	check(pk["logical"] == "move" and _near(pk["speed"], 0.5), "slow move clamps at 0.5")
+	pk = ActorView.pick_player(p, 0.1)
+	check(pk["logical"] == "idle", "drift below the threshold is idle")
+	p["flash"] = 4
+	pk = ActorView.pick_player(p, 5.0)
+	check(pk["logical"] == "hurt" and pk["mode"] == "seek" and _near(pk["t"], 0.5), "flash picks hurt, seeked (%s)" % pk)
+	p["flash"] = 8
+	check(_near(ActorView.pick_player(p)["t"], 0.0), "hurt starts at 0 on the first flash frame")
+	var V: Dictionary = CombatData.VERBS["pulse"]
+	p["action"] = {"verb": "pulse", "frame": V["startup"], "dir": Vector2(0, 1), "hit_ids": []}
+	pk = ActorView.pick_player(p, 5.0)
+	check(pk["logical"] == "pulse" and pk["mode"] == "seek", "an action beats hurt and move (%s)" % pk)
+	check(_near(pk["t"], ActorView.HIT_FRACTION["shoot"]), "pulse is at its hit pose on the last startup frame")
+	p["action"] = {"verb": "katana", "frame": 0, "dir": Vector2(0, 1), "hit_ids": []}
+	check(ActorView.pick_player(p)["logical"] == "katana", "katana action picks katana")
+	p["dash_frames"] = CombatData.DASH["frames"] / 2
+	pk = ActorView.pick_player(p, 18.0)
+	check(pk["logical"] == "dash" and pk["mode"] == "seek" and _near(pk["t"], 0.5), "a dash beats an action (%s)" % pk)
+	p["hp"] = 0.0
+	pk = ActorView.pick_player(p, 18.0)
+	check(pk["logical"] == "down" and pk["mode"] == "hold", "a dead Clay holds down above everything (%s)" % pk)
+
+
+func _enemy_dict(role: String, state: String, frame: int) -> Dictionary:
+	return {"role": role, "alive": state != "defeated", "state": state, "state_frame": frame,
+		"stagger_frames": 20, "hp": 10.0, "max_hp": 10.0}
+
+
+func test_actor_pick_enemy() -> void:
+	var pk := ActorView.pick_enemy(_enemy_dict("bruiser", "idle", 3))
+	check(pk["logical"] == "idle" and pk["mode"] == "loop", "idle picks idle")
+	for s in ["pursue", "return"]:
+		pk = ActorView.pick_enemy(_enemy_dict("bruiser", s, 3))
+		check(pk["logical"] == "move" and pk["mode"] == "loop" and pk["speed"] >= 0.5 and pk["speed"] <= 1.5, "%s picks move (%s)" % [s, pk])
+	pk = ActorView.pick_enemy(_enemy_dict("bruiser", "defeated", 0))
+	check(pk["logical"] == "down" and pk["mode"] == "hold", "dead picks down hold")
+	pk = ActorView.pick_enemy(_enemy_dict("swarm", "stagger", 10))
+	check(pk["logical"] == "stagger" and pk["mode"] == "seek" and _near(pk["t"], 0.5), "stagger seeks by its frames (%s)" % pk)
+	for role in CombatData.ROLES:
+		var R: Dictionary = CombatData.ROLES[role]
+		var wclip := ActorView.clip_for("char." + role, "windup")
+		pk = ActorView.pick_enemy(_enemy_dict(role, "windup", R["windup"]))
+		check(pk["logical"] == "windup" and _near(pk["t"], ActorView.hit_fraction(wclip)),
+			"%s windup ends exactly on the %s hit pose (%s)" % [role, wclip, pk])
+		var aclip := ActorView.clip_for("char." + role, "attack")
+		pk = ActorView.pick_enemy(_enemy_dict(role, "attack", 0))
+		check(pk["logical"] == "attack" and _near(pk["t"], ActorView.hit_fraction(aclip)), "%s attack starts on its hit pose" % role)
+		pk = ActorView.pick_enemy(_enemy_dict(role, "recover", R["recover"]))
+		check(pk["logical"] == "attack" and _near(pk["t"], 1.0), "%s recover ends the attack clip" % role)
+		var inside := true
+		var last_attack := -1.0
+		var first_recover := -1.0
+		for s in ["windup", "attack", "recover", "stagger"]:
+			var n: int = {"windup": R["windup"], "attack": R["active"], "recover": R["recover"], "stagger": 20}[s]
+			for f in n + 1:
+				var t: float = ActorView.pick_enemy(_enemy_dict(role, s, f))["t"]
+				inside = inside and t >= 0.0 and t <= 1.0
+				if s == "attack" and f == n:
+					last_attack = t
+				if s == "recover" and f == 0:
+					first_recover = t
+		check(inside, "%s: t stays in 0..1 for every frame of every state" % role)
+		check(_near(last_attack, first_recover), "%s: recover continues where attack ended" % role)
+
+
+func test_action_fraction_monotonic() -> void:
+	for verb in CombatData.VERBS:
+		var V: Dictionary = CombatData.VERBS[verb]
+		var h := ActorView.hit_fraction(ActorView.clip_for("char.clay", verb))
+		var total: int = V["startup"] + V["active"] + V["recovery"]
+		var prev := -1.0
+		var mono := true
+		for f in total + 1:
+			var t := ActorView.action_fraction(f, V["startup"], V["active"], V["recovery"], h)
+			mono = mono and t >= prev and t >= 0.0 and t <= 1.0
+			prev = t
+		check(mono, "%s: t never goes backwards" % verb)
+		check(_near(ActorView.action_fraction(V["startup"], V["startup"], V["active"], V["recovery"], h), h), "%s: hit pose on the last startup frame" % verb)
+		check(_near(ActorView.action_fraction(total, V["startup"], V["active"], V["recovery"], h), 1.0), "%s: clip ends on the last frame" % verb)
+	check(_near(ActorView.action_fraction(0, 0, 2, 4, 0.3), 0.3), "zero startup starts on the hit pose")
+
+
+func test_character_table_complete() -> void:
+	for role in CombatData.ROLES:
+		if role != "drifter":
+			check(AssetTable.CHARACTERS.has("char." + role), "char.%s has a CHARACTERS entry" % role)
+	check(AssetTable.CHARACTERS.has("char.clay"), "Clay has a CHARACTERS entry")
+	for role in AssetTable.CHARACTERS:
+		var C: Dictionary = AssetTable.CHARACTERS[role]
+		var model := String(C["model"])
+		check(AssetTable.MODELS.has(model), "%s: model %s is in MODELS" % [role, model])
+		if not AssetTable.MODELS.has(model):
+			continue
+		var inst: Node = load(AssetTable.path("model", model)).instantiate()
+		var ap := _find_player(inst)
+		var sk: Skeleton3D = inst.find_children("*", "Skeleton3D", true, false)[0]
+		for key in C["anims"]:
+			var clip := AssetTable.animation(model, String(C["anims"][key]))
+			check(clip != "" and ap != null and ap.has_animation(clip), "%s: %s -> %s exists" % [role, key, clip])
+		for acc in C["accessories"]:
+			check(CharacterKit.ACCESSORIES.has(acc), "%s: accessory %s is known" % [role, acc])
+			if CharacterKit.ACCESSORIES.has(acc):
+				var bone := String(CharacterKit.ACCESSORIES[acc]["bone"])
+				check(sk.find_bone(bone) >= 0, "%s: bone %s exists in %s" % [role, bone, model])
+		check(Palette.BY_NAME.has(String(C["tint"])) and Palette.BY_NAME.has(String(C["ring"])), "%s: tint and ring are palette names" % role)
+		inst.free()
+	for acc in CharacterKit.ACCESSORIES:
+		var n := CharacterKit.build_accessory(acc)
+		check(n != null and _has_mesh(n), "accessory %s builds meshes" % acc)
+		if n:
+			n.free()
+
+
+func test_character_meets_actor_contract() -> void:
+	for role in ["char.clay", "char.bruiser", "char.sniper", "char.swarm", "char.hacker", "char.stalker"]:
+		var v := ActorView.create(role)
+		check(v != null and v.anim != null, "%s is rigged (%s)" % [role, v])
+		if v == null:
+			continue
+		check(v.get_node_or_null("Body") is Node3D, "%s has Body" % role)
+		var flash = v.get_meta("flash_materials", null)
+		check(flash is Array and not flash.is_empty() and flash[0] is StandardMaterial3D, "%s has flash_materials" % role)
+		check(v.get_node_or_null("Ring") != null, "%s has Ring" % role)
+		if role == "char.clay":
+			check(v.get_node_or_null("Body/Gun") != null and v.get_node_or_null("Body/Blade") != null, "clay keeps Body/Gun and Body/Blade")
+			v.show_weapon(true)
+			check(not v.weapon_visible("pulse") and v.weapon_visible("katana"), "katana shows, gun hides")
+			v.show_weapon(false)
+			check(v.weapon_visible("pulse") and not v.weapon_visible("katana"), "gun shows, katana hides")
+		else:
+			var tele := v.get_node_or_null("Telegraph")
+			check(tele is MeshInstance3D and tele.material_override != null, "%s has Telegraph with own material" % role)
+			check(v.get_node_or_null("Bar/Fill") != null, "%s has Bar/Fill" % role)
+		var hidden_kit := true
+		for ba in v.find_children("*", "BoneAttachment3D", true, false):
+			if not String(ba.name).begins_with("Acc_"):
+				for m in ba.get_children():
+					if m is MeshInstance3D:
+						hidden_kit = hidden_kit and not m.visible
+		check(hidden_kit, "%s: the kit's fantasy weapons are hidden" % role)
+		var w := ActorView.create(role)
+		check(w.get_meta("flash_materials")[0] != flash[0], "%s: two instances never share a flash material" % role)
+		w.free()
+		v.free()
+	var big := ActorView.create("char.bruiser")
+	var small := ActorView.create("char.swarm")
+	check(merged_aabb(big.get_node("Body")).size.y > merged_aabb(small.get_node("Body")).size.y * 1.5, "bruiser stands well over the swarm")
+	big.free()
+	small.free()
+
+
+func test_view_never_writes_sim() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	c.enemies[0]["state"] = "windup"
+	c.enemies[1]["alive"] = false
+	c.player["action"] = {"verb": "katana", "frame": 3, "dir": Vector2(1, 0), "hit_ids": []}
+	var before := JSON.stringify(c.to_save())
+	var p_before := var_to_str(c.player)
+	ActorView.pick_player(c.player, 3.0)
+	for e in c.enemies:
+		ActorView.pick_enemy(e)
+	check(JSON.stringify(c.to_save()) == before and var_to_str(c.player) == p_before, "picking never changes the simulation")
+	w["story"].free()
+
+
+func test_fallback_when_model_missing() -> void:
+	var v := ActorView.create("char.drifter")
+	check(v != null and v.anim == null, "the Drifter stays a primitive with no AnimationPlayer")
+	check(v.get_node_or_null("Body") != null and v.get_node_or_null("Telegraph") != null, "fallback keeps the contract")
+	v.apply({"logical": "idle", "mode": "loop", "t": 0.0, "speed": 1.0}, 0.016)
+	v.apply(ActorView.pick_enemy(_enemy_dict("drifter", "windup", 5)), 0.016)
+	check(true, "apply on a fallback view does not error")
+	v.free()
+	check(ActorView.create("char.nobody") == null, "an unknown role gives null")
+
+
+## apply() really drives the AnimationPlayer: a seek is exact and does not advance,
+## a hold sits on the last frame, a loop runs on its own clock and wraps.
+func test_actor_view_poses_in_tree() -> void:
+	var v := ActorView.create("char.bruiser")
+	get_root().add_child(v)
+	v.apply({"logical": "windup", "mode": "seek", "t": 0.5, "speed": 1.0}, 0.016)
+	var clip := AssetTable.animation("char.model.barbarian", "smash")
+	check(v.anim.assigned_animation == clip, "windup plays the smash clip (%s)" % v.anim.assigned_animation)
+	var len := v.anim.get_animation(clip).length
+	check(_near(v.anim.current_animation_position, 0.5 * len, 0.01), "seek lands at t * length")
+	v.apply({"logical": "windup", "mode": "seek", "t": 0.5, "speed": 1.0}, 0.5)
+	check(_near(v.anim.current_animation_position, 0.5 * len, 0.01), "a seeked clip does not advance on its own")
+	v.apply({"logical": "down", "mode": "hold", "t": 0.0, "speed": 1.0}, 0.016)
+	var die := AssetTable.animation("char.model.barbarian", "die")
+	check(v.anim.assigned_animation == die and _near(v.anim.current_animation_position, v.anim.get_animation(die).length, 0.01), "down holds the last frame")
+	v.apply({"logical": "idle", "mode": "loop", "t": 0.0, "speed": 1.0}, 0.016)
+	check(v.anim.assigned_animation == AssetTable.animation("char.model.barbarian", "idle"), "idle loops")
+	var start := v.anim.current_animation_position
+	v.apply({"logical": "idle", "mode": "loop", "t": 0.0, "speed": 1.0}, 0.3)
+	check(not _near(v.anim.current_animation_position, start, 0.01), "a loop advances by itself")
+	v.apply({"logical": "idle", "mode": "loop", "t": 0.0, "speed": 1.0}, 2.0)
+	check(v.anim.current_animation_position < v.anim.get_animation(v.anim.assigned_animation).length, "a loop wraps")
+	v.queue_free()

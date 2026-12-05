@@ -9,8 +9,10 @@ var story: StoryDirector
 var district: Dictionary
 var camera_rig: CameraRig
 
-var player_view: Node3D
-var enemy_views := {}  # enemy id -> Node3D
+var player_view: ActorView
+var enemy_views := {}  # enemy id -> ActorView
+## Clay's drawn position last frame, for the move/idle pick (view state only).
+var _last_player_pos := Vector2.INF
 var projectile_views := {}  # projectile id -> MeshInstance3D
 var evidence_views := {}  # evidence id -> Node3D
 var katana_arc: MeshInstance3D
@@ -51,12 +53,12 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 			_build_street_light(cell)
 	for e in story.evidence:
 		_build_evidence(e)
-	player_view = AssetTable.spawn("char.clay")
+	player_view = ActorView.create("char.clay")
 	add_child(player_view)
 	katana_arc = PrimitiveKit.flat_disc(0.85, Palette.MAGENTA, 0.45)
 	add_child(katana_arc)
 	for e in combat.enemies:
-		var v := AssetTable.spawn("char." + String(e["role"]))
+		var v := ActorView.create("char." + String(e["role"]))
 		add_child(v)
 		enemy_views[e["id"]] = v
 	sync(0.0)
@@ -71,9 +73,12 @@ func sync(delta: float) -> void:
 		region_view.update(p["pos"])
 		_sync_mood(p["pos"], delta)
 	_place_actor(player_view, p["pos"], p["facing"])
-	var katana: bool = p["weapon"] == "katana"
-	player_view.get_node("Body/Gun").visible = not katana
-	player_view.get_node("Body/Blade").visible = katana
+	var tiles_per_sec := 0.0
+	if _last_player_pos != Vector2.INF and delta > 0.0:
+		tiles_per_sec = p["pos"].distance_to(_last_player_pos) / delta
+	_last_player_pos = p["pos"]
+	player_view.apply(ActorView.pick_player(p, tiles_per_sec), delta)
+	player_view.show_weapon(p["weapon"] == "katana")
 	_flash(player_view, p["flash"] > 0, p["dash_frames"] > 0)
 	katana_arc.visible = combat.is_katana_active()
 	if katana_arc.visible:
@@ -82,8 +87,8 @@ func sync(delta: float) -> void:
 
 	var cam_basis := camera_rig.camera.global_transform.basis if camera_rig and camera_rig.camera else Basis()
 	for e in combat.enemies:
-		var v: Node3D = enemy_views[e["id"]]
-		_sync_enemy(v, e, cam_basis)
+		var v: ActorView = enemy_views[e["id"]]
+		_sync_enemy(v, e, cam_basis, delta)
 
 	_sync_projectiles()
 	for ev in story.evidence:
@@ -94,18 +99,21 @@ func sync(delta: float) -> void:
 		gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
 
 
-func _sync_enemy(v: Node3D, e: Dictionary, cam_basis: Basis) -> void:
+func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0.0) -> void:
 	var R: Dictionary = CombatData.ROLES[e["role"]]
+	v.apply(ActorView.pick_enemy(e), delta)
 	if not e["alive"]:
 		v.get_node("Telegraph").visible = false
 		v.get_node("Bar").visible = false
 		v.get_node("Ring").visible = false
-		v.get_node("Body").rotation.x = -1.35  # knocked flat; cleared stays cleared
-		v.get_node("Body").position.y = 0.15
+		if v.anim == null:
+			v.get_node("Body").rotation.x = -1.35  # primitive: knocked flat
+			v.get_node("Body").position.y = 0.15
+		# A rig holds its death pose instead. Cleared stays cleared either way.
 		_place_actor(v, e["pos"], e["facing"])
 		return
 	var hover := 0.0
-	if e["role"] in ["swarm", "drifter"]:
+	if v.anim == null and e["role"] in ["swarm", "drifter"]:
 		hover = sin(_time * 3.0 + e["index"]) * 0.08
 	_place_actor(v, e["pos"], e["facing"], hover)
 	_flash(v, e["flash"] > 0, false)
@@ -366,6 +374,64 @@ func build_showcase(category: String) -> Node3D:
 			fill.shadow_enabled = false
 			fill.position = origin + down * (row_step * row + step * 0.4) + right * step * ((cols - 3) * 0.5 + side * cols * 0.25) + Vector3(0, step * 1.2, 0)
 			shelf.add_child(fill)
+	return shelf
+
+
+## Cast fixture (M1-6): Clay, the five roles and a Drifter in one row across
+## the screen on an open floor, turned three-quarters to the camera, each frozen at its attack's
+## hit pose, with a 1.8 unit reference capsule at the end. primitives = true
+## spawns the PrimitiveKit stand-ins instead (the "before" shot; roles with no
+## stand-in are left out). Returns the node to centre on.
+const CAST_ROLES := ["char.clay", "char.bruiser", "char.sniper", "char.swarm", "char.hacker",
+	"char.stalker", "char.drifter"]
+
+
+func build_cast(primitives: bool) -> Node3D:
+	for c in get_children():
+		if not (c is WorldEnvironment or c is DirectionalLight3D):
+			c.visible = false
+	var shelf := Node3D.new()
+	shelf.name = "Cast"
+	shelf.position = Vector3(-200.0, 0.0, -200.0)
+	add_child(shelf)
+	var yaw := deg_to_rad(Iso.YAW_DEG)
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	const STEP := 1.9
+	showcase_zoom = 9.0
+	var floor := PrimitiveKit.box(Vector3(0, -0.05, 0), Vector3(30, 0.1, 30), MaterialLibrary.shared("asphalt"), shelf)
+	floor.rotation.y = yaw
+	var count := CAST_ROLES.size() + 1
+	var origin := -right * STEP * (count - 1) * 0.5
+	for i in CAST_ROLES.size():
+		var role: String = CAST_ROLES[i]
+		var pos := origin + right * STEP * i
+		var n: Node3D = PrimitiveKit.build(role) if primitives else ActorView.create(role)
+		if n == null:
+			continue
+		shelf.add_child(n)
+		n.position = pos
+		# Three-quarter view toward screen right: square to the camera, every
+		# barrel and punch points at the lens and foreshortens to a dot.
+		n.get_node("Body").rotation.y = yaw + PI / 4.0
+		if n is ActorView:
+			var av: ActorView = n
+			av.show_weapon(false)
+			var key := "pulse" if role == "char.clay" else "attack"
+			var clip := ActorView.clip_for(role, key)
+			av.apply({"logical": key, "mode": "seek", "t": ActorView.hit_fraction(clip), "speed": 1.0}, 0.0)
+		elif n.get_node_or_null("Body/Blade"):
+			n.get_node("Body/Blade").visible = false
+		_showcase_label(shelf, role.trim_prefix("char."), pos, showcase_zoom * 1.6)
+	var ref_pos := origin + right * STEP * CAST_ROLES.size()
+	PrimitiveKit.capsule(shelf, ref_pos + Vector3(0, 0.9, 0), 0.25, 1.8, MaterialLibrary.solid(Palette.COAT.lightened(0.25), 0.55))
+	_showcase_label(shelf, "1.8 m", ref_pos, showcase_zoom * 1.6)
+	for side in [-1.0, 1.0]:
+		var fill := OmniLight3D.new()
+		fill.light_color = Palette.KEY_LIGHT if side < 0.0 else Palette.LAMP_LIGHT
+		fill.light_energy = 2.0
+		fill.omni_range = 14.0
+		fill.position = right * side * 5.0 + Vector3(4.0, 5.0, 4.0)
+		shelf.add_child(fill)
 	return shelf
 
 

@@ -26,6 +26,15 @@ const BRUISER_HULL := Color("#3b1b27")
 const SNIPER_HULL := Color("#2c2a1c")
 const SWARM_SHELL := Color("#25142c")
 const BAR_BACK := Color("#111111")
+# Characters (M1-6): body tints are muted; the saturated role colour is only on
+# emissive accessories and the ground ring.
+const COAT_LIGHT := Color("#616b86")  # COAT lightened 0.25, Clay's coat
+const ROLE_BRUISER := Color("#b0606a")
+const ROLE_SNIPER := Color("#b9a76a")
+const ROLE_SWARM := Color("#a45a9a")
+const ROLE_HACKER := Color("#5a9aa8")
+const ROLE_STALKER := Color("#4a4266")
+const CYAN_DIM := Color("#2ba2b3")  # CYAN darkened 0.3, the Hacker's ring
 # Kit tints (multiplied over the KayKit atlases by MaterialLibrary.restyle).
 const KIT_CITY := Color("#7c84ad")
 const KIT_INDUSTRIAL := Color("#76808f")
@@ -68,7 +77,9 @@ const BY_NAME := {
 	"COAT": COAT, "SKIN": SKIN, "POLE": POLE, "HAT": HAT, "AMBIENT": AMBIENT, "FOG": FOG,
 	"MOON": MOON, "KEY_LIGHT": KEY_LIGHT, "LAMP": LAMP, "LAMP_LIGHT": LAMP_LIGHT,
 	"BRUISER_HULL": BRUISER_HULL, "SNIPER_HULL": SNIPER_HULL, "SWARM_SHELL": SWARM_SHELL,
-	"BAR_BACK": BAR_BACK, "KIT_CITY": KIT_CITY, "KIT_INDUSTRIAL": KIT_INDUSTRIAL,
+	"BAR_BACK": BAR_BACK, "COAT_LIGHT": COAT_LIGHT, "ROLE_BRUISER": ROLE_BRUISER, "ROLE_SNIPER": ROLE_SNIPER,
+	"ROLE_SWARM": ROLE_SWARM, "ROLE_HACKER": ROLE_HACKER, "ROLE_STALKER": ROLE_STALKER, "CYAN_DIM": CYAN_DIM,
+	"KIT_CITY": KIT_CITY, "KIT_INDUSTRIAL": KIT_INDUSTRIAL,
 	"KIT_INTERIOR": KIT_INTERIOR, "KIT_CHARACTER": KIT_CHARACTER, "KIT_HELIX": KIT_HELIX,
 	"WATER": WATER, "CONTAINER_RUST": CONTAINER_RUST, "CONTAINER_TEAL": CONTAINER_TEAL, "CONTAINER_OCHRE": CONTAINER_OCHRE, "CONTAINER_SLATE": CONTAINER_SLATE,
 	"MOOD_ROW_AMBIENT": MOOD_ROW_AMBIENT, "MOOD_ROW_FOG": MOOD_ROW_FOG, "MOOD_ROW_LAMP": MOOD_ROW_LAMP,

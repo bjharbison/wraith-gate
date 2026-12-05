@@ -3,10 +3,11 @@ extends RefCounted
 ## Code-built stand-ins. Used whenever AssetTable has no model for a role.
 ##
 ## Actor contract (what WorldView3D.sync, _sync_enemy and _flash rely on).
-## Any node returned for a "char.*" role, primitive or rigged (M1-6), has:
+## Any node returned for a "char.*" role, primitive or rigged (CharacterKit, M1-6), has:
 ##   - a root Node3D with a child "Body" (Node3D), the part that rotates to face;
 ##   - meta "flash_materials": Array of StandardMaterial3D owned by this instance only;
-##   - Clay only: "Body/Gun" and "Body/Blade";
+##   - Clay only: "Body/Gun" and "Body/Blade" (on a rigged Clay these are empty
+##     proxies; ActorView.show_weapon toggles them and the bone-attached weapons);
 ##   - enemies only: "Telegraph" (MeshInstance3D with its own material_override),
 ##     "Bar" (with child "Fill") and "Ring".
 ## Props return a root Node3D placed at the origin; the caller sets position.
@@ -44,12 +45,7 @@ static func _clay() -> Node3D:
 	var coat := MaterialLibrary.solid(Palette.COAT.lightened(0.25), 0.55)
 	var flash: Array = [coat]
 	ring(root, Palette.CYAN, 0.42)
-	var key := OmniLight3D.new()  # soft key light so Clay reads in dark alleys
-	key.light_color = Palette.KEY_LIGHT
-	key.light_energy = 1.1
-	key.omni_range = 3.5
-	key.position = Vector3(0.6, 2.4, 0.6)
-	root.add_child(key)
+	key_light(root)
 	capsule(body, Vector3(0, 0.75, 0), 0.27, 1.3, coat)
 	box(Vector3(0, 0.45, 0), Vector3(0.62, 0.5, 0.42), coat, body)  # coat flare
 	box(Vector3(0, 0.45, 0.22), Vector3(0.04, 0.5, 0.02), MaterialLibrary.emissive(Palette.CYAN, 2.0), body)  # coat seam
@@ -100,8 +96,18 @@ static func _enemy(role: String) -> Node3D:
 	root.set_meta("flash_materials", flash)
 	blob_shadow(root)
 	ring(root, ROLE_COLORS[role], 0.4)
+	telegraph(root, role)
+	health_bar(root, 2.0)
+	return root
 
-	var R: Dictionary = CombatData.ROLES[role]
+
+# --- overlays (shared with CharacterKit, M1-6) -----------------------------------
+
+## The ground telegraph for a CombatData role: a yellow line for ranged, a red
+## disc for melee. Hidden; WorldView3D shows and brightens it during windup.
+## Roles without combat data yet (hacker, stalker until M3-10) get a melee disc.
+static func telegraph(root: Node3D, role: String) -> MeshInstance3D:
+	var R: Dictionary = CombatData.ROLES.get(role, {"kind": "melee", "range": 1.2})
 	var tele: MeshInstance3D
 	if R["kind"] == "ranged":
 		tele = box(Vector3.ZERO, Vector3(0.08, 0.02, R["range"]), MaterialLibrary.alpha(Palette.YELLOW, 0.3), root)
@@ -111,10 +117,14 @@ static func _enemy(role: String) -> Node3D:
 		root.add_child(tele)
 	tele.name = "Telegraph"
 	tele.visible = false
+	return tele
 
+
+## "Bar" with child "Fill", hidden until the enemy is hurt.
+static func health_bar(root: Node3D, height: float) -> Node3D:
 	var bar := Node3D.new()
 	bar.name = "Bar"
-	bar.position.y = 2.0
+	bar.position.y = height
 	root.add_child(bar)
 	var back := box(Vector3.ZERO, Vector3(0.8, 0.08, 0.01), MaterialLibrary.solid(Palette.BAR_BACK, 1.0), bar)
 	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -122,7 +132,19 @@ static func _enemy(role: String) -> Node3D:
 	fill.name = "Fill"
 	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bar.visible = false
-	return root
+	return bar
+
+
+## Clay's soft key light, so he reads in dark alleys.
+static func key_light(root: Node3D) -> OmniLight3D:
+	var key := OmniLight3D.new()
+	key.name = "KeyLight"
+	key.light_color = Palette.KEY_LIGHT
+	key.light_energy = 1.1
+	key.omni_range = 3.5
+	key.position = Vector3(0.6, 2.4, 0.6)
+	root.add_child(key)
+	return key
 
 
 # --- props -------------------------------------------------------------------

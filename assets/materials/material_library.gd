@@ -128,6 +128,17 @@ static func _styled_material(tex: Texture2D, style: String) -> StandardMaterial3
 	return _styled[key]
 
 
+## A character's body material (M1-6): the kit atlas multiplied by the role's
+## tint. Always a fresh copy: it goes into the actor's flash_materials, which
+## the hit flash and dash glow mutate.
+static func character(tex: Texture2D, tint: Color) -> StandardMaterial3D:
+	var d: Dictionary = STYLES["character"]
+	var mat := solid(tint, float(d["rough"]))
+	mat.metallic = float(d["metallic"])
+	mat.albedo_texture = tex
+	return mat
+
+
 ## One transparent twin per (source material, alpha), cached for the whole game.
 ## The camera puts it in a kit mesh's material_override to fade a building, so
 ## the shared kit materials themselves are never touched. Never mutate it.

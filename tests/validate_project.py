@@ -29,6 +29,7 @@ REQUIRED = [
     "engine/region.gd", "engine/region_view.gd", "engine/zone_view.gd", "engine/building_kit.gd",
     "engine/zones/downtown_region.gd", "docs/REGION.md", "docs/maps/downtown.txt",
     "engine/zone_dressing.gd", "engine/zones/sign_names.gd",
+    "engine/actor_view.gd", "assets/characters/character_kit.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 

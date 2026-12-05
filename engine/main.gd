@@ -13,6 +13,7 @@ extends Node3D
 ##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion | demo
 ##                        (slice street) | at:<landmark> or at:X,Y (region: stand there)
 ##                        | kits[:<category>] (kit showcase: building, prop, industrial, ...)
+##                        | cast (every character at its hit pose; cast:primitives for the stand-ins)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
@@ -413,6 +414,17 @@ func _apply_fixture(name: String) -> void:
 	if name == "kits" or name.begins_with("kits:"):
 		_apply_kit_showcase(name.trim_prefix("kits").trim_prefix(":"))
 		return
+	if name == "cast" or name == "cast:primitives":
+		for e in combat.enemies:
+			e["alive"] = false
+		hud.visible = false
+		var cast := view.build_cast(name == "cast:primitives")
+		rig.zoom = view.showcase_zoom
+		rig.camera.size = rig.zoom
+		rig.target = cast
+		view.sync(0.0)
+		rig.snap_to_target()
+		return
 	if name.begins_with("at:"):
 		# Region fixture: Clay at a named landmark, enemies parked so the frame is calm.
 		# Also "at:X,Y" for a bare tile (M1-3 fade check: a building between camera and Clay).
@@ -437,6 +449,17 @@ func _apply_fixture(name: String) -> void:
 					e["pos"] = combat.player["pos"] + Vector2(2.5, 0).rotated(e["index"] * 0.8)
 					if not grid.is_walkable_point(e["pos"]):
 						e["pos"] = e["home"]
+			# One Bruiser three quarters into its windup, so the shot shows a
+			# windup pose under its telegraph (M1-6).
+			for e in combat.enemies:
+				if e["role"] == "bruiser" and e["pos"].distance_to(combat.player["pos"]) < 3.0:
+					var to_p: Vector2 = (combat.player["pos"] - e["pos"]).normalized()
+					e["aggro"] = true
+					e["state"] = "windup"
+					e["state_frame"] = int(CombatData.ROLES["bruiser"]["windup"] * 0.75)
+					e["attack_dir"] = to_p
+					e["facing"] = to_p
+					break
 		"evidence":
 			Story.collect("ev_0")
 			Story.collect("ev_1")

@@ -19,7 +19,17 @@
 
 ## Readability rules
 
-- Every actor has a ground ring in its role colour plus a distinct silhouette: wide box for Bruiser, tall and thin with a barrel for Sniper, small sphere for Swarm, translucent column for Drifter.
+- Every actor has a ground ring in its role colour plus a distinct silhouette that reads without colour (check a greyscale copy of `docs/screenshots/cast.png`). Bodies are KayKit rigs tinted a muted role colour; the saturated colour is only on emissive accessories and the ring (M1-6):
+
+| Character | Body (scale) | Reads by | Glow | Ring |
+| --- | --- | --- | --- | --- |
+| Clay | Rogue (0.82), coat blue | fedora, coat skirt | cyan visor and coat seam, cyan pulse gun or magenta katana | cyan |
+| Bruiser | Barbarian (1.05), dusky red | widest: shoulder plates, big fist | red plate edges and knuckles | red |
+| Sniper | Mage (0.9), khaki | long dark barrel | yellow scope eye and muzzle | yellow |
+| Swarm | Rogue Hooded (0.55), plum | clearly smallest, hooded | magenta claws | magenta |
+| Hacker | Mage (0.82), teal | antenna, deck in the off hand | cyan visor, deck screen, antenna tip | dim cyan |
+| Stalker | Rogue Hooded (0.92), night purple | dark hood, twin blades | magenta eyes and blades | magenta |
+| Drifter | code-built column | translucent, no limbs: a Wraith, not a person | green veil | green |
 - Telegraphs are drawn on the ground: a red disc for melee, a yellow line for ranged. They brighten as the windup progresses.
 - Clay carries a soft key light so he reads in dark alleys.
 - Lights are assigned per mesh, so large surfaces (the ground) are split into 4x4 chunks.
@@ -43,8 +53,8 @@ Art is CC0 only (public repo): no Mixamo, Synty or Sketchfab files. Every model 
 
 | Placeholder | Replace with | Item |
 | --- | --- | --- |
-| Clay (capsule + hat) | KayKit Rogue body, tinted, with code-built hat, coat, visor, pulse gun and katana | M1-6 |
-| Enemy primitives | KayKit bodies per role with code-built accessories; the Drifter stays a translucent column | M1-6 |
+| Clay (capsule + hat) | KayKit Rogue body, tinted, with code-built hat, coat, visor, pulse gun and katana | M1-6 (done) |
+| Enemy primitives | KayKit bodies per role with code-built accessories; the Drifter stays a translucent column | M1-6 (done) |
 | Box buildings | KayKit City Builder and Space Base pieces, restyled to the night palette; keep footprints and the occluder collider | M1-3, M1-4 (done) |
 | Window strips | Emissive signage and window shader | M1-5 |
 

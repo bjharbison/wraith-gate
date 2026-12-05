@@ -10,13 +10,19 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              world_grid.gd (AStarGrid2D, LOS, wall sliding)
              district_data.gd (authored Downtown layout)
              camera_rig.gd (ortho iso camera, shake, occlusion fade)
-             world_view_3d.gd (3D drawing of the simulation)
+             world_view_3d.gd (3D drawing of the simulation; --fixture=cast)
+             actor_view.gd (ActorView: one drawn character; picks a clip from sim state
+             and seeks it to the frame counter, M1-6)
              input_setup.gd, palette.gd (named colours, get_color), save_system.gd
              quality.gd (QualityPresets: Deck and PC as data, apply), settings_store.gd
              (autoload Settings, class SettingsStore: user://settings.json, not the save)
 assets/      asset_table.gd (role -> file; the only place with asset paths)
              materials/material_library.gd (the only place that makes materials)
-             primitives/primitive_kit.gd (code-built stand-ins and the actor contract)
+             primitives/primitive_kit.gd (code-built stand-ins, the actor contract, shared
+             overlays: ring, telegraph, health bar, key light)
+             characters/character_kit.gd (CharacterKit: a role's KayKit body from
+             AssetTable.CHARACTERS, tinted per instance, kit weapons hidden, code-built
+             accessories on bones; M1-6)
              kits/<pack>/ (four KayKit CC0 packs, each with its LICENSE.txt; restyled by
              MaterialLibrary.restyle per role category; --fixture=kits:<category> shows them)
 combat/      combat_data.gd (all numbers, frame data), combat_system.gd
@@ -91,9 +97,7 @@ Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact voca
 
 ```
 assets/      materials/                shaders                                                 M1-5
-             characters/               character_kit.gd: kit body + accessories per role       M1-6
 engine/      interior.gd, world_spaces.gd, interior_view.gd   rooms as their own grids      M1-9
-             actor_view.gd             animation picked from sim state, seeked to frame data   M1-6
              fx/                       fx_pool.gd, fx_library.gd, weather.gd                   M1-7
 story/       beat_sheet.gd, case_generator.gd, case_validator.gd, canon_case.json              M2-1, M2-3
              data/cast.json            core and side cast roster                               M0-2
