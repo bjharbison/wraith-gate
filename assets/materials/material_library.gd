@@ -6,6 +6,12 @@ extends RefCounted
 ## shared() hands out one cached instance per name: never mutate it.
 ## Anything that fades (camera occlusion) or flashes (hits, dash) must come
 ## from unique(), solid(), emissive() or alpha(), which return fresh copies.
+##
+## Shaders (M1-5) live in assets/materials/shaders/ and are listed in SHADERS.
+## SURFACES, STYLES and the builders below are the only code that names a
+## uniform. A material from here is opaque to the rest of the game: ask
+## set_fade / is_faded / atlas_of / tint_of instead of reading its properties,
+## because some are StandardMaterial3D and some are ShaderMaterial.
 
 ## Optional keys: "lighten" / "darken" (Color.lightened / darkened amount), "metal" (metallic).
 const DEFS := {
@@ -21,18 +27,53 @@ const DEFS := {
 }
 
 ## Palette styles for kit models: the atlas stays as albedo, multiplied by the tint.
+## A style with "grime" above 0 uses the grime shader (outdoor pieces: dirt
+## pooling toward the street, streaks, roof stains); the others stay plain.
 const STYLES := {
-	"city_night": {"tint": "KIT_CITY", "rough": 0.75, "metallic": 0.0},
-	"industrial": {"tint": "KIT_INDUSTRIAL", "rough": 0.6, "metallic": 0.25},
+	"city_night": {"tint": "KIT_CITY", "rough": 0.75, "metallic": 0.0, "grime": 0.55, "streaks": 0.35},
+	"industrial": {"tint": "KIT_INDUSTRIAL", "rough": 0.6, "metallic": 0.25, "grime": 0.7, "streaks": 0.5},
 	"interior":   {"tint": "KIT_INTERIOR", "rough": 0.8, "metallic": 0.0},
 	"character":  {"tint": "KIT_CHARACTER", "rough": 0.7, "metallic": 0.0},
-	"helix_white": {"tint": "KIT_HELIX", "rough": 0.35, "metallic": 0.3},  # Helix Plaza's buildings only
+	"helix_white": {"tint": "KIT_HELIX", "rough": 0.35, "metallic": 0.3, "grime": 0.18, "streaks": 0.1},  # Helix Plaza's buildings only
 }
+
+const SHADER_DIR := "res://assets/materials/shaders/"
+## Every shader file the game loads (name -> SHADER_DIR/name.gdshader). A name
+## with a "_fade" twin can be faded by the camera (set_fade, faded).
+const SHADERS := [
+	"wet_street", "grime", "grime_fade", "neon_sign", "neon_sign_fade",
+	"fog_card", "light_shaft", "backdrop",
+]
+const GRIME_COLOR := "BG"  # dirt is the night's own colour, darkened
+
+## Ground and water. "base" is a Palette name; the rest are wet_street uniforms.
+## The reflect colour is the zone's lamp colour, passed to surface().
+const SURFACES := {
+	"street": {"base": "ASPHALT", "lighten": 0.16, "params": {
+		"puddle_amount": 0.46, "rough_dry": 0.5, "rough_wet": 0.12, "metal_wet": 0.45,
+		"reflect_strength": 0.3, "ripple_strength": 0.3}},
+	"plaza": {"base": "PLAZA_STONE", "lighten": 0.0, "params": {
+		"puddle_amount": 0.3, "puddle_scale": 0.13, "rough_dry": 0.32, "rough_wet": 0.1, "metal_wet": 0.5,
+		"reflect_strength": 0.2, "ripple_strength": 0.25}},
+	"yard": {"base": "ASPHALT", "lighten": 0.2, "params": {
+		"puddle_amount": 0.6, "puddle_scale": 0.3, "rough_dry": 0.62, "rough_wet": 0.14, "metal_wet": 0.4,
+		"reflect_strength": 0.24, "ripple_strength": 0.3}},
+	"water": {"base": "WATER", "lighten": 0.0, "params": {
+		"puddle_amount": 1.0, "rough_dry": 0.1, "rough_wet": 0.08, "metal_wet": 0.7,
+		"reflect_strength": 0.4, "ripple_strength": 0.22, "ripple_scale": 0.8, "swell_strength": 0.5}},
+}
+## Camera yaw is fixed at 45 degrees, so "away from the camera" on the ground is (-1, -1).
+const STREAK_DIR := Vector2(-0.7071, -0.7071)
+const SHAFT_STRENGTH := {"cards": 0.3, "volumetric": 0.15}  # by QualityPresets "light_shafts"
 
 static var _cache := {}
 static var _styled := {}  # [texture, style] key -> StandardMaterial3D
 static var _faded := {}  # [source material, alpha] key -> transparent twin
 static var _warned := {}
+static var _shaders := {}  # name -> Shader
+static var _shader_mats := {}  # key -> shared ShaderMaterial
+static var motion := 1.0  # mirror of the wg_motion global (for tests and the menu)
+static var wet := 1.0  # mirror of the wg_wet global
 
 
 static func solid(col: Color, rough: float) -> StandardMaterial3D:
@@ -113,18 +154,22 @@ static func restyle(root: Node3D, style: String) -> void:
 		var mi: MeshInstance3D = n
 		for i in mi.mesh.get_surface_count():
 			var src := mi.get_active_material(i)
-			var tex: Texture2D = src.albedo_texture if src is BaseMaterial3D else null
+			var tex: Texture2D = atlas_of(src)
 			mi.set_surface_override_material(i, _styled_material(tex, style))
 
 
-static func _styled_material(tex: Texture2D, style: String) -> StandardMaterial3D:
+static func _styled_material(tex: Texture2D, style: String) -> Material:
 	var key := "%s|%s" % [tex.get_instance_id() if tex else 0, style]
 	if not _styled.has(key):
 		var d: Dictionary = STYLES[style]
-		var mat := solid(Palette.get_color(String(d["tint"])), float(d["rough"]))
-		mat.metallic = float(d["metallic"])
-		mat.albedo_texture = tex
-		_styled[key] = mat
+		var tint := Palette.get_color(String(d["tint"]))
+		if float(d.get("grime", 0.0)) > 0.0:
+			_styled[key] = _grime_material(tex, tint, float(d["rough"]), float(d["metallic"]), float(d["grime"]), float(d.get("streaks", 0.3)))
+		else:
+			var mat := solid(tint, float(d["rough"]))
+			mat.metallic = float(d["metallic"])
+			mat.albedo_texture = tex
+			_styled[key] = mat
 	return _styled[key]
 
 
@@ -145,13 +190,12 @@ static func character(tex: Texture2D, tint: Color) -> StandardMaterial3D:
 static func faded(src: Material, a: float) -> Material:
 	var key := "%s|%.3f" % [src.get_instance_id() if src else 0, a]
 	if not _faded.has(key):
-		var mat: StandardMaterial3D
-		if src is StandardMaterial3D:
-			mat = (src as StandardMaterial3D).duplicate()
+		var mat: Material
+		if src is StandardMaterial3D or _can_fade(src):
+			mat = src.duplicate()
 		else:
 			mat = solid(Palette.FACADE, 0.85)
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color.a = a
+		set_fade(mat, true, a)
 		_faded[key] = mat
 	return _faded[key]
 
@@ -164,3 +208,161 @@ static func bulbs() -> StandardMaterial3D:
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = Color.WHITE
 	return mat
+
+
+# --- shaders (M1-5) -----------------------------------------------------------------
+
+## The loaded shader, cached. An unknown name warns once and gives null.
+static func shader(name: String) -> Shader:
+	if not _shaders.has(name):
+		if not SHADERS.has(name):
+			if not _warned.has("shader:" + name):
+				_warned["shader:" + name] = true
+				push_warning("MaterialLibrary: unknown shader '%s'" % name)
+			return null
+		_shaders[name] = load(SHADER_DIR + name + ".gdshader")
+	return _shaders[name]
+
+
+## A fresh ShaderMaterial on a listed shader, with its parameters set. The
+## shader's name is kept in the "wg_shader" meta (set_fade swaps to its twin).
+## Prefer the named builders below; this is the seam for new shaders.
+static func shader_material(name: String, params := {}) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = shader(name)
+	mat.set_meta("wg_shader", name)
+	mat.set_meta("wg_params", params.keys())  # for the test that every name is a real uniform
+	for k in params.keys():
+		mat.set_shader_parameter(String(k), params[k])
+	return mat
+
+
+static func _grime_material(tex: Texture2D, tint: Color, rough: float, metallic: float, grime: float, streaks: float) -> ShaderMaterial:
+	return shader_material("grime", {
+		"albedo_tex": tex, "tint": tint, "rough": rough, "metal": metallic,
+		"grime_color": Palette.get_color(GRIME_COLOR).darkened(0.35), "grime_amount": grime, "streak_amount": streaks,
+	})
+
+
+## A fresh grimy material for a code-built piece that stands in the weather
+## (containers). Safe to fade.
+static func grimy(col: Color, rough: float, grime := 0.6) -> ShaderMaterial:
+	return _grime_material(null, col, rough, 0.0, grime, 0.5)
+
+
+## Shared wet ground or water for a zone: one material per (surface, lamp colour).
+## Never mutate it.
+static func surface(name: String, reflect: Color) -> ShaderMaterial:
+	if not SURFACES.has(name):
+		if not _warned.has("surface:" + name):
+			_warned["surface:" + name] = true
+			push_warning("MaterialLibrary: unknown surface '%s'" % name)
+		name = "street"
+	var key := "surface|%s|%s" % [name, reflect.to_html(false)]
+	if not _shader_mats.has(key):
+		var d: Dictionary = SURFACES[name]
+		var params: Dictionary = (d["params"] as Dictionary).duplicate()
+		params["base_color"] = Palette.get_color(String(d["base"])).lightened(float(d.get("lighten", 0.0)))
+		params["reflect_color"] = reflect
+		params["streak_dir"] = STREAK_DIR
+		_shader_mats[key] = shader_material("wet_street", params)
+	return _shader_mats[key]
+
+
+## A fresh sign light: emissive like emissive(), plus the hum and the odd bad
+## tube. Safe to fade. flicker 0 holds it steady (beacons, safety lights).
+static func neon(col: Color, energy: float, flicker := 1.0) -> ShaderMaterial:
+	return shader_material("neon_sign", {"color": col, "energy": energy, "flicker": flicker})
+
+
+## Shared mist sheet per (colour, density). Never mutate it.
+static func fog_card(col: Color, density: float) -> ShaderMaterial:
+	var key := "fog|%s|%.3f" % [col.to_html(false), density]
+	if not _shader_mats.has(key):
+		_shader_mats[key] = shader_material("fog_card", {"color": col, "density": density})
+	return _shader_mats[key]
+
+
+## Shared cone of lit air per (colour, shafts mode, height). mode is the
+## preset's "light_shafts" value. Never mutate it.
+static func light_shaft(col: Color, mode: String, height: float) -> ShaderMaterial:
+	var key := "shaft|%s|%s|%.2f" % [col.to_html(false), mode, height]
+	if not _shader_mats.has(key):
+		_shader_mats[key] = shader_material("light_shaft", {
+			"color": col, "strength": float(SHAFT_STRENGTH.get(mode, SHAFT_STRENGTH["cards"])), "height": height})
+	return _shader_mats[key]
+
+
+## The one backdrop material (the city below street level). layers comes from
+## the preset's "backdrop_layers"; set_backdrop_layers changes it in place.
+static func backdrop() -> ShaderMaterial:
+	if not _shader_mats.has("backdrop"):
+		_shader_mats["backdrop"] = shader_material("backdrop", {
+			"layers": 2, "fog_color": Palette.FOG, "roof_color": Palette.FACADE_ROOF.darkened(0.3),
+			"light_a": Palette.CYAN, "light_b": Palette.MAGENTA, "light_c": Palette.YELLOW,
+		})
+	return _shader_mats["backdrop"]
+
+
+static func set_backdrop_layers(n: int) -> void:
+	backdrop().set_shader_parameter("layers", clampi(n, 1, 4))
+
+
+## Reduced motion: stops ripples, flicker, fog drift and dust in every shader.
+static func set_motion(on: bool) -> void:
+	motion = 1.0 if on else 0.0
+	RenderingServer.global_shader_parameter_set("wg_motion", motion)
+
+
+## Rain on the ground: 0 dry .. 1 raining. Puddles shrink and rings stop as it
+## falls. M1-7's Weather calls this; the default in project.godot is 1.
+static func set_wet(amount: float) -> void:
+	wet = clampf(amount, 0.0, 1.0)
+	RenderingServer.global_shader_parameter_set("wg_wet", wet)
+
+
+static func _can_fade(mat: Material) -> bool:
+	return mat is ShaderMaterial and SHADERS.has(String(mat.get_meta("wg_shader", "")).trim_suffix("_fade") + "_fade")
+
+
+## The camera's occlusion fade, for any material from this library. Only call
+## it on a fresh copy (unique, solid, emissive, neon, grimy) or a faded() twin.
+static func set_fade(mat: Material, on: bool, a: float) -> void:
+	if mat is BaseMaterial3D:
+		var std: BaseMaterial3D = mat
+		std.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if on else BaseMaterial3D.TRANSPARENCY_DISABLED
+		std.albedo_color.a = a if on else 1.0
+	elif _can_fade(mat):
+		var sm: ShaderMaterial = mat
+		var base := String(sm.get_meta("wg_shader")).trim_suffix("_fade")
+		var want := base + "_fade" if on else base
+		sm.shader = shader(want)
+		sm.set_meta("wg_shader", want)
+		sm.set_shader_parameter("fade_alpha", a if on else 1.0)
+
+
+static func is_faded(mat: Material) -> bool:
+	if mat is BaseMaterial3D:
+		return (mat as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
+	if mat is ShaderMaterial:
+		return String(mat.get_meta("wg_shader", "")).ends_with("_fade")
+	return false
+
+
+## The kit atlas a material draws with, whichever kind it is (null if none).
+static func atlas_of(mat: Material) -> Texture2D:
+	if mat is BaseMaterial3D:
+		return (mat as BaseMaterial3D).albedo_texture
+	if mat is ShaderMaterial:
+		return (mat as ShaderMaterial).get_shader_parameter("albedo_tex") as Texture2D
+	return null
+
+
+## The tint a material multiplies its atlas by.
+static func tint_of(mat: Material) -> Color:
+	if mat is BaseMaterial3D:
+		return (mat as BaseMaterial3D).albedo_color
+	if mat is ShaderMaterial:
+		var t = (mat as ShaderMaterial).get_shader_parameter("tint")
+		return t if t is Color else Color.WHITE
+	return Color.WHITE

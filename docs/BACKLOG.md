@@ -2,7 +2,7 @@
 
 Work top to bottom. Roles: `[F]` Design run (Fable), `[O]` Build run (Opus, needs a spec in `docs/specs/<id>.md`), `[O-free]` Build run, no spec needed. Mark done as `- [x] ... (YYYY-MM-DD, abc1234)`. Rules: `docs/RUN_RULES.md`. Design: `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`.
 
-An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. Inside M1 every `[O]` item is specced. Take them top to bottom; the only hard dependency is that M1-4 needs M1-3 on `main`. If the top item's branch is in progress from an earlier run today, take the next one.
+An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. Inside M1 every `[O]` item is specced. Take them top to bottom; the open ones (M1-13, M1-7, M1-8, M1-9) are independent of each other. M3-7 and M3-8 are specced ahead to keep the buffer at six; they wait for their milestone. If the top item's branch is in progress from an earlier run today, take the next one.
 
 The Design run keeps at least six `[O]` items specced ahead at all times; writing those specs is part of every Design run and comes before its own `[F]` item when the buffer is low.
 
@@ -26,6 +26,7 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [x] M1-4 [O] Build Helix Plaza, the Stacks and Canal Edge; dress the Overline and the zone walls. Needs M1-3. (spec: yes) (2026-12-04, 46a812e)
 - [ ] M1-5 [F] Shader set: wet street with puddle mask and rain ripples, triplanar grime, emissive signage with flicker, fog cards, light shafts, city-depth backdrop.
 - [x] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data. (spec: yes) (2026-12-04, ceac3db)
+- [ ] M1-13 [O] Difficulty (Story, Normal, Hard) and Clay's health option, combat part: levels as data in `CombatData.DIFFICULTY` (damage taken, attack tokens, telegraph length), max HP in +50% steps up to +200%, both in the settings file and the pause menu, changeable any time, carried in replay headers, never in the save and never changing the world. (playtest 2026-12-04) (spec: yes)
 - [ ] M1-7 [O] Particles and feedback: rain, steam, sparks, muzzle flash, katana trail, hit flash, knockback. (spec: yes)
 - [ ] M1-8 [O] Encounters across the region: finite rosters per zone (56 enemies), per-zone defeated ledger and saves, idle-enemy tiering for far zones, safe-opening and reachability tests at region scale; a new game starts in the region. (spec: yes)
 - [ ] M1-9 [O] Interiors framework (rooms as their own grids, doors, Interact) and the precinct interior with Clay's office. (spec: yes)
@@ -42,6 +43,7 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [ ] M2-5 [O] Evidence system v2: five evidence kinds, examine view, links to facts.
 - [ ] M2-6 [O] Investigation Board: place clues, draw links, theory check.
 - [ ] M2-7 [O] Interviews: present evidence, catch a lie, unlock the secret.
+- [ ] M2-11 [O] Story-mode detection hints (reads `CombatData.DIFFICULTY[id]["hints"]`): on the Investigation Board, a nudge when two placed clues can be linked and, after three failed theory checks, which link does not hold; in interviews, a mark on a line that evidence in hand contradicts. A hint only points at what the player's own evidence already supports; the director computes it from facts and no model is involved. Needs M2-6 and M2-7 and M1-13. (playtest 2026-12-04; spec comes with M2-1)
 - [ ] M2-8 [O] Accusation flow and consequences; beat gating of zones and quests.
 - [ ] M2-9 [O] Bot player v2: plays dialogue, board and accusation; Canon Case end-to-end test.
 - [ ] M2-10 [O-free] Checkpoint CP2 build and release.
@@ -54,8 +56,8 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [ ] M3-4 [O] Living City v2: schedules across 4 day-parts, panic and hope effects on characters, permanent consequences.
 - [ ] M3-5 [O] Quest runtime, journal and world-state changes.
 - [ ] M3-6 [O] New Game flow: Canon Case or New Case, seed entry and display.
-- [ ] M3-7 [O] Cyberdeck weapon (stun, damage over time, brief turning) with glitch visuals.
-- [ ] M3-8 [O] Level-up choice UI and Character Sheet, clamped modifiers.
+- [ ] M3-7 [O] Cyberdeck weapon (stun, damage over time, brief turning) with glitch visuals. (spec: yes)
+- [ ] M3-8 [O] Level-up choice UI and Character Sheet, clamped modifiers. (spec: yes)
 - [ ] M3-9 [O] Helix Sublevel Seven interior and the Aperture Warden boss (420 HP, three 70 HP pylons).
 - [ ] M3-10 [O] One venue interior and the remaining enemy roles (Hacker, Stalker) with tests.
 - [ ] M3-11 [O-free] Bot sweep: Canon Case plus 50 New Case seeds, no dead ends. Checkpoint CP3 build and release.

@@ -45,3 +45,9 @@ M1-7 particles    (independent; slice street)
 - M1-6 and M1-7 were written against the slice street. After M1-8 a plain launch is the region, and the slice fixtures (`combat`, `cast`, `fx`, ...) pin generation 1, so those specs' fixtures keep working unchanged.
 - M1-9 says what to do with saves both before and after M1-8.
 - The map everyone works from: `docs/REGION.md` and `docs/maps/downtown.txt`.
+- M1-5 (shaders) is on `main`. Anything that needs a material asks `MaterialLibrary` (`docs/SHADERS.md`); M1-7's weather calls `MaterialLibrary.set_wet(intensity)` so puddles follow the rain, and M3-7's glitch overlay is added as a new shader the way `docs/SHADERS.md` describes.
+- M1-13 (difficulty and Clay's health) is independent of M1-7, M1-8 and M1-9; it shares `combat_system.gd` and `main.gd` with them, so whoever lands second rebases.
+
+## Specced ahead (later milestones)
+
+M3-7 (Cyberdeck) and M3-8 (level-up choices) are written now to keep six specs ready; they are taken when M3 is reached. They share the replay bit field: attack 1, dash 2, swap 4, hack 8 (M3-7), level-up pick `<< 4` (M3-8). M3-8 needs M1-13's `set_tuning`; M3-7 needs M1-7's effect seams.

@@ -187,6 +187,7 @@ func _flash(v: Node3D, on: bool, dash: bool) -> void:
 func apply_quality(preset: Dictionary) -> void:
 	if region_view != null:
 		region_view.apply_quality(preset)
+	MaterialLibrary.set_backdrop_layers(int(preset.get("backdrop_layers", 2)))
 	var cap := int(preset.get("max_dynamic_lights", budget_lights.size()))
 	var shadows := bool(preset.get("omni_shadows", false))
 	for i in budget_lights.size():
@@ -252,7 +253,9 @@ func _build_environment() -> void:
 
 func _build_ground() -> void:
 	var size: Vector2i = district["size"]
-	var mat := MaterialLibrary.shared("asphalt")  # wet: neon and street lights streak across it
+	var mat := MaterialLibrary.surface("street", Palette.LAMP_LIGHT)  # wet: puddles, rain rings, streaked lamp colour
+	var deep := RegionView.make_backdrop(Vector2(size))
+	add_child(deep)
 	# 4x4-tile chunks, not one big plane: lights are assigned per mesh, and the
 	# Compatibility renderer caps lights per mesh, so one plane goes dark.
 	const CHUNK := 4

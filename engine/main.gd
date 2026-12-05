@@ -125,6 +125,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	rig.target = view.player_view
 	rig.snap_to_target()
 	_apply_quality()
+	MaterialLibrary.set_motion(not bool(Settings.get_value("reduced_motion")))
 	downed = false
 	_set_paused(false)
 	hud.show_center("")
@@ -373,6 +374,7 @@ func _on_setting_changed(key: String, value) -> void:
 		_apply_quality()
 	elif key == "reduced_motion":
 		rig.reduced_motion = bool(Settings.get_value("reduced_motion"))
+		MaterialLibrary.set_motion(not rig.reduced_motion)
 	pause_menu.update_settings(_menu_settings())
 
 

@@ -110,9 +110,7 @@ func _set_fade(body: Object, faded: bool) -> void:
 	if not is_instance_valid(body):
 		return
 	for m in body.get_meta("fade_materials", []):
-		var mat: StandardMaterial3D = m
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if faded else BaseMaterial3D.TRANSPARENCY_DISABLED
-		mat.albedo_color.a = FADED_ALPHA if faded else 1.0
+		MaterialLibrary.set_fade(m, faded, FADED_ALPHA)
 	for mesh in body.get_meta("fade_meshes", []):
 		if not is_instance_valid(mesh):
 			continue

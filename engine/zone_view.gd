@@ -12,6 +12,17 @@ extends Node3D
 
 const GROUND_CHUNK := 4  # tiles; small because lights are assigned per mesh
 const FERRY_AT := Vector2(118.5, 26.5)  # the moored boat, over water beside the pier
+## Ground by zone (MaterialLibrary.SURFACES); the others are "street".
+const ZONE_SURFACE := {"helix_plaza": "plaza", "the_stacks": "yard"}
+## Mist (M1-5): a sheet under every second lamp, and sheets along the canal.
+const MIST_LAMP_SIZE := 9.0
+const MIST_LAMP_Y := 0.45
+const MIST_LAMP_DENSITY := 0.2
+const MIST_WATER_STEP := 12
+const MIST_WATER_Y := 0.2
+const MIST_WATER_DENSITY := 0.3
+const SHAFT_TOP_RADIUS := 0.12
+const SHAFT_BOTTOM_RADIUS := 1.5
 ## Helix Plaza: every building is white glass (MaterialLibrary.STYLES).
 const ZONE_STYLE := {"helix_plaza": "helix_white"}
 ## The tower forecourt inside the Helix fence: from this column east, down to the fence row.
@@ -24,6 +35,10 @@ var region: Region
 var budget_lights: Array[OmniLight3D] = []
 var building_count := 0
 var prop_count := 0
+## Mist sheets in build order (canal first): hidden past the preset's "fog_cards".
+var fog_cards: Array[MeshInstance3D] = []
+## Lit-air cones under lamps; each has "shaft_color" and "shaft_height" metas.
+var shafts: Array[MeshInstance3D] = []
 var seed := ""
 var _steps: Array = []  # pending build items: [kind, payload]
 var _built := false
@@ -52,6 +67,7 @@ func setup(p_region: Region, p_zone_id: String, p_seed := "") -> void:
 			_steps.append(["kerb", b])
 	for cell in lay.get("street_lights", []):
 		_steps.append(["light", cell])
+	_steps.append(["mist", zone_id])
 	for p in ZoneDressing.plan(region, zone_id, seed):
 		_steps.append(["prop", p])
 	_steps.append(["flavour", zone_id])
@@ -82,6 +98,8 @@ func build_step(max_items: int) -> bool:
 				_build_kerb(step[1])
 			"light":
 				_build_street_light(step[1])
+			"mist":
+				_build_mist()
 			"prop":
 				_build_prop(step[1])
 			"flavour":
@@ -108,6 +126,18 @@ func apply_quality(preset: Dictionary) -> void:
 	for i in budget_lights.size():
 		budget_lights[i].visible = i < cap
 		budget_lights[i].shadow_enabled = shadows
+	var cards := int(preset.get("fog_cards", fog_cards.size()))
+	for i in fog_cards.size():
+		fog_cards[i].visible = i < cards
+	var mode := String(preset.get("light_shafts", "cards"))
+	for s in shafts:
+		s.material_override = MaterialLibrary.light_shaft(s.get_meta("shaft_color"), mode, float(s.get_meta("shaft_height")))
+
+
+## The zone's lamp colour: what puddles, mist and shafts pick up.
+func lamp_color() -> Color:
+	var mood: Dictionary = region.zone(zone_id).get("mood", {})
+	return Palette.get_color(String(mood["lamp"])) if mood.has("lamp") else Palette.LAMP_LIGHT
 
 
 ## Asphalt in GROUND_CHUNK squares. Chunks that touch water are cut into
@@ -143,7 +173,8 @@ func _ground_plane(pos: Vector3, size: Vector2) -> void:
 	plane.size = size
 	m.mesh = plane
 	m.position = pos
-	m.material_override = MaterialLibrary.shared("asphalt")
+	m.name = "Ground"
+	m.material_override = MaterialLibrary.surface(String(ZONE_SURFACE.get(zone_id, "street")), lamp_color())
 	add_child(m)
 
 
@@ -166,7 +197,8 @@ func _build_water(rows: Array) -> void:
 		plane.size = Vector2(float(w[2]), float(w[3]))
 		m.mesh = plane
 		m.position = Vector3(float(w[0]) + float(w[2]) * 0.5, WATER_Y, float(w[1]) + float(w[3]) * 0.5)
-		m.material_override = MaterialLibrary.shared("water")
+		m.name = "Water"
+		m.material_override = MaterialLibrary.surface("water", lamp_color())
 		add_child(m)
 	# Every edge between a water tile and a dry one, grouped into straight runs.
 	# A run is [axis, line, start, end, bank side (+1/-1), quay (true) or deck side (false)].
@@ -299,13 +331,74 @@ func _build_street_light(cell: Vector2i) -> void:
 	var box := BuildingKit.aabb_of(lamp)
 	var light := OmniLight3D.new()
 	light.position = Vector3(box.position.x + 0.2, box.end.y - 0.25, 0.0) if box.size.y > 0.5 else Vector3(0, 3.4, 0)
-	var mood: Dictionary = region.zone(zone_id).get("mood", {})
-	light.light_color = Palette.get_color(String(mood["lamp"])) if mood.has("lamp") else Palette.LAMP_LIGHT
+	light.light_color = lamp_color()
 	light.light_energy = 2.2
 	light.omni_range = 6.0
 	light.shadow_enabled = false
 	lamp.add_child(light)
 	budget_lights.append(light)
+	_add_shaft(lamp, light.position, light.light_color)
+
+
+## A cone of lit air from a lamp down to the street (light_shaft shader). Not a
+## light: it costs one small draw and stays on when the lamp is over budget.
+func _add_shaft(parent: Node3D, top: Vector3, col: Color) -> void:
+	var height := maxf(top.y, 0.5)
+	var cone := CylinderMesh.new()
+	cone.top_radius = SHAFT_TOP_RADIUS
+	cone.bottom_radius = SHAFT_BOTTOM_RADIUS
+	cone.height = height
+	cone.radial_segments = 12
+	cone.rings = 1
+	cone.cap_top = false
+	cone.cap_bottom = false
+	var m := MeshInstance3D.new()
+	m.name = "Shaft"
+	m.mesh = cone
+	m.position = Vector3(top.x, height * 0.5, top.z)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.set_meta("shaft_color", col)
+	m.set_meta("shaft_height", height)
+	m.material_override = MaterialLibrary.light_shaft(col, "cards", height)
+	parent.add_child(m)
+	shafts.append(m)
+
+
+## Mist sheets: along the canal first (they are what the preset cap keeps),
+## then under every second street lamp. Flat quads on the fog_card shader.
+func _build_mist() -> void:
+	var lay := region.layout(zone_id)
+	var lamp := lamp_color()
+	for w in lay.get("water", []):
+		var along_x := int(w[2]) >= int(w[3])
+		var length := int(w[2]) if along_x else int(w[3])
+		var across := float(w[3]) if along_x else float(w[2])
+		var n := maxi(1, length / MIST_WATER_STEP)
+		for i in n:
+			var t := (float(i) + 0.5) * float(length) / float(n)
+			var size := Vector2(float(length) / float(n) * 1.5, across + 4.0)
+			var pos := Vector3(float(w[0]) + t, MIST_WATER_Y, float(w[1]) + across * 0.5)
+			if not along_x:
+				size = Vector2(size.y, size.x)
+				pos = Vector3(float(w[0]) + across * 0.5, MIST_WATER_Y, float(w[1]) + t)
+			_add_mist(pos, size, lamp.darkened(0.45), MIST_WATER_DENSITY)
+	var lights: Array = lay.get("street_lights", [])
+	for i in range(0, lights.size(), 2):
+		var c: Vector2i = lights[i]
+		_add_mist(Vector3(c.x + 0.5, MIST_LAMP_Y, c.y + 0.5), Vector2(MIST_LAMP_SIZE, MIST_LAMP_SIZE), lamp.darkened(0.3), MIST_LAMP_DENSITY)
+
+
+func _add_mist(pos: Vector3, size: Vector2, col: Color, density: float) -> void:
+	var m := MeshInstance3D.new()
+	m.name = "Mist"
+	var plane := PlaneMesh.new()
+	plane.size = size
+	m.mesh = plane
+	m.position = pos
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.material_override = MaterialLibrary.fog_card(col, density)
+	add_child(m)
+	fog_cards.append(m)
 
 
 # --- dressing (M1-3) ---------------------------------------------------------------
@@ -592,6 +685,7 @@ func _build_yard_flavour(yard: Rect2i) -> void:
 		light.position = Vector3(c.x, 5.0, c.y)
 		add_child(light)
 		work.append(light)
+		_add_shaft(self, light.position, light.light_color)
 	for i in work.size():
 		budget_lights.insert(i, work[i])
 	var number := Label3D.new()

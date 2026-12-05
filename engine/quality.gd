@@ -29,6 +29,7 @@ const PRESETS := {
 		"particles_scale": 0.5,
 		"light_shafts": "cards",  # "cards" = alpha quads; "volumetric"
 		"backdrop_layers": 2,
+		"fog_cards": 10,  # mist sheets per loaded zone (M1-5)
 		"crowd_scale": 0.6,
 	},
 	"pc": {
@@ -50,6 +51,7 @@ const PRESETS := {
 		"particles_scale": 1.0,
 		"light_shafts": "volumetric",
 		"backdrop_layers": 4,
+		"fog_cards": 28,
 		"crowd_scale": 1.0,
 	},
 }

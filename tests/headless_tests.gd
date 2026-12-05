@@ -50,6 +50,9 @@ func _init() -> void:
 		"test_actor_pick_player", "test_actor_pick_enemy", "test_action_fraction_monotonic",
 		"test_character_table_complete", "test_character_meets_actor_contract",
 		"test_view_never_writes_sim", "test_fallback_when_model_missing", "test_actor_view_poses_in_tree",
+		"test_shader_set_loads", "test_shader_params_are_uniforms", "test_wet_surfaces_shared",
+		"test_shader_fade_twins", "test_zone_view_wet_mist_and_shafts", "test_backdrop_under_the_map",
+		"test_reduced_motion_stops_shaders", "test_shader_effects_never_touch_budgets",
 	]
 	for t in tests:
 		_current = t
@@ -626,7 +629,7 @@ func test_restyle_shares_materials() -> void:
 	check(ma != null, "restyle sets a surface override")
 	check(ma == _first_override(b), "two buildings share one material")
 	check(ma == _first_override(d), "a dumpster shares the city material")
-	check(ma is StandardMaterial3D and ma.albedo_texture != null, "restyled material keeps the atlas")
+	check(MaterialLibrary.atlas_of(ma) != null, "restyled material keeps the atlas")
 	a.free()
 	b.free()
 	d.free()
@@ -1663,15 +1666,15 @@ func test_kit_building_fades_without_touching_shared_materials() -> void:
 	check(a_meshes[0].get_active_material(0) == shared_before, "both use the same shared kit material")
 	var rig := CameraRig.new()
 	rig._set_fade(a, true)
-	check(a_meshes[0].material_override != null and a_meshes[0].material_override.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "the faded building is transparent")
+	check(a_meshes[0].material_override != null and MaterialLibrary.is_faded(a_meshes[0].material_override), "the faded building is transparent")
 	check(b_meshes[0].material_override == null and b_meshes[0].get_active_material(0) == shared_before, "the other building keeps the shared material")
-	check(shared_before.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "the shared material itself never fades")
+	check(not MaterialLibrary.is_faded(shared_before), "the shared material itself never fades")
 	check(MaterialLibrary.faded(shared_before, CameraRig.FADED_ALPHA) == a_meshes[0].material_override, "one cached twin per source material")
 	var board: Array = a.get_meta("fade_materials")
-	check(not board.is_empty() and board[0].transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, "the sign board fades with it")
+	check(not board.is_empty() and MaterialLibrary.is_faded(board[0]), "the sign board fades with it")
 	rig._set_fade(a, false)
 	check(a_meshes[0].material_override == null and a_meshes[0].get_active_material(0) == shared_before, "restoring clears the override")
-	check(board[0].transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "and the board comes back")
+	check(not MaterialLibrary.is_faded(board[0]), "and the board comes back")
 	rig.free()
 	root.free()
 
@@ -1828,7 +1831,7 @@ func test_helix_style() -> void:
 	var b := _first_kit_material(white)
 	check(a != null and b != null and a != b, "a helix_white piece has its own material")
 	check(b == _first_kit_material(white2), "two helix pieces share theirs")
-	check(b is StandardMaterial3D and (b as StandardMaterial3D).albedo_color.is_equal_approx(Palette.KIT_HELIX), "the helix style is the white tint")
+	check(MaterialLibrary.tint_of(b).is_equal_approx(Palette.KIT_HELIX), "the helix style is the white tint")
 	root.free()
 
 
@@ -2204,3 +2207,233 @@ func test_actor_view_poses_in_tree() -> void:
 	v.apply({"logical": "idle", "mode": "loop", "t": 0.0, "speed": 1.0}, 2.0)
 	check(v.anim.current_animation_position < v.anim.get_animation(v.anim.assigned_animation).length, "a loop wraps")
 	v.queue_free()
+
+
+# --- shader set (M1-5) ---------------------------------------------------------------
+
+func _shader_source(name: String) -> String:
+	var text := FileAccess.get_file_as_string(MaterialLibrary.SHADER_DIR + name + ".gdshader")
+	var inc := RegEx.new()
+	inc.compile('#include "(res://[^"]+)"')
+	var out := text
+	var seen := {}
+	var queue: Array = [text]
+	while not queue.is_empty():
+		var src: String = queue.pop_back()
+		for m in inc.search_all(src):
+			var path := m.get_string(1)
+			if seen.has(path):
+				continue
+			seen[path] = true
+			var more := FileAccess.get_file_as_string(path)
+			out += "\n" + more
+			queue.append(more)
+	return out
+
+
+func _shader_materials() -> Array:
+	var out: Array = []
+	for name in MaterialLibrary.SURFACES:
+		out.append(MaterialLibrary.surface(name, Palette.LAMP_LIGHT))
+	out.append(MaterialLibrary.neon(Palette.CYAN, 2.2))
+	out.append(MaterialLibrary.grimy(Palette.CONTAINER_RUST, 0.7))
+	out.append(MaterialLibrary.fog_card(Palette.LAMP_LIGHT, 0.2))
+	out.append(MaterialLibrary.light_shaft(Palette.LAMP_LIGHT, "cards", 3.4))
+	out.append(MaterialLibrary.backdrop())
+	var kit := AssetTable.spawn("building.block_a")
+	out.append(_first_override(kit))
+	kit.free()
+	return out
+
+
+func test_shader_set_loads() -> void:
+	for name in MaterialLibrary.SHADERS:
+		var sh := MaterialLibrary.shader(name)
+		check(sh != null and sh.code.contains("shader_type spatial"), "shader %s loads" % name)
+		check(sh == MaterialLibrary.shader(name), "shader %s is loaded once" % name)
+		if name.ends_with("_fade"):
+			check(MaterialLibrary.SHADERS.has(name.trim_suffix("_fade")), "%s has its opaque twin" % name)
+			check(_shader_source(name).contains("#define FADE"), "%s writes alpha" % name)
+	check(MaterialLibrary.shader("no_such_shader") == null, "an unknown shader is null, not a crash")
+	check(MaterialLibrary.shader_material("fog_card", {"density": 0.5}).get_shader_parameter("density") == 0.5, "shader_material sets parameters")
+
+
+func test_shader_params_are_uniforms() -> void:
+	# The headless renderer compiles nothing, so a misspelt parameter would be
+	# silently ignored on a real GPU. Every name the library sets must be declared.
+	var seen := {}
+	for mat in _shader_materials():
+		check(mat is ShaderMaterial, "library material is a ShaderMaterial")
+		if not (mat is ShaderMaterial):
+			continue
+		var name := String(mat.get_meta("wg_shader", ""))
+		seen[name] = true
+		var src := _shader_source(name)
+		var keys: Array = mat.get_meta("wg_params", [])
+		check(not keys.is_empty(), "%s material sets parameters" % name)
+		for k in keys:
+			var re := RegEx.new()
+			re.compile("uniform\\s+\\w+\\s+%s\\b" % k)
+			check(re.search(src) != null, "%s declares uniform %s" % [name, k])
+	for name in MaterialLibrary.SHADERS:
+		if not name.ends_with("_fade"):
+			check(seen.has(name), "shader %s is used by a library builder" % name)
+	for name in MaterialLibrary.SURFACES:
+		check(Palette.BY_NAME.has(String(MaterialLibrary.SURFACES[name]["base"])), "surface %s names a palette colour" % name)
+	for mode in ["cards", "volumetric"]:
+		check(MaterialLibrary.SHAFT_STRENGTH.has(mode), "shaft strength for light_shafts = %s" % mode)
+	for id in QualityPresets.PRESETS:
+		check(MaterialLibrary.SHAFT_STRENGTH.has(String(QualityPresets.PRESETS[id]["light_shafts"])), "%s light_shafts mode is known" % id)
+
+
+func test_wet_surfaces_shared() -> void:
+	var a := MaterialLibrary.surface("street", Palette.MOOD_ROW_LAMP)
+	check(a == MaterialLibrary.surface("street", Palette.MOOD_ROW_LAMP), "one street material per lamp colour")
+	check(a != MaterialLibrary.surface("street", Palette.MOOD_ARCADE_LAMP), "another zone's lamp is another material")
+	check(a != MaterialLibrary.surface("water", Palette.MOOD_ROW_LAMP), "water is its own material")
+	check((a.get_shader_parameter("reflect_color") as Color).is_equal_approx(Palette.MOOD_ROW_LAMP), "puddles pick up the zone's lamp colour")
+	check(float(MaterialLibrary.surface("water", Palette.CYAN).get_shader_parameter("puddle_amount")) == 1.0, "water is all puddle")
+	check(float(a.get_shader_parameter("rough_wet")) < float(a.get_shader_parameter("rough_dry")), "puddles are smoother than dry road")
+	var dir: Vector2 = a.get_shader_parameter("streak_dir")
+	var away := Iso.screen_to_tile_dir(Vector2(0, -1))
+	check(dir.normalized().dot(away) > 0.99, "streaks run away from the camera")
+	check(MaterialLibrary.fog_card(Palette.CYAN, 0.2) == MaterialLibrary.fog_card(Palette.CYAN, 0.2), "mist sheets share a material")
+	check(MaterialLibrary.neon(Palette.CYAN, 2.2) != MaterialLibrary.neon(Palette.CYAN, 2.2), "sign lights are fresh copies (they fade)")
+
+
+func test_shader_fade_twins() -> void:
+	for mat in [MaterialLibrary.neon(Palette.MAGENTA, 2.2), MaterialLibrary.grimy(Palette.CONTAINER_TEAL, 0.7)]:
+		var base := String(mat.get_meta("wg_shader"))
+		check(not MaterialLibrary.is_faded(mat), "%s starts opaque" % base)
+		MaterialLibrary.set_fade(mat, true, 0.25)
+		check(MaterialLibrary.is_faded(mat) and mat.shader == MaterialLibrary.shader(base + "_fade"), "%s fades on its twin shader" % base)
+		check(is_equal_approx(float(mat.get_shader_parameter("fade_alpha")), 0.25), "%s takes the alpha" % base)
+		MaterialLibrary.set_fade(mat, true, 0.25)
+		check(mat.shader == MaterialLibrary.shader(base + "_fade"), "%s: fading twice is the same as once" % base)
+		MaterialLibrary.set_fade(mat, false, 0.25)
+		check(not MaterialLibrary.is_faded(mat) and mat.shader == MaterialLibrary.shader(base), "%s comes back opaque" % base)
+	var std := MaterialLibrary.unique("facade")
+	MaterialLibrary.set_fade(std, true, 0.25)
+	check(MaterialLibrary.is_faded(std) and is_equal_approx(std.albedo_color.a, 0.25), "standard materials still fade")
+	MaterialLibrary.set_fade(std, false, 0.25)
+	check(not MaterialLibrary.is_faded(std) and is_equal_approx(std.albedo_color.a, 1.0), "and come back")
+	# A shared kit material is never faded itself: the camera gets a cached twin.
+	var kit := AssetTable.spawn("building.block_a")
+	var shared := _first_override(kit)
+	var twin := MaterialLibrary.faded(shared, 0.25)
+	check(twin != shared and MaterialLibrary.is_faded(twin) and not MaterialLibrary.is_faded(shared), "the twin fades, the shared kit material does not")
+	check(MaterialLibrary.atlas_of(twin) == MaterialLibrary.atlas_of(shared) and MaterialLibrary.atlas_of(shared) != null, "the twin keeps the atlas")
+	check(float(shared.get_shader_parameter("grime_amount")) > 0.0, "city kit pieces are grimy")
+	kit.free()
+	var ground := MaterialLibrary.surface("street", Palette.CYAN)
+	MaterialLibrary.set_fade(ground, true, 0.25)
+	check(not MaterialLibrary.is_faded(ground), "a shader with no twin is left alone")
+
+
+func test_zone_view_wet_mist_and_shafts() -> void:
+	var r := Region.downtown()
+	var deck := QualityPresets.get_preset("deck")
+	var pc := QualityPresets.get_preset("pc")
+	for zone in r.zone_ids():
+		var zv := ZoneView.new()
+		zv.setup(r, zone, SEED)
+		while not zv.build_step(1000):
+			pass
+		var lay := r.layout(zone)
+		var want := MaterialLibrary.surface(String(ZoneView.ZONE_SURFACE.get(zone, "street")), zv.lamp_color())
+		var ground := zv.find_children("Ground*", "MeshInstance3D", false, false)
+		var all_wet := not ground.is_empty()
+		for g in ground:
+			all_wet = all_wet and g.material_override == want
+		check(all_wet, "%s: every ground plane is the zone's wet surface (%d)" % [zone, ground.size()])
+		for w in zv.find_children("Water*", "MeshInstance3D", false, false):
+			check(w.material_override == MaterialLibrary.surface("water", zv.lamp_color()), "%s: canal water uses the water surface" % zone)
+		var lamps: int = lay.get("street_lights", []).size()
+		var extra := 4 if zone == "the_stacks" else 0  # the yard's work lights
+		check(zv.shafts.size() == lamps + extra, "%s: one shaft per lamp (%d)" % [zone, zv.shafts.size()])
+		var water_cards := 0
+		for c in zv.fog_cards:
+			if is_equal_approx(c.position.y, ZoneView.MIST_WATER_Y):
+				water_cards += 1
+		check(zv.fog_cards.size() == water_cards + (lamps + 1) / 2, "%s: a mist sheet under every second lamp (%d)" % [zone, zv.fog_cards.size()])
+		if not lay.get("water", []).is_empty():
+			check(water_cards >= lay["water"].size() and is_equal_approx(zv.fog_cards[0].position.y, ZoneView.MIST_WATER_Y), "%s: canal mist comes first, so the cap keeps it" % zone)
+		zv.apply_quality(deck)
+		var shown := 0
+		for c in zv.fog_cards:
+			shown += 1 if c.visible else 0
+		check(shown == mini(int(deck["fog_cards"]), zv.fog_cards.size()), "%s: Deck caps mist sheets (%d shown)" % [zone, shown])
+		var s0: MeshInstance3D = zv.shafts[0]
+		var deck_mat := s0.material_override
+		check(deck_mat == MaterialLibrary.light_shaft(s0.get_meta("shaft_color"), "cards", float(s0.get_meta("shaft_height"))), "%s: Deck shafts are the cards kind" % zone)
+		check((s0.get_meta("shaft_color") as Color).is_equal_approx(zv.lamp_color()), "%s: shafts take the lamp colour" % zone)
+		zv.apply_quality(pc)
+		check(s0.material_override != deck_mat and float(s0.material_override.get_shader_parameter("strength")) < float(deck_mat.get_shader_parameter("strength")), "%s: PC shafts are fainter (volumetric fog does the work)" % zone)
+		zv.free()
+	check(int(deck["fog_cards"]) < int(pc["fog_cards"]), "Deck draws fewer mist sheets than PC")
+
+
+func test_backdrop_under_the_map() -> void:
+	var r := Region.downtown()
+	var rv := RegionView.new()
+	rv.setup(r)
+	var deep := rv.find_child("Backdrop", false, false) as MeshInstance3D
+	check(deep != null and deep.material_override == MaterialLibrary.backdrop(), "the region has one backdrop on the backdrop shader")
+	var plane := deep.mesh as PlaneMesh
+	var size := Vector2(r.size())
+	check(plane.size.x >= size.x + 2.0 * RegionView.BACKDROP_MARGIN and plane.size.y >= size.y + 2.0 * RegionView.BACKDROP_MARGIN, "it reaches well past every edge")
+	check(deep.position.y < ZoneView.WATER_Y and is_equal_approx(deep.position.x, size.x * 0.5), "it lies under the canal bed, centred on the map")
+	rv.free()
+	var w := make_world()
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(DistrictData.DOWNTOWN, w["combat"], w["story"], rig)
+	check(view.find_child("Backdrop", false, false) != null, "the slice street has the backdrop too")
+	view.apply_quality(QualityPresets.get_preset("pc"))
+	check(int(MaterialLibrary.backdrop().get_shader_parameter("layers")) == int(QualityPresets.PRESETS["pc"]["backdrop_layers"]), "PC draws its backdrop layers")
+	view.apply_quality(QualityPresets.get_preset("deck"))
+	check(int(MaterialLibrary.backdrop().get_shader_parameter("layers")) == int(QualityPresets.PRESETS["deck"]["backdrop_layers"]), "Deck draws fewer")
+	MaterialLibrary.set_backdrop_layers(99)
+	check(int(MaterialLibrary.backdrop().get_shader_parameter("layers")) == 4, "layers clamp to what the shader loops over")
+	MaterialLibrary.set_backdrop_layers(2)
+	view.free()
+	rig.free()
+
+
+func test_reduced_motion_stops_shaders() -> void:
+	MaterialLibrary.set_motion(false)
+	check(MaterialLibrary.motion == 0.0, "reduced motion zeroes the motion global")
+	MaterialLibrary.set_motion(true)
+	check(MaterialLibrary.motion == 1.0, "and normal motion restores it")
+	MaterialLibrary.set_wet(7.0)
+	check(MaterialLibrary.wet == 1.0, "wetness clamps to 1")
+	MaterialLibrary.set_wet(0.0)
+	check(MaterialLibrary.wet == 0.0, "and can be dry")
+	MaterialLibrary.set_wet(1.0)
+	check(_shader_source("wet_street").contains("global uniform float wg_wet"), "the street reads the wetness global")
+	# Every animated shader must scale its clock by the global, or the setting lies.
+	for name in MaterialLibrary.SHADERS:
+		var src := _shader_source(name)
+		if src.contains("TIME"):
+			check(src.contains("global uniform float wg_motion"), "%s animates, so it reads wg_motion" % name)
+
+
+func test_shader_effects_never_touch_budgets() -> void:
+	# Mist and shafts are not lights and not occluders: they may not enter the
+	# light budget or carry a collider the camera ray could hit.
+	var r := Region.downtown()
+	var zv := ZoneView.new()
+	zv.setup(r, "neon_arcade", SEED)
+	while not zv.build_step(1000):
+		pass
+	var pictures: Array = []
+	pictures.append_array(zv.fog_cards)
+	pictures.append_array(zv.shafts)
+	for n: MeshInstance3D in pictures:
+		check(n.get_child_count() == 0 and n.find_children("*", "CollisionShape3D", true, false).is_empty() and n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s is only a picture" % n.name)
+	for l in zv.budget_lights:
+		check(not pictures.has(l.get_parent()), "no light hangs off a mist sheet or a shaft")
+	var before := zv.budget_lights.size()
+	zv.apply_quality(QualityPresets.get_preset("deck"))
+	check(zv.budget_lights.size() == before, "applying quality never changes the light list")
+	zv.free()

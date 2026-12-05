@@ -2,7 +2,9 @@
 
 Brian's notes from playing checkpoint builds. Newest first. The Design run turns each note into a backlog item, then marks it `-> BACKLOG`.
 
-## 2026-12-04 (in chat, before CP1)
+## 2026-12-04 (in chat, before CP1) -> BACKLOG (M1-13 combat part, spec `docs/specs/M1-13.md`; M2-11 hints)
+
+Design run 2026-12-05 settled the open points: Story / Normal / Hard change damage taken (0.6 / 1.0 / 1.4), how many enemies attack at once (1 / 2 / 3) and telegraph length (+25% / 0 / -15%); enemy health, rewards and the map never change. Health steps cap at +200% (300 HP). Both live in the settings file and the pause menu. The bot runs two seeds on every level. Hints (M2-11) only point at what evidence in hand already supports.
 
 - Difficulty setting: Story, Normal and Hard.
 - A separate option to raise Clay's health, independent of difficulty.

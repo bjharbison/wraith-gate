@@ -17,7 +17,10 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              quality.gd (QualityPresets: Deck and PC as data, apply), settings_store.gd
              (autoload Settings, class SettingsStore: user://settings.json, not the save)
 assets/      asset_table.gd (role -> file; the only place with asset paths)
-             materials/material_library.gd (the only place that makes materials)
+             materials/material_library.gd (the only place that makes materials or names a
+             shader uniform; SURFACES, STYLES, set_fade / is_faded / atlas_of / tint_of)
+             materials/shaders/ (M1-5: wet_street, grime, neon_sign, fog_card, light_shaft,
+             backdrop, the *_fade twins and noise.gdshaderinc; design: docs/SHADERS.md)
              primitives/primitive_kit.gd (code-built stand-ins, the actor contract, shared
              overlays: ring, telegraph, health bar, key light)
              characters/character_kit.gd (CharacterKit: a role's KayKit body from
@@ -63,11 +66,15 @@ Signals flow one way, simulation to presentation: `impact`, `player_hurt`, `play
 - **The view streams.** `RegionView` keeps a `ZoneView` for every zone within `LOAD_MARGIN` of Clay (kept until `UNLOAD_MARGIN`), built a few items per frame, each with its own light budget. The simulation never asks what is loaded.
 - **Far zones are simulated less, by a rule from simulation state only** (`Region.active_zones`; enemies in M1-8).
 
+## Shaders (M1-5)
+
+Full reference in `docs/SHADERS.md`. Ground and water are one shader (`wet_street`) with per-zone data; outdoor kit pieces and containers get triplanar dirt (`grime`); sign boards hum and stutter (`neon_sign`); mist sheets, lamp shafts and the city-depth backdrop are flat meshes on their own shaders. No textures and no screen-space reads, so the Deck preset and the cloud's Compatibility fallback draw the same thing. Reduced motion is one shader global (`wg_motion`). The rest of the game treats a material as opaque and asks `MaterialLibrary` to fade it.
+
 ## Determinism
 
 - `Story.generate(seed)` seeds `Story.rng` from `seed::story::v<GENERATION_VERSION>`, rolls the truth, then `CombatSystem.spawn_roster(Story.rng, ...)` consumes the same stream in fixed order. Same seed, same world.
 - `City` has its own stream (`seed::city`).
-- Presentation uses no RNG: window lights and narrative template choice come from `hash()`, and shake is sin/cos.
+- Presentation uses no RNG: window lights and narrative template choice come from `hash()`, and shake is sin/cos. Shader noise is a hash of world position and `TIME`, inside the GPU; nothing reads it back.
 - Enemy repath times are staggered by spawn index, not by RNG.
 
 ## Combat model
@@ -96,7 +103,6 @@ Load order: regenerate the seeded world, then overlay the save. The defeated led
 Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact vocabulary are in `docs/story/BIBLE.md`; the cast roster as data is `story/data/cast.json`.
 
 ```
-assets/      materials/                shaders                                                 M1-5
 engine/      interior.gd, world_spaces.gd, interior_view.gd   rooms as their own grids      M1-9
              fx/                       fx_pool.gd, fx_library.gd, weather.gd                   M1-7
 story/       beat_sheet.gd, case_generator.gd, case_validator.gd, canon_case.json              M2-1, M2-3

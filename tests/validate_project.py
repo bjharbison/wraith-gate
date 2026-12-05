@@ -9,6 +9,8 @@
 - story roster (story/data/cast.json) is complete and matches docs/story/BIBLE.md
 - every backlog item marked as specced has its spec file
 - every shop sign name is in the bible
+- shaders (M1-5): only under assets/materials/shaders, each listed in MaterialLibrary.SHADERS,
+  includes resolve, globals are declared in project.godot, nothing reads the screen or depth
 """
 import json
 import re
@@ -203,6 +205,42 @@ for p in asset_sources:
             errors.append(f"{rel}:{n}: asset path outside assets/asset_table.gd")
         if MATERIAL_NEW.search(line):
             errors.append(f"{rel}:{n}: material or shader made outside assets/materials/")
+# Shader set (M1-5).
+SHADER_DIR = MATERIALS_DIR / "shaders"
+lib_text = (MATERIALS_DIR / "material_library.gd").read_text(encoding="utf-8")
+m = re.search(r"^const SHADERS := \[(.*?)\]", lib_text, re.M | re.S)
+listed = re.findall(r'"(\w+)"', m.group(1)) if m else []
+if not listed:
+    errors.append("material_library.gd: SHADERS list not found")
+project_text = (ROOT / "project.godot").read_text(encoding="utf-8")
+gm = re.search(r"^\[shader_globals\]\n(.*?)(?=^\[|\Z)", project_text, re.M | re.S)
+declared_globals = set(re.findall(r"^(\w+)=\{", gm.group(1), re.M)) if gm else set()
+for name in listed:
+    if not (SHADER_DIR / f"{name}.gdshader").exists():
+        errors.append(f"MaterialLibrary.SHADERS: {name}.gdshader is missing")
+for p in list(ROOT.rglob("*.gdshader")) + list(ROOT.rglob("*.gdshaderinc")):
+    if ".godot" in p.parts:
+        continue
+    rel = p.relative_to(ROOT)
+    if p.parent != SHADER_DIR:
+        errors.append(f"{rel}: shaders live in assets/materials/shaders/")
+        continue
+    if p.suffix == ".gdshader" and p.stem not in listed:
+        errors.append(f"{rel}: not listed in MaterialLibrary.SHADERS")
+    text = p.read_text(encoding="utf-8")
+    for inc in re.findall(r'#include "res://([^"]+)"', text):
+        if not (ROOT / inc).exists():
+            errors.append(f"{rel}: unresolved include {inc}")
+    for inc in re.findall(r'#include "(?!res://)([^"]+)"', text):
+        errors.append(f"{rel}: include {inc} must be a res:// path")
+    for g in re.findall(r"^global uniform \w+ (\w+)", text, re.M):
+        if g not in declared_globals:
+            errors.append(f"{rel}: global uniform {g} is not declared under [shader_globals] in project.godot")
+    # Deck rule: no screen-space reads (they force an extra full-screen copy and differ per renderer).
+    for hint in ("hint_screen_texture", "hint_depth_texture", "hint_normal_roughness_texture"):
+        if hint in text:
+            errors.append(f"{rel}: {hint} is not allowed (Deck preset has no screen-space passes)")
+
 if TABLE.exists():
     licenses = (ROOT / "assets/LICENSES.md").read_text(encoding="utf-8")
     table_text = TABLE.read_text(encoding="utf-8")

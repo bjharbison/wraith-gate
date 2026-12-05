@@ -9,6 +9,8 @@ extends Node3D
 signal zones_changed(loaded: Array)
 
 const BUILD_ITEMS_PER_FRAME := 10
+const BACKDROP_MARGIN := 64.0  # tiles of lower city drawn beyond the region's edge
+const BACKDROP_Y := -1.6  # below the canal bed
 
 var region: Region
 var zones := {}  # zone id -> ZoneView
@@ -20,6 +22,7 @@ var seed := ""  # presentation only: shop names and clutter (ZoneView)
 func setup(p_region: Region, p_seed := "") -> void:
 	region = p_region
 	seed = p_seed
+	add_child(make_backdrop(Vector2(region.size())))
 	for id in region.gate_ids():
 		var cells: Rect2i = region.gate(id)["cells"]
 		var root := Node3D.new()
@@ -32,6 +35,20 @@ func setup(p_region: Region, p_seed := "") -> void:
 			PrimitiveKit.box(Vector3(0, y, 0), Vector3(size.x, 0.12, size.z), MaterialLibrary.emissive(Palette.RED.darkened(0.2), 1.0), root)
 		gate_views[id] = root
 	_sync_gates()
+
+
+## The city below the city (M1-5): one plane under the whole map and well past
+## its edge, drawn by the backdrop shader. size is the map size in tiles.
+static func make_backdrop(size: Vector2) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.name = "Backdrop"
+	var plane := PlaneMesh.new()
+	plane.size = size + Vector2.ONE * BACKDROP_MARGIN * 2.0
+	m.mesh = plane
+	m.position = Vector3(size.x * 0.5, BACKDROP_Y, size.y * 0.5)
+	m.material_override = MaterialLibrary.backdrop()
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
 
 
 ## Loaded zone ids (built or still building), region data order.

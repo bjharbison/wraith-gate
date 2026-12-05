@@ -174,7 +174,7 @@ static func _facade(parent: Node3D, b: Array, idx: int, lights: Array) -> Static
 
 	if sign_key != "":
 		var col: Color = Palette.SIGNS[sign_key]
-		var sign_mat := MaterialLibrary.emissive(col, 3.0)
+		var sign_mat := MaterialLibrary.neon(col, 3.0)
 		fade.append(sign_mat)
 		PrimitiveKit.box(Vector3(w * 0.5 - 0.5, -height * 0.5 + 1.7, d * 0.5 + 0.12), Vector3(0.24, 1.3, 0.14), sign_mat, body)
 		PrimitiveKit.box(Vector3(-w * 0.1, -height * 0.5 + 0.95, d * 0.5 + 0.06), Vector3(w * 0.5, 0.12, 0.06), sign_mat, body)
@@ -299,8 +299,8 @@ static func sign_board(text: String, col: Color, width: float, tall := 0.0) -> N
 	var lines := text.split("\n")
 	var board_h := tall if tall > 0.0 else 0.62
 	# A dark board and a bright rim, so the name reads instead of drowning in glow.
-	var back := MaterialLibrary.emissive(col.darkened(0.82), 0.6)
-	var edge := MaterialLibrary.emissive(col, 2.2)
+	var back := MaterialLibrary.neon(col.darkened(0.82), 0.6)
+	var edge := MaterialLibrary.neon(col, 2.2)
 	PrimitiveKit.box(Vector3.ZERO, Vector3(width, board_h, 0.1), back, root)
 	PrimitiveKit.box(Vector3(0, board_h * 0.5, 0.02), Vector3(width + 0.08, 0.05, 0.12), edge, root)
 	PrimitiveKit.box(Vector3(0, -board_h * 0.5, 0.02), Vector3(width + 0.08, 0.05, 0.12), edge, root)
@@ -447,7 +447,7 @@ static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
 	for i in levels:
 		var hsh := absi(hash("c:%d:%d" % [key, i]))
 		var col := Palette.get_color(CONTAINER_COLORS[hsh % CONTAINER_COLORS.size()]).lightened(0.12)
-		var mat := MaterialLibrary.solid(col, 0.7)
+		var mat := MaterialLibrary.grimy(col, 0.7)
 		fade.append(mat)
 		var cy := -height * 0.5 + step * (i + 0.5)
 		var inset := 0.0 if i == 0 else 0.04 * float((hsh / 7) % 3)  # the bottom box fills the row
