@@ -71,6 +71,24 @@ const HITSTOP_MAX := 6  # 0.1 s cap so no input window is lost
 
 const LEVEL_XP := [0, 100, 250, 450, 700, 1000]
 
+## Difficulty (M1-13): how hard the fight presses, never the world. Enemy hp,
+## enemy damage numbers, rewards, rosters and positions are the same on every
+## level. damage_taken_mult multiplies any other source and the product is
+## clamped once, in CombatSystem._hurt_player. hints is read by M2-11.
+const DIFFICULTY_ORDER := ["story", "normal", "hard"]  # menu order
+const DIFFICULTY_LABELS := {"story": "Story", "normal": "Normal", "hard": "Hard"}
+const DIFFICULTY_DEFAULT := "normal"
+const DIFFICULTY := {
+	"story": {"damage_taken_mult": 0.6, "attack_tokens": 1, "windup_mult": 1.25, "hints": true},
+	"normal": {"damage_taken_mult": 1.0, "attack_tokens": 2, "windup_mult": 1.0, "hints": false},
+	"hard": {"damage_taken_mult": 1.4, "attack_tokens": 3, "windup_mult": 0.85, "hints": false},
+}
+const WINDUP_FLOOR := 12  # frames; no difficulty makes a telegraph shorter than this
+
+## Clay's health option, independent of difficulty: +50% max hp per step.
+const HEALTH_STEP := 0.5
+const HEALTH_STEPS_MAX := 4  # 100, 150, 200, 250, 300
+
 
 static func level_for_xp(xp: int) -> int:
 	var lvl := 1
@@ -78,3 +96,28 @@ static func level_for_xp(xp: int) -> int:
 		if xp >= LEVEL_XP[i]:
 			lvl = i + 1
 	return lvl
+
+
+static func is_difficulty(id: String) -> bool:
+	return DIFFICULTY.has(id)
+
+
+## Unknown id -> the default row.
+static func difficulty(id: String) -> Dictionary:
+	return DIFFICULTY.get(id, DIFFICULTY[DIFFICULTY_DEFAULT])
+
+
+## Next level in menu order; wraps. An unknown id starts from the default.
+static func cycle_difficulty(id: String, dir: int) -> String:
+	var i := DIFFICULTY_ORDER.find(id if is_difficulty(id) else DIFFICULTY_DEFAULT)
+	return DIFFICULTY_ORDER[posmod(i + dir, DIFFICULTY_ORDER.size())]
+
+
+static func max_hp_for(health_steps: int) -> float:
+	return float(PLAYER["max_hp"]) * (1.0 + HEALTH_STEP * clampi(health_steps, 0, HEALTH_STEPS_MAX))
+
+
+## The role's telegraph on a level, never under WINDUP_FLOOR (or the base, if shorter).
+static func windup_for(role: String, difficulty_id: String) -> int:
+	var base: int = ROLES[role]["windup"]
+	return maxi(mini(base, WINDUP_FLOOR), roundi(base * float(difficulty(difficulty_id)["windup_mult"])))

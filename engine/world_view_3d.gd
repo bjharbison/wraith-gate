@@ -122,7 +122,7 @@ func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0
 	var showing: bool = e["state"] == "windup" or (e["state"] == "attack" and R["kind"] == "melee")
 	tele.visible = showing
 	if showing:
-		var progress := 1.0 if e["state"] == "attack" else float(e["state_frame"]) / float(R["windup"])
+		var progress := 1.0 if e["state"] == "attack" else float(e["state_frame"]) / float(CombatSystem.windup_frames_of(e))
 		var mat: StandardMaterial3D = tele.material_override
 		mat.albedo_color.a = 0.12 + 0.55 * progress
 		var dir: Vector2 = e["attack_dir"]

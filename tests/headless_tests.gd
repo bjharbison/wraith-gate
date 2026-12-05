@@ -53,6 +53,11 @@ func _init() -> void:
 		"test_shader_set_loads", "test_shader_params_are_uniforms", "test_wet_surfaces_shared",
 		"test_shader_fade_twins", "test_zone_view_wet_mist_and_shafts", "test_backdrop_under_the_map",
 		"test_reduced_motion_stops_shaders", "test_shader_effects_never_touch_budgets",
+		"test_difficulty_data_shape", "test_windup_scales_with_floor", "test_difficulty_scales_damage",
+		"test_attack_tokens_per_difficulty", "test_windup_in_progress_keeps_frames",
+		"test_health_steps_keep_fraction", "test_save_keeps_hp_fraction", "test_settings_difficulty_roundtrip",
+		"test_pause_menu_difficulty_rows", "test_hud_hp_bar_width", "test_view_reads_windup_frames",
+		"test_bot_finishes_each_difficulty", "test_replay_carries_tuning", "test_tuning_never_changes_the_world",
 	]
 	for t in tests:
 		_current = t
@@ -1068,8 +1073,9 @@ func test_settings_roundtrip() -> void:
 
 
 func test_pause_menu_navigation() -> void:
-	check(PauseMenu.next_index(0, -1, 5) == 4, "up from the top wraps")
-	check(PauseMenu.next_index(4, 1, 5) == 0, "down from the bottom wraps")
+	check(PauseMenu.next_index(0, -1, 7) == 6, "up from the top wraps")
+	check(PauseMenu.next_index(6, 1, 7) == 0, "down from the bottom wraps")
+	check(PauseMenu.ITEMS.size() == 7, "seven rows (difficulty and health above quality)")
 	check(PauseMenu.item_label("quality", {"quality": "pc"}).contains("PC"), "quality label names PC")
 	var auto_label: String = QualityPresets.LABELS[QualityPresets.detect_default()]
 	check(PauseMenu.item_label("quality", {"quality": ""}).contains(auto_label), "auto shows the detected preset")
@@ -1080,7 +1086,8 @@ func test_pause_menu_navigation() -> void:
 	m.setting_changed.connect(func(k, v): got.append([k, v]))
 	m.resume_requested.connect(func(): got.append(["resume"]))
 	m.open({"quality": "deck", "reduced_motion": false})
-	m.handle_action("down")
+	for i in 3:
+		m.handle_action("down")
 	m.handle_action("right")
 	check(got.size() == 1 and got[0] == ["quality", "pc"], "right on quality asks for the next preset")
 	m.handle_action("down")
@@ -1097,16 +1104,20 @@ func test_pause_menu_fits_1280x800() -> void:
 	var room_h := 800.0 - 2.0 * PauseMenu.MARGIN
 	var widest := 0.0
 	for item in PauseMenu.ITEMS:
-		for st in [{"quality": "deck", "reduced_motion": false}, {"quality": "pc", "reduced_motion": true}]:
+		for st in [{"quality": "deck", "reduced_motion": false, "difficulty": "story", "health_steps": 0},
+				{"quality": "pc", "reduced_motion": true, "difficulty": "normal", "health_steps": 4},
+				{"difficulty": "hard", "health_steps": 2}]:
 			var text := "> " + PauseMenu.item_label(item, st)
 			widest = maxf(widest, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.ROW_SIZE).x)
 	check(widest < room_w, "widest row fits (%d of %d)" % [widest, room_w])
 	for pad in [false, true]:
 		var fw := font.get_string_size(PauseMenu.footer_text(pad), HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.FOOTER_SIZE).x
 		check(fw < room_w, "footer fits (pad=%s)" % pad)
+	var nw := font.get_string_size(PauseMenu.NOTE, HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.FOOTER_SIZE).x
+	check(nw < room_w, "the note fits (%d of %d)" % [nw, room_w])
 	check(PauseMenu.footer_text(true).contains("Back") and PauseMenu.footer_text(false).contains("R"), "footer names the load button")
 	var h := font.get_height(PauseMenu.TITLE_SIZE) + PauseMenu.ITEMS.size() * (font.get_height(PauseMenu.ROW_SIZE) + PauseMenu.ROW_GAP) \
-		+ font.get_height(PauseMenu.FOOTER_SIZE) + 2.0 * PauseMenu.SECTION_GAP
+		+ 2.0 * (font.get_height(PauseMenu.FOOTER_SIZE) + PauseMenu.ROW_GAP) + 2.0 * PauseMenu.SECTION_GAP
 	check(h < room_h, "menu height fits (%d of %d)" % [h, room_h])
 
 
@@ -2446,3 +2457,325 @@ func test_shader_effects_never_touch_budgets() -> void:
 	zv.apply_quality(QualityPresets.get_preset("deck"))
 	check(zv.budget_lights.size() == before, "applying quality never changes the light list")
 	zv.free()
+
+
+# --- difficulty and Clay's health (M1-13) -------------------------------------------
+
+func test_difficulty_data_shape() -> void:
+	var ids: Array = CombatData.DIFFICULTY.keys()
+	ids.sort()
+	var order: Array = CombatData.DIFFICULTY_ORDER.duplicate()
+	order.sort()
+	var labels: Array = CombatData.DIFFICULTY_LABELS.keys()
+	labels.sort()
+	check(ids == ["hard", "normal", "story"] and order == ids and labels == ids, "the three tables hold the same three ids")
+	check(CombatData.DIFFICULTY_ORDER == ["story", "normal", "hard"], "menu order is story, normal, hard")
+	check(CombatData.is_difficulty(CombatData.DIFFICULTY_DEFAULT) and CombatData.DIFFICULTY_DEFAULT == "normal", "default is normal")
+	for id in CombatData.DIFFICULTY:
+		var row: Dictionary = CombatData.DIFFICULTY[id]
+		var keys: Array = row.keys()
+		keys.sort()
+		check(keys == ["attack_tokens", "damage_taken_mult", "hints", "windup_mult"], "%s has exactly the four keys (%s)" % [id, keys])
+		check(row["damage_taken_mult"] >= CombatData.DAMAGE_TAKEN_MULT_MIN and row["damage_taken_mult"] <= CombatData.DAMAGE_TAKEN_MULT_MAX, "%s damage mult inside the clamp" % id)
+		check(int(row["attack_tokens"]) >= 1, "%s allows at least one attacker" % id)
+	var n: Dictionary = CombatData.DIFFICULTY["normal"]
+	check(n["damage_taken_mult"] == 1.0 and n["attack_tokens"] == CombatData.ATTACK_TOKENS and n["windup_mult"] == 1.0, "normal is the untuned game")
+	check(CombatData.difficulty("nope") == n, "unknown id reads the normal row")
+	check(CombatData.is_difficulty("hard") and not CombatData.is_difficulty("brutal"), "is_difficulty")
+	check(CombatData.cycle_difficulty("hard", 1) == "story" and CombatData.cycle_difficulty("story", -1) == "hard", "cycle wraps both ways")
+	check(CombatData.cycle_difficulty("normal", 1) == "hard" and CombatData.cycle_difficulty("nope", 1) == "hard", "cycle steps, unknown starts from the default")
+	var hps: Array = []
+	for st in 5:
+		hps.append(CombatData.max_hp_for(st))
+	check(hps == [100.0, 150.0, 200.0, 250.0, 300.0], "max hp per step (%s)" % [hps])
+	check(CombatData.max_hp_for(-1) == 100.0 and CombatData.max_hp_for(9) == 300.0, "steps clamp")
+
+
+func test_windup_scales_with_floor() -> void:
+	for role in CombatData.ROLES:
+		var s := CombatData.windup_for(role, "story")
+		var nm := CombatData.windup_for(role, "normal")
+		var h := CombatData.windup_for(role, "hard")
+		check(s > nm and nm > h and h >= CombatData.WINDUP_FLOOR, "%s windup %d > %d > %d >= floor" % [role, s, nm, h])
+		check(nm == int(CombatData.ROLES[role]["windup"]), "%s normal windup is the role's number" % role)
+	check(CombatData.windup_for("bruiser", "story") == 45 and CombatData.windup_for("bruiser", "hard") == 31, "bruiser 45 / 36 / 31")
+	check(CombatData.windup_for("swarm", "story") == 23 and CombatData.windup_for("swarm", "hard") == 15, "swarm 23 / 18 / 15")
+
+
+func test_difficulty_scales_damage() -> void:
+	var losses: Array = []
+	for id in ["story", "normal", "hard"]:
+		var w := make_world()
+		var c: CombatSystem = w["combat"]
+		c.set_tuning(id, 0)
+		var hp0: float = c.player["hp"]
+		c._hurt_player(20.0)
+		losses.append(snappedf(hp0 - c.player["hp"], 0.001))
+		if id == "hard":
+			c.player["hp"] = 100.0
+			c.player["iframes"] = 0
+			c.player["damage_taken_mult"] = 2.0
+			c._hurt_player(20.0)
+			check(is_equal_approx(100.0 - c.player["hp"], 40.0), "hard x 2.0 clamps to 2.0 (lost %s)" % (100.0 - c.player["hp"]))
+		if id == "story":
+			c.player["hp"] = 100.0
+			c.player["damage_taken_mult"] = 0.25
+			c._hurt_player(20.0)
+			check(is_equal_approx(100.0 - c.player["hp"], 5.0), "story x 0.25 clamps to 0.25 (lost %s)" % (100.0 - c.player["hp"]))
+		w["story"].free()
+	check(losses == [12.0, 20.0, 28.0], "20 damage costs 12 / 20 / 28 (%s)" % [losses])
+
+
+func test_attack_tokens_per_difficulty() -> void:
+	for id in CombatData.DIFFICULTY_ORDER:
+		var w := make_world()
+		var c: CombatSystem = w["combat"]
+		c.set_tuning(id, 0)
+		c.player["pos"] = Vector2(14.5, 12.5)
+		var ring := [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1), Vector2(0.7, 0.7)]
+		var i := 0
+		for e in c.enemies:
+			if e["role"] == "drifter" or i >= ring.size():
+				e["alive"] = false
+				continue
+			e["pos"] = c.player["pos"] + ring[i] * 0.9
+			e["aggro"] = true
+			c._set_state(e, "pursue")
+			e["state_frame"] = CombatData.MIN_DWELL
+			i += 1
+		c.player["hp"] = 100000.0
+		c.player["max_hp"] = 100000.0
+		var worst := 0
+		for f in 300:
+			c.step({})
+			worst = maxi(worst, c.tokens_in_use())
+		var cap: int = CombatData.DIFFICULTY[id]["attack_tokens"]
+		check(c.attack_tokens() == cap, "%s reports %d tokens" % [id, cap])
+		check(worst <= cap, "%s: never more than %d committed attackers (saw %d)" % [id, cap, worst])
+		if id == "hard":
+			check(worst == 3, "hard reaches three attackers (saw %d)" % worst)
+		w["story"].free()
+
+
+func test_windup_in_progress_keeps_frames() -> void:
+	var w := duel("bruiser", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	c.player["hp"] = 100000.0
+	c.player["max_hp"] = 100000.0
+	check(e.has("windup_frames"), "a spawned enemy carries windup_frames")
+	e["aggro"] = true
+	c._set_state(e, "pursue")
+	e["state_frame"] = CombatData.MIN_DWELL
+	var guard := 0
+	while e["state"] != "windup" and guard < 200:
+		c.step({})
+		guard += 1
+	check(e["state"] == "windup" and e["windup_frames"] == 36, "normal windup is 36 frames (%s)" % e.get("windup_frames"))
+	c.set_tuning("hard", 0)
+	var n := 0
+	while e["state"] == "windup" and n < 200:
+		c.step({})
+		n += 1
+	check(e["state"] == "attack" and n == 36, "a running windup keeps the frames it started with (%d)" % n)
+	guard = 0
+	while e["state"] != "windup" and guard < 400:
+		c.step({})
+		guard += 1
+	check(e["state"] == "windup" and e["windup_frames"] == 31, "the next windup is hard's 31 (%s)" % e.get("windup_frames"))
+	w["story"].free()
+
+
+func test_health_steps_keep_fraction() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	c.player["hp"] = 50.0
+	c.set_tuning("normal", 2)
+	check(c.player["max_hp"] == 200.0 and is_equal_approx(c.player["hp"], 100.0), "+100%% keeps half (%s of %s)" % [c.player["hp"], c.player["max_hp"]])
+	c.set_tuning("normal", 0)
+	check(c.player["max_hp"] == 100.0 and is_equal_approx(c.player["hp"], 50.0), "back to standard keeps half")
+	c.player["hp"] = 0.4
+	c.set_tuning("normal", 4)
+	c.set_tuning("normal", 0)
+	check(c.player["hp"] >= 1.0, "a change never leaves Clay under 1 hp (%s)" % c.player["hp"])
+	c.player["hp"] = 0.0
+	c.set_tuning("normal", 3)
+	check(c.player["hp"] == 0.0, "a dead Clay stays down through a change")
+	c.set_tuning("story", 3)
+	c.setup(w["grid"], Vector2(14.5, 12.5))
+	check(c.player["max_hp"] == 250.0 and c.player["hp"] == 250.0, "setup starts at the tuned max (%s)" % c.player["max_hp"])
+	check(c.difficulty == "story" and c.health_steps == 3, "setup keeps the tuning")
+	c.set_tuning("brutal", 9)
+	check(c.difficulty == CombatData.DIFFICULTY_DEFAULT and c.health_steps == CombatData.HEALTH_STEPS_MAX, "unknown id -> default, steps clamp")
+	var lone := CombatSystem.new()
+	lone.set_tuning("hard", 1)
+	check(lone.player.is_empty() and lone.difficulty == "hard", "tuning before setup only stores")
+	w["story"].free()
+
+
+func test_save_keeps_hp_fraction() -> void:
+	var a := make_world()
+	var ca: CombatSystem = a["combat"]
+	ca.set_tuning("normal", 4)
+	ca.player["hp"] = 150.0
+	var data := ca.to_save()
+	check(is_equal_approx(float(data["player"]["hp_frac"]), 0.5), "the save carries the fraction")
+	var b := make_world()
+	var cb: CombatSystem = b["combat"]
+	cb.apply_save(data)
+	check(is_equal_approx(cb.player["hp"], 50.0), "loaded at standard health: 50 of 100 (%s)" % cb.player["hp"])
+	var old := data.duplicate(true)
+	old["player"].erase("hp_frac")
+	old["player"]["hp"] = 70.0
+	var c := make_world()
+	c["combat"].apply_save(old)
+	check(is_equal_approx(c["combat"].player["hp"], 70.0), "a save without hp_frac loads by absolute hp")
+	var text := JSON.stringify(data)
+	check(not text.contains("difficulty") and not text.contains("health_steps"), "the save holds no tuning")
+	for x in [a, b, c]:
+		x["story"].free()
+
+
+func test_settings_difficulty_roundtrip() -> void:
+	var path := "user://test_settings.json"
+	_remove(path)
+	var s := SettingsStore.new()
+	s.path = path
+	s.load_settings()
+	check(s.get_value("difficulty") == "normal" and s.get_value("health_steps") == 0, "defaults normal / 0")
+	s.set_value("difficulty", "hard")
+	s.set_value("health_steps", 3)
+	var s2 := SettingsStore.new()
+	s2.path = path
+	s2.load_settings()
+	check(s2.get_value("difficulty") == "hard" and s2.get_value("health_steps") == 3, "both survive a new store")
+	s2.set_value("difficulty", "brutal")
+	check(s2.get_value("difficulty") == "hard", "unknown difficulty ignored")
+	s2.set_value("health_steps", 9)
+	check(s2.get_value("health_steps") == 4, "9 clamps to 4")
+	s2.set_value("health_steps", 3.0)
+	check(typeof(s2.get_value("health_steps")) == TYPE_INT and s2.get_value("health_steps") == 3, "3.0 reads back as int 3")
+	s2.set_value("health_steps", 2.5)
+	check(s2.get_value("health_steps") == 3, "a fractional step is ignored")
+	var s3 := SettingsStore.new()
+	s3.path = path
+	s3.load_settings()
+	check(typeof(s3.get_value("health_steps")) == TYPE_INT and s3.get_value("health_steps") == 3, "JSON float comes back an int")
+	_remove(path)
+	s.free()
+	s2.free()
+	s3.free()
+
+
+func test_pause_menu_difficulty_rows() -> void:
+	for id in CombatData.DIFFICULTY_ORDER:
+		check(PauseMenu.item_label("difficulty", {"difficulty": id}).contains(CombatData.DIFFICULTY_LABELS[id]), "difficulty label names %s" % id)
+	check(PauseMenu.item_label("health", {"health_steps": 1}).contains("+50%"), "health label shows +50%")
+	check(PauseMenu.health_label(0) == "Standard" and PauseMenu.health_label(2) == "+100%", "health_label")
+	var m := PauseMenu.new()
+	var got := []
+	m.setting_changed.connect(func(k, v): got.append([k, v]))
+	m.open({"difficulty": "normal", "health_steps": 0, "quality": "deck", "reduced_motion": false})
+	m.handle_action("down")
+	m.handle_action("right")
+	check(got.size() == 1 and got[0] == ["difficulty", "hard"], "right on difficulty asks for hard (%s)" % [got])
+	m.handle_action("down")
+	m.handle_action("right")
+	check(got.size() == 2 and got[1] == ["health_steps", 1], "right on health asks for step 1 (%s)" % [got])
+	m.free()
+	var m2 := PauseMenu.new()
+	var got2 := []
+	m2.setting_changed.connect(func(k, v): got2.append([k, v]))
+	m2.open({"difficulty": "normal", "health_steps": 0})
+	m2.handle_action("down")
+	m2.handle_action("down")
+	m2.handle_action("left")
+	check(got2.size() == 1 and got2[0] == ["health_steps", 4], "left from Standard wraps to +200%% (%s)" % [got2])
+	m2.free()
+
+
+func test_hud_hp_bar_width() -> void:
+	check(is_equal_approx(Hud.hp_bar_width(100.0), 260.0), "260 px at 100 hp")
+	check(is_equal_approx(Hud.hp_bar_width(300.0), 390.0), "390 px at 300 hp")
+	var last := 0.0
+	var mono := true
+	for st in 5:
+		var wv := Hud.hp_bar_width(CombatData.max_hp_for(st))
+		mono = mono and wv > last
+		last = wv
+	check(mono, "bar grows with every step")
+
+
+func test_view_reads_windup_frames() -> void:
+	var wclip := ActorView.clip_for("char.bruiser", "windup")
+	var hit := ActorView.hit_fraction(wclip)
+	var inside := true
+	for f in 46:
+		var e := _enemy_dict("bruiser", "windup", f)
+		e["windup_frames"] = 45
+		var t: float = ActorView.pick_enemy(e)["t"]
+		inside = inside and t >= 0.0 and t <= 1.0
+		if f == 45:
+			check(_near(t, hit), "a 45-frame windup ends on the hit pose (%s vs %s)" % [t, hit])
+		if f == 36:
+			check(t < hit, "frame 36 of 45 is not yet the hit pose")
+	check(inside, "t stays in 0..1 for a long windup")
+	check(CombatSystem.windup_frames_of({"role": "sniper"}) == 45 and CombatSystem.windup_frames_of({"role": "sniper", "windup_frames": 38}) == 38, "windup_frames_of falls back to the role")
+
+
+func test_bot_finishes_each_difficulty() -> void:
+	for id in CombatData.DIFFICULTY_ORDER:
+		for seed in [SEED, "BOT-3"]:
+			var r := BotRunner.run_headless(seed, {"difficulty": id})
+			print("  BOT difficulty=%s %s" % [id, _bot_line(r)])
+			check(r["result"] == "done", "bot finishes %s on %s (%s)" % [seed, id, _bot_line(r)])
+			check(r["difficulty"] == id and r["replay"]["difficulty"] == id, "result names the level")
+	# The plain sweep rarely takes a hit; a clear-all run does, so the level must show in its state.
+	var hashes := {}
+	for id in ["story", "hard"]:
+		var r := BotRunner.run_headless(SEED, {"difficulty": id, "clear_all": true})
+		print("  BOT clear difficulty=%s %s" % [id, _bot_line(r)])
+		check(r["result"] == "done", "clear-all bot finishes on %s (%s)" % [id, r["result"]])
+		hashes[id] = r["state_hash"]
+	check(hashes["story"] != hashes["hard"], "the level reaches the simulation through the runner")
+
+
+func test_replay_carries_tuning() -> void:
+	var rec := BotRunner.run_headless(SEED, {"difficulty": "hard", "health_steps": 2})
+	var rep: Dictionary = rec["replay"]
+	check(rep.get("difficulty") == "hard" and int(rep.get("health_steps", -1)) == 2, "replay header carries both (%s, %s)" % [rep.get("difficulty"), rep.get("health_steps")])
+	var back := BotRunner.run_headless("ignored", {"replay": rep})
+	check(back["result"] == "done" and back["state_hash"] == rec["state_hash"], "the replay reproduces a hard run (%s)" % back["result"])
+	check(back["difficulty"] == "hard" and back["health_steps"] == 2, "the replay's tuning wins over options")
+	var bare := rep.duplicate()
+	bare.erase("difficulty")
+	bare.erase("health_steps")
+	var plain := BotRunner.run_headless("ignored", {"replay": bare})
+	check(plain["result"] != "" and plain["difficulty"] == "normal" and plain["health_steps"] == 0, "a replay without the keys plays as normal / 0 (%s)" % plain["result"])
+
+
+func _tuned_world(id: String, steps: int) -> Dictionary:
+	var grid := WorldGrid.new()
+	grid.build(DistrictData.DOWNTOWN)
+	var story := StoryDirector.new()
+	story.generate(SEED, DistrictData.DOWNTOWN)
+	var combat := CombatSystem.new()
+	combat.set_tuning(id, steps)
+	combat.setup(grid, Iso.cell_center(DistrictData.DOWNTOWN["player_spawn"]))
+	combat.spawn_roster(story.rng, DistrictData.DOWNTOWN["enemy_candidates"])
+	var enemies: Array = []
+	for e in combat.enemies:
+		enemies.append([e["id"], e["role"], e["home"], e["hp"]])
+	var ev: Array = []
+	for e in story.evidence:
+		ev.append([e["id"], e["cell"]])
+	story.free()
+	return {"enemies": enemies, "evidence": ev}
+
+
+func test_tuning_never_changes_the_world() -> void:
+	var base := _tuned_world("normal", 0)
+	for t in [["story", 0], ["hard", 0], ["normal", 4], ["story", 4]]:
+		var w := _tuned_world(t[0], t[1])
+		check(w["enemies"] == base["enemies"], "%s / %d: same enemies, homes and hp" % t)
+		check(w["evidence"] == base["evidence"], "%s / %d: same evidence cells" % t)

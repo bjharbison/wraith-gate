@@ -70,6 +70,9 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	var story := StoryDirector.new()
 	story.generate(seed, district, gen)
 	var combat := CombatSystem.new()
+	# Tuning is an input: the replay's header, else the options, else normal / 0. Never Settings.
+	var tune: Dictionary = replay if not replay.is_empty() else o
+	combat.set_tuning(String(tune.get("difficulty", CombatData.DIFFICULTY_DEFAULT)), int(tune.get("health_steps", 0)))
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
 	combat.spawn_roster(story.rng, district["enemy_candidates"])
 	var src
@@ -177,6 +180,8 @@ func result() -> Dictionary:
 		"evidence_total": story.evidence.size(),
 		"defeated": combat.defeated.size(),
 		"state_hash": h,
+		"difficulty": combat.difficulty,
+		"health_steps": combat.health_steps,
 		"replay": {
 			"replay_version": ReplayCodec.REPLAY_VERSION,
 			"seed": seed_text,
@@ -185,6 +190,8 @@ func result() -> Dictionary:
 			"deaths": deaths,
 			"result": _final,
 			"state_hash": h,
+			"difficulty": combat.difficulty,
+			"health_steps": combat.health_steps,
 			"inputs": ReplayCodec.encode(_inputs),
 		},
 	}

@@ -4,7 +4,8 @@ extends Node
 ## case file, and survive New Game. Autoload name: Settings.
 
 const SETTINGS_VERSION := 1
-const DEFAULTS := {"quality": "", "reduced_motion": false, "text_scale": 1.0}
+const DEFAULTS := {"quality": "", "reduced_motion": false, "text_scale": 1.0,
+	"difficulty": "normal", "health_steps": 0}
 const TEXT_SCALE_MIN := 0.8
 const TEXT_SCALE_MAX := 1.5
 
@@ -88,4 +89,11 @@ static func _validated(key: String, value):
 		"text_scale":
 			if value is float or value is int:
 				return clampf(float(value), TEXT_SCALE_MIN, TEXT_SCALE_MAX)
+		"difficulty":
+			if value is String and CombatData.is_difficulty(value):
+				return value
+		"health_steps":
+			# JSON reads numbers back as floats; only whole numbers are steps.
+			if value is int or (value is float and value == floorf(value)):
+				return clampi(int(value), 0, CombatData.HEALTH_STEPS_MAX)
 	return null

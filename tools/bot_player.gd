@@ -143,7 +143,7 @@ func _survive(threat: Dictionary) -> Dictionary:
 			continue
 		var R: Dictionary = CombatData.ROLES[e["role"]]
 		if R["kind"] == "melee" and e["pos"].distance_to(p["pos"]) < float(R["range"]) + 1.0 \
-				and e["state_frame"] > int(R["windup"]) / 2 and p["dash_cd"] == 0:
+				and e["state_frame"] > CombatSystem.windup_frames_of(e) / 2 and p["dash_cd"] == 0:
 			input["dash"] = true
 			return input
 	if p["weapon"] != "pulse":

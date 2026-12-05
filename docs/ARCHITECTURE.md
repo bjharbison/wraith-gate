@@ -15,7 +15,8 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              and seeks it to the frame counter, M1-6)
              input_setup.gd, palette.gd (named colours, get_color), save_system.gd
              quality.gd (QualityPresets: Deck and PC as data, apply), settings_store.gd
-             (autoload Settings, class SettingsStore: user://settings.json, not the save)
+             (autoload Settings, class SettingsStore: user://settings.json, not the save;
+             quality, reduced motion, text size, difficulty, health steps)
 assets/      asset_table.gd (role -> file; the only place with asset paths)
              materials/material_library.gd (the only place that makes materials or names a
              shader uniform; SURFACES, STYLES, set_fade / is_faded / atlas_of / tint_of)
@@ -81,10 +82,11 @@ Full reference in `docs/SHADERS.md`. Ground and water are one shader (`wet_stree
 
 - Player verbs (Pulse Gun, Plasma Katana) and enemy archetypes are frame data in `CombatData`: startup / active / recovery, cooldowns, costs, ranges.
 - Enemy state machine: `idle -> pursue -> windup -> attack -> recover`, plus `stagger` and `return` (leash). Aggro needs radius AND line of sight; the passive Drifter only reacts once struck.
-- At most `ATTACK_TOKENS` (2) enemies commit to an attack at once.
+- At most `attack_tokens()` enemies commit to an attack at once: 1 / 2 / 3 on Story / Normal / Hard (`ATTACK_TOKENS` 2 is the Normal default).
+- **Difficulty and Clay's health (M1-13)** are data in `CombatData.DIFFICULTY` and `HEALTH_STEP` / `HEALTH_STEPS_MAX`: damage taken 0.6 / 1.0 / 1.4, attack tokens, telegraph length x1.25 / 1.0 / 0.85 (floor 12 frames), max HP 100 to 300 in +50% steps. They enter the simulation only through `CombatSystem.set_tuning` (main.gd on start, on change, never the autoload), survive `setup()`, take effect on the next tick (a running windup keeps its frames, a held token is kept), keep Clay's HP fraction, and never touch enemy HP, enemy damage, rewards, rosters or positions. They live in the settings file and replay headers, never the save (the save carries `hp_frac`).
 - Each katana swing hits each target once (per-action hit list). Hit-stop is capped at 6 frames.
 - Dash grants i-frames; enemy shots pass through a dashing Clay.
-- `damage_taken_mult` is clamped to [0.25, 2.0] wherever it is applied.
+- `damage_taken_mult` times the difficulty's multiplier is clamped to [0.25, 2.0] once, in `_hurt_player`.
 
 ## Saves
 

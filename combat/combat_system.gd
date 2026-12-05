@@ -20,16 +20,52 @@ var defeated: Array = []  # ledger of enemy ids, never cleared
 var hitstop := 0
 var frame := 0
 var _next_projectile := 0
+## Tuning (M1-13). Inputs like the stick: set only through set_tuning, kept
+## across setup(), never saved.
+var difficulty := CombatData.DIFFICULTY_DEFAULT
+var health_steps := 0
 
 
 func setup(world_grid: WorldGrid, spawn: Vector2) -> void:
 	grid = world_grid
 	player = new_player(spawn)
+	player["max_hp"] = CombatData.max_hp_for(health_steps)
+	player["hp"] = player["max_hp"]
 	enemies.clear()
 	projectiles.clear()
 	defeated.clear()
 	hitstop = 0
 	frame = 0
+
+
+## The one way difficulty and the health option enter the simulation. Takes
+## effect on the next step(). Unknown id -> default; steps clamp. A max-hp change
+## keeps Clay's hp fraction (never below 1 unless he is already down).
+func set_tuning(p_difficulty: String, p_health_steps: int) -> void:
+	difficulty = p_difficulty if CombatData.is_difficulty(p_difficulty) else CombatData.DIFFICULTY_DEFAULT
+	health_steps = clampi(p_health_steps, 0, CombatData.HEALTH_STEPS_MAX)
+	if player.is_empty():
+		return
+	var new_max := CombatData.max_hp_for(health_steps)
+	if is_equal_approx(new_max, float(player["max_hp"])):
+		return
+	var frac: float = player["hp"] / player["max_hp"]
+	player["max_hp"] = new_max
+	if player["hp"] <= 0.0:
+		player["hp"] = 0.0
+	else:
+		player["hp"] = clampf(frac * new_max, 1.0, new_max)
+
+
+func attack_tokens() -> int:
+	return int(CombatData.difficulty(difficulty)["attack_tokens"])
+
+
+## The telegraph an enemy started with; the role's number if none was set.
+static func windup_frames_of(e: Dictionary) -> int:
+	if e.has("windup_frames"):
+		return int(e["windup_frames"])
+	return int(CombatData.ROLES.get(e.get("role", ""), {}).get("windup", 1))
 
 
 static func new_player(spawn: Vector2) -> Dictionary:
@@ -67,6 +103,7 @@ func spawn_roster(rng: RandomNumberGenerator, candidates: Array) -> void:
 			"path": [], "repath_at": (i * 4) % CombatData.REPATH_FRAMES,
 			"has_token": false, "attack_dir": Vector2(0, 1),
 			"hit_this_attack": false, "leash": 0, "stagger_frames": 0, "flash": 0,
+			"windup_frames": R["windup"],
 		})
 
 
@@ -228,7 +265,7 @@ func _step_enemy(e: Dictionary) -> void:
 			var ang: float = e["attack_dir"].angle_to(to_p)
 			e["attack_dir"] = e["attack_dir"].rotated(clampf(ang, -max_turn, max_turn))
 			e["facing"] = e["attack_dir"]
-			if e["state_frame"] >= R["windup"]:
+			if e["state_frame"] >= windup_frames_of(e):
 				_set_state(e, "attack")
 				e["hit_this_attack"] = false
 				if R["kind"] == "ranged":
@@ -271,6 +308,7 @@ func _pursue(e: Dictionary, R: Dictionary, to_p: Vector2, dist: float, los: bool
 	if in_range and e["state_frame"] >= CombatData.MIN_DWELL and _take_token(e):
 		e["attack_dir"] = to_p.normalized()
 		e["facing"] = e["attack_dir"]
+		e["windup_frames"] = CombatData.windup_for(e["role"], difficulty)
 		_set_state(e, "windup")
 		return
 	var dir := Vector2.ZERO
@@ -336,7 +374,7 @@ func _set_state(e: Dictionary, s: String) -> void:
 func _take_token(e: Dictionary) -> bool:
 	if e["has_token"]:
 		return true
-	if tokens_in_use() >= CombatData.ATTACK_TOKENS:
+	if tokens_in_use() >= attack_tokens():
 		return false
 	e["has_token"] = true
 	return true
@@ -393,7 +431,9 @@ func _hurt_player(amount: float) -> bool:
 	var p := player
 	if p["iframes"] > 0 or p["hp"] <= 0.0:
 		return false
-	var mult := clampf(p["damage_taken_mult"], CombatData.DAMAGE_TAKEN_MULT_MIN, CombatData.DAMAGE_TAKEN_MULT_MAX)
+	# The only place the difficulty multiplier applies; one clamp on the product.
+	var mult := clampf(float(p["damage_taken_mult"]) * float(CombatData.difficulty(difficulty)["damage_taken_mult"]),
+		CombatData.DAMAGE_TAKEN_MULT_MIN, CombatData.DAMAGE_TAKEN_MULT_MAX)
 	var dealt := amount * mult
 	p["hp"] = maxf(0.0, p["hp"] - dealt)
 	p["flash"] = 8
@@ -448,7 +488,7 @@ func to_save() -> Dictionary:
 	return {
 		"player": {
 			"pos": [p["pos"].x, p["pos"].y], "facing": [p["facing"].x, p["facing"].y],
-			"hp": p["hp"], "stamina": p["stamina"], "xp": p["xp"], "credits": p["credits"],
+			"hp": p["hp"], "hp_frac": p["hp"] / p["max_hp"], "stamina": p["stamina"], "xp": p["xp"], "credits": p["credits"],
 			"weapon": p["weapon"], "damage_taken_mult": p["damage_taken_mult"],
 		},
 		"defeated": defeated.duplicate(),
@@ -463,7 +503,10 @@ func apply_save(data: Dictionary) -> void:
 		var pos := _vec(sp.get("pos", null), player["pos"])
 		player["pos"] = pos if grid.is_walkable_point(pos) else player["pos"]
 		player["facing"] = _vec(sp.get("facing", null), Vector2(0, 1))
-		player["hp"] = clampf(float(sp.get("hp", player["max_hp"])), 1.0, player["max_hp"])
+		if sp.has("hp_frac"):  # keeps the fraction across a different health step
+			player["hp"] = maxf(1.0, clampf(float(sp["hp_frac"]), 0.0, 1.0) * player["max_hp"])
+		else:
+			player["hp"] = clampf(float(sp.get("hp", player["max_hp"])), 1.0, player["max_hp"])
 		player["stamina"] = clampf(float(sp.get("stamina", player["max_stamina"])), 0.0, player["max_stamina"])
 		player["xp"] = int(sp.get("xp", 0))
 		player["credits"] = int(sp.get("credits", 0))

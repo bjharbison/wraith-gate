@@ -114,7 +114,7 @@ static func pick_enemy(e: Dictionary) -> Dictionary:
 			return _pick("stagger", "seek", f / maxf(1.0, float(e["stagger_frames"])))
 		"windup":
 			var hw := hit_fraction(clip_for(char_role, "windup"))
-			return _pick("windup", "seek", hw * f / maxf(1.0, float(R.get("windup", 1))))
+			return _pick("windup", "seek", hw * f / maxf(1.0, float(CombatSystem.windup_frames_of(e))))
 		"attack":
 			var ha := hit_fraction(clip_for(char_role, "attack"))
 			return _pick("attack", "seek", ha + (1.0 - ha) * ENEMY_ACTIVE_SPAN * f / maxf(1.0, float(R.get("active", 1))))

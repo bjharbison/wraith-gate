@@ -1,12 +1,13 @@
 class_name PauseMenu
 extends Control
-## The pause screen doubles as the settings menu: one centred column, five
+## The pause screen doubles as the settings menu: one centred column, seven
 ## rows, no nesting. Driven by Godot's built-in ui_* actions (D-pad, left stick,
 ## A, B by default). Holds no settings itself: it emits setting_changed and the
 ## orchestrator stores and applies the value. M4-2 extends this menu.
 
-const ITEMS := ["resume", "quality", "reduced_motion", "load", "quit"]
-const VALUE_ITEMS := ["quality", "reduced_motion"]
+const ITEMS := ["resume", "difficulty", "health", "quality", "reduced_motion", "load", "quit"]
+const VALUE_ITEMS := ["difficulty", "health", "quality", "reduced_motion"]
+const NOTE := "Difficulty and health change the fight, never the case."
 
 ## Layout is authored for 1280x800 (Steam Deck), like the HUD.
 const MARGIN := 24.0
@@ -27,6 +28,7 @@ var _settings := {}
 var _rows: Array[Label] = []
 var _markers: Array[Label] = []
 var _footer: Label
+var _note: Label
 var _pad := false
 
 
@@ -34,10 +36,21 @@ static func next_index(index: int, dir: int, count: int) -> int:
 	return posmod(index + dir, count)
 
 
+static func health_label(steps: int) -> String:
+	return "Standard" if steps <= 0 else "+%d%%" % (steps * int(CombatData.HEALTH_STEP * 100.0))
+
+
 static func item_label(item: String, settings: Dictionary) -> String:
 	match item:
 		"resume":
 			return "Resume"
+		"difficulty":
+			var d := String(settings.get("difficulty", CombatData.DIFFICULTY_DEFAULT))
+			if not CombatData.is_difficulty(d):
+				d = CombatData.DIFFICULTY_DEFAULT
+			return "Difficulty   < %s >" % CombatData.DIFFICULTY_LABELS[d]
+		"health":
+			return "Clay's health   < %s >" % health_label(int(settings.get("health_steps", 0)))
 		"quality":
 			var id := String(settings.get("quality", ""))
 			if not QualityPresets.is_valid(id):
@@ -90,6 +103,8 @@ func _init() -> void:
 	_spacer(col)
 	_footer = _label(col, "", FOOTER_SIZE, Color("#7f8aa8"))
 	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_note = _label(col, NOTE, FOOTER_SIZE, Color("#7f8aa8"))
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func open(settings: Dictionary) -> void:
@@ -141,7 +156,15 @@ func handle_action(action: String) -> void:
 
 func _change(item: String, dir: int) -> void:
 	var value
-	if item == "quality":
+	if item == "difficulty":
+		value = CombatData.cycle_difficulty(String(_settings.get("difficulty", CombatData.DIFFICULTY_DEFAULT)), dir)
+	elif item == "health":
+		# The row is "health"; the setting key is health_steps. Wraps over 0..max.
+		value = posmod(int(_settings.get("health_steps", 0)) + dir, CombatData.HEALTH_STEPS_MAX + 1)
+		_settings["health_steps"] = value
+		setting_changed.emit("health_steps", value)
+		return
+	elif item == "quality":
 		var id := String(_settings.get("quality", ""))
 		value = QualityPresets.cycle(id if QualityPresets.is_valid(id) else QualityPresets.detect_default(), dir)
 	else:

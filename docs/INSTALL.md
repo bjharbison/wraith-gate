@@ -52,6 +52,8 @@ The game is laid out for the Deck's 1280x800 screen and scales up on larger disp
 
 Quality (Deck or PC) and reduced motion are changed in the pause menu (Start / Esc); the D-pad chooses a row and left/right changes it. The game picks Deck on a Steam Deck or a 1280x800 screen and PC otherwise until you choose. The choice is kept in `settings.json` next to the save; delete it to go back to automatic.
 
+Difficulty (Story, Normal, Hard) and Clay's health (Standard up to +200%) are in the same pause menu and can be changed at any time; they change the fight, never the case or the save.
+
 ## Saves
 
 One save file, written safely (a temporary file renamed into place):

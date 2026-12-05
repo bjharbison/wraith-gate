@@ -27,6 +27,9 @@ extends Node3D
 ##   --bot-ticks=N        tick limit; --bot-clear also hunts every hostile enemy
 ##   --quality=deck|pc    quality preset for this run only (not saved); default is the
 ##                        stored setting, or auto-detect. --fixture=pause opens the menu.
+##   --difficulty=story|normal|hard  difficulty for this run only (not saved); default
+##                        is the stored setting. Recorded in replay headers.
+##   --health=N           Clay's health steps for this run only (0..4, +50% each)
 
 const DEFAULT_SEED := "HELIX-ALPHA-2049"
 const DT := 1.0 / 60.0
@@ -111,6 +114,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	Story.generate(seed, district, version)
 	City.setup(seed)
 	combat = CombatSystem.new()
+	combat.set_tuning(active_difficulty(), active_health_steps())  # before setup: Clay starts at the tuned max
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
 	combat.spawn_roster(Story.rng, district["enemy_candidates"])
 	combat.impact.connect(func(s): rig.shake(s))
@@ -211,7 +215,8 @@ func _enter_zone(announce: bool) -> void:
 ## --bot / --replay. Headless: a private world, one line, exit code. With a
 ## window: a runner drives the live world so a person can watch.
 func _start_bot() -> void:
-	var opts := {"clear_all": _args.has("bot-clear"), "generation_version": Story.generation_version}
+	var opts := {"clear_all": _args.has("bot-clear"), "generation_version": Story.generation_version,
+		"difficulty": active_difficulty(), "health_steps": active_health_steps()}
 	if _args.has("bot-ticks"):
 		opts["max_ticks"] = int(_args["bot-ticks"])
 	var replay := {}
@@ -223,7 +228,11 @@ func _start_bot() -> void:
 				get_tree().quit(5)
 			return
 		opts["replay"] = replay
+		# A replay's tuning is part of its inputs: the header wins over settings and flags.
+		opts["difficulty"] = String(replay.get("difficulty", CombatData.DIFFICULTY_DEFAULT))
+		opts["health_steps"] = int(replay.get("health_steps", 0))
 		new_game(String(replay.get("seed", seed_text)), int(replay.get("generation_version", StoryDirector.GENERATION_VERSION_STABLE)))
+		combat.set_tuning(opts["difficulty"], opts["health_steps"])
 	if DisplayServer.get_name() == "headless":
 		var res := BotRunner.run_headless(seed_text, opts)
 		print(_bot_line(res))
@@ -255,8 +264,11 @@ static func bot_exit_code(result: String) -> int:
 
 
 static func _bot_line(r: Dictionary) -> String:
-	return "BOT seed=%s result=%s ticks=%d deaths=%d evidence=%d/%d defeated=%d hash=%d" % [r["seed"],
+	var line := "BOT seed=%s result=%s ticks=%d deaths=%d evidence=%d/%d defeated=%d hash=%d" % [r["seed"],
 		r["result"], r["ticks"], r["deaths"], r["collected"], r["evidence_total"], r["defeated"], r["state_hash"]]
+	if String(r.get("difficulty", CombatData.DIFFICULTY_DEFAULT)) != CombatData.DIFFICULTY_DEFAULT:
+		line += " difficulty=" + String(r["difficulty"])
+	return line
 
 
 func _process(delta: float) -> void:
@@ -342,12 +354,36 @@ func _set_paused(on: bool) -> void:
 		pause_menu.close()
 
 
-## What the menu shows: the stored settings, with a --quality override on top.
+## What the menu shows: the stored settings, with one-run overrides on top.
 func _menu_settings() -> Dictionary:
 	var shown: Dictionary = Settings.values.duplicate()
 	if _args.has("quality"):
 		shown["quality"] = active_quality()
+	shown["difficulty"] = active_difficulty()
+	shown["health_steps"] = active_health_steps()
 	return shown
+
+
+## --difficulty=ID for this run only, else the stored setting.
+func active_difficulty() -> String:
+	var forced := String(_args.get("difficulty", ""))
+	if CombatData.is_difficulty(forced):
+		return forced
+	var stored := String(Settings.get_value("difficulty"))
+	return stored if CombatData.is_difficulty(stored) else CombatData.DIFFICULTY_DEFAULT
+
+
+## --health=N for this run only, else the stored setting. Clamped 0..HEALTH_STEPS_MAX.
+func active_health_steps() -> int:
+	var forced := String(_args.get("health", ""))
+	if forced.is_valid_int():
+		return clampi(forced.to_int(), 0, CombatData.HEALTH_STEPS_MAX)
+	return clampi(int(Settings.get_value("health_steps")), 0, CombatData.HEALTH_STEPS_MAX)
+
+
+## The simulation never reads Settings: difficulty and health enter here.
+func _apply_tuning() -> void:
+	combat.set_tuning(active_difficulty(), active_health_steps())
 
 
 ## --quality=ID for this run only, else the stored choice, else auto-detect.
@@ -369,9 +405,16 @@ func _apply_quality() -> void:
 func _on_setting_changed(key: String, value) -> void:
 	if key == "quality":
 		_args.erase("quality")  # a menu choice replaces the one-run override
+	elif key == "difficulty":
+		_args.erase("difficulty")
+	elif key == "health_steps":
+		_args.erase("health")
 	Settings.set_value(key, value)
 	if key == "quality":
 		_apply_quality()
+	elif key == "difficulty" or key == "health_steps":
+		if _bot == null:  # a watched bot run must match its header
+			_apply_tuning()
 	elif key == "reduced_motion":
 		rig.reduced_motion = bool(Settings.get_value("reduced_motion"))
 		MaterialLibrary.set_motion(not rig.reduced_motion)
@@ -458,6 +501,7 @@ func _apply_fixture(name: String) -> void:
 					var to_p: Vector2 = (combat.player["pos"] - e["pos"]).normalized()
 					e["aggro"] = true
 					e["state"] = "windup"
+					e["windup_frames"] = int(CombatData.ROLES["bruiser"]["windup"])
 					e["state_frame"] = int(CombatData.ROLES["bruiser"]["windup"] * 0.75)
 					e["attack_dir"] = to_p
 					e["facing"] = to_p

@@ -11,6 +11,7 @@
 - every shop sign name is in the bible
 - shaders (M1-5): only under assets/materials/shaders, each listed in MaterialLibrary.SHADERS,
   includes resolve, globals are declared in project.godot, nothing reads the screen or depth
+- difficulty (M1-13): combat_system.gd never reads CombatData.ATTACK_TOKENS (the per-level number wins)
 """
 import json
 import re
@@ -303,6 +304,14 @@ if region_path.exists() and cast_path.exists():
         for mark in re.findall(r'^\t\t"(\w+)": \{"name": "', zf.read_text(encoding="utf-8"), re.M):
             if f"`{mark}`" not in bible_text:
                 errors.append(f"{zf.name}: landmark {mark} is not in docs/story/BIBLE.md (names go into the bible first)")
+
+# Difficulty (M1-13): the attack-token cap comes from the level, so the simulation
+# may not read the default constant directly.
+cs_path = ROOT / "combat/combat_system.gd"
+if cs_path.exists():
+    for n, line in enumerate(cs_path.read_text(encoding="utf-8").splitlines(), 1):
+        if "CombatData.ATTACK_TOKENS" in line.split("#")[0]:
+            errors.append(f"combat/combat_system.gd:{n}: reads CombatData.ATTACK_TOKENS; use attack_tokens() (difficulty)")
 
 # Sign names (M1-3): every board name in sign_names.gd is in the bible's "Signs" list.
 signs_path = ROOT / "engine/zones/sign_names.gd"
