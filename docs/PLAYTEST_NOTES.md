@@ -2,6 +2,17 @@
 
 Brian's notes from playing checkpoint builds. Newest first. The Design run turns each note into a backlog item, then marks it `-> BACKLOG`.
 
+## 2026-12-05 (Steam Deck, playtest build from main 171074d) -> partly done in chat; rest -> BACKLOG (M1-14, M1-15, M1-16)
+
+First play on the Deck: the build installed and ran. What Brian said, and what happened to each point:
+
+- **Clay is too slow; speed him up at least 25%.** Done in chat: `CombatData.PLAYER["speed"]` 5.0 -> 6.25 tiles/s. Enemy speeds unchanged.
+- **Add a run button with a stamina meter, up to 60% faster.** -> M1-14. The Design run decides the button (LT and Left Ctrl are free; Shift and A are dash), whether sprint drains the same stamina as dash and the katana or its own meter, and how sprint mixes with combat.
+- **Seeing through buildings is good, but they did not turn see-through soon enough.** Done in chat: the camera used one ray to Clay's middle, so a building faded only once it already covered him. It now aims rays at his head, feet and both sides (1.1 m wide), plus one at where he will be in 0.35 s. M1-12 (fading for enemies) still stands.
+- **Pickups when enemies die, but not every time.** -> M1-15. Brian does not know which resources the game needs; that is the Design run's call. Today only health matters (stamina refills on its own, credits are earned but nothing spends them yet), so health should be most of it.
+- **Characters look okay; shadows and lighting are liked a lot.** Keep.
+- **Buildings look very boring, and there are not many textures.** -> M1-16. The blocks read as plain boxes with neon stripes.
+
 ## 2026-12-04 (in chat, before CP1) -> BACKLOG (M1-13 combat part, spec `docs/specs/M1-13.md`; M2-11 hints)
 
 Design run 2026-12-05 settled the open points: Story / Normal / Hard change damage taken (0.6 / 1.0 / 1.4), how many enemies attack at once (1 / 2 / 3) and telegraph length (+25% / 0 / -15%); enemy health, rewards and the map never change. Health steps cap at +200% (300 HP). Both live in the settings file and the pause menu. The bot runs two seeds on every level. Hints (M2-11) only point at what evidence in hand already supports.

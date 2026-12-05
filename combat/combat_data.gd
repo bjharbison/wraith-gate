@@ -9,7 +9,7 @@ const PLAYER := {
 	"max_hp": 100.0,
 	"max_stamina": 100.0,
 	"stamina_regen": 25.0,  # per second
-	"speed": 5.0,  # tiles per second
+	"speed": 6.25,  # tiles per second (playtest 2026-12-05: +25%)
 	"radius": 0.3,
 	"action_move_factor": 0.4,  # movement while an action plays
 }

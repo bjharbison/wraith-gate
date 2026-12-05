@@ -9,6 +9,17 @@ const ZOOM_MIN := 10.0
 const ZOOM_MAX := 26.0
 const OCCLUDER_LAYER := 2
 const FADED_ALPHA := 0.22
+## Points the occlusion rays aim at, as (right, up) offsets in metres along the
+## camera's own axes from Clay's feet: middle, head, feet, both shoulders a bit
+## wide. A building fades as soon as it hides any of them, so it is already
+## see-through when he steps behind it (playtest 2026-12-05).
+const OCCLUSION_PROBES := [
+	Vector2(0.0, 0.9), Vector2(0.0, 2.0), Vector2(0.0, 0.15),
+	Vector2(-1.1, 0.9), Vector2(1.1, 0.9),
+]
+## Seconds of Clay's movement to look ahead with one more ray, so a building he
+## is walking toward fades before he reaches it.
+const OCCLUSION_LEAD := 0.35
 
 var target: Node3D
 var camera: Camera3D
@@ -21,6 +32,8 @@ var _shake_time := 0.0
 var _shake_dur := 0.0
 var _shake_amp := 0.0
 var _faded := {}  # StaticBody3D -> true
+var _last_target_pos := Vector3.ZERO
+var _target_vel := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -77,18 +90,31 @@ func _update_occlusion() -> void:
 	if target == null or not is_inside_tree():
 		return
 	var space := get_world_3d().direct_space_state
-	var to := target.global_position + Vector3(0.0, 0.9, 0.0)
-	var from := to + camera.global_transform.basis.z * 60.0
+	var base := target.global_position
+	var dt := get_process_delta_time()
+	if dt > 0.0:
+		var v := (base - _last_target_pos) / dt
+		_target_vel = Vector3.ZERO if v.length() > 40.0 else v  # a teleport or load is not movement
+	_last_target_pos = base
+	var right := camera.global_transform.basis.x
+	var back := camera.global_transform.basis.z * 60.0
+	var aims: Array[Vector3] = []
+	for o in OCCLUSION_PROBES:
+		aims.append(base + right * o.x + Vector3.UP * o.y)
+	var flat_vel := Vector3(_target_vel.x, 0.0, _target_vel.z)
+	if flat_vel.length() > 0.5:
+		aims.append(base + flat_vel * OCCLUSION_LEAD + Vector3.UP * 0.9)
 	var hits := {}
-	var exclude: Array[RID] = []
-	for i in 4:
-		var q := PhysicsRayQueryParameters3D.create(from, to, OCCLUDER_LAYER)
-		q.exclude = exclude
-		var r := space.intersect_ray(q)
-		if r.is_empty():
-			break
-		hits[r["collider"]] = true
-		exclude.append(r["rid"])
+	for to in aims:
+		var exclude: Array[RID] = []
+		for i in 4:
+			var q := PhysicsRayQueryParameters3D.create(to + back, to, OCCLUDER_LAYER)
+			q.exclude = exclude
+			var r := space.intersect_ray(q)
+			if r.is_empty():
+				break
+			hits[r["collider"]] = true
+			exclude.append(r["rid"])
 	for body in _faded.keys():
 		if not is_instance_valid(body):
 			_faded.erase(body)  # its zone was streamed out while faded

@@ -2013,7 +2013,7 @@ func test_actor_pick_player() -> void:
 	var p := CombatSystem.new_player(Vector2(5, 5))
 	var pk := ActorView.pick_player(p)
 	check(pk["logical"] == "idle" and pk["mode"] == "loop", "standing still picks idle loop (%s)" % pk)
-	pk = ActorView.pick_player(p, 5.0)
+	pk = ActorView.pick_player(p, float(CombatData.PLAYER["speed"]))
 	check(pk["logical"] == "move" and pk["mode"] == "loop" and _near(pk["speed"], 1.0), "running at full speed picks move at 1.0 (%s)" % pk)
 	pk = ActorView.pick_player(p, 20.0)
 	check(_near(pk["speed"], 1.5), "move speed clamps at 1.5")

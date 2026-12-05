@@ -214,3 +214,9 @@ One entry per scheduled run, appended at the bottom. Format:
 - Screenshots (looked at): `docs/screenshots/m1-13-pause.png` (Story, +100%: seven rows readable, note under the controls line, nothing clipped), `m1-13-hud-health.png` (+200%: health bar 390 px, half again the stamina bar, clear of the toast column).
 - Found: nothing new for the backlog.
 - Next: Build runs take M1-7 (particles), M1-8 (encounters; add `windup_frames` to its enemy builder and re-run the region bot on all three levels), M1-9 (interiors). 16 of 51 backlog items done.
+
+## 2026-12-05 Chat with Brian (playtest feedback)
+- Brian played the playtest build (main 171074d) on his Steam Deck; notes in `PLAYTEST_NOTES.md`. GitHub refuses release creation from Claude sessions (HTTP 403), so playtest zips now live on the `playtest-builds` branch, never on main.
+- Done: Clay walks 25% faster (`PLAYER["speed"]` 6.25); building fade aims 5 rays around Clay plus one 0.35 s ahead, so buildings fade before he is behind them. `test_actor_pick_player` read the old 5.0 as "full speed"; it now reads `CombatData.PLAYER["speed"]` (same check, not weakened).
+- Tests: 4577 passed, 0 failed. Occlusion fixture rendered before and after: no regression.
+- Added: M1-14 (sprint), M1-15 (pickups), M1-16 [F] (building look pass), ahead of M1-7 in M1.
