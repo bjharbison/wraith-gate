@@ -25,7 +25,7 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [x] M1-3 [O] Build Precinct Row and Neon Arcade from kit pieces with seeded dressing: kit buildings fitted to lots, sign boards with names, kerbs and paint, clutter from the seed, fading of kit buildings. (spec: yes) (2026-12-04, 73c051a)
 - [x] M1-4 [O] Build Helix Plaza, the Stacks and Canal Edge; dress the Overline and the zone walls. Needs M1-3. (spec: yes) (2026-12-04, 46a812e)
 - [ ] M1-5 [F] Shader set: wet street with puddle mask and rain ripples, triplanar grime, emissive signage with flicker, fog cards, light shafts, city-depth backdrop.
-- [ ] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data. (spec: yes)
+- [x] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data. (spec: yes) (2026-12-04, ceac3db)
 - [ ] M1-7 [O] Particles and feedback: rain, steam, sparks, muzzle flash, katana trail, hit flash, knockback. (spec: yes)
 - [ ] M1-8 [O] Encounters across the region: finite rosters per zone (56 enemies), per-zone defeated ledger and saves, idle-enemy tiering for far zones, safe-opening and reachability tests at region scale; a new game starts in the region. (spec: yes)
 - [ ] M1-9 [O] Interiors framework (rooms as their own grids, doors, Interact) and the precinct interior with Clay's office. (spec: yes)
