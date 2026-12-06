@@ -46,8 +46,9 @@ M1-7 particles    (independent; slice street)
 - M1-9 says what to do with saves both before and after M1-8.
 - The map everyone works from: `docs/REGION.md` and `docs/maps/downtown.txt`.
 - M1-5 (shaders) is on `main`. Anything that needs a material asks `MaterialLibrary` (`docs/SHADERS.md`); M1-7's weather calls `MaterialLibrary.set_wet(intensity)` so puddles follow the rain, and M3-7's glitch overlay is added as a new shader the way `docs/SHADERS.md` describes.
+- M1-14 (sprint) and M1-15 (pickups) are independent of each other and of M1-9; all three share `combat_system.gd`, `main.gd` and `replay_codec.gd`, so whoever lands second rebases. Neither changes `REPLAY_VERSION`; M1-9 does. M4-3 (audio) can subscribe to M1-15's `pickup_dropped` / `pickup_collected`.
 - M1-13 (difficulty and Clay's health) is independent of M1-7, M1-8 and M1-9; it shares `combat_system.gd` and `main.gd` with them, so whoever lands second rebases.
 
 ## Specced ahead (later milestones)
 
-M3-7 (Cyberdeck) and M3-8 (level-up choices) are written now to keep six specs ready; they are taken when M3 is reached. They share the replay bit field: attack 1, dash 2, swap 4, hack 8 (M3-7), level-up pick `<< 4` (M3-8). M3-8 needs M1-13's `set_tuning`; M3-7 needs M1-7's effect seams.
+M3-7 (Cyberdeck), M3-8 (level-up choices) and M3-9 (Sublevel Seven and the Aperture Warden; needs M1-9 and M1-8) are written ahead to keep six specs ready; they are taken when M3 is reached. They share the replay bit field: attack 1, dash 2, swap 4, interact 8 (M1-9), level-up pick `<< 4` (16 and 32, M3-8), sprint 64 (M1-14), hack 128 (M3-7). Pad buttons: LT is Sprint (M1-14), so M3-7's Hack is on LB and zoom moves to the right stick when M3-7 lands. M3-8 needs M1-13's `set_tuning`; M3-7 needs M1-7's effect seams.

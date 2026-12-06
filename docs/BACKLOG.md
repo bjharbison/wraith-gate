@@ -2,7 +2,7 @@
 
 Work top to bottom. Roles: `[F]` Design run (Fable), `[O]` Build run (Opus, needs a spec in `docs/specs/<id>.md`), `[O-free]` Build run, no spec needed. Mark done as `- [x] ... (YYYY-MM-DD, abc1234)`. Rules: `docs/RUN_RULES.md`. Design: `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`.
 
-An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. Inside M1 every `[O]` item is specced. Take them top to bottom; M1-9 is the open one; M1-14 and M1-15 wait for their specs. M3-7 and M3-8 are specced ahead to keep the buffer at six; they wait for their milestone. If the top item's branch is in progress from an earlier run today, take the next one.
+An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. Inside M1 every `[O]` item is specced. Take them top to bottom: M1-14, M1-15, M1-9. M3-7, M3-8 and M3-9 are specced ahead to keep the buffer at six; they wait for their milestone. If the top item's branch is in progress from an earlier run today, take the next one.
 
 The Design run keeps at least six `[O]` items specced ahead at all times; writing those specs is part of every Design run and comes before its own `[F]` item when the buffer is low.
 
@@ -27,8 +27,8 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [x] M1-5 [F] Shader set: wet street with puddle mask and rain ripples, triplanar grime, emissive signage with flicker, fog cards, light shafts, city-depth backdrop. (2026-12-05, 8023ec3; reference in `docs/SHADERS.md`)
 - [x] M1-6 [O] Clay and the 5 enemy roles as rigged animated characters with role silhouettes; hook animations to combat frame data. (spec: yes) (2026-12-04, ceac3db)
 - [x] M1-13 [O] Difficulty (Story, Normal, Hard) and Clay's health option, combat part: levels as data in `CombatData.DIFFICULTY` (damage taken, attack tokens, telegraph length), max HP in +50% steps up to +200%, both in the settings file and the pause menu, changeable any time, carried in replay headers, never in the save and never changing the world. (playtest 2026-12-04) (spec: yes) (2026-12-05, fa30e8c)
-- [ ] M1-14 [O] Sprint: hold a button to run up to 60% faster than walking, draining stamina, with the stamina bar showing it; numbers in `CombatData`, clamped; bot and replay unaffected unless they sprint. Sprint is on **LT** (Brian, 2026-12-05); keyboard Left Ctrl unless the spec finds a clash. Design run writes the spec (shared or separate stamina, sprint during actions). (playtest 2026-12-05)
-- [ ] M1-15 [O] Pickups from defeated enemies, not every time: what drops (mostly health; others only if something uses them), drop chance per role, rolled from the seed and the enemy id (no global RNG), shown in the world, collected by walking over, kept collected in the save (cleared stays cleared). Design run writes the spec. (playtest 2026-12-05)
+- [ ] M1-14 [O] Sprint: hold a button to run up to 60% faster than walking, draining stamina, with the stamina bar showing it; numbers in `CombatData`, clamped; bot and replay unaffected unless they sprint. Sprint is on **LT** (Brian, 2026-12-05); keyboard Left Ctrl. One stamina pool; rules and numbers in the spec. (playtest 2026-12-05) (spec: yes)
+- [ ] M1-15 [O] Pickups from defeated enemies, not every time: what drops (mostly health; others only if something uses them), drop chance per role, rolled from the seed and the enemy id (no global RNG), shown in the world, collected by walking over, kept collected in the save (cleared stays cleared). Health cells only in v0.1. (playtest 2026-12-05) (spec: yes)
 - [ ] M1-16 [F] Building look pass: facades that are not plain boxes (windows, doors, shutters, awnings, pipes, vents, AC units, balconies, ledges, billboards, roof clutter) and real texture detail on walls, roofs and ground, from CC0 kits or generated; per-zone variety. Screenshot each zone before and after. (playtest 2026-12-05: "buildings looked very boring", "not a lot of textures")
 - [x] M1-7 [O] Particles and feedback: rain, steam, sparks, muzzle flash, katana trail, hit flash, knockback. (spec: yes) (2026-12-05, 1bfc5b9)
 - [x] M1-8 [O] Encounters across the region: finite rosters per zone (56 enemies), per-zone defeated ledger and saves, idle-enemy tiering for far zones, safe-opening and reachability tests at region scale; a new game starts in the region. (spec: yes) (2026-12-05, 63277bd)
@@ -63,8 +63,8 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [ ] M3-6 [O] New Game flow: Canon Case or New Case, seed entry and display.
 - [ ] M3-7 [O] Cyberdeck weapon (stun, damage over time, brief turning) with glitch visuals. (spec: yes)
 - [ ] M3-8 [O] Level-up choice UI and Character Sheet, clamped modifiers. (spec: yes)
-- [ ] M3-9 [O] Helix Sublevel Seven interior and the Aperture Warden boss (420 HP, three 70 HP pylons).
-- [ ] M3-10 [O] One venue interior and the remaining enemy roles (Hacker, Stalker) with tests.
+- [ ] M3-9 [O] Helix Sublevel Seven interior and the Aperture Warden boss (420 HP, three 70 HP pylons). Needs M1-9 and M1-8. (spec: yes)
+- [ ] M3-10 [O] One venue interior and the remaining enemy roles (Hacker, Stalker) with tests. (If M3-9 is on main: loops over `CombatData.ROLES` must skip kinds `boss` and `static`.)
 - [ ] M3-11 [O-free] Bot sweep: Canon Case plus 50 New Case seeds, no dead ends. Checkpoint CP3 build and release.
 
 ## M4 Polish and release (checkpoint CP4)
