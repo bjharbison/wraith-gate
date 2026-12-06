@@ -2,7 +2,7 @@
 
 Work top to bottom. Roles: `[F]` Design run (Fable), `[O]` Build run (Opus, needs a spec in `docs/specs/<id>.md`), `[O-free]` Build run, no spec needed. Mark done as `- [x] ... (YYYY-MM-DD, abc1234)`. Rules: `docs/RUN_RULES.md`. Design: `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`.
 
-An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. Inside M1 every `[O]` item is specced. Take them top to bottom; the open ones (M1-8, M1-9) are independent of each other. M3-7 and M3-8 are specced ahead to keep the buffer at six; they wait for their milestone. If the top item's branch is in progress from an earlier run today, take the next one.
+An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. Inside M1 every `[O]` item is specced. Take them top to bottom; M1-9 is the open one; M1-14 and M1-15 wait for their specs. M3-7 and M3-8 are specced ahead to keep the buffer at six; they wait for their milestone. If the top item's branch is in progress from an earlier run today, take the next one.
 
 The Design run keeps at least six `[O]` items specced ahead at all times; writing those specs is part of every Design run and comes before its own `[F]` item when the buffer is low.
 
@@ -31,10 +31,11 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 - [ ] M1-15 [O] Pickups from defeated enemies, not every time: what drops (mostly health; others only if something uses them), drop chance per role, rolled from the seed and the enemy id (no global RNG), shown in the world, collected by walking over, kept collected in the save (cleared stays cleared). Design run writes the spec. (playtest 2026-12-05)
 - [ ] M1-16 [F] Building look pass: facades that are not plain boxes (windows, doors, shutters, awnings, pipes, vents, AC units, balconies, ledges, billboards, roof clutter) and real texture detail on walls, roofs and ground, from CC0 kits or generated; per-zone variety. Screenshot each zone before and after. (playtest 2026-12-05: "buildings looked very boring", "not a lot of textures")
 - [x] M1-7 [O] Particles and feedback: rain, steam, sparks, muzzle flash, katana trail, hit flash, knockback. (spec: yes) (2026-12-05, 1bfc5b9)
-- [ ] M1-8 [O] Encounters across the region: finite rosters per zone (56 enemies), per-zone defeated ledger and saves, idle-enemy tiering for far zones, safe-opening and reachability tests at region scale; a new game starts in the region. (spec: yes)
+- [x] M1-8 [O] Encounters across the region: finite rosters per zone (56 enemies), per-zone defeated ledger and saves, idle-enemy tiering for far zones, safe-opening and reachability tests at region scale; a new game starts in the region. (spec: yes) (2026-12-05, 63277bd)
 - [ ] M1-9 [O] Interiors framework (rooms as their own grids, doors, Interact) and the precinct interior with Clay's office. (spec: yes)
 - [ ] M1-12 [O-free] Occlusion at region scale: besides the ray to Clay, the camera fades any building that hides an aggro enemy or a telegraph within 14 tiles of him (one ray per such enemy, at most 6 a frame), so nothing winds up unseen in a 2-tile alley. Test with a Bruiser behind an Arcade block; screenshot before and after. Do after M1-8. (found 2026-12-04)
 - [ ] M1-17 [O-free] Steam vents in the region: a `steam_vents` list per zone layout (street cells against a building face the camera sees, checked by the same test as the slice's), built and freed with the zone inside the particle budget. Today only the slice street has vents; the region gets rain only. (found 2026-12-05)
+- [ ] M1-18 [O-free] City toasts in the region: `LivingCity` now keeps one record per zone (M1-8), so once stability drops below 35 (about 15 minutes in) every city turn can raise five toasts at once, each naming a zone id through `capitalize()`. Use the zone's name from the region and at most one city toast per turn (the worst zone). Test with five records at low stability. (found 2026-12-05)
 - [ ] M1-10 [O-free] Performance pass: AI tiering, pooling, draw-call and light budgets per zone; record numbers in `docs/PERF.md`.
 - [ ] M1-11 [O-free] Checkpoint CP1 build and release.
 
