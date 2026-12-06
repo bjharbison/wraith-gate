@@ -1,0 +1,39 @@
+class_name LaunchArgs
+extends RefCounted
+## Command-line arguments (after `--`) and what a plain launch plays. Kept out
+## of main.gd so headless tests can ask it without a scene or autoloads.
+
+## The generation a new game is made with (M1-8: the Downtown region).
+## StoryDirector.GENERATION_VERSION_STABLE stays 1, so headless callers and old
+## tests keep their default; the story generator proper arrives in M2-1.
+const NEW_GAME_VERSION := 2
+## Fixtures framed on the slice street: they pin generation 1.
+const SLICE_FIXTURES := ["combat", "evidence", "lowhp", "occlusion", "demo", "pause", "kits", "fx", "cast"]
+
+
+## "--key=value" -> {key: "value"}, "--flag" -> {flag: true}.
+static func parse(user_args: PackedStringArray) -> Dictionary:
+	var out := {}
+	for a in user_args:
+		var s := String(a).trim_prefix("--")
+		var parts := s.split("=", true, 1)
+		out[parts[0]] = parts[1] if parts.size() > 1 else true
+	return out
+
+
+## The generation for a launch with no --gen: 1 for a slice fixture or a
+## --capture (the demo pilot drives the slice street), else NEW_GAME_VERSION.
+static func default_version(args: Dictionary) -> int:
+	if args.has("capture"):
+		return 1
+	var fixture := String(args.get("fixture", "")) if typeof(args.get("fixture", "")) == TYPE_STRING else ""
+	if SLICE_FIXTURES.has(fixture.get_slice(":", 0)):
+		return 1
+	return NEW_GAME_VERSION
+
+
+## --gen=N wins; otherwise default_version().
+static func version_for(args: Dictionary) -> int:
+	if args.has("gen") and String(args["gen"]).is_valid_int():
+		return String(args["gen"]).to_int()
+	return default_version(args)

@@ -15,14 +15,16 @@ var districts := {}
 var _accum := 0.0
 
 
-func setup(seed: String) -> void:
+## One pressure record per id with the starting values: "downtown" on the
+## slice street, one per zone in the region (M1-8). M3-4 owns the rest.
+func setup(seed: String, zone_ids: Array = ["downtown"]) -> void:
 	rng = RandomNumberGenerator.new()
 	rng.seed = hash("%s::city" % seed)
 	turn = 0
 	_accum = 0.0
-	districts = {
-		"downtown": {"stability": 80.0, "threat": 20.0, "panic": 25.0, "hope": 60.0, "failed": false},
-	}
+	districts = {}
+	for id in zone_ids:
+		districts[String(id)] = {"stability": 80.0, "threat": 20.0, "panic": 25.0, "hope": 60.0, "failed": false}
 
 
 ## Called from the fixed simulation tick, only while gameplay is active.

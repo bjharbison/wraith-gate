@@ -45,6 +45,16 @@ static func world_for(version: int) -> Dictionary:
 	return {"district": DistrictData.DOWNTOWN, "grid": g, "region": null}
 
 
+## Spawns a world's enemies (M1-8): the region's zone rosters when the world
+## is a region, else the slice roster on the district's candidates. new_game,
+## load_game and the bot runner all spawn through here, so they cannot drift.
+static func spawn_world(world: Dictionary, combat: CombatSystem, rng: RandomNumberGenerator) -> void:
+	if world.get("region") != null:
+		combat.spawn_region(rng, world["region"])
+	else:
+		combat.spawn_roster(rng, world["district"]["enemy_candidates"])
+
+
 func build(region_data: Dictionary, zone_layouts: Dictionary, start_beat: int = OPEN_ALL) -> void:
 	data = region_data
 	layouts = zone_layouts

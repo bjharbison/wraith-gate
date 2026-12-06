@@ -158,10 +158,59 @@ static func empty_v2(seed: String, generation_version: int, mode: String) -> Dic
 
 ## Builds a v2 payload from what the systems hand out today. Starts from a
 ## copy of previous when it is v2, so other zones, quests and keys this build
-## does not know survive a save.
+## does not know survive a save. Generation 1 (the slice street): one zone.
 static func pack(seed: String, generation_version: int, mode: String, playtime_ticks: int,
 		zone_id: String, combat_save: Dictionary, story_save: Dictionary,
 		city_save: Dictionary, previous: Dictionary = {}) -> Dictionary:
+	var out := _pack_common(seed, generation_version, mode, playtime_ticks, zone_id,
+		combat_save.get("player", {}), story_save, city_save, previous)
+	var zone: Dictionary = out["zones"].get(zone_id, {}).duplicate(true)
+	zone["visited"] = true
+	zone["defeated"] = combat_save.get("defeated", []).duplicate()
+	zone["enemies"] = combat_save.get("enemies", []).duplicate(true)
+	out["zones"][zone_id] = zone
+	return out
+
+
+## Region save (M1-8): player.zone is the zone Clay stands in; every zone in
+## zones_save is written (its ledger and snapshot), keeping any keys a zone
+## already had. visited becomes true for player_zone and stays as it was for
+## the rest. Generation 2 never writes the pre-M1-8 "downtown" key.
+static func pack_region(seed: String, generation_version: int, mode: String, playtime_ticks: int,
+		player_zone: String, player_save: Dictionary, zones_save: Dictionary,
+		story_save: Dictionary, city_save: Dictionary, previous: Dictionary = {}) -> Dictionary:
+	var out := _pack_common(seed, generation_version, mode, playtime_ticks, player_zone,
+		player_save, story_save, city_save, previous)
+	if generation_version >= 2:
+		out["zones"].erase(DEFAULT_ZONE)
+	for id in zones_save.keys():
+		var zone: Dictionary = out["zones"].get(id, {}).duplicate(true)
+		zone["visited"] = id == player_zone or bool(zone.get("visited", false))
+		zone["defeated"] = zones_save[id].get("defeated", []).duplicate()
+		zone["enemies"] = zones_save[id].get("enemies", []).duplicate(true)
+		out["zones"][id] = zone
+	if not out["zones"].has(player_zone):
+		out["zones"][player_zone] = {"visited": true, "defeated": [], "enemies": []}
+	return out
+
+
+## The zones dictionary CombatSystem.apply_zones() reads. For generation 2 the
+## key "downtown" is dropped: it can only come from a development save made
+## between M1-1 and M1-8, when the region was saved as one zone under the slice's
+## ids. Those ids do not exist in the region's rosters. No save version bump:
+## v2 was designed for per-zone ledgers.
+static func region_zones(data: Dictionary) -> Dictionary:
+	var zones: Dictionary = data.get("zones", {}).duplicate(true)
+	if int(data.get("generation_version", 1)) >= 2:
+		zones.erase(DEFAULT_ZONE)
+	return zones
+
+
+## Everything pack and pack_region share: the base payload (from previous when
+## it is v2), header fields, player (zone set, level choices kept), story and city.
+static func _pack_common(seed: String, generation_version: int, mode: String, playtime_ticks: int,
+		zone_id: String, player_save: Dictionary, story_save: Dictionary,
+		city_save: Dictionary, previous: Dictionary) -> Dictionary:
 	var out: Dictionary
 	if int(previous.get("save_version", 0)) == SAVE_VERSION:
 		out = previous.duplicate(true)
@@ -180,7 +229,7 @@ static func pack(seed: String, generation_version: int, mode: String, playtime_t
 	out["generation_version"] = generation_version
 	out["mode"] = mode
 	out["playtime_ticks"] = playtime_ticks
-	var player: Dictionary = combat_save.get("player", {}).duplicate(true)
+	var player: Dictionary = player_save.duplicate(true)
 	var prev_player: Dictionary = out.get("player", {})
 	player["zone"] = zone_id
 	player["level_choices"] = prev_player.get("level_choices", []).duplicate(true)
@@ -188,11 +237,6 @@ static func pack(seed: String, generation_version: int, mode: String, playtime_t
 		if not player.has(k):
 			player[k] = prev_player[k]
 	out["player"] = player
-	var zone: Dictionary = out["zones"].get(zone_id, {}).duplicate(true)
-	zone["visited"] = true
-	zone["defeated"] = combat_save.get("defeated", []).duplicate()
-	zone["enemies"] = combat_save.get("enemies", []).duplicate(true)
-	out["zones"][zone_id] = zone
 	out["story"]["collected"] = story_save.get("collected", []).duplicate()
 	for k in ["turn", "accum", "districts"]:
 		if city_save.has(k):
@@ -201,6 +245,7 @@ static func pack(seed: String, generation_version: int, mode: String, playtime_t
 
 
 ## The inverse for one zone: the dictionary CombatSystem.apply_save() reads.
+## Generation 1 only; region loads use region_zones() and apply_zones().
 static func combat_view(data: Dictionary, zone_id: String) -> Dictionary:
 	var zone: Dictionary = data.get("zones", {}).get(zone_id, {})
 	var player: Dictionary = data.get("player", {}).duplicate(true)

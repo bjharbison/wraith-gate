@@ -61,6 +61,12 @@ func _init() -> void:
 		"test_hit_signals_match_damage", "test_projectile_end_reasons", "test_signals_do_not_change_sim",
 		"test_fx_pool_is_fixed", "test_fx_scale", "test_fx_definitions_complete", "test_steam_vents_on_street",
 		"test_weather_rain_and_steam", "test_view_wires_fx", "test_katana_trail_reveal", "test_fx_reduced_motion",
+		"test_zone_rosters_fit", "test_spawn_region_determinism", "test_swarm_packs",
+		"test_region_enemies_reachable_and_safe", "test_region_closed_gate_blocks_aggro",
+		"test_tiering_changes_nothing", "test_dormant_enemy_wakes", "test_zone_ledgers_roundtrip",
+		"test_region_dev_save_downtown_key_dropped", "test_pack_region_preserves_unknown_keys",
+		"test_slice_unchanged", "test_city_has_zone_records", "test_main_default_version",
+		"test_region_bot_death_keeps_ledger", "test_combat_step_timing", "test_enemy_views_by_distance",
 	]
 	for t in tests:
 		_current = t
@@ -1429,7 +1435,7 @@ func test_region_safe_opening() -> void:
 	story.generate(SEED, w["district"], 2)
 	var c2 := CombatSystem.new()
 	c2.setup(w["grid"], spawn)
-	c2.spawn_roster(story.rng, w["district"]["enemy_candidates"])
+	Region.spawn_world(w, c2, story.rng)
 	var hurt := [false]
 	c2.player_hurt.connect(func(_a): hurt[0] = true)
 	run(c2, 180)
@@ -1466,10 +1472,13 @@ func test_region_story_content_reachable() -> void:
 
 
 func test_bot_finishes_region() -> void:
-	for seed in [SEED, "REGION-A"]:
+	# M1-8: ten seeds on the region's 56-enemy rosters, default tick limit.
+	for i in 10:
+		var seed := "REGION-%d" % i
 		var r := BotRunner.run_headless(seed, {"generation_version": 2})
 		check(r["result"] == "done" and r["collected"] == r["evidence_total"],
 			"bot finishes %s in the region (%s, %d ticks, %d deaths)" % [seed, r["result"], r["ticks"], r["deaths"]])
+		print("  BOT region seed=%s result=%s ticks=%d deaths=%d defeated=%d" % [seed, r["result"], r["ticks"], r["deaths"], r["defeated"]])
 		check(int(r["replay"]["generation_version"]) == 2, "the replay records generation 2")
 	var a := BotRunner.run_headless("REGION-A", {"generation_version": 2})
 	var b := BotRunner.run_headless("REGION-A", {"generation_version": 2})
@@ -1484,19 +1493,21 @@ func test_region_save_roundtrip() -> void:
 	story.generate(SEED, w["district"], 2)
 	var c := CombatSystem.new()
 	c.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
-	c.spawn_roster(story.rng, w["district"]["enemy_candidates"])
+	Region.spawn_world(w, c, story.rng)
 	c.player["pos"] = Vector2(98.5, 23.5)  # on the west bridge, over the canal
 	c.enemies[0]["alive"] = false
 	c.defeated.append(c.enemies[0]["id"])
-	var payload := SaveStore.pack(SEED, 2, "new", 10, SaveStore.DEFAULT_ZONE, c.to_save(), story.to_save(), {})
+	# M1-8: region saves go through pack_region and come back per zone.
+	var payload := SaveStore.pack_region(SEED, 2, "new", 10, w["region"].zone_of(c.player["pos"]),
+		c.to_save()["player"], c.zones_to_save(), story.to_save(), {})
 	var parsed: Dictionary = JSON.parse_string(JSON.stringify(payload))
 	var w2 := Region.world_for(int(parsed["generation_version"]))
 	var story2 := StoryDirector.new()
 	story2.generate(String(parsed["seed"]), w2["district"], 2)
 	var c2 := CombatSystem.new()
 	c2.setup(w2["grid"], Iso.cell_center(w2["district"]["player_spawn"]))
-	c2.spawn_roster(story2.rng, w2["district"]["enemy_candidates"])
-	c2.apply_save(SaveStore.combat_view(parsed, SaveStore.DEFAULT_ZONE))
+	Region.spawn_world(w2, c2, story2.rng)
+	BotRunner.apply_checkpoint(c2, {"player": parsed["player"], "zones": SaveStore.region_zones(parsed)})
 	check(c2.player["pos"] == Vector2(98.5, 23.5), "a save made in the region loads in the region")
 	check(not c2.enemies[0]["alive"] and c2.enemies[0]["rewarded"], "cleared stays cleared across the region save")
 	check(w2["region"].zone_of(c2.player["pos"]) == "canal_edge", "and Clay is where he was")
@@ -1588,7 +1599,7 @@ func test_region_view_gates_and_budget() -> void:
 	story.generate(SEED, w["district"], 2)
 	var c := CombatSystem.new()
 	c.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
-	c.spawn_roster(story.rng, w["district"]["enemy_candidates"])
+	Region.spawn_world(w, c, story.rng)
 	var view := WorldView3D.new()
 	var rig := CameraRig.new()
 	view.build(w["district"], c, story, rig, w["region"])
@@ -3120,3 +3131,405 @@ func test_fx_reduced_motion() -> void:
 	check(not view.fx.flashes_enabled, "reduced motion: no flash lights")
 	check(view.weather.rain.amount == int(round(900 * view.weather.particles_scale * 0.5)), "reduced motion: half the rain")
 	_free_view(w)
+
+
+# --- M1-8: encounters across the region ------------------------------------------
+
+## A generation-2 world built the way main.gd and the bot build one.
+func make_region_world(seed: String = SEED, beat: int = Region.OPEN_ALL) -> Dictionary:
+	var w := Region.world_for(2)
+	if beat != Region.OPEN_ALL:
+		w["region"].apply_beat(beat)
+	var story := StoryDirector.new()
+	story.generate(seed, w["district"], 2)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	w["story"] = story
+	w["combat"] = combat
+	return w
+
+
+func _roster_signature(c: CombatSystem) -> String:
+	var out: Array = []
+	for e in c.enemies:
+		out.append([e["id"], e["home"].x, e["home"].y])
+	return JSON.stringify(out)
+
+
+func test_zone_rosters_fit() -> void:
+	var r := Region.downtown()
+	var total := 0
+	check(CombatData.ZONE_ROSTERS.size() == r.zone_ids().size(), "one roster per zone, no more")
+	for id in r.zone_ids():
+		check(CombatData.ZONE_ROSTERS.has(id), "%s has a roster" % id)
+		var roster: Array = CombatData.ZONE_ROSTERS.get(id, [])
+		check(roster.size() <= r.sites("encounter_sites", id).size(), "%s uses at most its %d sites" % [id, r.sites("encounter_sites", id).size()])
+		var drifters := 0
+		for tok in roster:
+			check(CombatData.ROLES.has(tok) or tok == "swarm_pack", "%s: %s is a role or a pack" % [id, tok])
+			if tok == "drifter":
+				drifters += 1
+			total += CombatData.SWARM_PACK_OFFSETS.size() if tok == "swarm_pack" else 1
+		check(drifters == 1, "%s has exactly one Drifter" % id)
+	check(total == 56, "56 enemies in the region (%d)" % total)
+	check(CombatData.SWARM_PACK_OFFSETS.size() == 3, "a pack is three Swarm")
+
+
+func test_spawn_region_determinism() -> void:
+	var a := make_region_world("SPAWN-A")
+	var b := make_region_world("SPAWN-A")
+	var ca: CombatSystem = a["combat"]
+	check(_roster_signature(ca) == _roster_signature(b["combat"]), "same seed, same ids, homes and order")
+	var differs := false
+	for i in 6:
+		var o := make_region_world("SPAWN-%d" % i)
+		if _roster_signature(o["combat"]) != _roster_signature(ca):
+			differs = true
+		o["story"].free()
+	check(differs, "other seeds move the rosters")
+	check(ca.enemies.size() == 56, "56 enemies spawned (%d)" % ca.enemies.size())
+	check(ca.region == a["region"], "the combat system knows its region")
+	var seen := {}
+	var r: Region = a["region"]
+	for i in ca.enemies.size():
+		var e: Dictionary = ca.enemies[i]
+		check(not seen.has(e["id"]), "id %s is unique" % e["id"])
+		seen[e["id"]] = true
+		check(String(e["id"]).begins_with(String(e["zone"]) + "/e"), "id %s starts with its zone" % e["id"])
+		check(e["zone"] == r.zone_of(e["home"]), "%s lives in its home zone" % e["id"])
+		check(int(e["index"]) == i, "%s keeps its index" % e["id"])
+		check(int(e["windup_frames"]) == int(CombatData.ROLES[e["role"]]["windup"]), "%s starts with the role's telegraph" % e["id"])
+	check(ca.enemies[0]["id"] == "precinct_row/e00_drifter", "ids read zone/eNN_role (%s)" % ca.enemies[0]["id"])
+	a["story"].free()
+	b["story"].free()
+
+
+func test_swarm_packs() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var r: Region = w["region"]
+	var swarm := 0
+	for e in c.enemies:
+		check(w["grid"].is_walkable_point(e["home"], CombatData.ENEMY_RADIUS), "%s stands on a walkable point" % e["id"])
+		for o in c.enemies:
+			if not is_same(o, e):
+				check(o["home"] != e["home"], "%s and %s do not share a spot" % [e["id"], o["id"]])
+		if e["role"] != "swarm":
+			continue
+		swarm += 1
+		var near := INF
+		for cell in r.sites("encounter_sites", e["zone"]):
+			near = minf(near, e["home"].distance_to(Iso.cell_center(cell)))
+		check(near <= 1.0, "%s is within a tile of its site (%.2f)" % [e["id"], near])
+	var packs := 0
+	for id in CombatData.ZONE_ROSTERS:
+		packs += CombatData.ZONE_ROSTERS[id].count("swarm_pack")
+	check(swarm == packs * 3, "every pack is three Swarm (%d)" % swarm)
+	w["story"].free()
+
+
+func test_region_enemies_reachable_and_safe() -> void:
+	for i in 10:
+		var w := make_region_world("SAFE-%d" % i)
+		var c: CombatSystem = w["combat"]
+		var spawn: Vector2 = c.player["pos"]
+		for e in c.enemies:
+			check(spawn.distance_to(e["home"]) >= 12.0, "%s starts 12+ tiles from the spawn" % e["id"])
+			check(w["grid"].is_walkable_point(e["home"], CombatData.ENEMY_RADIUS), "%s starts on a walkable point" % e["id"])
+			check(not w["grid"].find_path(spawn, e["home"]).is_empty(), "%s is reachable with every gate open" % e["id"])
+		var hurt := [false]
+		c.player_hurt.connect(func(_a): hurt[0] = true)
+		run(c, 600)
+		check(not hurt[0], "standing at the spawn for 10 s is safe (SAFE-%d)" % i)
+		w["story"].free()
+
+
+func test_region_closed_gate_blocks_aggro() -> void:
+	for beat in [1, Region.OPEN_ALL]:
+		var w := make_region_world(SEED, beat)
+		var c: CombatSystem = w["combat"]
+		var sniper = null
+		for e in c.enemies:
+			if e["role"] == "sniper" and sniper == null:
+				sniper = e
+			else:
+				e["alive"] = false
+		c.player["pos"] = Vector2(50.5, 85.5)  # Row side of row_arcade (x 52..53)
+		sniper["pos"] = Vector2(54.5, 85.5)  # Arcade side, 4 tiles away
+		sniper["home"] = sniper["pos"]
+		check(w["grid"].is_walkable_point(c.player["pos"]) and w["grid"].is_walkable_point(sniper["pos"], CombatData.ENEMY_RADIUS), "both stand on the street")
+		var ever := false
+		for t in 300:
+			c.step({})
+			ever = ever or sniper["aggro"]
+		if beat == 1:
+			check(w["region"].is_gate_open("row_arcade") == false and not ever, "a closed gate hides Clay from a Sniper 4 tiles away")
+		else:
+			check(ever, "with the gate open the same Sniper aggroes (the check bites)")
+		w["story"].free()
+
+
+func test_tiering_changes_nothing() -> void:
+	for seed in ["TIER-0", "TIER-1", "TIER-2"]:
+		var a := make_region_world(seed)
+		var ca: CombatSystem = a["combat"]
+		check(ca.tiering, "tiering is on by default")
+		ca.step({})
+		check(ca.last_stepped < 56 and ca.last_stepped > 0, "tick 1 at spawn steps fewer than 56 enemies (%d)" % ca.last_stepped)
+		a["story"].free()
+		a = make_region_world(seed)
+		ca = a["combat"]
+		var bot := BotPlayer.new(ca, a["grid"], a["story"], {"clear_all": true})
+		var ra := BotRunner.new()
+		ra.attach(seed, a["district"], a["grid"], ca, a["story"], bot, {"clear_all": true, "max_ticks": 6000})
+		var hashes: Array = []
+		while ra.tick() == "":
+			if ra.ticks % 600 == 0:
+				hashes.append(ra.state_hash())
+		hashes.append(ra.state_hash())
+		var b := make_region_world(seed)
+		var cb: CombatSystem = b["combat"]
+		cb.tiering = false
+		var rb := BotRunner.new()
+		rb.attach(seed, b["district"], b["grid"], cb, b["story"], BotRunner.ReplaySource.new(ra._inputs), {"max_ticks": 6000})
+		var hb: Array = []
+		while rb.tick() == "":
+			if rb.ticks % 600 == 0:
+				hb.append(rb.state_hash())
+		hb.append(rb.state_hash())
+		check(hashes == hb, "%s: same inputs, same state every 600 ticks with tiering on and off (%d samples, %d ticks)" % [seed, hashes.size(), ra.ticks])
+		check(ra.ticks == rb.ticks and ra.ticks > 600, "%s: both ran the same %d ticks" % [seed, ra.ticks])
+		a["story"].free()
+		b["story"].free()
+
+
+func test_dormant_enemy_wakes() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var r: Region = w["region"]
+	var target = null
+	for e in c.enemies:
+		if target == null and e["zone"] == "neon_arcade" and e["role"] == "bruiser":
+			target = e
+		else:
+			e["alive"] = false
+	c.player["hp"] = 1000.0
+	c.player["max_hp"] = 1000.0
+	c.step({})
+	check(c.is_dormant(target), "an Arcade enemy is dormant while Clay is at the precinct")
+	var was_dormant_far := true
+	var aggro_at := -1.0
+	for t in 60 * 60:
+		if target["aggro"]:
+			break
+		var d: float = c.player["pos"].distance_to(target["pos"])
+		if c.is_dormant(target) and r.active_zones(c.player["pos"]).has("neon_arcade"):
+			was_dormant_far = false
+		var path: Array = w["grid"].find_path(c.player["pos"], target["pos"])
+		var move := Vector2.ZERO
+		if path.size() > 1:
+			move = (path[1] - c.player["pos"]).normalized()
+		elif not path.is_empty():
+			move = (path[0] - c.player["pos"]).normalized()
+		c.step({"move": move})
+		if target["aggro"]:
+			aggro_at = d
+	check(was_dormant_far, "never dormant once its zone is active")
+	check(target["aggro"], "it wakes when Clay comes")
+	check(aggro_at >= 0.0 and aggro_at <= float(CombatData.ROLES["bruiser"]["aggro"]) + 0.5, "inside its aggro radius (%.2f)" % aggro_at)
+	check(not c.is_dormant(target), "an aggro enemy is never dormant")
+	w["story"].free()
+
+
+func test_zone_ledgers_roundtrip() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var r: Region = w["region"]
+	var row: Dictionary = c.enemies[0]
+	var stacks = null
+	var arcade = null
+	for e in c.enemies:
+		if e["zone"] == "the_stacks" and stacks == null:
+			stacks = e
+		elif e["zone"] == "neon_arcade" and arcade == null:
+			arcade = e
+	c._defeat(row)
+	c._defeat(stacks)
+	arcade["hp"] = 20.0
+	c.player["pos"] = Vector2(98.5, 23.5)  # the west bridge, Canal Edge
+	var here := r.zone_of(c.player["pos"])
+	var payload := SaveStore.pack_region(SEED, 2, "new", 10, here, c.to_save()["player"], c.zones_to_save(),
+		w["story"].to_save(), {})
+	var data: Dictionary = JSON.parse_string(JSON.stringify(payload))
+	check(data["zones"].keys().size() == 5 and not data["zones"].has("downtown"), "five zone keys and no downtown (%s)" % [data["zones"].keys()])
+	for id in r.zone_ids():
+		check(data["zones"].has(id), "zone %s written" % id)
+	check(data["player"]["zone"] == "canal_edge", "player.zone is where Clay stood")
+	check(data["zones"]["canal_edge"]["visited"] == true, "the zone Clay stands in is visited")
+	check(data["zones"]["the_stacks"]["defeated"] == [stacks["id"]], "the Stacks' ledger holds only its own id")
+	var w2 := make_region_world(String(data["seed"]))
+	var c2: CombatSystem = w2["combat"]
+	BotRunner.apply_checkpoint(c2, {"player": data["player"], "zones": SaveStore.region_zones(data)})
+	var by_id := {}
+	for e in c2.enemies:
+		by_id[e["id"]] = e
+	for id in [row["id"], stacks["id"]]:
+		check(not by_id[id]["alive"] and by_id[id]["rewarded"], "%s stays dead and rewarded" % id)
+		check(c2.defeated.has(id), "%s is in the ledger" % id)
+	check(is_equal_approx(by_id[arcade["id"]]["hp"], 20.0), "the hurt Arcade enemy keeps its hp")
+	check(c2.player["pos"] == Vector2(98.5, 23.5), "Clay is where he was")
+	check(c2.zones_to_save() == c.zones_to_save(), "the ledgers come back as they left")
+	w["story"].free()
+	w2["story"].free()
+
+
+func test_region_dev_save_downtown_key_dropped() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var first: Dictionary = c.enemies[0]
+	var data := SaveStore.empty_v2(SEED, 2, "new")
+	data["zones"]["downtown"] = {"visited": true, "defeated": [first["id"]],
+		"enemies": [{"id": c.enemies[1]["id"], "pos": [1.0, 1.0], "hp": 1.0, "aggro": true}]}
+	check(not SaveStore.region_zones(data).has("downtown"), "region_zones drops the development key")
+	c.apply_zones(SaveStore.region_zones(data))
+	var calm := true
+	for e in c.enemies:
+		if not e["alive"] or e["hp"] != e["max_hp"] or e["aggro"] or e["pos"] != e["home"]:
+			calm = false
+	check(calm and c.defeated.is_empty(), "a generation-2 dev save touches no enemy")
+	var gen1 := SaveStore.empty_v2(SEED, 1, "new")
+	check(SaveStore.region_zones(gen1).has("downtown"), "generation 1 keeps its downtown zone")
+	w["story"].free()
+
+
+func test_pack_region_preserves_unknown_keys() -> void:
+	var previous := SaveStore.empty_v2(SEED, 2, "new")
+	previous.erase("zones")
+	previous["zones"] = {
+		"the_stacks": {"visited": true, "defeated": [], "enemies": [], "future_zone_key": 7},
+		"clay_office": {"visited": true, "defeated": ["x"], "enemies": []},
+	}
+	previous["quests"]["q1"] = {"state": "open"}
+	previous["future_key"] = {"kept": true}
+	previous["story"]["beat"] = 4
+	previous["player"]["level_choices"] = ["grit"]
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var out := SaveStore.pack_region(SEED, 2, "new", 10, "precinct_row", c.to_save()["player"],
+		c.zones_to_save(), w["story"].to_save(), {}, previous)
+	check(out["zones"]["the_stacks"].get("future_zone_key", 0) == 7, "an unknown key inside a zone survives")
+	check(out["zones"]["the_stacks"]["visited"] == true, "a visited zone stays visited")
+	check(out["zones"]["helix_plaza"]["visited"] == false, "an unvisited zone is written unvisited")
+	check(out["zones"]["precinct_row"]["visited"] == true, "Clay's zone is visited")
+	check(out["zones"].has("clay_office") and out["zones"]["clay_office"]["defeated"] == ["x"], "an interior's ledger survives")
+	check(out["quests"].get("q1", {}) == {"state": "open"}, "quests survive")
+	check(out.get("future_key", {}) == {"kept": true}, "unknown top-level key survives")
+	check(int(out["story"]["beat"]) == 4, "story keys beyond collected survive")
+	check(out["player"]["level_choices"] == ["grit"] and out["player"]["zone"] == "precinct_row", "player keys survive and zone is set")
+	check(not previous["zones"].has("precinct_row"), "previous not mutated into")
+	w["story"].free()
+
+
+func test_slice_unchanged() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	check(c.region == null, "the slice has no region")
+	check(c.enemies.size() == 8 and c.enemies[0]["id"] == "e00_bruiser", "eight slice enemies, old ids (%s)" % c.enemies[0]["id"])
+	check(not c.to_save().has("zones"), "a slice save has no zones key")
+	c.step({})
+	check(c.last_stepped == 8, "every slice enemy is stepped")
+
+
+func test_city_has_zone_records() -> void:
+	var city := LivingCity.new()
+	var r := Region.downtown()
+	city.setup(SEED, r.zone_ids())
+	check(city.districts.size() == 5, "five zone records")
+	var before: float = city.districts["precinct_row"]["threat"]
+	city.on_enemy_cleared("neon_arcade")
+	check(city.districts["neon_arcade"]["threat"] < before, "the Arcade's threat drops")
+	check(city.districts["precinct_row"]["threat"] == before, "the Row's does not")
+	var slice := LivingCity.new()
+	slice.setup(SEED)
+	check(slice.districts.keys() == ["downtown"], "the slice keeps one record")
+	city.free()
+	slice.free()
+
+
+func test_main_default_version() -> void:
+	check(LaunchArgs.default_version({}) == 2 and LaunchArgs.NEW_GAME_VERSION == 2, "a plain launch plays the region")
+	check(LaunchArgs.default_version({"fixture": "at:arcade_court"}) == 2, "region fixtures stay on the region")
+	for f in ["combat", "evidence", "lowhp", "occlusion", "demo", "pause", "kits", "kits:building", "fx", "cast", "cast:primitives"]:
+		check(LaunchArgs.default_version({"fixture": f}) == 1, "--fixture=%s pins the slice" % f)
+	check(LaunchArgs.default_version({"capture": "/tmp/x"}) == 1, "--capture pins the slice")
+	check(LaunchArgs.version_for({"gen": "1"}) == 1 and LaunchArgs.version_for({"gen": "2", "fixture": "combat"}) == 2, "--gen wins")
+
+
+func test_region_bot_death_keeps_ledger() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var story: StoryDirector = w["story"]
+	var bot := BotPlayer.new(c, w["grid"], story)
+	var runner := BotRunner.new()
+	runner.attach(SEED, w["district"], w["grid"], c, story, bot)
+	var victim: Dictionary = c.enemies[20]
+	c._defeat(victim)
+	runner.tick()
+	c.player["hp"] = 0.0
+	runner.tick()
+	var again: Dictionary = c.enemies[20]
+	check(runner.deaths == 1, "one death counted")
+	check(not is_same(again, victim) and again["id"] == victim["id"], "the region was rebuilt, not patched")
+	check(not again["alive"] and again["rewarded"] and c.defeated.has(victim["id"]), "the kill survives the retry")
+	check(c.region != null and c.enemies.size() == 56, "the retry respawns the region's rosters")
+	story.free()
+
+
+func test_combat_step_timing() -> void:
+	for tier in [true, false]:
+		var w := make_region_world()
+		var c: CombatSystem = w["combat"]
+		c.tiering = tier
+		var t0 := Time.get_ticks_usec()
+		run(c, 3600)
+		var ms := float(Time.get_ticks_usec() - t0) / 3600.0 / 1000.0
+		print("  TIMING combat.step at spawn, tiering %s: %.4f ms/tick" % ["on" if tier else "off", ms])
+		check(ms > 0.0, "timing measured")
+		w["story"].free()
+
+
+func test_enemy_views_by_distance() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(w["district"], c, w["story"], rig, w["region"])
+	var ok := true
+	for e in c.enemies:
+		var d: float = c.player["pos"].distance_to(e["pos"])
+		if (d <= Region.LOAD_MARGIN) != view.enemy_views.has(e["id"]):
+			ok = false
+	check(ok, "at the spawn exactly the enemies within the load margin have a view")
+	check(view.enemy_views.size() < c.enemies.size(), "not all 56 are drawn at the spawn (%d)" % view.enemy_views.size())
+	var row_ids: Array = view.enemy_views.keys()
+	c.player["pos"] = Iso.cell_center(w["region"].landmark("container_yard")["cell"])
+	view.snap_streaming()
+	view.sync(0.016)
+	var far_dropped := true
+	for id in row_ids:
+		for e in c.enemies:
+			if e["id"] == id and c.player["pos"].distance_to(e["pos"]) > Region.UNLOAD_MARGIN and view.enemy_views.has(id):
+				far_dropped = false
+	check(far_dropped, "views beyond the unload margin are freed")
+	var near_made := true
+	for e in c.enemies:
+		if c.player["pos"].distance_to(e["pos"]) <= Region.LOAD_MARGIN and not view.enemy_views.has(e["id"]):
+			near_made = false
+	check(near_made, "views within the load margin are made after a jump")
+	var save := JSON.stringify(c.to_save())
+	view.sync(0.016)
+	check(JSON.stringify(c.to_save()) == save, "streaming views leaves the simulation alone")
+	view.free()
+	rig.free()
+	w["story"].free()

@@ -58,6 +58,26 @@ const ROLES := {
 ## Fixed composition; positions come from the seeded story stream.
 const ROSTER := ["bruiser", "bruiser", "sniper", "sniper", "swarm", "swarm", "swarm", "drifter"]
 
+## Downtown (generation 2, M1-8): a finite roster per zone, in spawn order.
+## "swarm_pack" is three Swarm on one site. 6 + 8 + 14 + 16 + 12 = 56 enemies.
+## The Row is gentlest (the tutorial), the Stacks densest (the Midpoint), the
+## canal sniper country (shots cross water). The seed moves enemies between a
+## zone's encounter sites; it never changes how many there are. Tune counts
+## only from the bot's death numbers and Brian's CP1 notes.
+const ZONE_ROSTERS := {
+	"precinct_row": ["drifter", "swarm_pack", "bruiser", "sniper"],
+	"helix_plaza": ["drifter", "sniper", "sniper", "bruiser", "swarm_pack", "bruiser"],
+	"neon_arcade": ["drifter", "swarm_pack", "swarm_pack", "bruiser", "sniper", "bruiser", "sniper", "swarm_pack"],
+	"the_stacks": ["drifter", "bruiser", "bruiser", "sniper", "swarm_pack", "swarm_pack", "bruiser", "sniper", "sniper", "swarm_pack"],
+	"canal_edge": ["drifter", "sniper", "sniper", "sniper", "bruiser", "swarm_pack", "bruiser", "swarm_pack"],
+}
+## Tile offsets of the three Swarm in a pack (every encounter site has a clear tile on all sides).
+const SWARM_PACK_OFFSETS := [Vector2(0.0, 0.0), Vector2(0.7, 0.45), Vector2(-0.55, 0.6)]
+## Mirrorings tried in order when a pack's offsets would put a Swarm on a
+## blocked point or inside SPAWN_CLEARANCE: the first that fits is used.
+const SWARM_PACK_MIRRORS := [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]
+const SPAWN_CLEARANCE := 12.0  # tiles: no region enemy starts closer to Clay's opening spawn
+
 const ATTACK_TOKENS := 2  # max enemies committed to an attack at once
 const REPATH_FRAMES := 30
 const DIRECT_STEER_RANGE := 3.0

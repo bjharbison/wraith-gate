@@ -6,12 +6,14 @@ extends Node3D
 ## Command-line (after `--`):
 ##   --seed=TEXT          world seed (default HELIX-ALPHA-2049)
 ##   --load               continue from the save file
-##   --gen=N              generation version for a new game: 1 (default) is the slice
-##                        street, 2 is the Downtown region (five streamed zones)
+##   --gen=N              generation version for a new game: 2 (default since M1-8) is
+##                        the Downtown region (five streamed zones), 1 the slice street.
+##                        Slice fixtures and --capture default to 1 (LaunchArgs).
 ##   --beat=N             region only: open and close zone gates as at story beat N
 ##                        (default: every gate open, until M2-8 drives beats)
 ##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion | demo
-##                        (slice street) | at:<landmark> or at:X,Y (region: stand there)
+##                        (slice street) | at:<landmark> or at:X,Y (region: stand there,
+##                        enemies where the seed put them)
 ##                        | kits[:<category>] (kit showcase: building, prop, industrial, ...)
 ##                        | cast (every character at its hit pose; cast:primitives for the stand-ins)
 ##                        | fx (slice street: a katana hit mid-swing, sparks and trail in flight)
@@ -33,6 +35,7 @@ extends Node3D
 ##   --health=N           Clay's health steps for this run only (0..4, +50% each)
 
 const DEFAULT_SEED := "HELIX-ALPHA-2049"
+const NEW_GAME_VERSION := LaunchArgs.NEW_GAME_VERSION
 const DT := 1.0 / 60.0
 
 var district: Dictionary = DistrictData.DOWNTOWN
@@ -72,7 +75,7 @@ func _ready() -> void:
 	Story.evidence_collected.connect(_on_evidence)
 	Story.case_file_complete.connect(_on_case_complete)
 	City.city_event.connect(func(text): hud.toast(text))
-	new_game(seed_text, int(_args.get("gen", StoryDirector.GENERATION_VERSION_STABLE)))
+	new_game(seed_text, LaunchArgs.version_for(_args))
 	if _args.has("load"):
 		load_game()
 	_apply_fixture(String(_args.get("fixture", "")))
@@ -113,11 +116,14 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 		region.apply_beat(int(_args["beat"]))
 	zone_id = region.zone_at(district["player_spawn"]) if region != null else ""
 	Story.generate(seed, district, version)
-	City.setup(seed)
+	if region != null:
+		City.setup(seed, region.zone_ids())
+	else:
+		City.setup(seed)
 	combat = CombatSystem.new()
 	combat.set_tuning(active_difficulty(), active_health_steps())  # before setup: Clay starts at the tuned max
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
-	combat.spawn_roster(Story.rng, district["enemy_candidates"])
+	Region.spawn_world(world, combat, Story.rng)
 	combat.impact.connect(func(s): rig.shake(s))
 	combat.player_hurt.connect(func(_a): hud.hurt())
 	combat.player_died.connect(_on_player_died)
@@ -135,12 +141,21 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	downed = false
 	_set_paused(false)
 	hud.show_center("")
-	hud.toast("Downtown, 02:40. Dr. Elara Voss is dead. Three leads glow green in the rain.")
+	if region != null:
+		hud.toast("Precinct Row, 02:40. The phone, then the rain.")
+	else:
+		hud.toast("Downtown, 02:40. Dr. Elara Voss is dead. Three leads glow green in the rain.")
 
 
 func save_game() -> void:
-	var payload := SaveStore.pack(seed_text, Story.generation_version, "new", playtime_ticks,
-		SaveStore.DEFAULT_ZONE, combat.to_save(), Story.to_save(), City.to_save(), _last_save)
+	var payload: Dictionary
+	if region != null:
+		payload = SaveStore.pack_region(seed_text, Story.generation_version, "new", playtime_ticks,
+			region.zone_of(combat.player["pos"]), combat.to_save()["player"], combat.zones_to_save(),
+			Story.to_save(), City.to_save(), _last_save)
+	else:
+		payload = SaveStore.pack(seed_text, Story.generation_version, "new", playtime_ticks,
+			SaveStore.DEFAULT_ZONE, combat.to_save(), Story.to_save(), City.to_save(), _last_save)
 	var ok := SaveSystem.write(payload)
 	if ok:
 		_last_save = payload
@@ -160,7 +175,11 @@ func load_game() -> void:
 		return
 	# Seeded world first, then the save overlays it (ledger, snapshot, story).
 	new_game(String(data.get("seed", DEFAULT_SEED)), gen)
-	combat.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
+	if region != null:
+		# Same helper as the bot's death retry, so the two cannot drift.
+		BotRunner.apply_checkpoint(combat, {"player": data.get("player", {}), "zones": SaveStore.region_zones(data)})
+	else:
+		combat.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
 	Story.apply_save(data.get("story", {}))
 	City.apply_save(data.get("city", {}))
 	playtime_ticks = int(data.get("playtime_ticks", 0))
@@ -446,8 +465,9 @@ func _on_case_complete() -> void:
 	hud.show_center("Case file complete.\nThe Investigation Board opens in the next slice.")
 
 
-func _on_enemy_defeated(_id: String, xp: int, credits: int) -> void:
-	City.on_enemy_cleared(district["id"])
+func _on_enemy_defeated(id: String, xp: int, credits: int) -> void:
+	# Region: the enemy's zone is the id's prefix; slice: the one district.
+	City.on_enemy_cleared(id.get_slice("/", 0) if region != null else String(district["id"]))
 	hud.toast("+%d XP   +%d cr" % [xp, credits])
 
 
@@ -474,7 +494,7 @@ func _apply_fixture(name: String) -> void:
 		rig.snap_to_target()
 		return
 	if name.begins_with("at:"):
-		# Region fixture: Clay at a named landmark, enemies parked so the frame is calm.
+		# Region fixture: Clay at a named landmark; enemies stay where the seed put them.
 		# Also "at:X,Y" for a bare tile (M1-3 fade check: a building between camera and Clay).
 		var where := name.trim_prefix("at:")
 		var mark := region.landmark(where) if region != null else {}
@@ -604,9 +624,4 @@ func _apply_kit_showcase(category: String) -> void:
 
 
 func _parse_args() -> Dictionary:
-	var out := {}
-	for a in OS.get_cmdline_user_args():
-		var s := String(a).trim_prefix("--")
-		var parts := s.split("=", true, 1)
-		out[parts[0]] = parts[1] if parts.size() > 1 else true
-	return out
+	return LaunchArgs.parse(OS.get_cmdline_user_args())

@@ -74,7 +74,7 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	var tune: Dictionary = replay if not replay.is_empty() else o
 	combat.set_tuning(String(tune.get("difficulty", CombatData.DIFFICULTY_DEFAULT)), int(tune.get("health_steps", 0)))
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
-	combat.spawn_roster(story.rng, district["enemy_candidates"])
+	Region.spawn_world(world, combat, story.rng)
 	var src
 	if replay.is_empty():
 		src = BotPlayer.new(combat, grid, story, o)
@@ -216,14 +216,27 @@ func _take_checkpoint() -> void:
 ## checkpoint, then a retry starts at full hp. The ledger comes back through
 ## the checkpoint, so cleared stays cleared.
 func _restore() -> void:
+	var region: Region = combat.region
 	story.generate(seed_text, district, story.generation_version)
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
-	combat.spawn_roster(story.rng, district["enemy_candidates"])
-	combat.apply_save(_checkpoint["combat"])
+	Region.spawn_world({"district": district, "grid": grid, "region": region}, combat, story.rng)
+	apply_checkpoint(combat, _checkpoint["combat"])
 	story.apply_save(_checkpoint["story"])
 	combat.player["hp"] = combat.player["max_hp"]
 	if source.has_method("reset"):
 		source.reset()
+
+
+## The one way a combat save comes back over a freshly spawned world, for the
+## bot's death retry and for main.gd's load_game. Region (M1-8): the player
+## through apply_save, then every zone's ledger and snapshot through
+## apply_zones. Slice: apply_save with the flat ledger, as before.
+static func apply_checkpoint(p_combat: CombatSystem, checkpoint: Dictionary) -> void:
+	if p_combat.region != null:
+		p_combat.apply_save({"player": checkpoint.get("player", {})})
+		p_combat.apply_zones(checkpoint.get("zones", {}))
+	else:
+		p_combat.apply_save(checkpoint)
 
 
 func _progress_now() -> Array:

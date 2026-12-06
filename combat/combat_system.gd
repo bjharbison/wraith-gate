@@ -30,6 +30,15 @@ var _next_projectile := 0
 ## across setup(), never saved.
 var difficulty := CombatData.DIFFICULTY_DEFAULT
 var health_steps := 0
+## The region (M1-8): set by spawn_region, null on the slice street. Read for
+## zone lookups and tiering only; the grid is still `grid`.
+var region: Region = null
+## Far idle enemies are skipped (see _dormant). Tests switch it off to prove it
+## changes nothing.
+var tiering := true
+## Enemies stepped on the last tick (tests and timing only; never saved).
+var last_stepped := 0
+var _active_zones: Array = []
 
 
 func setup(world_grid: WorldGrid, spawn: Vector2) -> void:
@@ -87,30 +96,82 @@ static func new_player(spawn: Vector2) -> Dictionary:
 	}
 
 
-## Consumes rng in a fixed order: positions are identical for the same seed.
+## The slice street (generation 1). Consumes rng in a fixed order: positions
+## are identical for the same seed.
 func spawn_roster(rng: RandomNumberGenerator, candidates: Array) -> void:
-	var spots: Array = candidates.duplicate()
+	var spots := _shuffled(rng, candidates)
+	region = null
+	enemies.clear()
+	for i in CombatData.ROSTER.size():
+		var role: String = CombatData.ROSTER[i]
+		var cell: Vector2i = spots[i % spots.size()]
+		enemies.append(_new_enemy("e%02d_%s" % [i, role], role, i, Iso.cell_center(cell), ""))
+
+
+## Downtown (generation 2, M1-8): places every zone's roster. Consumes rng in a
+## fixed order: zones in region order; per zone one Fisher-Yates shuffle of that
+## zone's encounter sites, then roster entries take sites in order. Same seed,
+## same region. Ids are "<zone>/e<NN>_<role>", NN counting inside the zone.
+func spawn_region(rng: RandomNumberGenerator, p_region: Region) -> void:
+	region = p_region
+	enemies.clear()
+	for zone_id in region.zone_ids():
+		var spots := _shuffled(rng, region.sites("encounter_sites", zone_id))
+		var n := 0
+		var roster: Array = CombatData.ZONE_ROSTERS.get(zone_id, [])
+		for s in roster.size():
+			var site := Iso.cell_center(spots[s % spots.size()])
+			var token: String = roster[s]
+			if token == "swarm_pack":
+				for off in _pack_offsets(site):
+					enemies.append(_new_enemy("%s/e%02d_swarm" % [zone_id, n], "swarm", enemies.size(), site + off, zone_id))
+					n += 1
+			else:
+				enemies.append(_new_enemy("%s/e%02d_%s" % [zone_id, n, token], token, enemies.size(), site, zone_id))
+				n += 1
+
+
+## A pack's offsets, mirrored if the plain shape would put a Swarm on a
+## blocked point or inside the spawn clearance. No rng: same site, same shape.
+func _pack_offsets(site: Vector2) -> Array:
+	var spawn := Iso.cell_center(region.player_spawn())
+	for m in CombatData.SWARM_PACK_MIRRORS:
+		var offs: Array = []
+		var fits := true
+		for off in CombatData.SWARM_PACK_OFFSETS:
+			var o: Vector2 = off * m
+			var p := site + o
+			if not region.grid.is_walkable_point(p, CombatData.ENEMY_RADIUS) or p.distance_to(spawn) < CombatData.SPAWN_CLEARANCE:
+				fits = false
+			offs.append(o)
+		if fits:
+			return offs
+	return CombatData.SWARM_PACK_OFFSETS.duplicate()
+
+
+static func _shuffled(rng: RandomNumberGenerator, items: Array) -> Array:
+	var spots: Array = items.duplicate()
 	for i in range(spots.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var t = spots[i]
 		spots[i] = spots[j]
 		spots[j] = t
-	enemies.clear()
-	for i in CombatData.ROSTER.size():
-		var role: String = CombatData.ROSTER[i]
-		var cell: Vector2i = spots[i % spots.size()]
-		var R: Dictionary = CombatData.ROLES[role]
-		var home := Iso.cell_center(cell)
-		enemies.append({
-			"id": "e%02d_%s" % [i, role], "role": role, "index": i,
-			"pos": home, "home": home, "facing": Vector2(0, 1),
-			"hp": R["hp"], "max_hp": R["hp"], "alive": true, "rewarded": false,
-			"aggro": false, "state": "idle", "state_frame": 0,
-			"path": [], "repath_at": (i * 4) % CombatData.REPATH_FRAMES,
-			"has_token": false, "attack_dir": Vector2(0, 1),
-			"hit_this_attack": false, "leash": 0, "stagger_frames": 0, "flash": 0,
-			"windup_frames": R["windup"],
-		})
+	return spots
+
+
+## One enemy, the same shape on the slice and in the region. zone is "" on the slice.
+static func _new_enemy(id: String, role: String, index: int, home: Vector2, zone: String) -> Dictionary:
+	var R: Dictionary = CombatData.ROLES[role]
+	return {
+		"id": id, "role": role, "index": index, "zone": zone,
+		"pos": home, "home": home, "facing": Vector2(0, 1),
+		"hp": R["hp"], "max_hp": R["hp"], "alive": true, "rewarded": false,
+		"aggro": false, "state": "idle", "state_frame": 0,
+		"path": [], "repath_at": (index * 4) % CombatData.REPATH_FRAMES,
+		"has_token": false, "attack_dir": Vector2(0, 1),
+		"hit_this_attack": false, "leash": 0, "stagger_frames": 0, "flash": 0,
+		"windup_frames": R["windup"],
+	}
 
 
 # --- Frame step --------------------------------------------------------------
@@ -124,9 +185,21 @@ func step(input: Dictionary) -> void:
 	if player["hp"] <= 0.0:
 		return
 	_step_player(input)
+	_active_zones = region.active_zones(player["pos"]) if region != null and tiering else []
+	last_stepped = 0
 	for e in enemies:
 		_step_enemy(e)
 	_step_projectiles()
+
+
+## Tiering (M1-8): an enemy whose home zone is not active and that is idle and
+## calm is not stepped. Its idle branch only tests perception, which needs Clay
+## within its aggro radius (11 tiles at most, inside the 18-tile active
+## margin), so skipping it changes no outcome. Pursuing and returning enemies
+## are always stepped, whatever zone they have reached.
+func is_dormant(e: Dictionary) -> bool:
+	return region != null and tiering and e["state"] == "idle" and not e["aggro"] \
+		and not _active_zones.has(e["zone"])
 
 
 func _step_player(input: Dictionary) -> void:
@@ -252,9 +325,12 @@ func nearest_visible_enemy(max_range: float):
 func _step_enemy(e: Dictionary) -> void:
 	if not e["alive"]:
 		return
-	var R: Dictionary = CombatData.ROLES[e["role"]]
 	e["state_frame"] += 1
 	e["flash"] = maxi(0, e["flash"] - 1)
+	if is_dormant(e):
+		return  # the counters above still run, so a dormant tick equals an idle one
+	last_stepped += 1
+	var R: Dictionary = CombatData.ROLES[e["role"]]
 	var to_p: Vector2 = player["pos"] - e["pos"]
 	var dist := to_p.length()
 	var los := grid.line_of_sight(e["pos"], player["pos"])
@@ -498,8 +574,8 @@ func to_save() -> Dictionary:
 	var snap: Array = []
 	for e in enemies:
 		if e["alive"]:
-			snap.append({"id": e["id"], "pos": [e["pos"].x, e["pos"].y], "hp": e["hp"], "aggro": e["aggro"]})
-	return {
+			snap.append(_snapshot(e))
+	var out := {
 		"player": {
 			"pos": [p["pos"].x, p["pos"].y], "facing": [p["facing"].x, p["facing"].y],
 			"hp": p["hp"], "hp_frac": p["hp"] / p["max_hp"], "stamina": p["stamina"], "xp": p["xp"], "credits": p["credits"],
@@ -508,6 +584,75 @@ func to_save() -> Dictionary:
 		"defeated": defeated.duplicate(),
 		"enemies": snap,
 	}
+	if region != null:
+		out["zones"] = zones_to_save()
+	return out
+
+
+static func _snapshot(e: Dictionary) -> Dictionary:
+	return {"id": e["id"], "pos": [e["pos"].x, e["pos"].y], "hp": e["hp"], "aggro": e["aggro"]}
+
+
+## Region (M1-8): {"<zone id>": {"defeated": [ids], "enemies": [live snapshots]}}
+## for every zone in the region. The flat ledger is split by the id's zone
+## prefix; snapshots go to the enemy's home zone.
+func zones_to_save() -> Dictionary:
+	var out := {}
+	if region == null:
+		return out
+	for id in region.zone_ids():
+		out[id] = {"defeated": [], "enemies": []}
+	for id in defeated:
+		var z := String(id).get_slice("/", 0)
+		if out.has(z):
+			out[z]["defeated"].append(id)
+	for e in enemies:
+		if e["alive"] and out.has(e["zone"]):
+			out[e["zone"]]["enemies"].append(_snapshot(e))
+	return out
+
+
+## Overlays ledgers and snapshots for every zone present in data, after
+## spawn_region() and the player's apply_save(). Zones missing from data stay
+## fresh; an id is applied only from its own zone's entry.
+func apply_zones(zones: Dictionary) -> void:
+	var by_id := {}
+	for e in enemies:
+		by_id[e["id"]] = e
+	for z in zones.keys():
+		var entry = zones[z]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var prefix := String(z) + "/"
+		for raw in entry.get("defeated", []):
+			var id := String(raw)
+			if not id.begins_with(prefix):
+				continue
+			if not defeated.has(id):
+				defeated.append(id)  # kept even if this build has no such enemy
+			if by_id.has(id):
+				_mark_defeated(by_id[id])
+		for s in entry.get("enemies", []):
+			var id := String(s.get("id", ""))
+			if id.begins_with(prefix) and by_id.has(id) and by_id[id]["alive"]:
+				_apply_snapshot(by_id[id], s)
+
+
+func _mark_defeated(e: Dictionary) -> void:
+	e["alive"] = false
+	e["rewarded"] = true  # no posthumous XP
+	e["hp"] = 0.0
+	e["state"] = "defeated"
+
+
+func _apply_snapshot(e: Dictionary, s: Dictionary) -> void:
+	var pos := _vec(s.get("pos", null), e["pos"])
+	if grid.is_walkable_point(pos, CombatData.ENEMY_RADIUS):
+		e["pos"] = pos
+	e["hp"] = clampf(float(s.get("hp", e["max_hp"])), 1.0, e["max_hp"])
+	e["aggro"] = bool(s.get("aggro", false))
+	if e["aggro"]:
+		_set_state(e, "pursue")
 
 
 ## Call after spawn_roster(): the ledger and snapshot overlay the seeded roster.
@@ -533,20 +678,11 @@ func apply_save(data: Dictionary) -> void:
 		defeated.append(String(id))
 	for e in enemies:
 		if defeated.has(e["id"]):
-			e["alive"] = false
-			e["rewarded"] = true  # no posthumous XP
-			e["hp"] = 0.0
-			e["state"] = "defeated"
+			_mark_defeated(e)
 	for s in data.get("enemies", []):
 		for e in enemies:
 			if e["id"] == s.get("id", "") and e["alive"]:
-				var pos := _vec(s.get("pos", null), e["pos"])
-				if grid.is_walkable_point(pos, CombatData.ENEMY_RADIUS):
-					e["pos"] = pos
-				e["hp"] = clampf(float(s.get("hp", e["max_hp"])), 1.0, e["max_hp"])
-				e["aggro"] = bool(s.get("aggro", false))
-				if e["aggro"]:
-					_set_state(e, "pursue")
+				_apply_snapshot(e, s)
 
 
 static func _vec(v, fallback: Vector2) -> Vector2:

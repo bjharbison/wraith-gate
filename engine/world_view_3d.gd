@@ -10,7 +10,11 @@ var district: Dictionary
 var camera_rig: CameraRig
 
 var player_view: ActorView
-var enemy_views := {}  # enemy id -> ActorView
+## enemy id -> ActorView. On the slice every enemy has one; in the region
+## (M1-8) it is a cache: a view is made the first time its enemy is within
+## Region.LOAD_MARGIN of Clay and freed beyond UNLOAD_MARGIN (56 rigs at once
+## would be the first thing to hurt the Deck). Enemies with no view are skipped.
+var enemy_views := {}
 ## Clay's drawn position last frame, for the move/idle pick (view state only).
 var _last_player_pos := Vector2.INF
 var projectile_views := {}  # projectile id -> MeshInstance3D
@@ -68,10 +72,9 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 	add_child(player_view)
 	katana_trail = _build_trail()
 	add_child(katana_trail)
-	for e in combat.enemies:
-		var v := ActorView.create("char." + String(e["role"]))
-		add_child(v)
-		enemy_views[e["id"]] = v
+	if region == null:
+		for e in combat.enemies:
+			_make_enemy_view(e)
 	fx = FxPool.new()
 	fx.name = "Fx"
 	add_child(fx)
@@ -115,9 +118,12 @@ func sync(delta: float) -> void:
 			_held = true
 
 	var cam_basis := camera_rig.camera.global_transform.basis if camera_rig and camera_rig.camera else Basis()
+	if region != null:
+		_stream_enemy_views(p["pos"])
 	for e in combat.enemies:
-		var v: ActorView = enemy_views[e["id"]]
-		_sync_enemy(v, e, cam_basis, delta)
+		var v: ActorView = enemy_views.get(e["id"])
+		if v != null:
+			_sync_enemy(v, e, cam_basis, delta)
 
 	_sync_projectiles()
 	for ev in story.evidence:
@@ -126,6 +132,28 @@ func sync(delta: float) -> void:
 		var gem: Node3D = n.get_node("Gem")
 		gem.rotation.y = _time * 1.8
 		gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
+
+
+func _make_enemy_view(e: Dictionary) -> ActorView:
+	var v := ActorView.create("char." + String(e["role"]))
+	add_child(v)
+	enemy_views[e["id"]] = v
+	return v
+
+
+## Region only: views follow distance to Clay, with the same two margins as the
+## zones so a view never flickers at a line. Reads simulation state only.
+func _stream_enemy_views(pos: Vector2) -> void:
+	for e in combat.enemies:
+		var d: float = pos.distance_to(e["pos"])
+		var has: bool = enemy_views.has(e["id"])
+		if not has and d <= Region.LOAD_MARGIN:
+			_make_enemy_view(e)
+		elif has and d > Region.UNLOAD_MARGIN:
+			var v: Node3D = enemy_views[e["id"]]
+			enemy_views.erase(e["id"])
+			remove_child(v)
+			v.queue_free()
 
 
 func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0.0) -> void:
