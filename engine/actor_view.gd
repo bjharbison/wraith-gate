@@ -32,6 +32,8 @@ const PLAYER_ACTIVE_SPAN := 0.15
 const CLIP_PACE := {"walk": 2.5, "run": 5.0}
 ## Below this Clay counts as standing (0.01 tiles per 60 Hz frame).
 const MOVE_MIN_SPEED := 0.6
+## Clay's run clip plays at most this fast: sprint speed (M1-14).
+const MOVE_CLIP_MAX := CombatData.SPRINT_MULT_MAX
 ## The flash frames CombatSystem gives a hurt Clay.
 const PLAYER_FLASH_FRAMES := 8.0
 
@@ -99,7 +101,7 @@ static func pick_player(p: Dictionary, tiles_per_sec: float = 0.0) -> Dictionary
 	if int(p["flash"]) > 0:
 		return _pick("hurt", "seek", 1.0 - float(p["flash"]) / PLAYER_FLASH_FRAMES)
 	if tiles_per_sec > MOVE_MIN_SPEED:
-		return _pick("move", "loop", 0.0, clampf(tiles_per_sec / float(CombatData.PLAYER["speed"]), 0.5, 1.5))
+		return _pick("move", "loop", 0.0, clampf(tiles_per_sec / float(CombatData.PLAYER["speed"]), 0.5, MOVE_CLIP_MAX))
 	return _pick("idle", "loop")
 
 

@@ -100,6 +100,7 @@ Full reference in `docs/FACADES.md`. A kit building gets a wall look (a tint and
 - **Difficulty and Clay's health (M1-13)** are data in `CombatData.DIFFICULTY` and `HEALTH_STEP` / `HEALTH_STEPS_MAX`: damage taken 0.6 / 1.0 / 1.4, attack tokens, telegraph length x1.25 / 1.0 / 0.85 (floor 12 frames), max HP 100 to 300 in +50% steps. They enter the simulation only through `CombatSystem.set_tuning` (main.gd on start, on change, never the autoload), survive `setup()`, take effect on the next tick (a running windup keeps its frames, a held token is kept), keep Clay's HP fraction, and never touch enemy HP, enemy damage, rewards, rosters or positions. They live in the settings file and replay headers, never the save (the save carries `hp_frac`).
 - Each katana swing hits each target once (per-action hit list). Hit-stop is capped at 6 frames.
 - Dash grants i-frames; enemy shots pass through a dashing Clay.
+- **Sprint (M1-14)**: a held `sprint` input (LT past half travel, Ctrl) moves Clay at `CombatData.sprint_speed()` (x1.6, clamped to [1.0, 1.6]) while he moves and no action plays, draining the one stamina pool dash and katana share (20/s, clamped to [8, 40]); it needs 15 to start, locks when the bar runs dry until the button is released, holds regen for 30 frames after, is replay bit 64, and its three fields are never saved; the HUD bar turns yellow while sprinting and dim while locked.
 - `damage_taken_mult` times the difficulty's multiplier is clamped to [0.25, 2.0] once, in `_hurt_player`.
 
 ## Saves

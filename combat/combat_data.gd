@@ -16,6 +16,19 @@ const PLAYER := {
 
 const DASH := {"frames": 10, "speed": 18.0, "cost": 25.0, "iframes": 12, "cooldown": 30}
 
+## Sprint (M1-14): hold to run, paid from the same stamina as dash and katana.
+## Read speed_mult and drain only through the helpers below (they clamp).
+const SPRINT := {
+	"speed_mult": 1.6,  # x PLAYER["speed"]: 10.0 tiles/s
+	"drain": 20.0,  # stamina per second while sprinting: a full bar is 5 s, 50 tiles
+	"min_start": 15.0,  # stamina needed to begin (not to continue)
+	"regen_delay": 30,  # frames after sprint ends before stamina refills
+}
+const SPRINT_MULT_MIN := 1.0
+const SPRINT_MULT_MAX := 1.6  # Brian's ceiling: "up to 60% faster"
+const SPRINT_DRAIN_MIN := 8.0  # per second; nothing may make sprint free
+const SPRINT_DRAIN_MAX := 40.0
+
 ## Player verbs. startup -> active -> recovery, all in frames.
 const VERBS := {
 	"pulse": {
@@ -141,3 +154,15 @@ static func max_hp_for(health_steps: int) -> float:
 static func windup_for(role: String, difficulty_id: String) -> int:
 	var base: int = ROLES[role]["windup"]
 	return maxi(mini(base, WINDUP_FLOOR), roundi(base * float(difficulty(difficulty_id)["windup_mult"])))
+
+
+static func sprint_mult() -> float:
+	return clampf(float(SPRINT["speed_mult"]), SPRINT_MULT_MIN, SPRINT_MULT_MAX)
+
+
+static func sprint_drain() -> float:
+	return clampf(float(SPRINT["drain"]), SPRINT_DRAIN_MIN, SPRINT_DRAIN_MAX)
+
+
+static func sprint_speed() -> float:
+	return float(PLAYER["speed"]) * sprint_mult()

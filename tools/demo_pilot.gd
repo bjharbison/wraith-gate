@@ -22,7 +22,7 @@ func next_input() -> Dictionary:
 		return {"move": Vector2.ZERO}
 	var to_t: Vector2 = target["pos"] - p["pos"]
 	var dist := to_t.length()
-	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false}
+	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false}
 
 	# Dodge a melee windup aimed at Clay, sideways to the attack.
 	for e in combat.enemies:

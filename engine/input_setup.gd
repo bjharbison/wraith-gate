@@ -4,10 +4,11 @@ extends RefCounted
 ## place and testable without the editor. Steam Deck layout first.
 
 const DEADZONE := 0.2
+const TRIGGER_DEADZONE := 0.5  # LT counts as held past half travel (sprint, M1-14)
 
 ## Every action the game registers. Tests check each one is on a controller.
 const ACTIONS := [
-	"move_left", "move_right", "move_up", "move_down", "attack", "dash",
+	"move_left", "move_right", "move_up", "move_down", "attack", "dash", "sprint",
 	"swap_weapon", "pause", "zoom_in", "zoom_out", "quick_save", "quick_load", "restart",
 ]
 ## Actions with no pad binding of their own, and the controller path instead.
@@ -23,6 +24,8 @@ static func register() -> void:
 	_action("move_down", [_key(KEY_S), _key(KEY_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0), _joy(JOY_BUTTON_DPAD_DOWN)])
 	_action("attack", [_key(KEY_J), _mouse(MOUSE_BUTTON_LEFT), _joy(JOY_BUTTON_X), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)])
 	_action("dash", [_key(KEY_SPACE), _key(KEY_SHIFT), _joy(JOY_BUTTON_A)])
+	# Sprint (M1-14): hold LT past half travel, or either Ctrl key.
+	_action("sprint", [_key(KEY_CTRL), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)], TRIGGER_DEADZONE)
 	_action("swap_weapon", [_key(KEY_Q), _joy(JOY_BUTTON_Y)])
 	_action("pause", [_key(KEY_ESCAPE), _joy(JOY_BUTTON_START)])
 	_action("zoom_in", [_mouse(MOUSE_BUTTON_WHEEL_UP), _joy(JOY_BUTTON_RIGHT_SHOULDER)])
@@ -46,10 +49,10 @@ static func system_command(action: String, paused: bool, downed: bool) -> String
 	return ""
 
 
-static func _action(name: String, events: Array) -> void:
+static func _action(name: String, events: Array, deadzone: float = DEADZONE) -> void:
 	if InputMap.has_action(name):
 		return
-	InputMap.add_action(name, DEADZONE)
+	InputMap.add_action(name, deadzone)
 	for ev in events:
 		InputMap.action_add_event(name, ev)
 

@@ -17,6 +17,7 @@ extends Node3D
 ##                        | kits[:<category>] (kit showcase: building, prop, industrial, ...)
 ##                        | cast (every character at its hit pose; cast:primitives for the stand-ins)
 ##                        | fx (slice street: a katana hit mid-swing, sparks and trail in flight)
+##                        | sprint | sprint:spent (slice street: Clay mid-sprint, or run dry)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
@@ -215,6 +216,7 @@ func _physics_process(_delta: float) -> void:
 		"attack": Input.is_action_just_pressed("attack"),
 		"dash": Input.is_action_just_pressed("dash"),
 		"swap": Input.is_action_just_pressed("swap_weapon"),
+		"sprint": Input.is_action_pressed("sprint"),  # held, not just-pressed (M1-14)
 	})
 	City.advance(DT)
 	_check_evidence()
@@ -550,6 +552,10 @@ func _apply_fixture(name: String) -> void:
 			combat.player["pos"] = Vector2(12.5, 14.4)  # just behind building J
 		"fx":
 			_apply_fx_fixture()
+		"sprint":
+			_apply_sprint_fixture(false)
+		"sprint:spent":
+			_apply_sprint_fixture(true)
 		"pause":
 			_set_paused(true)
 			pause_menu.select(1)
@@ -606,6 +612,41 @@ func _apply_fx_fixture() -> void:
 		if p["action"].is_empty() or int(p["action"]["frame"]) >= startup + 2:
 			break
 		combat.step({})
+
+
+## M1-14: Clay with the pulse gun on the open south street, sprinting east for
+## 90 ticks (stamina 70, yellow bar), or with "spent" from a sprint that runs
+## dry on its first tick and 59 more held ticks (locked, about 12 stamina back
+## after the regen delay, dim bar).
+## Enemies near the path are sent home idle, or parked out of frame if home is
+## closer than 14 tiles, so none aggro while the fixture steps.
+func _apply_sprint_fixture(spent: bool) -> void:
+	var p := combat.player
+	p["pos"] = Vector2(14.5, 22.5)
+	p["weapon"] = "pulse"
+	p["facing"] = Vector2(1, 0)
+	var far := 14.0
+	for e in combat.enemies:
+		var home: Vector2 = e["home"]
+		e["aggro"] = false
+		e["state"] = "idle"
+		if _dist_to_street(home) >= far:
+			e["pos"] = home
+		else:
+			e["alive"] = false
+			e["pos"] = Vector2(-40, -40)  # parked out of frame
+	var ticks := 90
+	if spent:
+		p["stamina"] = 1.0
+		p["sprinting"] = true  # already running when the bar empties
+		ticks = 60  # 30 frames of regen_delay, then ~12 stamina back: a dim sliver
+	for i in ticks:
+		combat.step({"move": Vector2(1, 0), "sprint": true})
+
+
+## Distance from a point to the sprint fixture's path (y 22.5, x 14.5 to 29.5).
+static func _dist_to_street(pt: Vector2) -> float:
+	return pt.distance_to(Vector2(clampf(pt.x, 14.5, 29.5), 22.5))
 
 
 ## Hides the street, parks every enemy dead off to the side and frames the

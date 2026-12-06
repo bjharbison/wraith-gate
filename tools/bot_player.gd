@@ -113,8 +113,8 @@ func next_input() -> Dictionary:
 		"fight":
 			return _fight(_enemy(g["id"]))
 		"collect", "clear":
-			return {"move": _follow(g["target"]), "attack": false, "dash": false, "swap": false}
-	return {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false}
+			return {"move": _follow(g["target"]), "attack": false, "dash": false, "swap": false, "sprint": false}
+	return {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false}
 
 
 # --- tactics ------------------------------------------------------------------
@@ -123,7 +123,7 @@ func next_input() -> Dictionary:
 ## dash out of a melee windup aimed at Clay once it is past half its frames.
 func _survive(threat: Dictionary) -> Dictionary:
 	var p: Dictionary = combat.player
-	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false}
+	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false}
 	var away: Vector2 = (p["pos"] - threat["pos"]).normalized()
 	if away == Vector2.ZERO:
 		away = -p["facing"]
@@ -159,7 +159,7 @@ func _fight(target: Dictionary) -> Dictionary:
 	var p: Dictionary = combat.player
 	var to_t: Vector2 = target["pos"] - p["pos"]
 	var dist := to_t.length()
-	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false}
+	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false}
 
 	# Dodge a melee windup aimed at Clay, sideways to the attack.
 	for e in combat.enemies:

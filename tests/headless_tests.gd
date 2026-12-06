@@ -71,6 +71,11 @@ func _init() -> void:
 		"test_facade_plan_caps", "test_kit_shape", "test_kit_building_clutter", "test_style_variants",
 		"test_zone_variety", "test_tower_windows_in_shader", "test_ground_paving_data",
 		"test_occlusion_ignores_the_wall_behind",
+		"test_sprint_data_shape", "test_sprint_is_faster_and_drains", "test_sprint_needs_movement_and_stamina",
+		"test_sprint_runs_dry_then_locks", "test_sprint_holds_regen", "test_sprint_and_actions",
+		"test_sprint_shares_the_pool", "test_sprint_survives_save_shape", "test_replay_codec_sprint_bit",
+		"test_sprint_replay_deterministic", "test_no_sprint_changes_nothing", "test_bot_never_sprints",
+		"test_sprint_action_registered", "test_hud_stamina_color",
 	]
 	for t in tests:
 		_current = t
@@ -2034,7 +2039,8 @@ func test_actor_pick_player() -> void:
 	pk = ActorView.pick_player(p, float(CombatData.PLAYER["speed"]))
 	check(pk["logical"] == "move" and pk["mode"] == "loop" and _near(pk["speed"], 1.0), "running at full speed picks move at 1.0 (%s)" % pk)
 	pk = ActorView.pick_player(p, 20.0)
-	check(_near(pk["speed"], 1.5), "move speed clamps at 1.5")
+	check(_near(pk["speed"], ActorView.MOVE_CLIP_MAX), "move speed clamps at MOVE_CLIP_MAX")
+	check(_near(ActorView.pick_player(p, CombatData.sprint_speed())["speed"], 1.6), "sprint plays the run clip at 1.6")
 	pk = ActorView.pick_player(p, 1.0)
 	check(pk["logical"] == "move" and _near(pk["speed"], 0.5), "slow move clamps at 0.5")
 	pk = ActorView.pick_player(p, 0.1)
@@ -3829,3 +3835,312 @@ func test_occlusion_ignores_the_wall_behind() -> void:
 	var through := thinnest / maxf(absf(dir.x), absf(dir.z))
 	check(through > CameraRig.PROBE_INSIDE * 2.0, "a ray through the thinnest occluder runs %.2f, well over PROBE_INSIDE" % through)
 	check(CameraRig.is_occluding(aim - dir * through, aim), "a building in front of Clay still fades")
+
+
+# --- sprint (M1-14) -------------------------------------------------------------
+
+## An empty walkable street, no enemies: Clay at the west end facing east.
+func _sprint_world() -> CombatSystem:
+	var g := WorldGrid.new()
+	g.build({"size": Vector2i(120, 12), "buildings": []})
+	var c := CombatSystem.new()
+	c.setup(g, Vector2(4.5, 6.5))
+	return c
+
+
+const _EAST := Vector2(1, 0)
+
+
+func test_sprint_data_shape() -> void:
+	var S := CombatData.SPRINT
+	check(S.size() == 4 and S.has("speed_mult") and S.has("drain") and S.has("min_start") and S.has("regen_delay"),
+		"SPRINT has exactly the four keys (%s)" % [S.keys()])
+	check(_near(CombatData.sprint_mult(), 1.6), "sprint_mult() is 1.6 (%f)" % CombatData.sprint_mult())
+	check(CombatData.sprint_mult() >= CombatData.SPRINT_MULT_MIN and CombatData.sprint_mult() <= CombatData.SPRINT_MULT_MAX,
+		"sprint_mult() inside its clamp")
+	check(_near(CombatData.sprint_speed(), 10.0), "sprint_speed() is 10 tiles/s (%f)" % CombatData.sprint_speed())
+	var drain := CombatData.sprint_drain()
+	check(drain >= CombatData.SPRINT_DRAIN_MIN and drain <= CombatData.SPRINT_DRAIN_MAX, "sprint_drain() inside its clamp")
+	check(S["min_start"] < CombatData.DASH["cost"] and S["min_start"] < CombatData.VERBS["katana"]["cost"],
+		"starting a sprint never needs more stamina than a dash or a katana swing")
+	check(S["min_start"] > drain / CombatData.FPS * 10.0, "a start buys at least 10 ticks of sprint")
+	var full_secs: float = CombatData.PLAYER["max_stamina"] / drain
+	check(full_secs >= 3.0 and full_secs <= 8.0, "a full bar lasts 3 to 8 s (%.1f)" % full_secs)
+
+
+func test_sprint_is_faster_and_drains() -> void:
+	var run_c := _sprint_world()
+	var walk_c := _sprint_world()
+	var start: Vector2 = run_c.player["pos"]
+	var all_sprint := true
+	var any_walk := false
+	for i in 120:
+		run_c.step({"move": _EAST, "sprint": true})
+		walk_c.step({"move": _EAST})
+		all_sprint = all_sprint and run_c.is_sprinting()
+		any_walk = any_walk or walk_c.is_sprinting()
+	var ratio: float = (run_c.player["pos"] - start).length() / (walk_c.player["pos"] - start).length()
+	check(absf(ratio - 1.6) < 0.016, "sprint covers 1.6x the walk (%.4f)" % ratio)
+	check(_near(run_c.player["stamina"], 60.0, 0.01), "two seconds of sprint cost 40 stamina (%.3f)" % run_c.player["stamina"])
+	check(_near(walk_c.player["stamina"], 100.0), "walking costs nothing")
+	check(all_sprint, "is_sprinting() on every sprint tick")
+	check(not any_walk, "the walker never sprints")
+
+
+func test_sprint_needs_movement_and_stamina() -> void:
+	var c := _sprint_world()
+	var any := false
+	for i in 60:
+		c.step({"move": Vector2.ZERO, "sprint": true})
+		any = any or c.is_sprinting()
+	check(not any and _near(c.player["stamina"], 100.0), "standing still with sprint held costs nothing")
+	c = _sprint_world()
+	c.player["stamina"] = 10.0
+	check(not c.can_sprint(), "can_sprint() is false below min_start")
+	var last := 10.0
+	var rose := true
+	for i in 10:  # 10 + 10 ticks of regen = 14.2, still under min_start
+		c.step({"move": _EAST, "sprint": true})
+		any = any or c.is_sprinting()
+		rose = rose and c.player["stamina"] > last
+		last = c.player["stamina"]
+	check(not any, "below min_start Clay walks")
+	check(rose, "below min_start stamina only rises")
+	c = _sprint_world()
+	c.player["stamina"] = 15.0
+	check(c.can_sprint(), "can_sprint() at min_start")
+	c.step({"move": _EAST, "sprint": true})
+	check(c.is_sprinting(), "at min_start Clay sprints")
+
+
+func test_sprint_runs_dry_then_locks() -> void:
+	var c := _sprint_world()
+	c.player["stamina"] = 5.0
+	c.player["sprinting"] = true
+	var n := 0
+	while not c.player["sprint_lock"] and n < 20:
+		c.step({"move": _EAST, "sprint": true})
+		n += 1
+	check(n <= 16 and c.player["stamina"] == 0.0 and c.player["sprint_lock"],
+		"5 stamina runs dry in about 15 ticks and locks (%d ticks, %.4f)" % [n, c.player["stamina"]])
+	var again := false
+	var low := 0.0
+	low = c.player["stamina"]
+	for i in 200:
+		c.step({"move": _EAST, "sprint": true})
+		again = again or c.is_sprinting()
+		low = minf(low, c.player["stamina"])
+	check(not again, "holding the button never sprints again while locked")
+	check(c.player["stamina"] >= CombatData.SPRINT["min_start"], "stamina refilled past min_start (%.1f)" % c.player["stamina"])
+	check(low >= 0.0, "stamina never below 0")
+	check(not c.can_sprint(), "can_sprint() false while locked")
+	c.step({"move": _EAST})
+	check(not c.player["sprint_lock"], "releasing the button clears the lock")
+	c.step({"move": _EAST, "sprint": true})
+	check(c.is_sprinting(), "press again: sprints")
+
+
+func test_sprint_holds_regen() -> void:
+	var c := _sprint_world()
+	for i in 60:
+		c.step({"move": _EAST, "sprint": true})
+	check(_near(c.player["stamina"], 80.0, 0.01), "60 ticks of sprint leave 80 (%.3f)" % c.player["stamina"])
+	var s80: float = c.player["stamina"]
+	for i in 29:
+		c.step({"move": _EAST})
+	check(c.player["stamina"] == s80, "no refill for 29 ticks after a sprint")
+	for i in 2:
+		c.step({"move": _EAST})
+	check(c.player["stamina"] > s80, "refill again by tick 31")
+	var k := _sprint_world()
+	k.player["weapon"] = "katana"
+	k.step({"attack": true})
+	var after_swing: float = k.player["stamina"]
+	k.step({})
+	check(k.player["stamina"] > after_swing, "without sprint, stamina refills on the tick after a swing (no delay)")
+
+
+func test_sprint_and_actions() -> void:
+	var c := _sprint_world()
+	c.player["weapon"] = "katana"
+	for i in 10:
+		c.step({"move": _EAST, "sprint": true})
+	check(c.is_sprinting(), "sprinting before the swing")
+	var before: float = c.player["stamina"]
+	var in_action_sprint := false
+	var speed_ok := true
+	var action_ticks := 0
+	var pos: Vector2 = c.player["pos"]
+	c.step({"move": _EAST, "sprint": true, "attack": true})
+	check(not c.player["action"].is_empty(), "the katana swing started")
+	check(_near(c.player["stamina"], before - CombatData.VERBS["katana"]["cost"], 0.0001),
+		"stamina fell by exactly the katana cost (%.3f -> %.3f)" % [before, c.player["stamina"]])
+	var want: float = CombatData.PLAYER["speed"] * CombatData.PLAYER["action_move_factor"] / CombatData.FPS
+	speed_ok = _near((c.player["pos"] - pos).length(), want, 0.0001)
+	in_action_sprint = c.is_sprinting()
+	var held_stamina: float = c.player["stamina"]
+	var held := true
+	while not c.player["action"].is_empty() and action_ticks < 60:
+		pos = c.player["pos"]
+		c.step({"move": _EAST, "sprint": true})
+		action_ticks += 1
+		in_action_sprint = in_action_sprint or (c.is_sprinting() and not c.player["action"].is_empty())
+		if not c.player["action"].is_empty():
+			speed_ok = speed_ok and _near((c.player["pos"] - pos).length(), want, 0.0001)
+			held = held and c.player["stamina"] == held_stamina
+	check(not in_action_sprint, "no sprint on the action's ticks")
+	check(speed_ok, "an action keeps its movement factor while sprint is held")
+	check(held, "no drain and no refill during the swing (regen_delay)")
+	for i in 3:
+		c.step({"move": _EAST, "sprint": true})
+	check(c.is_sprinting(), "sprint resumes by itself after the swing while the button is held")
+	# Dash out of a sprint: costs 25, no drain during the dash, same distance as from a walk.
+	var a := _sprint_world()
+	var b := _sprint_world()
+	a.step({"move": _EAST, "sprint": true})
+	b.step({"move": _EAST})
+	a.player["stamina"] = 100.0
+	b.player["stamina"] = 100.0
+	var pa: Vector2 = a.player["pos"]
+	var pb: Vector2 = b.player["pos"]
+	a.step({"move": _EAST, "sprint": true, "dash": true})
+	b.step({"move": _EAST, "dash": true})
+	var stam_ok := _near(a.player["stamina"], 75.0, 0.0001)
+	for i in CombatData.DASH["frames"]:
+		a.step({"move": _EAST, "sprint": true})
+		b.step({"move": _EAST})
+		stam_ok = stam_ok and _near(a.player["stamina"], 75.0, 0.0001)
+	check(stam_ok, "a dash out of a sprint costs 25 and nothing drains over its frames (%.3f)" % a.player["stamina"])
+	check(_near((a.player["pos"] - pa).length(), (b.player["pos"] - pb).length(), 0.0001),
+		"dash distance is the same from a sprint as from a walk")
+
+
+func test_sprint_shares_the_pool() -> void:
+	var c := _sprint_world()
+	c.step({"move": _EAST, "sprint": true})
+	c.player["stamina"] = 18.0
+	c.player["weapon"] = "katana"
+	check(not c._start_action("katana"), "a katana swing (20) is refused at 18")
+	check(_near(c.player["stamina"], 18.0), "a refused swing costs nothing")
+	c.step({"move": _EAST, "sprint": true, "dash": true})
+	check(c.player["dash_frames"] == 0, "a dash (25) does nothing at 18")
+
+
+func test_sprint_survives_save_shape() -> void:
+	var c := _sprint_world()
+	for i in 10:
+		c.step({"move": _EAST, "sprint": true})
+	c.player["sprint_lock"] = true
+	c.player["sprint_wait"] = 12
+	var text := JSON.stringify(c.to_save())
+	for key in ["sprinting", "sprint_wait", "sprint_lock"]:
+		check(not text.contains(key), "%s is not saved" % key)
+	var fresh := _sprint_world()
+	fresh.apply_save(JSON.parse_string(text))
+	check(fresh.player["sprinting"] == false and fresh.player["sprint_wait"] == 0 and fresh.player["sprint_lock"] == false,
+		"a load leaves sprint at its defaults")
+	c.apply_save(JSON.parse_string(text))
+	check(c.player["sprinting"] == false and c.player["sprint_wait"] == 0 and c.player["sprint_lock"] == false,
+		"a load over a sprinting system starts from not sprinting")
+
+
+func test_replay_codec_sprint_bit() -> void:
+	check(ReplayCodec.unpack(ReplayCodec.pack({"sprint": true}))["sprint"] == true, "sprint survives pack/unpack")
+	var clear := true
+	for bits in 64:
+		clear = clear and ReplayCodec.unpack([0, 0, bits])["sprint"] == false
+	check(clear, "bits 0..63 unpack with sprint false")
+	check(ReplayCodec.pack({"sprint": true, "attack": true, "dash": true, "swap": true})[2] == 71, "sprint is bit 64")
+	check(ReplayCodec.quantize({})["sprint"] == false, "a missing sprint quantizes to false")
+
+
+func _sprint_script(t: int, sprint_on: bool) -> Dictionary:
+	var dirs := [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1), Vector2(0.7071, 0.7071), Vector2(-0.7071, 0.7071)]
+	return ReplayCodec.quantize({
+		"move": dirs[(t / 50) % dirs.size()],
+		"sprint": sprint_on and t % 240 < 150,
+		"dash": t % 97 == 50,
+		"attack": t % 61 == 0,
+	})
+
+
+func _sprint_scripted_run(inputs: Array) -> String:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	for input in inputs:
+		c.step(input)
+	var out := JSON.stringify(c.to_save())
+	w["story"].free()
+	return out
+
+
+func test_sprint_replay_deterministic() -> void:
+	var inputs: Array = []
+	var plain: Array = []
+	for t in 900:
+		inputs.append(_sprint_script(t, true))
+		plain.append(_sprint_script(t, false))
+	var a := _sprint_scripted_run(inputs)
+	var b := _sprint_scripted_run(inputs)
+	var r := _sprint_scripted_run(ReplayCodec.decode(ReplayCodec.encode(inputs)))
+	check(a == b, "the same sprint script gives the same state")
+	check(a == r, "a sprint script through the replay codec gives the same state")
+	check(a != _sprint_scripted_run(plain), "sprint reaches the simulation")
+
+
+func test_no_sprint_changes_nothing() -> void:
+	# Recorded on main 12b3985 before M1-14 (the spec named d0fc4bf; no combat change
+	# landed between them); an item that changes the save shape on purpose
+	# re-records them and says so in the run log.
+	var want := {
+		"HELIX-ALPHA-2049": [1, 2498580834], "BOT-3": [1, 710572956],
+		"REGION-0": [2, 2232156840], "REGION-1": [2, 3678238501],
+	}
+	for s in want:
+		var gen: int = want[s][0]
+		var r := BotRunner.run_headless(s, {"generation_version": 2} if gen == 2 else {})
+		check(int(r["state_hash"]) == int(want[s][1]), "%s hash unchanged by sprint (%d, want %d)" % [s, r["state_hash"], want[s][1]])
+
+
+func test_bot_never_sprints() -> void:
+	var r := BotRunner.run_headless(SEED)
+	var clear := true
+	for row in r["replay"]["inputs"]:
+		clear = clear and (int(row[3]) & 64) == 0
+	check(clear, "no recorded bot input has the sprint bit")
+
+
+func test_sprint_action_registered() -> void:
+	InputSetup.register()
+	check("sprint" in InputSetup.ACTIONS, "sprint is a listed action")
+	var has_lt := false
+	var has_ctrl := false
+	for ev in InputMap.action_get_events("sprint"):
+		if ev is InputEventJoypadMotion and ev.axis == JOY_AXIS_TRIGGER_LEFT:
+			has_lt = true
+		if ev is InputEventKey and ev.physical_keycode == KEY_CTRL:
+			has_ctrl = true
+	check(has_lt, "sprint is on LT")
+	check(has_ctrl, "sprint is on Ctrl")
+	check(_near(InputMap.action_get_deadzone("sprint"), InputSetup.TRIGGER_DEADZONE), "sprint uses the trigger deadzone")
+	var clash := []
+	for action in InputSetup.ACTIONS:
+		if action == "sprint":
+			continue
+		for ev in InputMap.action_get_events(action):
+			if (ev is InputEventJoypadMotion and ev.axis == JOY_AXIS_TRIGGER_LEFT) \
+					or (ev is InputEventKey and ev.physical_keycode == KEY_CTRL):
+				clash.append(action)
+	check(clash.is_empty(), "no other action uses LT or Ctrl (%s)" % [clash])
+
+
+func test_hud_stamina_color() -> void:
+	var p := CombatSystem.new_player(Vector2(5, 5))
+	check(Hud.stamina_color(p) == Palette.CYAN, "a fresh player draws cyan")
+	p["sprinting"] = true
+	check(Hud.stamina_color(p) == Palette.YELLOW, "sprinting draws yellow")
+	p["sprint_lock"] = true
+	check(_near(Hud.stamina_color(p).a, Hud.STAMINA_SPENT_ALPHA), "locked draws dim")
+	check(Hud.stamina_color({"stamina": 50.0}) == Palette.CYAN, "a dictionary without sprint keys draws cyan")
+	check(Hud.hint_text(true).contains("Sprint LT"), "pad hint names Sprint LT")
+	check(Hud.hint_text(false).contains("Sprint Ctrl"), "keyboard hint names Sprint Ctrl")

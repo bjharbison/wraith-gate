@@ -93,6 +93,10 @@ static func new_player(spawn: Vector2) -> Dictionary:
 		"weapon": "pulse", "action": {}, "cooldowns": {},
 		"dash_frames": 0, "dash_dir": Vector2.ZERO, "dash_cd": 0,
 		"iframes": 0, "flash": 0, "damage_taken_mult": 1.0,
+		# Sprint (M1-14), never saved.
+		"sprinting": false,  # true on a tick Clay moved at sprint speed; the view reads this
+		"sprint_wait": 0,  # frames left before stamina may refill
+		"sprint_lock": false,  # ran dry: sprint stays off until the button is released
 	}
 
 
@@ -212,6 +216,12 @@ func _step_player(input: Dictionary) -> void:
 	p["flash"] = maxi(0, p["flash"] - 1)
 	for k in p["cooldowns"].keys():
 		p["cooldowns"][k] = maxi(0, p["cooldowns"][k] - 1)
+	p["sprint_wait"] = maxi(0, p["sprint_wait"] - 1)
+	var held := bool(input.get("sprint", false))
+	if not held:
+		p["sprint_lock"] = false
+	var was := bool(p["sprinting"])
+	p["sprinting"] = false
 
 	if input.get("swap", false) and p["action"].is_empty():
 		p["weapon"] = "katana" if p["weapon"] == "pulse" else "pulse"
@@ -219,6 +229,8 @@ func _step_player(input: Dictionary) -> void:
 	if p["dash_frames"] > 0:
 		p["pos"] = grid.move_and_slide(p["pos"], p["dash_dir"] * D["speed"] * DT, P["radius"])
 		p["dash_frames"] -= 1
+		if was:
+			p["sprint_wait"] = CombatData.SPRINT["regen_delay"]
 		return
 
 	if input.get("dash", false) and p["dash_cd"] == 0 and p["stamina"] >= D["cost"] and p["action"].is_empty():
@@ -228,21 +240,45 @@ func _step_player(input: Dictionary) -> void:
 		p["iframes"] = D["iframes"]
 		p["dash_cd"] = D["cooldown"]
 		p["stamina"] -= D["cost"]
+		if was:
+			p["sprint_wait"] = CombatData.SPRINT["regen_delay"]
 		return
 
 	if input.get("attack", false) and p["action"].is_empty():
 		_start_action(p["weapon"])
 
+	var S := CombatData.SPRINT
 	var speed: float = P["speed"]
+	var moving := move.length_squared() > 0.01
 	if not p["action"].is_empty():
 		speed *= P["action_move_factor"]
-	elif move.length_squared() > 0.01:
-		p["facing"] = move.normalized()
+	else:
+		if moving:
+			p["facing"] = move.normalized()
+		if held and moving and not p["sprint_lock"] and (was or p["stamina"] >= S["min_start"]):
+			p["sprinting"] = true
+			speed *= CombatData.sprint_mult()
+			p["stamina"] = maxf(0.0, p["stamina"] - CombatData.sprint_drain() * DT)
+			if p["stamina"] <= 0.0:
+				p["sprint_lock"] = true
+	if was and not p["sprinting"]:
+		p["sprint_wait"] = S["regen_delay"]
 	p["pos"] = grid.move_and_slide(p["pos"], move * speed * DT, P["radius"])
 
 	if not p["action"].is_empty():
 		_advance_action()
-	p["stamina"] = minf(p["max_stamina"], p["stamina"] + P["stamina_regen"] * DT)
+	if not p["sprinting"] and p["sprint_wait"] == 0:
+		p["stamina"] = minf(p["max_stamina"], p["stamina"] + P["stamina_regen"] * DT)
+
+
+## Input: {move, attack, dash, swap, sprint: bool (held, not just-pressed)}.
+func is_sprinting() -> bool:
+	return bool(player.get("sprinting", false))
+
+
+func can_sprint() -> bool:
+	return not bool(player.get("sprint_lock", false)) \
+		and (bool(player.get("sprinting", false)) or float(player.get("stamina", 0.0)) >= CombatData.SPRINT["min_start"])
 
 
 func _start_action(verb: String) -> bool:
@@ -673,6 +709,10 @@ func apply_save(data: Dictionary) -> void:
 		player["weapon"] = String(sp.get("weapon", "pulse"))
 		player["damage_taken_mult"] = clampf(float(sp.get("damage_taken_mult", 1.0)),
 			CombatData.DAMAGE_TAKEN_MULT_MIN, CombatData.DAMAGE_TAKEN_MULT_MAX)
+		# Sprint state is transient (M1-14): a load starts from "not sprinting".
+		player["sprinting"] = false
+		player["sprint_wait"] = 0
+		player["sprint_lock"] = false
 	defeated = []
 	for id in data.get("defeated", []):
 		defeated.append(String(id))

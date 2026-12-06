@@ -12,6 +12,7 @@
 - shaders (M1-5): only under assets/materials/shaders, each listed in MaterialLibrary.SHADERS,
   includes resolve, globals are declared in project.godot, nothing reads the screen or depth
 - difficulty (M1-13): combat_system.gd never reads CombatData.ATTACK_TOKENS (the per-level number wins)
+- sprint (M1-14): SPRINT["speed_mult"] and SPRINT["drain"] are read only inside combat/combat_data.gd
 """
 import json
 import re
@@ -323,6 +324,17 @@ if cs_path.exists():
     for n, line in enumerate(cs_path.read_text(encoding="utf-8").splitlines(), 1):
         if "CombatData.ATTACK_TOKENS" in line.split("#")[0]:
             errors.append(f"combat/combat_system.gd:{n}: reads CombatData.ATTACK_TOKENS; use attack_tokens() (difficulty)")
+
+# Sprint (M1-14): the raw multiplier and drain are read only by CombatData's
+# clamping helpers (sprint_mult, sprint_drain), so nothing can bypass the clamp.
+SPRINT_RAW = re.compile(r'SPRINT\s*\[\s*"(speed_mult|drain)"\s*\]')
+for gd in sorted(ROOT.rglob("*.gd")):
+    rel = gd.relative_to(ROOT).as_posix()
+    if rel == "combat/combat_data.gd" or rel.startswith(".godot/"):
+        continue
+    for n, line in enumerate(gd.read_text(encoding="utf-8").splitlines(), 1):
+        if SPRINT_RAW.search(line.split("#")[0]):
+            errors.append(f"{rel}:{n}: reads SPRINT[\"speed_mult\"/\"drain\"]; use CombatData.sprint_mult() / sprint_drain() (clamped)")
 
 # Sign names (M1-3): every board name in sign_names.gd is in the bible's "Signs" list.
 signs_path = ROOT / "engine/zones/sign_names.gd"

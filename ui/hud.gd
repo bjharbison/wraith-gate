@@ -23,6 +23,9 @@ const HINT_SIZE := 13
 const TOAST_TOP := 140.0
 const TOAST_SIZE := 15
 const TOAST_W := 560.0
+## Stamina bar (M1-14): yellow while Clay sprints, dim cyan while sprint is locked.
+const STAMINA_SPRINT := Palette.YELLOW
+const STAMINA_SPENT_ALPHA := 0.45
 
 var _pad := false
 
@@ -32,11 +35,20 @@ static func hp_bar_width(max_hp: float) -> float:
 	return BAR_W * (0.75 + 0.25 * max_hp / float(CombatData.PLAYER["max_hp"]))
 
 
+## Reads with get() so an older player dictionary still draws.
+static func stamina_color(p: Dictionary) -> Color:
+	if bool(p.get("sprint_lock", false)):
+		return Color(Palette.CYAN, STAMINA_SPENT_ALPHA)
+	if bool(p.get("sprinting", false)):
+		return STAMINA_SPRINT
+	return Palette.CYAN
+
+
 ## Control hints for the bottom line: controller names when a pad is connected.
 static func hint_text(pad: bool) -> String:
 	if pad:
-		return "Move L-stick / D-pad   Attack X / RT   Dash A   Swap Y   Zoom LB / RB   Pause Start   Save Back"
-	return "Move WASD   Attack J / click   Dash Space   Swap Q   Zoom wheel   Save F5   Load F9   Pause Esc"
+		return "Move L-stick / D-pad   Sprint LT   Attack X / RT   Dash A   Swap Y   Zoom LB / RB   Pause Start   Save Back"
+	return "Move WASD   Sprint Ctrl   Attack J / click   Dash Space   Swap Q   Zoom wheel   Save F5   Load F9   Pause Esc"
 
 
 func setup(orchestrator) -> void:
@@ -99,6 +111,7 @@ func _process(delta: float) -> void:
 	_hp_back.size.x = hp_w
 	_hp_fill.size.x = hp_w * clampf(p["hp"] / p["max_hp"], 0.0, 1.0)
 	_st_fill.size.x = BAR_W * clampf(p["stamina"] / p["max_stamina"], 0.0, 1.0)
+	_st_fill.color = stamina_color(p)
 	_stats.text = "%s   LVL %d   XP %d   %d cr\nSeed %s" % [
 		"PULSE GUN" if p["weapon"] == "pulse" else "PLASMA KATANA",
 		p["level"], p["xp"], p["credits"], game.seed_text]
