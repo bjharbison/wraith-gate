@@ -16,6 +16,8 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              fx/ (M1-7) fx_library.gd (FxLibrary: effects as data, emitter factory),
              fx_pool.gd (FxPool: fixed round-robin pools, 49 emitters), weather.gd (Weather:
              rain box over the view, steam at district["steam_vents"], makes the street wet)
+             launch_args.gd (LaunchArgs: argument parsing, NEW_GAME_VERSION, which
+             fixtures pin the slice street)
              input_setup.gd, palette.gd (named colours, get_color), save_system.gd
              quality.gd (QualityPresets: Deck and PC as data, apply), settings_store.gd
              (autoload Settings, class SettingsStore: user://settings.json, not the save;
@@ -64,13 +66,14 @@ Signals flow one way, simulation to presentation: `impact`, `player_hurt`, `play
 
 ## The region (generation 2)
 
-`--gen=2` plays Downtown instead of the slice street; M1-8 makes it the default. Full design in `docs/REGION.md`. The short version:
+Downtown is what a new game plays since M1-8 (`LaunchArgs.NEW_GAME_VERSION`; `--gen=1` or a slice fixture plays the slice street). Full design in `docs/REGION.md`. The short version:
 
 - **The generation version picks the map.** `Region.world_for(version)` is the one place a world is built (1 = slice street, 2 = Downtown); `main.gd` and `BotRunner` both use it, and the version already travels in saves and replays.
 - **The simulation never streams.** One `WorldGrid` holds the whole region, so `find_path` works across zones. `WorldGrid` knows water (stops feet, not sight or shots) and gates (`set_rect_blocked`).
 - **Gates are a pure function of the story beat** (`Region.apply_beat`), so a save needs only the beat number. `Region.OPEN_ALL` is the default until M2-8.
 - **The view streams.** `RegionView` keeps a `ZoneView` for every zone within `LOAD_MARGIN` of Clay (kept until `UNLOAD_MARGIN`), built a few items per frame, each with its own light budget. The simulation never asks what is loaded.
-- **Far zones are simulated less, by a rule from simulation state only** (`Region.active_zones`; enemies in M1-8).
+- **Far zones are simulated less, by a rule from simulation state only** (`Region.active_zones`): an idle, calm enemy whose home zone is not active is not stepped (`CombatSystem.is_dormant`, M1-8); a replay test proves it changes nothing.
+- **Encounters (M1-8).** 56 enemies on fixed per-zone rosters (`CombatData.ZONE_ROSTERS`), placed on each zone's encounter sites from the seed by `Region.spawn_world`; ids `<zone>/eNN_<role>`; one ledger per zone in the save; enemy rigs are made and freed by distance to Clay.
 
 ## Shaders (M1-5)
 
@@ -97,7 +100,7 @@ Full reference in `docs/SHADERS.md`. Ground and water are one shader (`wet_stree
 
 `user://wraith_gate_save.json`, `save_version` 2 (M0-6). Written to a `.tmp` file, then renamed into place. Migrations chain one step at a time in `SaveStore.migrate()`; v1 (the slice) becomes v2 through `_migrate_1_to_2`.
 
-v2 shape: `seed`, `generation_version`, `mode` (`canon` or `new`), `playtime_ticks`, `player` (with `zone` and `level_choices`), `zones.<id>` (`visited`, its own `defeated` ledger and live `enemies` snapshot; enemy ids are unique per zone), `story` (`collected`, `beat`, `facts`, `flags`, `board`, `interviews`, `accused`), `quests`, `city` (`turn`, `accum`, `districts`, `characters`). Later items add keys with safe defaults instead of bumping the version. `SaveStore.pack()` starts from the previously loaded payload, so other zones, quests and keys this build does not know survive a save. `SaveStore.combat_view()` adapts one zone back to the dictionary `CombatSystem.apply_save()` reads (M1-8 retires the adapter).
+v2 shape: `seed`, `generation_version`, `mode` (`canon` or `new`), `playtime_ticks`, `player` (with `zone` and `level_choices`), `zones.<id>` (`visited`, its own `defeated` ledger and live `enemies` snapshot; enemy ids are unique per zone), `story` (`collected`, `beat`, `facts`, `flags`, `board`, `interviews`, `accused`), `quests`, `city` (`turn`, `accum`, `districts`, `characters`). Later items add keys with safe defaults instead of bumping the version. `SaveStore.pack()` and `pack_region()` start from the previously loaded payload, so other zones, quests and keys this build does not know survive a save. Generation 1 (the slice) saves one zone through `pack()` and loads through `combat_view()`. Generation 2 (the region, M1-8) writes every zone through `pack_region()` and loads through `region_zones()` and `BotRunner.apply_checkpoint()` (player through `apply_save`, enemies through `CombatSystem.apply_zones`), the same helper the bot's death retry uses.
 
 - Reading an older file copies it once to `wraith_gate_save.v<old>.bak.json`; the migrated data reaches disk with the next normal save.
 - A save from a newer build (`save_version` above this build's, or a generation version it does not know) is refused with a toast and the file is never touched.
