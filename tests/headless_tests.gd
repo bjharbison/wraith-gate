@@ -67,6 +67,10 @@ func _init() -> void:
 		"test_region_dev_save_downtown_key_dropped", "test_pack_region_preserves_unknown_keys",
 		"test_slice_unchanged", "test_city_has_zone_records", "test_main_default_version",
 		"test_region_bot_death_keeps_ledger", "test_combat_step_timing", "test_enemy_views_by_distance",
+		"test_facade_recipes_complete", "test_facade_plan_deterministic", "test_facade_plan_bounds",
+		"test_facade_plan_caps", "test_kit_shape", "test_kit_building_clutter", "test_style_variants",
+		"test_zone_variety", "test_tower_windows_in_shader", "test_ground_paving_data",
+		"test_occlusion_ignores_the_wall_behind",
 	]
 	for t in tests:
 		_current = t
@@ -1899,12 +1903,12 @@ func test_overline_fades_as_one() -> void:
 	rig._set_fade(line, true)
 	var all_faded := true
 	for m in fade:
-		all_faded = all_faded and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
+		all_faded = all_faded and MaterialLibrary.is_faded(m)
 	check(all_faded, "fading the Overline fades wall, pylons and deck together")
 	rig._set_fade(line, false)
 	var restored := true
 	for m in fade:
-		restored = restored and m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and is_equal_approx(m.albedo_color.a, 1.0)
+		restored = restored and not MaterialLibrary.is_faded(m) and (not (m is BaseMaterial3D) or is_equal_approx(m.albedo_color.a, 1.0))
 	check(restored, "and restores all of them")
 	rig.free()
 	root.free()
@@ -2262,6 +2266,11 @@ func _shader_materials() -> Array:
 		out.append(MaterialLibrary.surface(name, Palette.LAMP_LIGHT))
 	out.append(MaterialLibrary.neon(Palette.CYAN, 2.2))
 	out.append(MaterialLibrary.grimy(Palette.CONTAINER_RUST, 0.7))
+	out.append(MaterialLibrary.grimy(Palette.FACADE, 0.8, 0.5, "brick", {"mode": "grid", "glow": 1.0, "lit": 0.3, "size": Vector2(1.0, 0.9), "warm": "MOOD_HELIX_LAMP"}, 0.4))
+	var patterned := AssetTable.spawn("building.block_c")
+	MaterialLibrary.restyle(patterned, "city_night", 1)
+	out.append(_first_override(patterned))
+	patterned.free()
 	out.append(MaterialLibrary.fog_card(Palette.LAMP_LIGHT, 0.2))
 	out.append(MaterialLibrary.light_shaft(Palette.LAMP_LIGHT, "cards", 3.4))
 	out.append(MaterialLibrary.backdrop())
@@ -3533,3 +3542,290 @@ func test_enemy_views_by_distance() -> void:
 	view.free()
 	rig.free()
 	w["story"].free()
+
+
+# --- M1-16: building look pass --------------------------------------------------------
+
+func _box_aabb(xf: Transform3D) -> AABB:
+	return xf * AABB(Vector3(-0.5, -0.5, -0.5), Vector3.ONE)
+
+
+func _sample_masses(south := true, east := true) -> Array:
+	return [{"rect": Rect2(-2.6, -1.8, 5.2, 3.6), "top": 5.0, "south": south, "east": east}]
+
+
+func test_facade_recipes_complete() -> void:
+	var r := Region.downtown()
+	var rates := ["ledge", "pipe", "ac", "balcony", "blade", "awning", "door_lamp", "conduit",
+		"parapet", "unit", "vent", "skylight", "solar", "bulkhead", "mast", "roof_pipe", "billboard"]
+	for zone in r.zone_ids():
+		check(FacadeKit.RECIPES.has(zone), "zone %s has a facade recipe" % zone)
+		check(ZoneView.ZONE_VARIANTS.has(zone), "zone %s has wall looks" % zone)
+	for id in FacadeKit.RECIPES:
+		var rec: Dictionary = FacadeKit.RECIPES[id]
+		for k in rates:
+			check(rec.has(k) and float(rec[k]) >= 0.0 and float(rec[k]) <= 1.0, "%s: rate %s is in 0..1" % [id, k])
+		check(float(rec["unit"]) + float(rec["vent"]) + float(rec["skylight"]) + float(rec["solar"]) <= 1.0, "%s: roof cell rates sum to at most 1" % id)
+		check(float(rec["ac"]) + float(rec["balcony"]) + float(rec["blade"]) <= 1.0, "%s: wall slot rates sum to at most 1" % id)
+		for list in ["awnings", "metal"]:
+			check(not (rec[list] as Array).is_empty(), "%s: %s is not empty" % [id, list])
+			for name in rec[list]:
+				check(Palette.BY_NAME.has(name), "%s: colour %s is in the palette" % [id, name])
+		check(not (rec["neon"] as Array).is_empty(), "%s: neon is not empty" % id)
+		for name in rec["neon"]:
+			check(Palette.SIGNS.has(name), "%s: neon %s is a sign colour" % [id, name])
+
+
+func test_facade_plan_deterministic() -> void:
+	var a := FacadeKit.plan(_sample_masses(), 72074, "neon_arcade")
+	var b := FacadeKit.plan(_sample_masses(), 72074, "neon_arcade")
+	check(var_to_str(a) == var_to_str(b), "the same building plans the same clutter twice")
+	check(not (a["detail"] as Array).is_empty(), "an Arcade building has clutter (%d boxes)" % a["detail"].size())
+	var c := FacadeKit.plan(_sample_masses(), 72075, "neon_arcade")
+	check(var_to_str(a) != var_to_str(c), "another building plans different clutter")
+	var d := FacadeKit.plan(_sample_masses(), 72074, "helix_plaza")
+	check(var_to_str(a) != var_to_str(d), "another zone plans different clutter")
+	var none := FacadeKit.plan(_sample_masses(), 72074, "no_such_zone")
+	check(none["detail"].is_empty() and none["lit"].is_empty(), "an unknown recipe plans nothing")
+	check(FacadeKit.plan([{"rect": Rect2(-0.4, -0.4, 0.8, 0.8), "top": 3.0, "south": true, "east": true}], 5, "neon_arcade")["detail"].is_empty(), "a mass too small for clutter gets none")
+	var r1 := FacadeKit.roll(9, "x")
+	check(r1 >= 0.0 and r1 < 1.0 and r1 == FacadeKit.roll(9, "x"), "roll is a pure 0..1 value")
+
+
+func test_facade_plan_bounds() -> void:
+	var worst_low := 0.0
+	var worst_high := 0.0
+	var ok_y := true
+	var closed_ok := true
+	var lit_seen := 0
+	for id in FacadeKit.RECIPES:
+		for key in 60:
+			for top in [2.4, 3.4, 5.0, 6.6]:
+				var masses := [{"rect": Rect2(-2.6, -1.8, 5.2, 3.6), "top": top, "south": true, "east": true}]
+				var rect: Rect2 = masses[0]["rect"]
+				var planned := FacadeKit.plan(masses, key * 977 + 13, id)
+				lit_seen += planned["lit"].size()
+				for part in ["detail", "lit"]:
+					for item in planned[part]:
+						var box := _box_aabb(item[0])
+						if box.position.y < -0.001 or box.end.y > top + FacadeKit.ROOF_MAX + 0.001:
+							ok_y = false
+						var reach := maxf(maxf(rect.position.x - box.position.x, box.end.x - rect.end.x), maxf(rect.position.y - box.position.z, box.end.z - rect.end.y))
+						if box.position.y < FacadeKit.HEAD_CLEAR:
+							worst_low = maxf(worst_low, reach)
+						worst_high = maxf(worst_high, reach)
+				var shut := FacadeKit.plan([{"rect": rect, "top": top, "south": false, "east": false}], key * 977 + 13, id)
+				for part in ["detail", "lit"]:
+					for item in shut[part]:
+						var box2 := _box_aabb(item[0])
+						if box2.position.x < rect.position.x - 0.01 or box2.end.x > rect.end.x + 0.01 or box2.position.z < rect.position.y - 0.01 or box2.end.z > rect.end.y + 0.01:
+							closed_ok = false
+	check(ok_y, "clutter stands between the street and ROOF_MAX above the roof")
+	check(worst_low <= FacadeKit.LOW_REACH + 0.001, "below head height clutter reaches at most %.2f from the wall (%.3f)" % [FacadeKit.LOW_REACH, worst_low])
+	check(worst_high <= FacadeKit.HIGH_REACH + 0.001, "clutter reaches at most %.2f from the wall (%.3f)" % [FacadeKit.HIGH_REACH, worst_high])
+	check(closed_ok, "a building with no street-facing wall keeps its clutter on the roof")
+	check(lit_seen > 0, "some clutter is lit")
+
+
+func test_facade_plan_caps() -> void:
+	var big := [{"rect": Rect2(-15, -15, 30, 30), "top": 9.0, "south": true, "east": true}]
+	for id in FacadeKit.RECIPES:
+		var planned := FacadeKit.plan(big, 4242, id)
+		check(planned["detail"].size() <= FacadeKit.MAX_DETAIL and planned["lit"].size() <= FacadeKit.MAX_LIT, "%s: a huge lot stays inside the box caps" % id)
+
+
+func test_kit_shape() -> void:
+	for kind in AssetTable.BUILDING_KINDS:
+		for role in AssetTable.BUILDING_KINDS[kind]:
+			var s := BuildingKit.kit_shape(String(role))
+			var wall: Rect2 = s["wall"]
+			check(wall.position.x >= -0.001 and wall.position.y >= -0.001 and wall.end.x <= 1.001 and wall.end.y <= 1.001, "%s: walls lie inside the model's box" % role)
+			check(wall.size.x > 0.2 and wall.size.y > 0.2, "%s: walls have a real footprint" % role)
+			check(float(s["roof"]) >= 0.5 and float(s["roof"]) <= 1.0, "%s: the roof is in the top half (%.2f)" % [role, s["roof"]])
+	var c := BuildingKit.kit_shape("building.block_c")
+	check(float(c["roof"]) < 0.95, "block_c's roof is below its water tank (%.2f)" % c["roof"])
+	check((c["wall"] as Rect2).size.x < 0.95, "block_c's walls are inside its base slab (%.2f)" % (c["wall"] as Rect2).size.x)
+	check(BuildingKit.kit_shape("building.block_c") == c, "shapes are cached")
+	var none := BuildingKit.kit_shape("building.no_such_role")
+	check((none["wall"] as Rect2) == Rect2(0, 0, 1, 1) and float(none["roof"]) == 1.0, "an unknown role falls back to the whole box")
+
+
+func test_kit_building_clutter() -> void:
+	var root := Node3D.new()
+	var lights: Array = []
+	var plain := BuildingKit.build(root, [0, 0, 6, 5, 5.0, "", "shop"], 7, lights)
+	check(plain.find_child("FacadeDetail", false, false) == null, "no clutter without a recipe (tests and the slice are unchanged)")
+	var row := [20, 10, 6, 5, 5.0, "magenta", "shop"]
+	var opts := {"detail": "neon_arcade", "variant": 1, "open_south": true, "open_east": true, "sign_text": "TEST"}
+	var body := BuildingKit.build(root, row, 20010, lights, opts)
+	var detail := body.find_child("FacadeDetail", false, false)
+	check(detail is MultiMeshInstance3D and detail.multimesh.instance_count > 8, "an Arcade shop has shaded clutter in one multimesh")
+	var lit := body.find_child("FacadeLit", false, false)
+	check(lit == null or (lit is MultiMeshInstance3D and lit.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), "lit clutter casts no shadow")
+	var fade: Array = body.get_meta("fade_materials")
+	check(detail is MultiMeshInstance3D and fade.has(detail.material_override), "the clutter's material is in the fade set")
+	var masses: Array = body.get_meta("facade_masses", [])
+	check(not masses.is_empty(), "the building records the masses its clutter was planned on")
+	var planned := FacadeKit.plan(masses, 20010, "neon_arcade")
+	check(detail is MultiMeshInstance3D and detail.multimesh.instance_count == planned["detail"].size(), "the multimesh holds exactly the planned boxes")
+	# The headless renderer keeps no instance transforms, so bounds are checked on the plan (lot space).
+	var inside := true
+	for part in ["detail", "lit"]:
+		for item in planned[part]:
+			var box := _box_aabb(item[0])
+			if box.position.x < -3.0 - 0.01 or box.position.z < -2.5 - 0.01 or box.end.x > 3.0 + FacadeKit.HIGH_REACH or box.end.z > 2.5 + FacadeKit.HIGH_REACH or box.position.y < -0.01:
+				inside = false
+	check(inside, "clutter stays on its lot (and at most HIGH_REACH over the street it faces)")
+	if detail is MultiMeshInstance3D:
+		check(is_equal_approx(detail.position.y, -2.5), "the clutter node stands on the street under the body's centre")
+		var rig := CameraRig.new()
+		rig._set_fade(body, true)
+		check(MaterialLibrary.is_faded(detail.material_override), "clutter fades with its building")
+		rig._set_fade(body, false)
+		check(not MaterialLibrary.is_faded(detail.material_override), "and comes back")
+		rig.free()
+	var again := BuildingKit.build(root, [40, 10, 6, 5, 5.0, "magenta", "shop"], 20010, lights, opts)
+	var d2 := again.find_child("FacadeDetail", false, false)
+	var same: bool = detail is MultiMeshInstance3D and d2 is MultiMeshInstance3D and detail.multimesh.instance_count == d2.multimesh.instance_count
+	same = same and var_to_str(again.get_meta("facade_masses", [])) == var_to_str(masses)
+	var lab := BuildingKit.build(root, [60, 10, 6, 6, 5.0, "", "lab"], 5, lights, {"detail": "helix_plaza", "variant": 0, "style": "helix_white"})
+	var lab_masses: Array = lab.get_meta("facade_masses", [])
+	check(not lab_masses.is_empty() and bool(lab_masses[0].get("roof_only", false)) and not bool(lab_masses[0]["south"]), "an octagonal industrial piece gets roof clutter only")
+	check(same, "the same key builds the same clutter")
+	root.free()
+
+
+func test_style_variants() -> void:
+	for style in MaterialLibrary.STYLES:
+		var d: Dictionary = MaterialLibrary.STYLES[style]
+		for look in d.get("variants", []):
+			check(Palette.BY_NAME.has(String(look["tint"])), "%s: variant tint %s is in the palette" % [style, look["tint"]])
+			check(MaterialLibrary.WALL_PATTERNS.has(String(look["pattern"])), "%s: pattern %s exists" % [style, look["pattern"]])
+		if d.has("variants"):
+			check(String(d["variants"][0]["tint"]) == String(d["tint"]), "%s: variant 0 keeps the style's own tint" % style)
+			check(float(d.get("grime", 0.0)) > 0.0, "%s: only shader styles have variants" % style)
+	check(MaterialLibrary.variant_count("city_night") >= 5 and MaterialLibrary.variant_count("interior") == 1, "variant_count")
+	var mats: Array = []
+	for v in [-1, 0, 1, 2]:
+		var kit := AssetTable.spawn("building.block_a")
+		MaterialLibrary.restyle(kit, "city_night", v)
+		mats.append(_first_override(kit))
+		kit.free()
+	check(mats[0] != mats[1] and mats[1] != mats[2] and mats[2] != mats[3], "each wall look is its own material")
+	check(int((mats[0] as ShaderMaterial).get_shader_parameter("pattern") if (mats[0] as ShaderMaterial).get_shader_parameter("pattern") != null else 0) == 0, "the plain style (props, vehicles) has no wall pattern")
+	check(int((mats[2] as ShaderMaterial).get_shader_parameter("pattern")) == 1 and int((mats[2] as ShaderMaterial).get_shader_parameter("window_mode")) == 1, "a city wall look has a pattern and lit kit windows")
+	check(MaterialLibrary.tint_of(mats[1]).is_equal_approx(Palette.KIT_CITY) and MaterialLibrary.tint_of(mats[2]).is_equal_approx(Palette.WALL_RUST), "variant tints")
+	var kit2 := AssetTable.spawn("building.block_a")
+	MaterialLibrary.restyle(kit2, "city_night", 1 + MaterialLibrary.variant_count("city_night"))
+	check(_first_override(kit2) == mats[2], "a wall look is shared, and the index wraps")
+	kit2.free()
+	var car := AssetTable.spawn("vehicle.sedan")
+	var car_mat := _first_override(car)
+	check(car_mat is ShaderMaterial and (car_mat.get_shader_parameter("window_mode") == null or int(car_mat.get_shader_parameter("window_mode")) == 0), "a car keeps the plain style")
+	car.free()
+
+
+func test_zone_variety() -> void:
+	var r := Region.downtown()
+	for zone in DRESSED_ZONES:
+		var zv := ZoneView.new()
+		zv.setup(r, zone, SEED)
+		while not zv.build_step(1000):
+			pass
+		var looks := {}
+		var kits := 0
+		var clutter := 0
+		var boxes := 0
+		for body in zv.get_children():
+			if body.has_meta("kit"):
+				kits += 1
+				var m := _first_kit_material(body)
+				if m != null:
+					looks[m] = true
+				for part in ["FacadeDetail", "FacadeLit"]:
+					var mmi := body.find_child(part, false, false)
+					if mmi is MultiMeshInstance3D:
+						clutter += 1
+						boxes += mmi.multimesh.instance_count
+		print("  %s: %d kit buildings, %d wall looks, %d clutter multimeshes, %d boxes" % [zone, kits, looks.size(), clutter, boxes])
+		var want := 3
+		if zone == "helix_plaza":
+			want = 2  # white on purpose: two looks
+		elif zone == "the_stacks":
+			want = 1  # two kit buildings; the Stacks' variety is its containers
+		check(looks.size() >= want, "%s: kit buildings come in %d+ wall looks (%d)" % [zone, want, looks.size()])
+		check(kits == 0 or clutter >= kits, "%s: every kit building has clutter (%d for %d)" % [zone, clutter, kits])
+		check(clutter <= kits * 2, "%s: at most two clutter draw calls per building" % zone)
+		zv.free()
+	# The same seed and zone always dress the same way: looks come from where a building stands.
+	var a := ZoneView.new()
+	a.setup(r, "neon_arcade", SEED)
+	var b := ZoneView.new()
+	b.setup(r, "neon_arcade", "ANOTHER-SEED")
+	var row: Array = r.layout("neon_arcade")["buildings"][4]
+	check(a._sign_opts(row)["variant"] == b._sign_opts(row)["variant"], "a building's wall look does not depend on the seed (the map is learnable)")
+	check(a._sign_opts(r.layout("neon_arcade")["buildings"][0])["variant"] == ZoneView.KIND_VARIANT["paper_lantern"], "the Paper Lantern keeps its own look")
+	a.free()
+	b.free()
+
+
+func test_tower_windows_in_shader() -> void:
+	var glass := BuildingKit.tower_glass(true)
+	check(int(glass.get_shader_parameter("window_mode")) == 2 and int(glass.get_shader_parameter("pattern")) == 5, "tower glass draws its own panes")
+	check(BuildingKit.tower_glass(false).get_shader_parameter("window_mode") == null, "the canal-side wall has mullions but no lit panes")
+	var root := Node3D.new()
+	var lights: Array = []
+	var tower := BuildingKit.build(root, [40, 2, 28, 20, 16.0, "cyan", "tower"], 1, lights)
+	var meshes := tower.find_children("*", "MeshInstance3D", true, false).size()
+	check(meshes <= 16, "the tower is a handful of meshes now, not a band per floor (%d)" % meshes)
+	var rig := CameraRig.new()
+	rig._set_fade(tower, true)
+	var all_faded := true
+	for m in tower.get_meta("fade_materials"):
+		all_faded = all_faded and MaterialLibrary.is_faded(m)
+	check(all_faded, "every tower material fades")
+	rig.free()
+	root.free()
+
+
+func test_ground_paving_data() -> void:
+	check((MaterialLibrary.SURFACES["plaza"]["params"]["pave_size"] as Vector2).x > 0.0, "the plaza is paved in slabs")
+	check((MaterialLibrary.SURFACES["street"]["params"]["pave_size"] as Vector2).x == 0.0 and float(MaterialLibrary.SURFACES["street"]["params"]["crack_amount"]) > 0.0, "the street is cracked asphalt")
+	check(not (MaterialLibrary.SURFACES["water"]["params"] as Dictionary).has("pave_size"), "water has no paving")
+
+
+func test_occlusion_ignores_the_wall_behind() -> void:
+	# Clay at the Paper Lantern's door (76.5, 84.5); the lot's south face is z = 84.
+	# The right-hand probe ends 0.28 inside that face; the camera ray reaches it
+	# from the south-east and above, so it meets the face just short of the probe.
+	var yaw := deg_to_rad(45.0)
+	var pitch := deg_to_rad(35.264)
+	var dir := Vector3(-sin(yaw) * cos(pitch), -sin(pitch), -cos(yaw) * cos(pitch))  # the fixed isometric view direction
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var clay := Vector3(76.5, 0.0, 84.5)
+	var side: Vector2 = CameraRig.OCCLUSION_PROBES[4]
+	var aim := clay + right * side.x + Vector3.UP * side.y
+	check(aim.z < 84.0 and aim.z > 83.0, "the side probe ends inside the building behind Clay (z %.2f)" % aim.z)
+	var t_face := (84.0 - aim.z) / dir.z  # negative: the face is on the camera side of the aim
+	var hit := aim + dir * t_face
+	check(is_equal_approx(hit.z, 84.0) and hit.y > 0.0 and hit.y < 4.6, "the ray enters through the south face")
+	check(not CameraRig.is_occluding(hit, aim), "that wall is not in front of Clay: it must not fade (%.2f from the aim)" % hit.distance_to(aim))
+	# Even hugging the wall the probe is at most its own offset deep.
+	var deep := Vector3(aim.x, aim.y, 84.0 - absf(side.x) * sin(yaw))
+	var hit_deep := deep + dir * ((84.0 - deep.z) / dir.z)
+	check(hit_deep.distance_to(deep) < CameraRig.PROBE_INSIDE + 0.45, "hugging the wall stays near the threshold (%.2f)" % hit_deep.distance_to(deep))
+	# A real occluder: the thinnest occluders are 2 tiles thick; a ray through one enters over 2 units before the aim.
+	var r := Region.downtown()
+	var thinnest := 99.0
+	var rows: Array = r.data["borders"].duplicate()
+	for id in r.zone_ids():
+		rows.append_array(r.layout(id)["buildings"])
+	for b in rows:
+		var kind := String(b[6]) if b.size() > 6 else ""
+		if kind in BuildingKit.LOW_KINDS or kind in BuildingKit.PROP_KINDS:
+			continue
+		thinnest = minf(thinnest, minf(float(b[2]), float(b[3])))
+	check(thinnest >= 2.0, "every occluder is at least 2 tiles thick (%.1f)" % thinnest)
+	var through := thinnest / maxf(absf(dir.x), absf(dir.z))
+	check(through > CameraRig.PROBE_INSIDE * 2.0, "a ray through the thinnest occluder runs %.2f, well over PROBE_INSIDE" % through)
+	check(CameraRig.is_occluding(aim - dir * through, aim), "a building in front of Clay still fades")

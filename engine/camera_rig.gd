@@ -20,6 +20,12 @@ const OCCLUSION_PROBES := [
 ## Seconds of Clay's movement to look ahead with one more ray, so a building he
 ## is walking toward fades before he reaches it.
 const OCCLUSION_LEAD := 0.35
+## A ray that first meets a building this close to its aim point has run into
+## the wall Clay is standing against (a side probe ends inside it), not into a
+## building in front of him. Any real occluder is at least 2 tiles thick, so the
+## ray enters it well over this far from the aim. (Design run 2026-12-06: the
+## Paper Lantern faded whenever Clay stood at its door.)
+const PROBE_INSIDE := 1.0
 
 var target: Node3D
 var camera: Camera3D
@@ -86,6 +92,11 @@ func _process(delta: float) -> void:
 	_update_occlusion()
 
 
+## Whether a ray hit on the way to an aim point is a building in front of it.
+static func is_occluding(hit: Vector3, aim: Vector3) -> bool:
+	return hit.distance_to(aim) >= PROBE_INSIDE
+
+
 func _update_occlusion() -> void:
 	if target == null or not is_inside_tree():
 		return
@@ -111,7 +122,7 @@ func _update_occlusion() -> void:
 			var q := PhysicsRayQueryParameters3D.create(to + back, to, OCCLUDER_LAYER)
 			q.exclude = exclude
 			var r := space.intersect_ray(q)
-			if r.is_empty():
+			if r.is_empty() or not is_occluding(r["position"], to):
 				break
 			hits[r["collider"]] = true
 			exclude.append(r["rid"])

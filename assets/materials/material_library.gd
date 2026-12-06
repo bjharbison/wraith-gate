@@ -29,13 +29,46 @@ const DEFS := {
 ## Palette styles for kit models: the atlas stays as albedo, multiplied by the tint.
 ## A style with "grime" above 0 uses the grime shader (outdoor pieces: dirt
 ## pooling toward the street, streaks, roof stains); the others stay plain.
+##
+## M1-16: an outdoor style may list "variants" (wall looks: a tint and a
+## WALL_PATTERNS name; variant 0 keeps the style's own tint), "roof" (gravel and
+## tar seams on tops, 0..1) and "windows" (how kit glass is lit: "glow" is the
+## emission, "lit" the share of windows that are on).
 const STYLES := {
-	"city_night": {"tint": "KIT_CITY", "rough": 0.75, "metallic": 0.0, "grime": 0.55, "streaks": 0.35},
-	"industrial": {"tint": "KIT_INDUSTRIAL", "rough": 0.6, "metallic": 0.25, "grime": 0.7, "streaks": 0.5},
+	"city_night": {"tint": "KIT_CITY", "rough": 0.75, "metallic": 0.0, "grime": 0.55, "streaks": 0.35,
+		"roof": 0.8, "windows": {"mode": "kit", "glow": 1.3, "lit": 0.38},
+		"variants": [
+			{"tint": "KIT_CITY", "pattern": "brick"},
+			{"tint": "WALL_RUST", "pattern": "brick"},
+			{"tint": "WALL_OCHRE", "pattern": "plaster"},
+			{"tint": "WALL_SLATE", "pattern": "panel"},
+			{"tint": "WALL_PLUM", "pattern": "plaster"},
+			{"tint": "WALL_TEAL", "pattern": "brick"},
+		]},
+	"industrial": {"tint": "KIT_INDUSTRIAL", "rough": 0.6, "metallic": 0.25, "grime": 0.7, "streaks": 0.5,
+		"roof": 0.6,
+		"variants": [
+			{"tint": "KIT_INDUSTRIAL", "pattern": "corrugated"},
+			{"tint": "WALL_RUST", "pattern": "corrugated"},
+			{"tint": "WALL_OLIVE", "pattern": "panel"},
+			{"tint": "WALL_TEAL", "pattern": "corrugated"},
+		]},
 	"interior":   {"tint": "KIT_INTERIOR", "rough": 0.8, "metallic": 0.0},
 	"character":  {"tint": "KIT_CHARACTER", "rough": 0.7, "metallic": 0.0},
-	"helix_white": {"tint": "KIT_HELIX", "rough": 0.35, "metallic": 0.3, "grime": 0.18, "streaks": 0.1},  # Helix Plaza's buildings only
+	"helix_white": {"tint": "KIT_HELIX", "rough": 0.35, "metallic": 0.3, "grime": 0.18, "streaks": 0.1,  # Helix Plaza's buildings only
+		"roof": 0.3,
+		"variants": [
+			{"tint": "KIT_HELIX", "pattern": "panel"},
+			{"tint": "WALL_HELIX_BLUE", "pattern": "panel"},
+		]},
 }
+
+## Wall patterns the grime shader can draw (its "pattern" uniform) and how
+## strongly each shows.
+const WALL_PATTERNS := {
+	"": [0, 0.0], "brick": [1, 0.75], "panel": [2, 0.7], "plaster": [3, 0.8], "corrugated": [4, 0.7], "glass": [5, 0.8],
+}
+const WINDOW_MODES := {"": 0, "kit": 1, "grid": 2}
 
 const SHADER_DIR := "res://assets/materials/shaders/"
 ## Every shader file the game loads (name -> SHADER_DIR/name.gdshader). A name
@@ -51,12 +84,15 @@ const GRIME_COLOR := "BG"  # dirt is the night's own colour, darkened
 ## The reflect colour is the zone's lamp colour, passed to surface().
 const SURFACES := {
 	"street": {"base": "ASPHALT", "lighten": 0.16, "params": {
+		"pave_size": Vector2(0.0, 0.0), "crack_amount": 0.55,
 		"puddle_amount": 0.46, "rough_dry": 0.5, "rough_wet": 0.12, "metal_wet": 0.45,
 		"reflect_strength": 0.3, "ripple_strength": 0.3}},
 	"plaza": {"base": "PLAZA_STONE", "lighten": 0.0, "params": {
+		"pave_size": Vector2(2.0, 2.0), "pave_strength": 0.85, "crack_amount": 0.1,
 		"puddle_amount": 0.3, "puddle_scale": 0.13, "rough_dry": 0.32, "rough_wet": 0.1, "metal_wet": 0.5,
 		"reflect_strength": 0.2, "ripple_strength": 0.25}},
 	"yard": {"base": "ASPHALT", "lighten": 0.2, "params": {
+		"pave_size": Vector2(4.0, 4.0), "pave_strength": 0.4, "crack_amount": 0.7,
 		"puddle_amount": 0.6, "puddle_scale": 0.3, "rough_dry": 0.62, "rough_wet": 0.14, "metal_wet": 0.4,
 		"reflect_strength": 0.24, "ripple_strength": 0.3}},
 	"water": {"base": "WATER", "lighten": 0.0, "params": {
@@ -142,7 +178,10 @@ static func _make(name: String) -> StandardMaterial3D:
 ## Keeps the kit's atlas as albedo and multiplies it by the style tint.
 ## One material per (texture, style) for the whole game, so draw calls batch;
 ## the results are shared and must never go into a fade or flash set.
-static func restyle(root: Node3D, style: String) -> void:
+## variant picks one of the style's wall looks for a building (wrapped; 0 keeps
+## the style's own tint). -1, the default, is the plain style with no wall
+## pattern, roof detail or lit windows: props, vehicles and anything not a building.
+static func restyle(root: Node3D, style: String, variant := -1) -> void:
 	if not STYLES.has(style):
 		push_warning("MaterialLibrary: unknown style '%s'" % style)
 		return
@@ -156,16 +195,28 @@ static func restyle(root: Node3D, style: String) -> void:
 		for i in mi.mesh.get_surface_count():
 			var src := mi.get_active_material(i)
 			var tex: Texture2D = atlas_of(src)
-			mi.set_surface_override_material(i, _styled_material(tex, style))
+			mi.set_surface_override_material(i, _styled_material(tex, style, variant))
 
 
-static func _styled_material(tex: Texture2D, style: String) -> Material:
-	var key := "%s|%s" % [tex.get_instance_id() if tex else 0, style]
+## How many wall looks a style has (at least 1).
+static func variant_count(style: String) -> int:
+	return maxi(1, (STYLES.get(style, {}).get("variants", []) as Array).size())
+
+
+static func _styled_material(tex: Texture2D, style: String, variant := -1) -> Material:
+	var d: Dictionary = STYLES[style]
+	var variants: Array = d.get("variants", [])
+	if variant >= 0:
+		variant = posmod(variant, variants.size()) if not variants.is_empty() else -1
+	var key := "%s|%s|%d" % [tex.get_instance_id() if tex else 0, style, variant]
 	if not _styled.has(key):
-		var d: Dictionary = STYLES[style]
-		var tint := Palette.get_color(String(d["tint"]))
+		var look: Dictionary = variants[variant] if variant >= 0 else {}
+		var tint := Palette.get_color(String(look.get("tint", d["tint"])))
 		if float(d.get("grime", 0.0)) > 0.0:
-			_styled[key] = _grime_material(tex, tint, float(d["rough"]), float(d["metallic"]), float(d["grime"]), float(d.get("streaks", 0.3)))
+			var mat := _grime_material(tex, tint, float(d["rough"]), float(d["metallic"]), float(d["grime"]), float(d.get("streaks", 0.3)))
+			if variant >= 0:
+				_set_surface_detail(mat, String(look.get("pattern", "")), float(d.get("roof", 0.0)), d.get("windows", {}))
+			_styled[key] = mat
 		else:
 			var mat := solid(tint, float(d["rough"]))
 			mat.metallic = float(d["metallic"])
@@ -352,10 +403,54 @@ static func _grime_material(tex: Texture2D, tint: Color, rough: float, metallic:
 	})
 
 
+## Wall pattern, roof detail and lit windows on a grime material (M1-16).
+## windows: {"mode": WINDOW_MODES name, "glow", "lit", optional "size": Vector2
+## (grid cell) and "warm" (a Palette name replacing the warm window colour)}.
+static func _set_surface_detail(mat: ShaderMaterial, pattern: String, roof: float, windows: Dictionary) -> void:
+	var pat: Array = WALL_PATTERNS.get(pattern, WALL_PATTERNS[""])
+	var params := {"pattern": int(pat[0]), "pattern_strength": float(pat[1]), "roof_detail": clampf(roof, 0.0, 1.0)}
+	if not windows.is_empty():
+		params["window_mode"] = int(WINDOW_MODES.get(String(windows.get("mode", "")), 0))
+		params["window_glow"] = float(windows.get("glow", 1.0))
+		params["window_lit"] = clampf(float(windows.get("lit", 0.4)), 0.0, 1.0)
+		params["window_warm"] = Palette.get_color(String(windows.get("warm", "WINDOW_WARM")))
+		params["window_cool"] = Palette.WINDOW_COOL
+		if windows.has("size"):
+			params["window_size"] = windows["size"]
+	var keys: Array = mat.get_meta("wg_params", [])
+	for k in params.keys():
+		mat.set_shader_parameter(String(k), params[k])
+		if not keys.has(k):
+			keys.append(k)
+	mat.set_meta("wg_params", keys)
+
+
 ## A fresh grimy material for a code-built piece that stands in the weather
-## (containers). Safe to fade.
-static func grimy(col: Color, rough: float, grime := 0.6) -> ShaderMaterial:
-	return _grime_material(null, col, rough, 0.0, grime, 0.5)
+## (containers, walls, the tower). Safe to fade. pattern is a WALL_PATTERNS
+## name; windows as in _set_surface_detail (the tower's lit panes).
+static func grimy(col: Color, rough: float, grime := 0.6, pattern := "", windows := {}, metallic := 0.0) -> ShaderMaterial:
+	var mat := _grime_material(null, col, rough, metallic, grime, 0.5)
+	if pattern != "" or not windows.is_empty():
+		_set_surface_detail(mat, pattern, 0.5, windows)
+	return mat
+
+
+## Facade and roof clutter (FacadeKit): one shaded material for a multimesh
+## whose instances carry their own colours. Fresh copy, safe to fade.
+static func detail() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color.WHITE
+	mat.roughness = 0.7
+	return mat
+
+
+## The lit parts of that clutter (skylights, beacons, blade signs, door lamps):
+## unshaded, instance colours, brightened so glow picks them up. Fresh copy.
+static func detail_lit(energy := 1.6) -> StandardMaterial3D:
+	var mat := bulbs()
+	mat.albedo_color = Color(energy, energy, energy, 1.0)
+	return mat
 
 
 ## Shared wet ground or water for a zone: one material per (surface, lamp colour).

@@ -25,6 +25,17 @@ const SHAFT_TOP_RADIUS := 0.12
 const SHAFT_BOTTOM_RADIUS := 1.5
 ## Helix Plaza: every building is white glass (MaterialLibrary.STYLES).
 const ZONE_STYLE := {"helix_plaza": "helix_white"}
+## M1-16: the wall looks a zone's kit buildings draw from (indices into the
+## style's "variants", repeated to weight them); a building picks one by a hash
+## of where it stands. Landmark kinds keep a fixed look so they stay landmarks.
+const ZONE_VARIANTS := {
+	"precinct_row": [0, 1, 1, 3, 3, 2],
+	"neon_arcade": [0, 4, 4, 1, 5, 2, 3],
+	"helix_plaza": [0, 0, 1],
+	"the_stacks": [0, 1, 1, 2, 3],
+	"canal_edge": [5, 5, 0, 3, 2],
+}
+const KIND_VARIANT := {"precinct": 3, "morgue": 0, "paper_lantern": 4, "feed_booth": 5, "mission": 2}
 ## The tower forecourt inside the Helix fence: from this column east, down to the fence row.
 const HELIX_FORECOURT_X0 := 20
 const HELIX_FENCE_Y := 30
@@ -433,7 +444,13 @@ func _sign_opts(b: Array) -> Dictionary:
 	var face := "south"
 	if south * 2 < w and east * 2 >= h:
 		face = "east"
-	var opts := {"face": face}
+	var opts := {"face": face, "detail": zone_id, "open_south": south * 2 >= w, "open_east": east * 2 >= h}
+	var kind := String(b[6]) if b.size() > 6 else ""
+	if KIND_VARIANT.has(kind):
+		opts["variant"] = int(KIND_VARIANT[kind])
+	elif ZONE_VARIANTS.has(zone_id):
+		var looks: Array = ZONE_VARIANTS[zone_id]
+		opts["variant"] = int(looks[absi(hash("v:%d:%d" % [x, y])) % looks.size()])
 	if String(b[5]) != "":
 		opts["sign_text"] = SignNames.pick(zone_id, seed, x, y)
 	if ZONE_STYLE.has(zone_id):

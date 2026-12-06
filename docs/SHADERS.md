@@ -16,8 +16,8 @@ What makes Downtown look wet, dirty and lit. Everything here is presentation: no
 
 | File | Used for | Built by | What it does |
 | --- | --- | --- | --- |
-| `wet_street` | all ground planes, canal water | `MaterialLibrary.surface(name, lamp_colour)` | World-space puddle mask; puddles are smooth and slightly metallic so real lights glint in them; rain rings disturb the normal inside puddles; a streaked tint of the zone's lamp colour stands in for reflections; open water adds a slow swell |
-| `grime` (+ `grime_fade`) | kit buildings and props of an outdoor style, containers | `restyle` (styles with `grime`), `grimy(colour, rough)` | Kit atlas times tint, then triplanar dirt in world space: soot that pools toward the street, streaks down walls, stains on roofs, a wetter band at the foot of a wall |
+| `wet_street` | all ground planes, canal water | `MaterialLibrary.surface(name, lamp_colour)` | Cracked asphalt or paving slabs (`pave_size`, `crack_amount`, M1-16), then a world-space puddle mask; puddles are smooth and slightly metallic so real lights glint in them; rain rings disturb the normal inside puddles; a streaked tint of the zone's lamp colour stands in for reflections; open water adds a slow swell |
+| `grime` (+ `grime_fade`) | kit buildings and props of an outdoor style, containers, zone walls, the Helix tower | `restyle(node, style, variant)` (styles with `grime`), `grimy(colour, rough, grime, pattern, windows, metallic)` | Kit atlas times tint, then triplanar dirt in world space: soot that pools toward the street, streaks down walls, stains on roofs, a wetter band at the foot of a wall. M1-16: a wall pattern (`pattern`: brick, panel, plaster, corrugated, glass), gravel and tar seams on roofs (`roof_detail`) and lit windows (`window_mode`); see `docs/FACADES.md` |
 | `neon_sign` (+ `neon_sign_fade`) | sign boards and their rims | `neon(colour, energy, flicker)` | Emissive with a few percent of hum; one sign in four has a bad tube that stutters for a moment every several seconds. Phase comes from where the sign stands |
 | `fog_card` | mist sheets | `fog_card(colour, density)` | A flat quad of drifting noise, soft at its edge |
 | `light_shaft` | cones under lamps | `light_shaft(colour, mode, height)` | Lit air under a lamp: bright at the head, gone at the street, soft at the silhouette, slow dust. Alpha-mixed, not additive, so it cannot push a lit wall over the glow threshold |
@@ -29,6 +29,7 @@ What makes Downtown look wet, dirty and lit. Everything here is presentation: no
 
 - `MaterialLibrary.SURFACES`: `street`, `plaza` (Helix: paler, smoother, fewer and larger puddles), `yard` (the Stacks: rougher, more standing water), `water`. `ZoneView.ZONE_SURFACE` maps a zone to one; the default is `street`.
 - `MaterialLibrary.STYLES[style]["grime"]` and `["streaks"]`: `city_night` 0.55 / 0.35, `industrial` 0.7 / 0.5, `helix_white` 0.18 / 0.1 (Helix stays clean; that is the point of the place). Styles without `grime` (interior, character) stay plain `StandardMaterial3D`.
+- `MaterialLibrary.STYLES[style]["variants"]`, `["roof"]`, `["windows"]` and `WALL_PATTERNS` (M1-16): the wall looks a zone picks from, roof detail, and how windows are lit. `restyle` with no variant is the plain style (props and vehicles).
 - `MaterialLibrary.SHAFT_STRENGTH`: `cards` 0.3 (Deck), `volumetric` 0.15 (PC, where volumetric fog already lights the air).
 - Globals in `project.godot` `[shader_globals]`: `wg_motion` (1, or 0 for reduced motion) and `wg_wet` (0 dry to 1 raining; `MaterialLibrary.set_wet`, for M1-7's weather and later story beats).
 - Presets: `fog_cards` 10 (Deck) / 28 (PC) per loaded zone, `backdrop_layers` 2 / 4, `light_shafts` `cards` / `volumetric`.

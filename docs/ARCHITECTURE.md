@@ -44,7 +44,9 @@ ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)
              and zones/zone_<id>.gd (authored layout data); region_view.gd + zone_view.gd
              (the view streams zones in and out around Clay); building_kit.gd (one layout
              row in, one building out: kit pieces fitted to lots, or code-built for the
-             tower, containers, walls and blocking props, list in CODE_KINDS); zone_dressing.gd
+             tower, containers, walls and blocking props, list in CODE_KINDS); facade_kit.gd
+             (FacadeKit, M1-16: facade and roof clutter as two multimeshes per building, planned
+             by a pure function from per-zone recipes; design: docs/FACADES.md); zone_dressing.gd
              (seeded clutter), zones/sign_names.gd (shop and street boards). Every zone is
              dressed (M1-3, M1-4). Design: docs/REGION.md
 tests/       validate_project.py (static), headless_tests.gd (behavioural)
@@ -78,6 +80,10 @@ Downtown is what a new game plays since M1-8 (`LaunchArgs.NEW_GAME_VERSION`; `--
 ## Shaders (M1-5)
 
 Full reference in `docs/SHADERS.md`. Ground and water are one shader (`wet_street`) with per-zone data; outdoor kit pieces and containers get triplanar dirt (`grime`); sign boards hum and stutter (`neon_sign`); mist sheets, lamp shafts and the city-depth backdrop are flat meshes on their own shaders. No textures and no screen-space reads, so the Deck preset and the cloud's Compatibility fallback draw the same thing. Reduced motion is one shader global (`wg_motion`). The rest of the game treats a material as opaque and asks `MaterialLibrary` to fade it.
+
+## Building looks (M1-16)
+
+Full reference in `docs/FACADES.md`. A kit building gets a wall look (a tint and a procedural pattern, `MaterialLibrary.STYLES[style]["variants"]`, chosen per zone by a hash of where it stands), lit windows and roof gravel from the `grime` shader, and code-built clutter from `FacadeKit` (two draw calls a building, never blocking, fading with the building). `BuildingKit.kit_shape(role)` measures where a kit model's walls and roof really are. Looks never depend on the game seed or an RNG.
 
 ## Determinism
 

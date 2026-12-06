@@ -20,6 +20,9 @@ uniform float rough_wet : hint_range(0.0, 1.0) = 0.06;
 uniform float metal_wet : hint_range(0.0, 1.0) = 0.45;
 uniform float ripple_strength = 0.3;
 uniform float ripple_scale = 1.3;
+uniform vec2 pave_size = vec2(0.0);  // paving slabs in tiles (0 = poured asphalt)
+uniform float pave_strength = 0.0;
+uniform float crack_amount : hint_range(0.0, 1.0) = 0.0;  // cracks and tar repairs
 uniform float swell_strength = 0.0;  // open water: slow waves on top of the rings
 uniform vec2 streak_dir = vec2(0.7071, 0.7071);  // ground direction away from the camera
 
@@ -54,6 +57,21 @@ void fragment() {
 	float blot = vnoise(xz * 0.6 + vec2(41.0, 17.0));
 
 	vec3 dry = base_color * (0.82 + 0.28 * grain) * (0.85 + 0.3 * blot);
+	if (pave_size.x > 0.0) {
+		// Slabs: a joint between them and a tone per slab.
+		vec2 pf = fract(xz / pave_size);
+		vec2 pe = min(pf, 1.0 - pf) * pave_size;
+		float joint = smoothstep(0.0, 0.05, min(pe.x, pe.y));
+		float tone = 0.86 + 0.28 * hash21(floor(xz / pave_size));
+		dry *= mix(1.0, mix(0.5, tone, joint), pave_strength);
+	}
+	if (crack_amount > 0.0) {
+		// Cracks follow the mid-line of a slow noise; tar repairs are darker, smoother blots.
+		float cn = fbm2(xz * 0.55 + vec2(7.3, 2.9));
+		float crack = smoothstep(0.022, 0.0, abs(cn - 0.5)) * smoothstep(0.35, 0.6, vnoise(xz * 0.21 + vec2(3.0, 8.0)));
+		float tar = smoothstep(0.7, 0.76, fbm2(xz * 0.33 + vec2(31.0, 12.0)));
+		dry *= 1.0 - crack_amount * (0.55 * crack + 0.3 * tar);
+	}
 	ALBEDO = mix(dry, base_color * 0.6, m);
 	ROUGHNESS = mix(rough_dry - 0.12 * wet * blot, rough_wet, m);
 	METALLIC = mix(0.08, metal_wet, m);

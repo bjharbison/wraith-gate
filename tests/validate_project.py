@@ -33,6 +33,7 @@ REQUIRED = [
     "engine/zones/downtown_region.gd", "docs/REGION.md", "docs/maps/downtown.txt",
     "engine/zone_dressing.gd", "engine/zones/sign_names.gd",
     "engine/actor_view.gd", "assets/characters/character_kit.gd",
+    "engine/facade_kit.gd", "docs/FACADES.md",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -219,6 +220,16 @@ declared_globals = set(re.findall(r"^(\w+)=\{", gm.group(1), re.M)) if gm else s
 for name in listed:
     if not (SHADER_DIR / f"{name}.gdshader").exists():
         errors.append(f"MaterialLibrary.SHADERS: {name}.gdshader is missing")
+# M1-16: facade clutter is presentation. It may not name an RNG, the grid or
+# the simulation, and it never builds a physics body (a prop that blocks is a layout row).
+facade = ROOT / "engine/facade_kit.gd"
+if facade.exists():
+    ftext = facade.read_text(encoding="utf-8")
+    code = "\n".join(line.split("#")[0] for line in ftext.splitlines())
+    for word in ("RandomNumberGenerator", "WorldGrid", "CombatSystem", "StaticBody3D", "CollisionShape3D", "Story.", "City."):
+        if word in code:
+            errors.append(f"engine/facade_kit.gd: names {word}; facade clutter is view-only and never blocks")
+
 for p in list(ROOT.rglob("*.gdshader")) + list(ROOT.rglob("*.gdshaderinc")):
     if ".godot" in p.parts:
         continue

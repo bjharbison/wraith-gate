@@ -67,6 +67,26 @@ const MOOD_CANAL_LAMP := Color("#7fd8ff")
 const RAIN := Color("#8fb4d8")
 const STEAM := Color("#9fb0c8")
 
+# Building look pass (M1-16): wall tints multiplied over the kit atlases, the
+# colours of code-built facade clutter, and lit windows.
+const WALL_RUST := Color("#b98470")
+const WALL_OCHRE := Color("#ada174")
+const WALL_SLATE := Color("#8f9bb0")
+const WALL_PLUM := Color("#9a78a6")
+const WALL_TEAL := Color("#6f9fa0")
+const WALL_OLIVE := Color("#8d9474")
+const WALL_HELIX_BLUE := Color("#a9c4e0")
+const METAL_DARK := Color("#2b2f3d")
+const METAL_RUST := Color("#5c3d30")
+const METAL_PALE := Color("#6c7488")
+const AWNING_RED := Color("#8f3345")
+const AWNING_TEAL := Color("#2c6f76")
+const AWNING_MUSTARD := Color("#9c7c2e")
+const AWNING_CANVAS := Color("#a9a493")
+const SOLAR := Color("#172a52")
+const WINDOW_WARM := Color("#ffc27a")
+const WINDOW_COOL := Color("#9ee6ff")
+
 const SIGNS := {
 	"magenta": MAGENTA,
 	"cyan": CYAN,
@@ -92,6 +112,11 @@ const BY_NAME := {
 	"MOOD_STACKS_AMBIENT": MOOD_STACKS_AMBIENT, "MOOD_STACKS_FOG": MOOD_STACKS_FOG, "MOOD_STACKS_LAMP": MOOD_STACKS_LAMP,
 	"MOOD_CANAL_AMBIENT": MOOD_CANAL_AMBIENT, "MOOD_CANAL_FOG": MOOD_CANAL_FOG, "MOOD_CANAL_LAMP": MOOD_CANAL_LAMP,
 	"RAIN": RAIN, "STEAM": STEAM,
+	"WALL_RUST": WALL_RUST, "WALL_OCHRE": WALL_OCHRE, "WALL_SLATE": WALL_SLATE, "WALL_PLUM": WALL_PLUM,
+	"WALL_TEAL": WALL_TEAL, "WALL_OLIVE": WALL_OLIVE, "WALL_HELIX_BLUE": WALL_HELIX_BLUE,
+	"METAL_DARK": METAL_DARK, "METAL_RUST": METAL_RUST, "METAL_PALE": METAL_PALE,
+	"AWNING_RED": AWNING_RED, "AWNING_TEAL": AWNING_TEAL, "AWNING_MUSTARD": AWNING_MUSTARD, "AWNING_CANVAS": AWNING_CANVAS,
+	"SOLAR": SOLAR, "WINDOW_WARM": WINDOW_WARM, "WINDOW_COOL": WINDOW_COOL,
 }
 
 

@@ -38,7 +38,10 @@ const TOWER_BOARD_UP := 8.0
 ## sign board goes on; "sign_text" is the shop name for a row with a sign key;
 ## "style" restyles kit pieces (MaterialLibrary.STYLES, Helix's white); for the
 ## Overline, "deck_east" (tiles the deck runs on past the row's east end, over a
-## gate) and "board" (the street board over that gate).
+## gate) and "board" (the street board over that gate). M1-16: "variant" picks
+## the wall look of a kit building (MaterialLibrary.restyle), "detail" names a
+## FacadeKit recipe (facade and roof clutter; none without it), and
+## "open_south" / "open_east" say which walls face a street.
 static func build(parent: Node3D, b: Array, key: int, lights: Array, opts := {}) -> Node3D:
 	var kind := String(b[6]) if b.size() > 6 else ""
 	match kind:
@@ -225,6 +228,71 @@ static func kit_pieces(w: float, d: float) -> Array:
 	return out
 
 
+static var _shapes := {}  # role -> kit_shape() result
+
+
+## Where a kit model's walls and main roof are, as shares of its bounding box:
+## {"wall": Rect2 (x and z, 0..1), "roof": height share}. KayKit buildings stand
+## on a wider base slab and carry tanks above the roof, so the box alone says
+## neither. The roof is the level with the most upward-facing area in the top
+## half; the walls are that level's outline. Cached per role; presentation only.
+static func kit_shape(role: String) -> Dictionary:
+	if _shapes.has(role):
+		return _shapes[role]
+	var shape := {"wall": Rect2(0.0, 0.0, 1.0, 1.0), "roof": 1.0}
+	var inst: Node3D = AssetTable.spawn(role) if AssetTable.MODELS.has(role) else null
+	if inst != null:
+		var box := aabb_of(inst)
+		if box.size.x > 0.0 and box.size.y > 0.0 and box.size.z > 0.0:
+			var levels := {}  # bucket -> [area, min x, min z, max x, max z]
+			var stack: Array = [[inst, Transform3D.IDENTITY]]
+			while not stack.is_empty():
+				var item: Array = stack.pop_back()
+				var n: Node = item[0]
+				var xf: Transform3D = item[1]
+				if n is MeshInstance3D and n.mesh != null:
+					var faces: PackedVector3Array = n.mesh.get_faces()
+					for i in range(0, faces.size() - 2, 3):
+						var a: Vector3 = xf * faces[i]
+						var bb: Vector3 = xf * faces[i + 1]
+						var c: Vector3 = xf * faces[i + 2]
+						var cross := (bb - a).cross(c - a)
+						var area := cross.length() * 0.5
+						if area <= 0.0 or absf(cross.y) < cross.length() * 0.9:
+							continue
+						var share := ((a.y + bb.y + c.y) / 3.0 - box.position.y) / box.size.y
+						if share < 0.5:
+							continue
+						var bucket := roundi(share * 40.0)
+						if not levels.has(bucket):
+							levels[bucket] = [0.0, INF, INF, -INF, -INF]
+						var lv: Array = levels[bucket]
+						lv[0] += area
+						for v in [a, bb, c]:
+							lv[1] = minf(lv[1], v.x)
+							lv[2] = minf(lv[2], v.z)
+							lv[3] = maxf(lv[3], v.x)
+							lv[4] = maxf(lv[4], v.z)
+				for ch in n.get_children():
+					if not ch is BoneAttachment3D:
+						stack.append([ch, xf * ch.transform if ch is Node3D else xf])
+			var best := -1
+			for bucket in levels.keys():
+				if best < 0 or float(levels[bucket][0]) > float(levels[best][0]):
+					best = bucket
+			if best >= 0:
+				var lv2: Array = levels[best]
+				var x0 := (float(lv2[1]) - box.position.x) / box.size.x
+				var z0 := (float(lv2[2]) - box.position.z) / box.size.z
+				var x1 := (float(lv2[3]) - box.position.x) / box.size.x
+				var z1 := (float(lv2[4]) - box.position.z) / box.size.z
+				if x1 - x0 > 0.2 and z1 - z0 > 0.2:
+					shape = {"wall": Rect2(x0, z0, x1 - x0, z1 - z0), "roof": clampf(float(best) / 40.0, 0.5, 1.0)}
+		inst.free()
+	_shapes[role] = shape
+	return shape
+
+
 static func _kit_building(parent: Node3D, b: Array, key: int, lights: Array, opts: Dictionary) -> StaticBody3D:
 	var w := float(b[2])
 	var d := float(b[3])
@@ -234,6 +302,7 @@ static func _kit_building(parent: Node3D, b: Array, key: int, lights: Array, opt
 	var body := _body(parent, b)
 	var meshes: Array[MeshInstance3D] = []
 	var pieces := kit_pieces(w, d)
+	var masses: Array = []
 	for i in pieces.size():
 		var pc: Array = pieces[i]
 		var role := String(roles[absi(hash("k:%d:%d" % [key, i])) % roles.size()])
@@ -242,8 +311,29 @@ static func _kit_building(parent: Node3D, b: Array, key: int, lights: Array, opt
 			continue
 		# Body origin is the lot centre at half height; pieces stand on the street.
 		piece.name = "Kit%d" % i
-		if opts.has("style"):
-			MaterialLibrary.restyle(piece, String(opts["style"]))
+		var style := String(opts.get("style", AssetTable.style_of(role)))
+		if style != "" and (opts.has("style") or opts.has("variant")):
+			MaterialLibrary.restyle(piece, style, int(opts.get("variant", 0)))
+		if opts.has("detail"):
+			# This piece's walls and roof in lot space, for the clutter.
+			var shape := kit_shape(role)
+			var wall: Rect2 = shape["wall"]
+			var pw := float(pc[2]) - 0.2
+			var pd := float(pc[3]) - 0.2
+			var origin := Vector2(float(pc[0]) + 0.1 - w * 0.5, float(pc[1]) + 0.1 - d * 0.5)
+			var mass_rect := Rect2(origin + Vector2(wall.position.x * pw, wall.position.y * pd), Vector2(wall.size.x * pw, wall.size.y * pd))
+			# The industrial kit's modules are octagons: nothing square fits their
+			# walls or rim, so they get roof pieces only, well inside the outline.
+			var round := role.begins_with("industrial.")
+			if round:
+				mass_rect = mass_rect.grow(-0.14 * minf(mass_rect.size.x, mass_rect.size.y))
+			masses.append({
+				"rect": mass_rect,
+				"top": float(shape["roof"]) * height,
+				"south": not round and bool(opts.get("open_south", true)) and float(pc[1]) + float(pc[3]) >= d - 0.01,
+				"east": not round and bool(opts.get("open_east", true)) and float(pc[0]) + float(pc[2]) >= w - 0.01,
+				"roof_only": round,
+			})
 		piece.position = Vector3(float(pc[0]) + float(pc[2]) * 0.5 - w * 0.5, -height * 0.5, float(pc[1]) + float(pc[3]) * 0.5 - d * 0.5)
 		body.add_child(piece)
 		for m in piece.find_children("*", "MeshInstance3D", true, false):
@@ -284,6 +374,9 @@ static func _kit_building(parent: Node3D, b: Array, key: int, lights: Array, opt
 			tall.name = "SignTall"
 			body.add_child(tall)
 			fade.append_array(tall.get_meta("fade_materials"))
+	if opts.has("detail"):
+		fade.append_array(FacadeKit.build(body, height, masses, key, String(opts["detail"])))
+		body.set_meta("facade_masses", masses)
 	body.set_meta("fade_materials", fade)
 	body.set_meta("kit", true)
 	return body
@@ -447,7 +540,7 @@ static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
 	for i in levels:
 		var hsh := absi(hash("c:%d:%d" % [key, i]))
 		var col := Palette.get_color(CONTAINER_COLORS[hsh % CONTAINER_COLORS.size()]).lightened(0.12)
-		var mat := MaterialLibrary.grimy(col, 0.7)
+		var mat := MaterialLibrary.grimy(col, 0.7, 0.6, "corrugated")
 		fade.append(mat)
 		var cy := -height * 0.5 + step * (i + 0.5)
 		var inset := 0.0 if i == 0 else 0.04 * float((hsh / 7) % 3)  # the bottom box fills the row
@@ -471,6 +564,13 @@ static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
 	return body
 
 
+## Helix glass: dark, smooth panes between mullions; with lit, one pane in three
+## is on, cool white (the tower works nights). A fresh material, safe to fade.
+static func tower_glass(lit: bool) -> ShaderMaterial:
+	var windows := {"mode": "grid", "glow": 1.1, "lit": 0.3, "size": Vector2(1.0, 0.9), "warm": "MOOD_HELIX_LAMP"} if lit else {}
+	return MaterialLibrary.grimy(Palette.KIT_HELIX.darkened(0.55), 0.25, 0.12, "glass", windows, 0.5)
+
+
 ## The Helix tower: four white setbacks, cyan window bands, a crown of fins and
 ## the HELIX board. Code-built: nothing in the kits is that big. One occluder.
 static func _tower(parent: Node3D, b: Array, key: int, lights: Array) -> StaticBody3D:
@@ -478,10 +578,12 @@ static func _tower(parent: Node3D, b: Array, key: int, lights: Array) -> StaticB
 	var d := float(b[3])
 	var height := float(b[4])
 	var body := _body(parent, b)
-	var glass := MaterialLibrary.unique("helix_glass")
-	var band := MaterialLibrary.emissive(Palette.CYAN.darkened(0.4), 0.8)
+	# Glass with mullions and lit panes drawn by the shader (M1-16), instead of
+	# one emissive band per floor: every pane is its own window.
+	var glass := tower_glass(true)
 	var fin := MaterialLibrary.emissive(Palette.CYAN, 2.2)
-	var fade: Array = [glass, band, fin]
+	var trim := MaterialLibrary.solid(Palette.KIT_HELIX.darkened(0.25), 0.4)
+	var fade: Array = [glass, fin, trim]
 	var y := 0.0
 	var board_depth := d
 	for i in TOWER_SETBACKS.size():
@@ -490,15 +592,8 @@ static func _tower(parent: Node3D, b: Array, key: int, lights: Array) -> StaticB
 		var sd := d - 2.0 * i
 		var base := -height * 0.5 + y
 		PrimitiveKit.box(Vector3(0, base + h * 0.5, 0), Vector3(sw, h, sd), glass, body).name = "Setback%d" % i
-		var f := 1
-		while f * 0.9 < h - 0.3:
-			var fy := base + f * 0.9
-			var hsh := absi(hash("t:%d:%d:%d" % [key, i, f]))
-			if hsh % 4 != 0:
-				PrimitiveKit.box(Vector3(0, fy, sd * 0.5 + 0.02), Vector3(sw - 1.0, 0.16, 0.04), band, body)
-			if (hsh / 4) % 4 != 0:
-				PrimitiveKit.box(Vector3(sw * 0.5 + 0.02, fy, 0), Vector3(0.04, 0.16, sd - 1.0), band, body)
-			f += 1
+		# A pale ledge where each setback steps in.
+		PrimitiveKit.box(Vector3(0, base + h - 0.06, 0), Vector3(sw + 0.16, 0.12, sd + 0.16), trim, body).name = "Ledge%d" % i
 		if y <= TOWER_BOARD_UP and TOWER_BOARD_UP < y + h:
 			board_depth = sd
 		y += h
@@ -569,7 +664,7 @@ static func _overline(parent: Node3D, b: Array, opts: Dictionary) -> StaticBody3
 	var along_x := w >= d
 	var length := w if along_x else d
 	var ext := float(opts.get("deck_east", 0.0))
-	var wall := MaterialLibrary.unique("facade_roof")
+	var wall := MaterialLibrary.grimy(Palette.FACADE_ROOF, 0.9, 0.6, "panel")
 	var stripe := MaterialLibrary.emissive(Palette.YELLOW, 0.2)
 	var pylon := MaterialLibrary.unique("pole")
 	var deck := MaterialLibrary.unique("curb")
@@ -620,7 +715,7 @@ static func _tower_wall(parent: Node3D, b: Array) -> StaticBody3D:
 	var d := float(b[3])
 	var height := float(b[4])
 	var body := _body(parent, b)
-	var glass := MaterialLibrary.unique("helix_glass")
+	var glass := tower_glass(false)
 	var strip := MaterialLibrary.emissive(Palette.CYAN.darkened(0.2), 1.2)
 	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), glass, body).name = "Wall"
 	PrimitiveKit.box(Vector3(0, height * 0.5 - 1.0, 0), Vector3(w + 0.06, 0.12, d + 0.06), strip, body).name = "Strip"
@@ -637,7 +732,7 @@ static func _arcade_wall(parent: Node3D, b: Array) -> StaticBody3D:
 	var along_x := w >= d
 	var length := w if along_x else d
 	var face := (d if along_x else w) * 0.5 + 0.02  # the face toward +X (or +Z): the Arcade side
-	var facade := MaterialLibrary.unique("facade")
+	var facade := MaterialLibrary.grimy(Palette.FACADE.lightened(0.12), 0.85, 0.5, "brick")
 	var dark := MaterialLibrary.unique("facade_roof")
 	var pipe := MaterialLibrary.unique("pole")
 	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), facade, body).name = "Wall"
@@ -675,7 +770,7 @@ static func _stacks_wall(parent: Node3D, b: Array) -> StaticBody3D:
 	var along_x := w >= d
 	var length := w if along_x else d
 	var face := (d if along_x else w) * 0.5 + 0.06
-	var slab := MaterialLibrary.unique("facade_roof")
+	var slab := MaterialLibrary.grimy(Palette.FACADE_ROOF, 0.8, 0.7, "corrugated")
 	var rib := MaterialLibrary.unique("pole")
 	var amber := MaterialLibrary.emissive(Palette.MOOD_STACKS_LAMP, 1.8)
 	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), slab, body).name = "Wall"

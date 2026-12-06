@@ -362,6 +362,11 @@ static func spawn(role: String) -> Node3D:
 	return prim
 
 
+## The palette style a role's category is restyled with ("" if none).
+static func style_of(role: String) -> String:
+	return String(STYLE_BY_CATEGORY.get(role.get_slice(".", 0), ""))
+
+
 ## "" if absent.
 static func animation(role: String, logical: String) -> String:
 	return String(ANIMATIONS.get(role, {}).get(logical, ""))
