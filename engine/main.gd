@@ -18,6 +18,7 @@ extends Node3D
 ##                        | cast (every character at its hit pose; cast:primitives for the stand-ins)
 ##                        | fx (slice street: a katana hit mid-swing, sparks and trail in flight)
 ##                        | sprint | sprint:spent (slice street: Clay mid-sprint, or run dry)
+##                        | pickups (slice street: Clay hurt beside a small, a large and a far health cell)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
@@ -685,7 +686,14 @@ func _apply_pickups_fixture() -> void:
 				or e["pos"].distance_to(p["pos"]) < best["pos"].distance_to(p["pos"])):
 			best = e
 	if best != null:
-		best["pos"] = p["pos"] + Vector2(0, -2.5)
+		# 2.5 tiles north, else 2.5 tiles north-north-east (north of the fixture
+		# spot is a building, and east and west hold cells: M1-15 screenshot check).
+		var spot: Vector2 = p["pos"] + Vector2(1.5, -2.0)
+		for off in [Vector2(0, -2.5), Vector2(1.5, -2.0)]:
+			if grid.is_walkable_point(p["pos"] + off, CombatData.ENEMY_RADIUS):
+				spot = p["pos"] + off
+				break
+		best["pos"] = spot
 		best["home"] = best["pos"]
 		var to_p: Vector2 = (p["pos"] - best["pos"]).normalized()
 		best["aggro"] = true

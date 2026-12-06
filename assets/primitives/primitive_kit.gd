@@ -204,7 +204,7 @@ static func _pickup_health(large: bool) -> Node3D:
 	root.add_child(cell)
 	var long := 0.5 if large else 0.34
 	var thick := 0.16 if large else 0.11
-	var glow := MaterialLibrary.emissive(Palette.HEALTH, 3.0)
+	var glow := MaterialLibrary.emissive(Palette.HEALTH, 1.8)  # 3.0 bloomed to a white blob
 	box(Vector3.ZERO, Vector3(long, thick, thick), glow, cell)
 	box(Vector3.ZERO, Vector3(thick, long, thick), glow, cell)
 	var disc := flat_disc(0.42 if large else 0.3, Palette.HEALTH, 0.35)

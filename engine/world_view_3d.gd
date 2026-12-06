@@ -45,6 +45,7 @@ var region: Region
 var region_view: RegionView
 var _time := 0.0
 const PICKUP_HEIGHT := 0.55  # the cell's centre above the ground
+const PICKUP_SWAY := 0.5  # radians either side of facing the camera
 var _mood_zone := ""
 
 func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirector, rig: CameraRig,
@@ -172,12 +173,14 @@ func _sync_pickups(pos: Vector2, cam_basis: Basis = Basis()) -> void:
 		var cell: Node3D = n.get_node_or_null("Cell")
 		if cell == null:
 			continue
+		# The plus faces the camera and sways (a full spin showed it edge-on
+		# half the time, where it read as a blob: M1-15 screenshot check).
 		if reduced_motion:
 			cell.rotation.y = face_yaw
 			cell.position.y = PICKUP_HEIGHT
 		else:
 			var phase := float(posmod(hash(id), 628)) / 100.0
-			cell.rotation.y = _time * 1.2
+			cell.rotation.y = face_yaw + sin(_time * 1.2 + phase) * PICKUP_SWAY
 			cell.position.y = PICKUP_HEIGHT + sin(_time * 2.5 + phase) * 0.06
 
 

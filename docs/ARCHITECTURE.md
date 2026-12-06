@@ -14,7 +14,7 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              actor_view.gd (ActorView: one drawn character; picks a clip from sim state
              and seeks it to the frame counter, M1-6)
              fx/ (M1-7) fx_library.gd (FxLibrary: effects as data, emitter factory),
-             fx_pool.gd (FxPool: fixed round-robin pools, 49 emitters), weather.gd (Weather:
+             fx_pool.gd (FxPool: fixed round-robin pools, 51 emitters), weather.gd (Weather:
              rain box over the view, steam at district["steam_vents"], makes the street wet)
              launch_args.gd (LaunchArgs: argument parsing, NEW_GAME_VERSION, which
              fixtures pin the slice street)
@@ -62,7 +62,7 @@ tools/       run_tests.sh, demo_pilot.gd (README capture)
 2. **View** (3D, read-only): `WorldView3D` and `CameraRig` read simulation state in `_process`. They never write it. Building colliders exist only for the camera occlusion ray (layer 2).
 3. **HUD** (read-only): `Hud` reads the orchestrator's state.
 
-Signals flow one way, simulation to presentation: `impact`, `player_hurt`, `player_died`, `enemy_defeated`, `shot_fired`, `hit_landed(pos, dir, kind, lethal)`, `projectile_ended(pos, dir, reason)` (combat); `evidence_collected`, `case_file_complete` (Story); `city_event` (City).
+Signals flow one way, simulation to presentation: `impact`, `player_hurt`, `player_died`, `enemy_defeated`, `shot_fired`, `hit_landed(pos, dir, kind, lethal)`, `projectile_ended(pos, dir, reason)`, `pickup_dropped(id, kind, pos)`, `pickup_collected(id, kind, pos, healed)` (combat); `evidence_collected`, `case_file_complete` (Story); `city_event` (City).
 
 **Effects (M1-7).** `WorldView3D` owns an `FxPool` and a `Weather` and listens to `hit_landed`, `projectile_ended`, `shot_fired` and `enemy_defeated`; handlers only call `fx.play` and set view fields (a knockback lean, the katana trail's linger). Sparks, muzzle flashes, hurt and defeat bursts, a dash trail, the katana trail fan, a scale punch on a fresh hit and a lean away from a katana hit are all view state; reduced motion drops the punch, the lean and the flash lights and halves the rain. Particle spread is `CPUParticles3D`'s own randomness and never touches a simulation stream; no script in `engine/fx/` calls an RNG. `--fixture=fx` freezes a katana hit mid-swing. Numbers in `docs/PERF.md`.
 
@@ -101,13 +101,14 @@ Full reference in `docs/FACADES.md`. A kit building gets a wall look (a tint and
 - Each katana swing hits each target once (per-action hit list). Hit-stop is capped at 6 frames.
 - Dash grants i-frames; enemy shots pass through a dashing Clay.
 - **Sprint (M1-14)**: a held `sprint` input (LT past half travel, Ctrl) moves Clay at `CombatData.sprint_speed()` (x1.6, clamped to [1.0, 1.6]) while he moves and no action plays, draining the one stamina pool dash and katana share (20/s, clamped to [8, 40]); it needs 15 to start, locks when the bar runs dry until the button is released, holds regen for 30 frames after, is replay bit 64, and its three fields are never saved; the HUD bar turns yellow while sprinting and dim while locked.
+- **Pickups (M1-15)**: a defeated enemy may leave a health cell where it fell. Whether, and which, is `CombatData.drop_for(drop_salt, id, role)`: a `hash()` roll against the role's chance (Bruiser 50% large, Sniper 35% small, Swarm 15% small, Drifter never; capped at 75%), where `drop_salt` is the last draw of the spawn from the seeded story stream, so kill order, difficulty and deaths never change who drops. A cell's id is its enemy's id. `CombatSystem.step` collects any cell within 0.8 tiles while Clay is hurt (20% or 40% of max HP, clamped); at full HP it stays. Cells never expire; the view polls `combat.pickups` and the bot detours for one below 60% HP when not fighting.
 - `damage_taken_mult` times the difficulty's multiplier is clamped to [0.25, 2.0] once, in `_hurt_player`.
 
 ## Saves
 
 `user://wraith_gate_save.json`, `save_version` 2 (M0-6). Written to a `.tmp` file, then renamed into place. Migrations chain one step at a time in `SaveStore.migrate()`; v1 (the slice) becomes v2 through `_migrate_1_to_2`.
 
-v2 shape: `seed`, `generation_version`, `mode` (`canon` or `new`), `playtime_ticks`, `player` (with `zone` and `level_choices`), `zones.<id>` (`visited`, its own `defeated` ledger and live `enemies` snapshot; enemy ids are unique per zone), `story` (`collected`, `beat`, `facts`, `flags`, `board`, `interviews`, `accused`), `quests`, `city` (`turn`, `accum`, `districts`, `characters`). Later items add keys with safe defaults instead of bumping the version. `SaveStore.pack()` and `pack_region()` start from the previously loaded payload, so other zones, quests and keys this build does not know survive a save. Generation 1 (the slice) saves one zone through `pack()` and loads through `combat_view()`. Generation 2 (the region, M1-8) writes every zone through `pack_region()` and loads through `region_zones()` and `BotRunner.apply_checkpoint()` (player through `apply_save`, enemies through `CombatSystem.apply_zones`), the same helper the bot's death retry uses.
+v2 shape: `seed`, `generation_version`, `mode` (`canon` or `new`), `playtime_ticks`, `player` (with `zone` and `level_choices`), `zones.<id>` (`visited`, its own `defeated` ledger, live `enemies` snapshot and `pickups` still on the ground, each `{id, kind, pos}` under its enemy's zone; enemy ids are unique per zone), `story` (`collected`, `beat`, `facts`, `flags`, `board`, `interviews`, `accused`), `quests`, `city` (`turn`, `accum`, `districts`, `characters`). Later items add keys with safe defaults instead of bumping the version. `SaveStore.pack()` and `pack_region()` start from the previously loaded payload, so other zones, quests and keys this build does not know survive a save. Generation 1 (the slice) saves one zone through `pack()` and loads through `combat_view()`. Generation 2 (the region, M1-8) writes every zone through `pack_region()` and loads through `region_zones()` and `BotRunner.apply_checkpoint()` (player through `apply_save`, enemies through `CombatSystem.apply_zones`), the same helper the bot's death retry uses.
 
 - Reading an older file copies it once to `wraith_gate_save.v<old>.bak.json`; the migrated data reaches disk with the next normal save.
 - A save from a newer build (`save_version` above this build's, or a generation version it does not know) is refused with a toast and the file is never touched.
