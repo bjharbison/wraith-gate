@@ -129,6 +129,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	combat.player_hurt.connect(func(_a): hud.hurt())
 	combat.player_died.connect(_on_player_died)
 	combat.enemy_defeated.connect(_on_enemy_defeated)
+	combat.pickup_collected.connect(_on_pickup_collected)
 	if view:
 		view.queue_free()
 	view = WorldView3D.new()
@@ -291,6 +292,10 @@ static func _bot_line(r: Dictionary) -> String:
 		r["result"], r["ticks"], r["deaths"], r["collected"], r["evidence_total"], r["defeated"], r["state_hash"]]
 	if String(r.get("difficulty", CombatData.DIFFICULTY_DEFAULT)) != CombatData.DIFFICULTY_DEFAULT:
 		line += " difficulty=" + String(r["difficulty"])
+	if int(r.get("pickups", 0)) != 0:
+		line += " pickups=%d" % int(r["pickups"])
+	if int(r.get("drops", 0)) != 0:
+		line += " drops=%d" % int(r["drops"])
 	return line
 
 
@@ -473,6 +478,11 @@ func _on_enemy_defeated(id: String, xp: int, credits: int) -> void:
 	hud.toast("+%d XP   +%d cr" % [xp, credits])
 
 
+## M1-15: a drop has no toast (the kill's toast stands and the cell is visible).
+func _on_pickup_collected(_id: String, _kind: String, _pos: Vector2, healed: float) -> void:
+	hud.toast("+%d HP" % roundi(healed))
+
+
 func _on_player_died() -> void:
 	if _bot:
 		return  # the bot runner owns death and retry
@@ -556,6 +566,8 @@ func _apply_fixture(name: String) -> void:
 			_apply_sprint_fixture(false)
 		"sprint:spent":
 			_apply_sprint_fixture(true)
+		"pickups":
+			_apply_pickups_fixture()
 		"pause":
 			_set_paused(true)
 			pause_menu.select(1)
@@ -642,6 +654,46 @@ func _apply_sprint_fixture(spent: bool) -> void:
 		ticks = 60  # 30 frames of regen_delay, then ~12 stamina back: a dim sliver
 	for i in ticks:
 		combat.step({"move": Vector2(1, 0), "sprint": true})
+
+
+## M1-15: Clay hurt (45%) on the open south street with a small, a large and a
+## farther small health cell around him, and the nearest Bruiser 2.5 tiles
+## north three quarters into its windup, so a telegraph and a cell share the
+## frame. Nothing is stepped, so nothing is collected.
+func _apply_pickups_fixture() -> void:
+	var p := combat.player
+	p["pos"] = Vector2(14.5, 22.5)
+	p["facing"] = Vector2(1, 0)
+	p["hp"] = 0.45 * float(p["max_hp"])
+	for c in [["fixture/small", "health_small", Vector2(16.5, 22.5)],
+			["fixture/large", "health_large", Vector2(12.5, 23.0)],
+			["fixture/far", "health_small", Vector2(11.0, 21.5)]]:
+		var at: Vector2 = c[2]
+		if not grid.is_walkable_point(at, CombatData.PLAYER["radius"]):
+			var moved := at
+			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1),
+					Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				if grid.is_walkable_point(at + d, CombatData.PLAYER["radius"]):
+					moved = at + d
+					break
+			push_warning("Wraith Gate: pickups fixture moved %s from %s to %s." % [c[0], at, moved])
+			at = moved
+		combat.drop_pickup(c[0], c[1], at)
+	var best = null
+	for e in combat.enemies:
+		if e["role"] == "bruiser" and e["alive"] and (best == null
+				or e["pos"].distance_to(p["pos"]) < best["pos"].distance_to(p["pos"])):
+			best = e
+	if best != null:
+		best["pos"] = p["pos"] + Vector2(0, -2.5)
+		best["home"] = best["pos"]
+		var to_p: Vector2 = (p["pos"] - best["pos"]).normalized()
+		best["aggro"] = true
+		best["state"] = "windup"
+		best["windup_frames"] = int(CombatData.ROLES["bruiser"]["windup"])
+		best["state_frame"] = int(CombatData.ROLES["bruiser"]["windup"] * 0.75)
+		best["attack_dir"] = to_p
+		best["facing"] = to_p
 
 
 ## Distance from a point to the sprint fixture's path (y 22.5, x 14.5 to 29.5).

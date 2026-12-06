@@ -19,6 +19,9 @@ var enemy_views := {}
 var _last_player_pos := Vector2.INF
 var projectile_views := {}  # projectile id -> MeshInstance3D
 var evidence_views := {}  # evidence id -> Node3D
+## Pickups on the ground (M1-15): pickup id -> Node3D. Reconciled with
+## combat.pickups by polling in sync(); streamed by distance in the region.
+var pickup_views := {}
 ## Katana trail (M1-7): 8 fan segments revealed over the active frames.
 var katana_trail: Node3D
 var _trail_mat: StandardMaterial3D
@@ -41,6 +44,7 @@ var budget_lights: Array[OmniLight3D] = []
 var region: Region
 var region_view: RegionView
 var _time := 0.0
+const PICKUP_HEIGHT := 0.55  # the cell's centre above the ground
 var _mood_zone := ""
 
 func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirector, rig: CameraRig,
@@ -87,6 +91,7 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 	combat.projectile_ended.connect(_on_projectile_ended)
 	combat.shot_fired.connect(_on_shot_fired)
 	combat.enemy_defeated.connect(_on_enemy_defeated_fx)
+	combat.pickup_collected.connect(_on_pickup_collected_fx)
 	_last_dash_frames = int(combat.player["dash_frames"])
 	sync(0.0)
 
@@ -132,6 +137,52 @@ func sync(delta: float) -> void:
 		var gem: Node3D = n.get_node("Gem")
 		gem.rotation.y = _time * 1.8
 		gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
+	_sync_pickups(p["pos"], cam_basis)
+
+
+## Pickups (M1-15): free views whose cell is gone (collected, or replaced by a
+## load); make one for each cell without a view (in the region only within
+## LOAD_MARGIN of Clay), free one beyond UNLOAD_MARGIN. Never writes the sim.
+func _sync_pickups(pos: Vector2, cam_basis: Basis = Basis()) -> void:
+	var live := {}
+	for pk in combat.pickups:
+		live[pk["id"]] = pk
+	for id in pickup_views.keys():
+		var drop: bool = not live.has(id)
+		if not drop and region != null and pos.distance_to(live[id]["pos"]) > Region.UNLOAD_MARGIN:
+			drop = true
+		if drop:
+			var old: Node3D = pickup_views[id]
+			pickup_views.erase(id)
+			remove_child(old)
+			old.queue_free()
+	var face_yaw := atan2(cam_basis.z.x, cam_basis.z.z)
+	for pk in combat.pickups:
+		var id: String = pk["id"]
+		if not pickup_views.has(id):
+			if region != null and pos.distance_to(pk["pos"]) > Region.LOAD_MARGIN:
+				continue
+			var root := AssetTable.spawn("prop.pickup_" + String(pk["kind"]))
+			if root == null:
+				continue
+			add_child(root)
+			pickup_views[id] = root
+		var n: Node3D = pickup_views[id]
+		n.position = Iso.to_world(pk["pos"])
+		var cell: Node3D = n.get_node_or_null("Cell")
+		if cell == null:
+			continue
+		if reduced_motion:
+			cell.rotation.y = face_yaw
+			cell.position.y = PICKUP_HEIGHT
+		else:
+			var phase := float(posmod(hash(id), 628)) / 100.0
+			cell.rotation.y = _time * 1.2
+			cell.position.y = PICKUP_HEIGHT + sin(_time * 2.5 + phase) * 0.06
+
+
+func _on_pickup_collected_fx(_id: String, _kind: String, pos: Vector2, _healed: float) -> void:
+	fx.play("pickup_heal", Iso.to_world(pos, 0.6), Vector3.UP)
 
 
 func _make_enemy_view(e: Dictionary) -> ActorView:

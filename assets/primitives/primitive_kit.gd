@@ -13,7 +13,7 @@ extends RefCounted
 ## Props return a root Node3D placed at the origin; the caller sets position.
 
 const ROLES := ["char.clay", "char.bruiser", "char.sniper", "char.swarm", "char.drifter",
-	"prop.street_light", "prop.evidence_marker"]
+	"prop.street_light", "prop.evidence_marker", "prop.pickup_health_small", "prop.pickup_health_large"]
 
 const ROLE_COLORS := {
 	"bruiser": Palette.RED, "sniper": Palette.YELLOW,
@@ -32,6 +32,10 @@ static func build(role: String) -> Node3D:
 			return _street_light()
 		"prop.evidence_marker":
 			return _evidence_marker()
+		"prop.pickup_health_small":
+			return _pickup_health(false)
+		"prop.pickup_health_large":
+			return _pickup_health(true)
 	return null
 
 
@@ -186,6 +190,28 @@ static func _evidence_marker() -> Node3D:
 	light.omni_range = 2.5
 	light.position.y = 0.8
 	root.add_child(light)
+	return root
+
+
+## A health cell (M1-15): an upright glowing plus sign ("Cell", which the view
+## spins and bobs) over a soft disc. No light (a dozen may lie in one zone) and
+## no collider: collection is decided in CombatSystem.
+static func _pickup_health(large: bool) -> Node3D:
+	var root := Node3D.new()
+	var cell := Node3D.new()
+	cell.name = "Cell"
+	cell.position.y = 0.55
+	root.add_child(cell)
+	var long := 0.5 if large else 0.34
+	var thick := 0.16 if large else 0.11
+	var glow := MaterialLibrary.emissive(Palette.HEALTH, 3.0)
+	box(Vector3.ZERO, Vector3(long, thick, thick), glow, cell)
+	box(Vector3.ZERO, Vector3(thick, long, thick), glow, cell)
+	var disc := flat_disc(0.42 if large else 0.3, Palette.HEALTH, 0.35)
+	disc.name = "Disc"
+	disc.position.y = 0.012
+	disc.visible = true
+	root.add_child(disc)
 	return root
 
 

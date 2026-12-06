@@ -168,6 +168,7 @@ static func pack(seed: String, generation_version: int, mode: String, playtime_t
 	zone["visited"] = true
 	zone["defeated"] = combat_save.get("defeated", []).duplicate()
 	zone["enemies"] = combat_save.get("enemies", []).duplicate(true)
+	zone["pickups"] = combat_save.get("pickups", []).duplicate(true)
 	out["zones"][zone_id] = zone
 	return out
 
@@ -188,6 +189,7 @@ static func pack_region(seed: String, generation_version: int, mode: String, pla
 		zone["visited"] = id == player_zone or bool(zone.get("visited", false))
 		zone["defeated"] = zones_save[id].get("defeated", []).duplicate()
 		zone["enemies"] = zones_save[id].get("enemies", []).duplicate(true)
+		zone["pickups"] = zones_save[id].get("pickups", []).duplicate(true)
 		out["zones"][id] = zone
 	if not out["zones"].has(player_zone):
 		out["zones"][player_zone] = {"visited": true, "defeated": [], "enemies": []}
@@ -255,4 +257,5 @@ static func combat_view(data: Dictionary, zone_id: String) -> Dictionary:
 		"player": player,
 		"defeated": zone.get("defeated", []).duplicate(),
 		"enemies": zone.get("enemies", []).duplicate(true),
+		"pickups": zone.get("pickups", []).duplicate(true),
 	}

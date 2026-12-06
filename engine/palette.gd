@@ -66,6 +66,8 @@ const MOOD_CANAL_LAMP := Color("#7fd8ff")
 # Weather (M1-7): alpha is applied by the effect (rain 0.35, steam 0.22).
 const RAIN := Color("#8fb4d8")
 const STEAM := Color("#9fb0c8")
+# Pickups (M1-15): the health bar's red, lightened.
+const HEALTH := Color("#ff8fa6")
 
 # Building look pass (M1-16): wall tints multiplied over the kit atlases, the
 # colours of code-built facade clutter, and lit windows.
@@ -111,7 +113,7 @@ const BY_NAME := {
 	"MOOD_ARCADE_AMBIENT": MOOD_ARCADE_AMBIENT, "MOOD_ARCADE_FOG": MOOD_ARCADE_FOG, "MOOD_ARCADE_LAMP": MOOD_ARCADE_LAMP,
 	"MOOD_STACKS_AMBIENT": MOOD_STACKS_AMBIENT, "MOOD_STACKS_FOG": MOOD_STACKS_FOG, "MOOD_STACKS_LAMP": MOOD_STACKS_LAMP,
 	"MOOD_CANAL_AMBIENT": MOOD_CANAL_AMBIENT, "MOOD_CANAL_FOG": MOOD_CANAL_FOG, "MOOD_CANAL_LAMP": MOOD_CANAL_LAMP,
-	"RAIN": RAIN, "STEAM": STEAM,
+	"RAIN": RAIN, "STEAM": STEAM, "HEALTH": HEALTH,
 	"WALL_RUST": WALL_RUST, "WALL_OCHRE": WALL_OCHRE, "WALL_SLATE": WALL_SLATE, "WALL_PLUM": WALL_PLUM,
 	"WALL_TEAL": WALL_TEAL, "WALL_OLIVE": WALL_OLIVE, "WALL_HELIX_BLUE": WALL_HELIX_BLUE,
 	"METAL_DARK": METAL_DARK, "METAL_RUST": METAL_RUST, "METAL_PALE": METAL_PALE,

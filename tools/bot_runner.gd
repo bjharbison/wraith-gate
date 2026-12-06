@@ -46,7 +46,7 @@ var ticks := 0
 var deaths := 0
 var _inputs: Array = []
 var _checkpoint := {}
-var _cp_counts := [0, 0]  # collected, defeated at the last checkpoint
+var _cp_counts := [0, 0, 0]  # collected, defeated, pickups on the ground at the last checkpoint
 var _progress: Array = []
 var _stall_clock := 0
 var _stall_anchor := Vector2.ZERO
@@ -134,7 +134,8 @@ func tick() -> String:
 	ticks += 1
 	collect_nearby(combat, story)
 
-	if story.collected_count() > _cp_counts[0] or combat.defeated.size() > _cp_counts[1]:
+	if story.collected_count() > _cp_counts[0] or combat.defeated.size() > _cp_counts[1] \
+			or combat.pickups.size() != _cp_counts[2]:
 		_take_checkpoint()
 
 	if combat.player["hp"] <= 0.0:
@@ -179,6 +180,8 @@ func result() -> Dictionary:
 		"collected": story.collected_count(),
 		"evidence_total": story.evidence.size(),
 		"defeated": combat.defeated.size(),
+		"pickups": combat.pickups.size(),  # cells still on the ground (M1-15)
+		"drops": drops_in_ledger(combat),
 		"state_hash": h,
 		"difficulty": combat.difficulty,
 		"health_steps": combat.health_steps,
@@ -197,6 +200,19 @@ func result() -> Dictionary:
 	}
 
 
+## Cells the ledger's kills dropped (M1-15): a pure function of the salt and
+## the ledger, so collected = drops - pickups for a bot run.
+static func drops_in_ledger(p_combat: CombatSystem) -> int:
+	var roles := {}
+	for e in p_combat.enemies:
+		roles[e["id"]] = e["role"]
+	var n := 0
+	for id in p_combat.defeated:
+		if roles.has(id) and CombatData.drop_for(p_combat.drop_salt, id, roles[id]) != "":
+			n += 1
+	return n
+
+
 func state_hash() -> int:
 	return hash(JSON.stringify([combat.to_save(), story.to_save()]))
 
@@ -209,7 +225,7 @@ func _finish(r: String) -> String:
 
 func _take_checkpoint() -> void:
 	_checkpoint = {"combat": combat.to_save(), "story": story.to_save()}
-	_cp_counts = [story.collected_count(), combat.defeated.size()]
+	_cp_counts = [story.collected_count(), combat.defeated.size(), combat.pickups.size()]
 
 
 ## Exactly like loading a save: regenerate the seeded world, overlay the
@@ -244,4 +260,4 @@ func _progress_now() -> Array:
 	for e in combat.enemies:
 		if e["alive"]:
 			hp += e["hp"]
-	return [story.collected_count(), combat.defeated.size(), roundi(hp), deaths]
+	return [story.collected_count(), combat.defeated.size(), roundi(hp), deaths, combat.pickups.size()]

@@ -25,6 +25,8 @@ const EFFECTS := {
 		"gravity": 0.0, "size": 0.3, "color": "YELLOW", "energy": 4.0, "light": 1.5},
 	"dash_trail":    {"pool": 3, "amount": 12, "lifetime": 0.25, "speed": [0.0, 0.3], "spread": 20.0,
 		"gravity": 0.0, "size": 0.12, "color": "CYAN", "energy": 1.5, "light": 0.0},
+	"pickup_heal":   {"pool": 2, "amount": 12, "lifetime": 0.5, "speed": [0.8, 2.2], "spread": 40.0,
+		"gravity": 2.0, "size": 0.06, "color": "HEALTH", "energy": 2.5, "light": 0.0},
 }
 
 ## Effects that emit over their lifetime instead of in one burst, so an emitter

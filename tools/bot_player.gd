@@ -12,6 +12,8 @@ const FIGHT_KEEP := 4.0  # a chosen fight target is kept out to aggro + this (no
 const REPATH := 20
 const TARGET_REFRESH := 20  # ticks between collect-target re-evaluations
 const UNREACHABLE_TRIES := 2
+const HEAL_SEEK := 0.6  # look for a cell below this fraction of max hp (M1-15)
+const HEAL_RANGE := 16.0  # tiles, straight line
 const COMPASS := [
 	Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1),
 	Vector2(-1, 0), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1),
@@ -33,6 +35,8 @@ var _blocked_id := ""
 var _goal := {}
 var _fight_id := ""
 var _goal_frame := -1
+var _heal_id := ""
+var _heal_refresh := 0
 
 
 func _init(p_combat: CombatSystem, p_grid: WorldGrid, p_story: StoryDirector, p_opts: Dictionary = {}) -> void:
@@ -53,13 +57,15 @@ func reset() -> void:
 	_goal = {}
 	_goal_frame = -1
 	_fight_id = ""
+	_heal_id = ""
+	_heal_refresh = 0
 
 
 func is_done() -> bool:
 	return goal()["kind"] == "done"
 
 
-## {"kind": "survive|fight|collect|clear|done|blocked", "target": Vector2, "id": String}
+## {"kind": "survive|fight|heal|collect|clear|done|blocked", "target": Vector2, "id": String}
 ## Evaluated once per simulation frame; later calls in the same frame reuse it.
 func goal() -> Dictionary:
 	if _goal_frame == combat.frame and not _goal.is_empty():
@@ -89,6 +95,10 @@ func _choose() -> Dictionary:
 	if foe != null:
 		return {"kind": "fight", "target": foe["pos"], "id": foe["id"]}
 
+	var pk := _heal_target()
+	if not pk.is_empty():
+		return {"kind": "heal", "target": pk["pos"], "id": pk["id"]}
+
 	if not _all_collected():
 		var ev := _collect_target()
 		if _blocked_id != "":
@@ -112,7 +122,7 @@ func next_input() -> Dictionary:
 			return _survive(_enemy(g["id"]))
 		"fight":
 			return _fight(_enemy(g["id"]))
-		"collect", "clear":
+		"heal", "collect", "clear":
 			return {"move": _follow(g["target"]), "attack": false, "dash": false, "swap": false, "sprint": false}
 	return {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false}
 
@@ -264,6 +274,40 @@ func _collect_target() -> Dictionary:
 			best = ev
 	_collect_id = String(best.get("id", ""))
 	return best
+
+
+## A health cell worth a detour (M1-15): the kept one while it lies and Clay is
+## hurt; otherwise, below HEAL_SEEK, the nearest by straight distance within
+## HEAL_RANGE that has a path, re-picked at most every TARGET_REFRESH ticks.
+## An unreachable cell is skipped, never a blocked result.
+func _heal_target() -> Dictionary:
+	var p: Dictionary = combat.player
+	if p["hp"] >= p["max_hp"]:
+		_heal_id = ""
+		return {}
+	if _heal_id != "":
+		var kept = combat.pickup_by_id(_heal_id)
+		if kept != null:
+			return kept
+		_heal_id = ""
+	if p["hp"] >= p["max_hp"] * HEAL_SEEK or combat.pickups.is_empty():
+		return {}
+	_heal_refresh -= 1
+	if _heal_refresh > 0:
+		return {}
+	_heal_refresh = TARGET_REFRESH
+	var near: Array = []
+	for c in combat.pickups:
+		var d: float = p["pos"].distance_to(c["pos"])
+		if d <= HEAL_RANGE:
+			near.append([d, c])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	for pair in near:
+		var c: Dictionary = pair[1]
+		if Iso.cell_of(p["pos"]) == Iso.cell_of(c["pos"]) or not grid.find_path(p["pos"], c["pos"]).is_empty():
+			_heal_id = c["id"]
+			return c
+	return {}
 
 
 func _all_collected() -> bool:

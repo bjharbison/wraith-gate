@@ -166,3 +166,51 @@ static func sprint_drain() -> float:
 
 static func sprint_speed() -> float:
 	return float(PLAYER["speed"]) * sprint_mult()
+
+
+## Pickups (M1-15). effect is what collecting does; "heal" is the only one in
+## v0.1. amount for "heal" is a fraction of Clay's max hp. A later kind (for
+## example a Cyberdeck charge) is a new row with a new effect and one new
+## branch in CombatSystem._apply_pickup.
+const PICKUPS := {
+	"health_small": {"effect": "heal", "amount": 0.20},
+	"health_large": {"effect": "heal", "amount": 0.40},
+}
+const PICKUP_HEAL_MIN := 0.05  # clamp on a heal fraction
+const PICKUP_HEAL_MAX := 0.5
+const PICKUP_RADIUS := 0.8  # tiles; the same reach as evidence
+## What a role leaves behind and how often. The world is the same on every
+## difficulty: nothing here reads the level.
+const DROPS := {
+	"bruiser": {"chance": 0.50, "kind": "health_large"},
+	"sniper": {"chance": 0.35, "kind": "health_small"},
+	"swarm": {"chance": 0.15, "kind": "health_small"},
+	"drifter": {"chance": 0.0, "kind": "health_small"},
+}
+const DROP_CHANCE_MAX := 0.75  # "not every time" is a clamp, not a habit
+
+
+## A role's drop chance, clamped. A role with no row drops nothing.
+static func drop_chance(role: String) -> float:
+	return clampf(float(DROPS.get(role, {}).get("chance", 0.0)), 0.0, DROP_CHANCE_MAX)
+
+
+## A value in [0, 1) from the spawn's salt and the enemy id: a pure function.
+static func drop_roll(salt: int, enemy_id: String) -> float:
+	return posmod(hash("%d::drop::%s" % [salt, enemy_id]), 10000) / 10000.0
+
+
+## The pickup kind this enemy leaves, or "".
+static func drop_for(salt: int, enemy_id: String, role: String) -> String:
+	var kind := String(DROPS.get(role, {}).get("kind", ""))
+	if kind == "" or not PICKUPS.has(kind):
+		return ""
+	return kind if drop_roll(salt, enemy_id) < drop_chance(role) else ""
+
+
+## Hp a pickup restores at this max hp; 0 for an unknown kind or another effect.
+static func heal_amount(kind: String, max_hp: float) -> float:
+	var row: Dictionary = PICKUPS.get(kind, {})
+	if String(row.get("effect", "")) != "heal":
+		return 0.0
+	return clampf(float(row["amount"]), PICKUP_HEAL_MIN, PICKUP_HEAL_MAX) * max_hp

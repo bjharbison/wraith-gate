@@ -76,6 +76,11 @@ func _init() -> void:
 		"test_sprint_shares_the_pool", "test_sprint_survives_save_shape", "test_replay_codec_sprint_bit",
 		"test_sprint_replay_deterministic", "test_no_sprint_changes_nothing", "test_bot_never_sprints",
 		"test_sprint_action_registered", "test_hud_stamina_color",
+		"test_pickup_data_shape", "test_drop_roll_is_a_pure_function", "test_drop_salt_from_seed",
+		"test_defeat_drops_by_the_table", "test_pickup_heals_on_walk_over", "test_pickup_stays_at_full_health",
+		"test_pickup_rules", "test_pickups_roundtrip_slice", "test_pickups_roundtrip_region",
+		"test_pickup_load_is_defensive", "test_bot_takes_a_cell_when_hurt", "test_bot_death_keeps_collected_pickup",
+		"test_pickup_primitives", "test_view_streams_pickups", "test_view_plays_pickup_fx",
 	]
 	for t in tests:
 		_current = t
@@ -2798,8 +2803,11 @@ func _tuned_world(id: String, steps: int) -> Dictionary:
 	var ev: Array = []
 	for e in story.evidence:
 		ev.append([e["id"], e["cell"]])
+	var drops: Array = []
+	for e in combat.enemies:
+		drops.append([e["id"], CombatData.drop_for(combat.drop_salt, e["id"], e["role"])])
 	story.free()
-	return {"enemies": enemies, "evidence": ev}
+	return {"enemies": enemies, "evidence": ev, "drops": drops}
 
 
 func test_tuning_never_changes_the_world() -> void:
@@ -2808,6 +2816,7 @@ func test_tuning_never_changes_the_world() -> void:
 		var w := _tuned_world(t[0], t[1])
 		check(w["enemies"] == base["enemies"], "%s / %d: same enemies, homes and hp" % t)
 		check(w["evidence"] == base["evidence"], "%s / %d: same evidence cells" % t)
+		check(w["drops"] == base["drops"], "%s / %d: same drops" % t)
 
 
 # --- particles and feedback (M1-7) ----------------------------------------------------
@@ -2942,11 +2951,11 @@ func _scripted_fight(listen: bool) -> String:
 
 func test_signals_do_not_change_sim() -> void:
 	check(_scripted_fight(true) == _scripted_fight(false), "listening to every signal changes nothing")
-	# Hashes recorded on main 5f89462, before M1-7.
+	# Hashes recorded with M1-15 (to_save() gained "pickups"; the tick counts did not move).
 	var r := BotRunner.run_headless(SEED)
-	check(r["state_hash"] == 2498580834 and r["ticks"] == 635, "the default bot run is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
+	check(r["state_hash"] == 3228797212 and r["ticks"] == 635, "the default bot run is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
 	r = BotRunner.run_headless("BOT-3")
-	check(r["state_hash"] == 710572956 and r["ticks"] == 776, "BOT-3 is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
+	check(r["state_hash"] == 2203253136 and r["ticks"] == 776, "BOT-3 is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
 
 
 func test_fx_pool_is_fixed() -> void:
@@ -2955,7 +2964,7 @@ func test_fx_pool_is_fixed() -> void:
 	var expected := 0
 	for k in FxLibrary.EFFECTS:
 		expected += int(FxLibrary.EFFECTS[k]["pool"])
-	check(expected == 49, "the table adds up to 49 emitters (%d)" % expected)
+	check(expected == 51, "the table adds up to 51 emitters (%d)" % expected)
 	check(pool.total_nodes() == expected, "setup builds every emitter (%d)" % pool.total_nodes())
 	var names: Array = FxLibrary.EFFECTS.keys()
 	for i in 1000:
@@ -3062,7 +3071,7 @@ func test_view_wires_fx() -> void:
 	var w := _fx_view()
 	var view: WorldView3D = w["view"]
 	var c: CombatSystem = w["combat"]
-	check(view.fx != null and view.fx.total_nodes() == 49, "the view owns a full pool")
+	check(view.fx != null and view.fx.total_nodes() == 51, "the view owns a full pool")
 	check(view.weather != null and view.weather.steam.size() == 6, "the view owns the weather")
 	var before := {}
 	for k in FxLibrary.EFFECTS:
@@ -4089,12 +4098,13 @@ func test_sprint_replay_deterministic() -> void:
 
 
 func test_no_sprint_changes_nothing() -> void:
-	# Recorded on main 12b3985 before M1-14 (the spec named d0fc4bf; no combat change
-	# landed between them); an item that changes the save shape on purpose
-	# re-records them and says so in the run log.
+	# Recorded on main 12b3985 before M1-14, re-recorded with M1-15 (to_save()
+	# gained "pickups"; the four runs keep their tick counts: 635, 776, 3164, 2174).
+	# An item that changes the save shape on purpose re-records them and says so
+	# in the run log.
 	var want := {
-		"HELIX-ALPHA-2049": [1, 2498580834], "BOT-3": [1, 710572956],
-		"REGION-0": [2, 2232156840], "REGION-1": [2, 3678238501],
+		"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
+		"REGION-0": [2, 1199786616], "REGION-1": [2, 2120777323],
 	}
 	for s in want:
 		var gen: int = want[s][0]
@@ -4144,3 +4154,530 @@ func test_hud_stamina_color() -> void:
 	check(Hud.stamina_color({"stamina": 50.0}) == Palette.CYAN, "a dictionary without sprint keys draws cyan")
 	check(Hud.hint_text(true).contains("Sprint LT"), "pad hint names Sprint LT")
 	check(Hud.hint_text(false).contains("Sprint Ctrl"), "keyboard hint names Sprint Ctrl")
+
+
+# --- M1-15: pickups from defeated enemies ---------------------------------------------
+
+func test_pickup_data_shape() -> void:
+	for role in CombatData.DROPS:
+		check(CombatData.ROLES.has(role), "drop row %s is a role" % role)
+	for role in CombatData.ROLES:
+		check(CombatData.DROPS.has(role), "role %s has a drop row" % role)
+	check(CombatData.DROP_CHANCE_MAX < 1.0, "the chance cap is below 1")
+	for role in CombatData.DROPS:
+		var row: Dictionary = CombatData.DROPS[role]
+		check(CombatData.PICKUPS.has(row["kind"]), "%s drops a known kind" % role)
+		check(float(row["chance"]) >= 0.0 and float(row["chance"]) <= CombatData.DROP_CHANCE_MAX, "%s chance in range" % role)
+	check(float(CombatData.DROPS["drifter"]["chance"]) == 0.0, "the Drifter drops nothing")
+	for kind in CombatData.PICKUPS:
+		var row: Dictionary = CombatData.PICKUPS[kind]
+		check(row.size() == 2 and row.has("effect") and row.has("amount"), "%s has exactly effect and amount" % kind)
+		check(float(row["amount"]) >= CombatData.PICKUP_HEAL_MIN and float(row["amount"]) <= CombatData.PICKUP_HEAL_MAX, "%s amount inside the clamp" % kind)
+	check(CombatData.heal_amount("health_small", 100.0) == 20.0, "small heals 20 of 100")
+	check(CombatData.heal_amount("health_large", 300.0) == 120.0, "large heals 120 of 300")
+	check(CombatData.heal_amount("nope", 100.0) == 0.0, "unknown kind heals nothing")
+	check(CombatData.drop_chance("nope") == 0.0, "unknown role never drops")
+
+
+func test_drop_roll_is_a_pure_function() -> void:
+	var a := CombatData.drop_roll(12345, "e03_swarm")
+	check(a >= 0.0 and a < 1.0, "roll in [0, 1) (%f)" % a)
+	check(a == CombatData.drop_roll(12345, "e03_swarm"), "same inputs, same roll")
+	var diff_salt := 0
+	var diff_id := 0
+	for i in 100:
+		var id := "z/e%02d_bruiser" % i
+		if CombatData.drop_roll(i, id) != CombatData.drop_roll(i + 1, id):
+			diff_salt += 1
+		if CombatData.drop_roll(777, id) != CombatData.drop_roll(777, id + "x"):
+			diff_id += 1
+	check(diff_salt >= 95 and diff_id >= 95, "salt and id both move the roll (%d, %d)" % [diff_salt, diff_id])
+	for role in CombatData.DROPS:
+		var n := 0
+		for i in 4000:
+			if CombatData.drop_for(12345, "z/e%04d_%s" % [i, role], role) != "":
+				n += 1
+		var share := n / 4000.0
+		check(absf(share - CombatData.drop_chance(role)) <= 0.04, "%s drops at its chance (%.3f vs %.2f)" % [role, share, CombatData.drop_chance(role)])
+		if role == "drifter":
+			check(n == 0, "the Drifter never drops")
+
+
+func test_drop_salt_from_seed() -> void:
+	var a := make_world()
+	var b := make_world()
+	var o := make_world("OTHER")
+	var ca: CombatSystem = a["combat"]
+	check(ca.drop_salt != 0 and ca.drop_salt == b["combat"].drop_salt, "same seed, same salt, not 0 (%d)" % ca.drop_salt)
+	check(o["combat"].drop_salt != ca.drop_salt, "another seed, another salt")
+	var sb := StoryDirector.new()
+	sb.generate(SEED, DistrictData.DOWNTOWN)
+	var cells := CombatSystem._shuffled(sb.rng, DistrictData.DOWNTOWN["enemy_candidates"])
+	check(int(sb.rng.randi()) == ca.drop_salt, "the salt is the draw right after the shuffle")
+	var homes_ok := true
+	for i in ca.enemies.size():
+		if ca.enemies[i]["home"] != Iso.cell_center(cells[i % cells.size()]):
+			homes_ok = false
+	check(homes_ok, "the homes are the cells the plain shuffle gives")
+	var r1 := make_region_world()
+	var r2 := make_region_world()
+	check(r1["combat"].drop_salt != 0 and r1["combat"].drop_salt == r2["combat"].drop_salt, "the region's salt repeats too")
+	for w in [a, b, o, r1, r2]:
+		w["story"].free()
+	sb.free()
+
+
+func test_defeat_drops_by_the_table() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var fired: Array = []
+	c.pickup_dropped.connect(func(id, kind, pos): fired.append(id))
+	var expect := {}
+	for e in c.enemies:
+		var k := CombatData.drop_for(c.drop_salt, e["id"], e["role"])
+		if k != "":
+			expect[e["id"]] = [k, e["pos"]]
+	for e in c.enemies:
+		c._defeat(e)
+	var got := {}
+	for pk in c.pickups:
+		got[pk["id"]] = [pk["kind"], pk["pos"]]
+	check(got == expect, "the cells are exactly the table's (%s vs %s)" % [got, expect])
+	check(fired.size() == c.pickups.size(), "pickup_dropped once per cell (%d)" % fired.size())
+	var n := c.pickups.size()
+	c._defeat(c.enemies[0])
+	check(c.pickups.size() == n, "a second _defeat adds nothing")
+	var w2 := make_world()
+	var c2: CombatSystem = w2["combat"]
+	for i in range(c2.enemies.size() - 1, -1, -1):
+		c2._defeat(c2.enemies[i])
+	var set1: Array = []
+	for pk in c.pickups:
+		set1.append([pk["id"], pk["kind"]])
+	var set2: Array = []
+	for pk in c2.pickups:
+		set2.append([pk["id"], pk["kind"]])
+	set1.sort()
+	set2.sort()
+	check(set1 == set2, "kill order does not change who drops")
+	w["story"].free()
+	w2["story"].free()
+
+
+func _heal_case(hp: float, steps: int = 0) -> Dictionary:
+	var w := duel("bruiser", Vector2(3, 0))
+	var c: CombatSystem = w["combat"]
+	if steps > 0:
+		c.set_tuning("normal", steps)
+	c.player["hp"] = hp
+	var got: Array = []
+	c.pickup_collected.connect(func(id, kind, pos, healed): got.append(healed))
+	c.drop_pickup("t/a", "health_small", c.player["pos"] + Vector2(2, 0))
+	var ticks := 0
+	while not c.pickups.is_empty() and ticks < 60:
+		c.step({"move": Vector2(1, 0)})
+		ticks += 1
+	w["got"] = got
+	w["ticks"] = ticks
+	return w
+
+
+func test_pickup_heals_on_walk_over() -> void:
+	var w := _heal_case(50.0)
+	var c: CombatSystem = w["combat"]
+	check(c.pickups.is_empty() and w["ticks"] < 60, "collected by walking over it (%d ticks)" % w["ticks"])
+	check(is_equal_approx(c.player["hp"], 70.0), "hp 50 -> 70 (%f)" % c.player["hp"])
+	check(w["got"].size() == 1 and is_equal_approx(w["got"][0], 20.0), "pickup_collected once with 20 (%s)" % [w["got"]])
+	w["story"].free()
+	w = _heal_case(95.0)
+	c = w["combat"]
+	check(is_equal_approx(c.player["hp"], 100.0) and w["got"].size() == 1 and is_equal_approx(w["got"][0], 5.0), "hp 95 gains 5 (%s)" % [w["got"]])
+	w["story"].free()
+	w = _heal_case(150.0, 4)
+	c = w["combat"]
+	check(is_equal_approx(c.player["max_hp"], 300.0) and w["got"].size() == 1 and is_equal_approx(w["got"][0], 60.0), "at 300 max a small cell gives 60 (%s)" % [w["got"]])
+	w["story"].free()
+
+
+func _pickup_still_world() -> Dictionary:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	for e in c.enemies:
+		e["alive"] = false
+	c.player["pos"] = Vector2(14.5, 22.5)
+	return w
+
+
+func test_pickup_stays_at_full_health() -> void:
+	var w := _pickup_still_world()
+	var c: CombatSystem = w["combat"]
+	var got: Array = []
+	c.pickup_collected.connect(func(id, kind, pos, healed): got.append(id))
+	c.drop_pickup("t/full", "health_large", c.player["pos"])
+	run(c, 120)
+	check(c.pickups.size() == 1 and got.is_empty(), "at full hp the cell stays and nothing fires")
+	c.player["hp"] -= 1.0
+	c.step({})
+	check(c.pickups.is_empty() and got.size() == 1, "hurt by 1, it is taken on the next step")
+	check(is_equal_approx(c.player["hp"], c.player["max_hp"]), "and clamps to max hp")
+	w["story"].free()
+
+
+func test_pickup_rules() -> void:
+	var w := _pickup_still_world()
+	var c: CombatSystem = w["combat"]
+	var at: Vector2 = c.player["pos"]
+	check(not c.drop_pickup("t/x", "nope", at), "an unknown kind is refused")
+	check(c.drop_pickup("t/a", "health_small", at), "a known kind is placed")
+	check(not c.drop_pickup("t/a", "health_large", at + Vector2(1, 0)), "a duplicate id is refused")
+	check(c.pickups.size() == 1, "one cell lies")
+	c.player["hp"] = 50.0
+	c.hitstop = 3
+	c.step({})
+	check(c.pickups.size() == 1, "nothing is collected during hit-stop")
+	c.hitstop = 0
+	c.player["hp"] = 0.0
+	c.step({})
+	check(c.pickups.size() == 1, "nothing is collected while Clay is down")
+	c.pickups = []
+	c.player["hp"] = 50.0
+	c.drop_pickup("t/far", "health_small", at + Vector2(0.9, 0))
+	c.step({})
+	check(c.pickups.size() == 1, "0.9 tiles away is out of reach")
+	c.drop_pickup("t/near", "health_small", at + Vector2(-0.7, 0))
+	c.step({})
+	check(c.pickups.size() == 1 and c.pickups[0]["id"] == "t/far", "0.7 tiles away is taken")
+	w["story"].free()
+
+
+func _pickup_signature(c: CombatSystem) -> Array:
+	var out: Array = []
+	for pk in c.pickups:
+		out.append([pk["id"], pk["kind"], snappedf(pk["pos"].x, 0.0001), snappedf(pk["pos"].y, 0.0001)])
+	out.sort()
+	return out
+
+
+func test_pickups_roundtrip_slice() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	for e in c.enemies:
+		c._defeat(e)
+	for e in c.enemies:
+		if c.pickups.size() >= 2:
+			break
+		if c.pickup_by_id(e["id"]) == null:
+			c.drop_pickup(e["id"], "health_small", e["home"])
+	check(c.pickups.size() >= 2, "at least two cells lie (%d)" % c.pickups.size())
+	var taken: Dictionary = c.pickups[0]
+	c.player["hp"] = 40.0
+	c.player["pos"] = taken["pos"]
+	c.step({})
+	check(c.pickup_by_id(taken["id"]) == null, "one was collected")
+	c.player["pos"] = Iso.cell_center(DistrictData.DOWNTOWN["player_spawn"])
+	c.player["hp"] = c.player["max_hp"]
+	var zone := String(DistrictData.DOWNTOWN["id"])
+	var payload := SaveStore.pack(SEED, 1, "new", 10, zone, c.to_save(), w["story"].to_save(), {})
+	var data: Dictionary = JSON.parse_string(JSON.stringify(payload))
+	var w2 := make_world()
+	var c2: CombatSystem = w2["combat"]
+	c2.apply_save(SaveStore.combat_view(data, zone))
+	check(_pickup_signature(c2) == _pickup_signature(c), "the same cells come back (%s)" % [_pickup_signature(c2)])
+	check(c2.pickup_by_id(taken["id"]) == null, "the collected one stays gone")
+	var before := c2.pickups.size()
+	run(c2, 600)
+	check(c2.pickups.size() == before, "600 idle ticks add none")
+	w["story"].free()
+	w2["story"].free()
+
+
+func test_pickups_roundtrip_region() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var stacks = null
+	var arcade = null
+	for e in c.enemies:
+		if e["zone"] == "the_stacks" and stacks == null:
+			stacks = e
+		elif e["zone"] == "neon_arcade" and arcade == null:
+			arcade = e
+	c._defeat(stacks)
+	c._defeat(arcade)
+	c.pickups = []
+	c.drop_pickup(stacks["id"], "health_large", arcade["home"])  # dropped inside the Arcade
+	c.drop_pickup(arcade["id"], "health_small", arcade["home"] + Vector2(0.5, 0))
+	var here: String = w["region"].zone_of(c.player["pos"])
+	var payload := SaveStore.pack_region(SEED, 2, "new", 10, here, c.to_save()["player"], c.zones_to_save(),
+		w["story"].to_save(), {})
+	var data: Dictionary = JSON.parse_string(JSON.stringify(payload))
+	var stack_ids: Array = []
+	for pk in data["zones"]["the_stacks"]["pickups"]:
+		stack_ids.append(pk["id"])
+	check(stack_ids == [stacks["id"]], "the cell is saved under its id's zone (%s)" % [stack_ids])
+	check(data["zones"]["neon_arcade"]["pickups"].size() == 1, "the Arcade keeps only its own cell")
+	check(data["zones"]["canal_edge"]["pickups"] == [], "a zone with none has an empty list")
+	var w2 := make_region_world()
+	var c2: CombatSystem = w2["combat"]
+	BotRunner.apply_checkpoint(c2, {"player": data["player"], "zones": SaveStore.region_zones(data)})
+	check(_pickup_signature(c2) == _pickup_signature(c), "the region's cells come back (%s)" % [_pickup_signature(c2)])
+	check(c2.pickup_by_id(stacks["id"])["zone"] == "the_stacks", "the zone is the id's zone")
+	w["story"].free()
+	w2["story"].free()
+
+
+func test_pickup_load_is_defensive() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var g: WorldGrid = w["grid"]
+	var e0: Dictionary = c.enemies[0]
+	var e1: Dictionary = c.enemies[1]
+	var e2: Dictionary = c.enemies[2]
+	var wall := Vector2(3.5, 3.5)
+	check(not g.is_walkable_point(wall), "the test point is inside a building")
+	var ok_pos := [e0["home"].x, e0["home"].y]
+	var data := {
+		"defeated": [e0["id"], e1["id"], e2["id"]],
+		"pickups": [
+			42,
+			{"id": e0["id"], "kind": "nope", "pos": ok_pos},
+			{"id": "e99_bruiser", "kind": "health_small", "pos": ok_pos},
+			{"id": e0["id"], "kind": "health_small", "pos": ok_pos},
+			{"id": e0["id"], "kind": "health_large", "pos": ok_pos},
+			{"id": e1["id"], "kind": "health_small", "pos": [1.0]},
+			{"id": e2["id"], "kind": "health_large", "pos": [wall.x, wall.y]},
+		],
+	}
+	c.apply_save(data)
+	check(c.pickups.size() == 2, "only the valid entry and the fallback survive (%d)" % c.pickups.size())
+	var a = c.pickup_by_id(e0["id"])
+	check(a != null and a["kind"] == "health_small" and a["pos"] == e0["home"], "the valid one, first kind kept")
+	var b = c.pickup_by_id(e2["id"])
+	check(b != null and b["pos"] == e2["home"], "a cell in a wall falls back to the enemy's home")
+	c.apply_save({"defeated": [e0["id"]], "pickups": "not a list"})
+	check(c.pickups.is_empty(), "a non-array is ignored")
+	c.apply_save({"defeated": [e0["id"], e1["id"]]})
+	check(c.pickups.is_empty() and not c.enemies[0]["alive"] and not c.enemies[1]["alive"], "an old save: dead, no cells")
+	w["story"].free()
+	var rw := make_region_world()
+	var rc: CombatSystem = rw["combat"]
+	var arcade = null
+	var stacks = null
+	for e in rc.enemies:
+		if e["zone"] == "neon_arcade" and arcade == null:
+			arcade = e
+		elif e["zone"] == "the_stacks" and stacks == null:
+			stacks = e
+	var pos := [arcade["home"].x, arcade["home"].y]
+	rc.apply_zones({
+		"the_stacks": {"defeated": [stacks["id"]]},
+		"neon_arcade": {"defeated": [arcade["id"]], "pickups": [
+			{"id": stacks["id"], "kind": "health_small", "pos": pos},
+			{"id": arcade["id"], "kind": "health_small", "pos": pos},
+		]},
+	})
+	check(rc.pickups.size() == 1 and rc.pickups[0]["id"] == arcade["id"], "another zone's id is refused in a zone entry")
+	rw["story"].free()
+
+
+## Every enemy dead, every evidence collected but the farthest from Clay.
+func _bot_heal_world() -> Dictionary:
+	var w := _pickup_still_world()
+	var c: CombatSystem = w["combat"]
+	var story: StoryDirector = w["story"]
+	var far = null
+	for ev in story.evidence:
+		var at := Iso.cell_center(Vector2i(int(ev["cell"][0]), int(ev["cell"][1])))
+		if far == null or at.distance_to(c.player["pos"]) > far[1].distance_to(c.player["pos"]):
+			far = [ev["id"], at]
+	for ev in story.evidence:
+		if ev["id"] != far[0]:
+			story.collect(ev["id"])
+	w["ev_at"] = far[1]
+	# A cell 5 tiles from Clay, the walkable compass point pointing most away from the evidence.
+	var away: Vector2 = (c.player["pos"] - far[1]).normalized()
+	var best = null
+	for d in BotPlayer.COMPASS:
+		var p: Vector2 = c.player["pos"] + d.normalized() * 5.0
+		if not w["grid"].is_walkable_point(p) or w["grid"].find_path(c.player["pos"], p).is_empty():
+			continue
+		if best == null or d.normalized().dot(away) > best[1]:
+			best = [p, d.normalized().dot(away)]
+	w["cell_at"] = best[0]
+	return w
+
+
+func test_bot_takes_a_cell_when_hurt() -> void:
+	var w := _bot_heal_world()
+	var c: CombatSystem = w["combat"]
+	var bot := BotPlayer.new(c, w["grid"], w["story"])
+	var runner := _attach_runner(w, bot)
+	c.drop_pickup("t/heal", "health_small", w["cell_at"])
+	c.player["hp"] = 40.0
+	check(bot.goal()["kind"] == "heal" and bot.goal()["id"] == "t/heal", "a hurt bot heads for the cell (%s)" % bot.goal()["kind"])
+	var t := 0
+	while not c.pickups.is_empty() and t < 300:
+		runner.tick()
+		t += 1
+	check(c.pickups.is_empty() and is_equal_approx(c.player["hp"], 60.0), "collected within 300 ticks (%d, hp %f)" % [t, c.player["hp"]])
+	runner.tick()
+	check(bot.goal()["kind"] == "collect", "then back to the evidence (%s)" % bot.goal()["kind"])
+	w["story"].free()
+	w = _bot_heal_world()
+	c = w["combat"]
+	bot = BotPlayer.new(c, w["grid"], w["story"])
+	runner = _attach_runner(w, bot)
+	c.drop_pickup("t/heal", "health_small", w["cell_at"])
+	c.player["hp"] = 80.0
+	var healed := false
+	for i in 60:
+		if bot.goal()["kind"] == "heal":
+			healed = true
+		runner.tick()
+	check(not healed, "at 80 hp the bot never detours for a cell")
+	w["story"].free()
+	w = _bot_heal_world()
+	c = w["combat"]
+	var g: WorldGrid = w["grid"]
+	bot = BotPlayer.new(c, g, w["story"])
+	runner = _attach_runner(w, bot)
+	var cell := Iso.cell_of(w["cell_at"])
+	g.set_rect_blocked(Rect2i(cell - Vector2i(1, 1), Vector2i(3, 3)), true)
+	g.set_rect_blocked(Rect2i(cell, Vector2i(1, 1)), false)
+	c.drop_pickup("t/walled", "health_small", Iso.cell_center(cell))
+	c.player["hp"] = 40.0
+	var sought := false
+	var out := ""
+	for i in 120:
+		if bot.goal()["kind"] == "heal":
+			sought = true
+		out = runner.tick()
+		if out != "":
+			break
+	check(not sought, "a walled-in cell is ignored")
+	check(out != "blocked", "and it never makes the run blocked (%s)" % out)
+	w["story"].free()
+
+
+func test_bot_death_keeps_collected_pickup() -> void:
+	for collect in [true, false]:
+		var w := make_world()
+		var c: CombatSystem = w["combat"]
+		var story: StoryDirector = w["story"]
+		var runner := _attach_runner(w, _Idle.new())
+		var victim: Dictionary = c.enemies[0]
+		var near: Vector2 = c.player["pos"] + (Vector2(0.4, 0) if collect else Vector2(5, 0))
+		victim["pos"] = near
+		c._defeat(victim)
+		if c.pickup_by_id(victim["id"]) == null:
+			c.drop_pickup(victim["id"], "health_small", near)
+		c.player["hp"] = 50.0
+		var t := 0
+		while t < 5:
+			runner.tick()
+			t += 1
+		check((c.pickup_by_id(victim["id"]) == null) == collect, "collected only when next to Clay (%s)" % collect)
+		c.player["hp"] = 0.0
+		runner.tick()
+		check(runner.deaths == 1, "one death")
+		check(c.defeated.has(victim["id"]), "the enemy stays defeated")
+		if collect:
+			check(c.pickups.is_empty(), "a collected cell does not come back after a retry")
+		else:
+			check(c.pickup_by_id(victim["id"]) != null, "a cell not yet collected is still there after a retry")
+		story.free()
+
+
+func test_pickup_primitives() -> void:
+	var sizes := {}
+	for kind in ["health_small", "health_large"]:
+		var n := AssetTable.spawn("prop.pickup_" + kind)
+		check(n != null, "%s builds" % kind)
+		if n == null:
+			continue
+		var cell := n.get_node_or_null("Cell")
+		check(cell != null, "%s has a Cell" % kind)
+		check(n.find_children("*", "OmniLight3D", true, false).is_empty(), "%s has no light" % kind)
+		check(n.find_children("*", "CollisionObject3D", true, false).is_empty(), "%s has no collider" % kind)
+		var longest := 0.0
+		for m in cell.get_children():
+			if m is MeshInstance3D and m.mesh is BoxMesh:
+				longest = maxf(longest, maxf(m.mesh.size.x, m.mesh.size.y))
+		sizes[kind] = longest
+		n.free()
+	check(sizes.get("health_large", 0.0) > sizes.get("health_small", 0.0), "the large cell's bars are longer (%s)" % [sizes])
+
+
+func test_view_streams_pickups() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(w["district"], c, w["story"], rig, w["region"])
+	var g: WorldGrid = w["grid"]
+	var near_at := Vector2.INF
+	var far_at := Vector2.INF
+	var p0: Vector2 = c.player["pos"]
+	for y in g.size.y:
+		for x in g.size.x:
+			var pt := Iso.cell_center(Vector2i(x, y))
+			if not g.is_walkable_point(pt):
+				continue
+			var d := pt.distance_to(p0)
+			if near_at == Vector2.INF and absf(d - 10.0) < 0.5:
+				near_at = pt
+			if far_at == Vector2.INF and absf(d - 45.0) < 0.5:
+				far_at = pt
+	c.drop_pickup("t/near", "health_small", near_at)
+	c.drop_pickup("t/far", "health_large", far_at)
+	view.sync(0.016)
+	check(view.pickup_views.has("t/near"), "a cell 10 tiles away has a view")
+	check(not view.pickup_views.has("t/far"), "a cell 45 tiles away has none")
+	c.player["pos"] = far_at + Vector2(1.5, 0) if g.is_walkable_point(far_at + Vector2(1.5, 0)) else far_at
+	view.sync(0.016)
+	check(view.pickup_views.has("t/far"), "moving near it makes its view")
+	c.player["pos"] = p0
+	c.player["hp"] = 10.0
+	c.pickups = [c.pickup_by_id("t/near")]
+	view.sync(0.016)
+	check(not view.pickup_views.has("t/far"), "a cell gone from the simulation loses its view")
+	c.apply_save({"defeated": []})
+	view.sync(0.016)
+	check(view.pickup_views.is_empty(), "a load with no cells leaves none")
+	view.free()
+	rig.free()
+	w["story"].free()
+	# Slice: every cell has a view; reduced motion holds still.
+	var s := _fx_view()
+	var sc: CombatSystem = s["combat"]
+	var sv: WorldView3D = s["view"]
+	sc.drop_pickup("t/a", "health_small", Vector2(14.5, 22.5))
+	sc.drop_pickup("t/b", "health_large", Vector2(2.5, 14.5))
+	sv.sync(0.016)
+	check(sv.pickup_views.size() == 2, "on the slice every cell has a view")
+	var before := JSON.stringify(sc.to_save())
+	sv.set_reduced_motion(true)
+	sv.sync(0.5)
+	var cell: Node3D = sv.pickup_views["t/a"].get_node("Cell")
+	var y0 := cell.position.y
+	var r0 := cell.rotation.y
+	sv.sync(1.0)
+	check(cell.position.y == y0 and cell.rotation.y == r0, "reduced motion: the cell stands still")
+	sv.set_reduced_motion(false)
+	sv.sync(0.3)
+	check(cell.rotation.y != r0, "without it the cell turns")
+	check(JSON.stringify(sc.to_save()) == before, "syncing pickups leaves the simulation alone")
+	_free_view(s)
+
+
+func test_view_plays_pickup_fx() -> void:
+	var w := _fx_view()
+	var view: WorldView3D = w["view"]
+	var c: CombatSystem = w["combat"]
+	var n := view.fx.plays("pickup_heal")
+	c.drop_pickup("t/a", "health_small", c.player["pos"])
+	check(view.fx.plays("pickup_heal") == n, "a drop plays nothing")
+	c.player["hp"] = 30.0
+	c.step({})
+	check(c.pickups.is_empty(), "the cell was taken")
+	check(view.fx.plays("pickup_heal") == n + 1, "collecting plays pickup_heal once")
+	_free_view(w)

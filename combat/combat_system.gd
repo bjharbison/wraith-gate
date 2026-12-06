@@ -15,6 +15,10 @@ signal shot_fired(owner: String)
 signal hit_landed(pos: Vector2, dir: Vector2, kind: String, lethal: bool)
 ## reason: "wall" | "expired" | "hit".
 signal projectile_ended(pos: Vector2, dir: Vector2, reason: String)
+## A cell appeared (an enemy fell, or a fixture or quest placed one) (M1-15).
+signal pickup_dropped(id: String, kind: String, pos: Vector2)
+## Clay took it. healed is the hp actually gained (after the clamp to max hp).
+signal pickup_collected(id: String, kind: String, pos: Vector2, healed: float)
 
 const DT := 1.0 / CombatData.FPS
 
@@ -39,6 +43,11 @@ var tiering := true
 ## Enemies stepped on the last tick (tests and timing only; never saved).
 var last_stepped := 0
 var _active_zones: Array = []
+## Pickups on the ground (M1-15): [{"id", "kind", "pos": Vector2, "zone"}], in
+## drop order. The id is the id of the enemy that dropped it.
+var pickups: Array = []
+## Drawn from the seeded stream as the last draw of a spawn; never saved.
+var drop_salt := 0
 
 
 func setup(world_grid: WorldGrid, spawn: Vector2) -> void:
@@ -49,6 +58,8 @@ func setup(world_grid: WorldGrid, spawn: Vector2) -> void:
 	enemies.clear()
 	projectiles.clear()
 	defeated.clear()
+	pickups = []
+	drop_salt = 0
 	hitstop = 0
 	frame = 0
 
@@ -110,6 +121,7 @@ func spawn_roster(rng: RandomNumberGenerator, candidates: Array) -> void:
 		var role: String = CombatData.ROSTER[i]
 		var cell: Vector2i = spots[i % spots.size()]
 		enemies.append(_new_enemy("e%02d_%s" % [i, role], role, i, Iso.cell_center(cell), ""))
+	drop_salt = int(rng.randi())  # the last draw: no position above moves (M1-15)
 
 
 ## Downtown (generation 2, M1-8): places every zone's roster. Consumes rng in a
@@ -133,6 +145,7 @@ func spawn_region(rng: RandomNumberGenerator, p_region: Region) -> void:
 			else:
 				enemies.append(_new_enemy("%s/e%02d_%s" % [zone_id, n, token], token, enemies.size(), site, zone_id))
 				n += 1
+	drop_salt = int(rng.randi())  # the last draw: no position above moves (M1-15)
 
 
 ## A pack's offsets, mirrored if the plain shape would put a Swarm on a
@@ -189,6 +202,7 @@ func step(input: Dictionary) -> void:
 	if player["hp"] <= 0.0:
 		return
 	_step_player(input)
+	_collect_pickups()
 	_active_zones = region.active_zones(player["pos"]) if region != null and tiering else []
 	last_stepped = 0
 	for e in enemies:
@@ -545,6 +559,104 @@ func _defeat(e: Dictionary) -> void:
 	player["credits"] += int(R["credits"])
 	player["level"] = CombatData.level_for_xp(player["xp"])
 	enemy_defeated.emit(e["id"], int(R["xp"]), int(R["credits"]))
+	var kind := CombatData.drop_for(drop_salt, e["id"], e["role"])
+	if kind != "":
+		drop_pickup(e["id"], kind, _drop_pos(e))
+
+
+# --- Pickups (M1-15) -------------------------------------------------------------
+
+## Places a cell. False (and no change) for an unknown kind or an id already on
+## the ground. Public for fixtures, tests and later quests; does not check the ledger.
+func drop_pickup(id: String, kind: String, pos: Vector2) -> bool:
+	if not CombatData.PICKUPS.has(kind) or pickup_by_id(id) != null:
+		return false
+	var zone := String(id).get_slice("/", 0) if region != null else ""
+	pickups.append({"id": id, "kind": kind, "pos": pos, "zone": zone})
+	pickup_dropped.emit(id, kind, pos)
+	return true
+
+
+func pickup_by_id(id: String):
+	for pk in pickups:
+		if pk["id"] == id:
+			return pk
+	return null
+
+
+## [{"id", "kind", "pos": [x, y]}] for one zone, or all with "*".
+func pickups_to_save(zone: String = "*") -> Array:
+	var out: Array = []
+	for pk in pickups:
+		if zone == "*" or pk["zone"] == zone:
+			out.append({"id": pk["id"], "kind": pk["kind"], "pos": [pk["pos"].x, pk["pos"].y]})
+	return out
+
+
+func _drop_pos(e: Dictionary) -> Vector2:
+	if grid.is_walkable_point(e["pos"], CombatData.PLAYER["radius"]):
+		return e["pos"]
+	return e["home"]
+
+
+func _collect_pickups() -> void:
+	if pickups.is_empty():
+		return
+	var keep: Array = []
+	var taken: Array = []
+	for pk in pickups:
+		if pk["pos"].distance_to(player["pos"]) <= CombatData.PICKUP_RADIUS:
+			var gained := _apply_pickup(pk)
+			if gained >= 0.0:
+				taken.append([pk, gained])
+				continue
+		keep.append(pk)
+	pickups = keep
+	for t in taken:
+		pickup_collected.emit(t[0]["id"], t[0]["kind"], t[0]["pos"], t[1])
+
+
+## Hp gained, or -1.0 when the cell is not taken (and stays on the ground).
+func _apply_pickup(pk: Dictionary) -> float:
+	var row: Dictionary = CombatData.PICKUPS.get(pk["kind"], {})
+	match String(row.get("effect", "")):
+		"heal":
+			if player["hp"] >= player["max_hp"]:
+				return -1.0
+			var before: float = player["hp"]
+			player["hp"] = minf(player["max_hp"], before + CombatData.heal_amount(pk["kind"], player["max_hp"]))
+			return player["hp"] - before
+	return -1.0
+
+
+## Loads cells from a save list; a bad entry is skipped, never a crash. Emits nothing.
+func _restore_pickups(list, prefix: String, by_id: Dictionary) -> void:
+	if typeof(list) != TYPE_ARRAY:
+		return
+	for raw in list:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var idv = raw.get("id", "")
+		if typeof(idv) != TYPE_STRING or idv == "" or not String(idv).begins_with(prefix):
+			continue
+		var id := String(idv)
+		var kind := String(raw.get("kind", ""))
+		if not CombatData.PICKUPS.has(kind) or not defeated.has(id) or pickup_by_id(id) != null:
+			continue
+		var pv = raw.get("pos", null)
+		if typeof(pv) != TYPE_ARRAY or pv.size() != 2 or not _is_number(pv[0]) or not _is_number(pv[1]):
+			continue
+		var pos := Vector2(float(pv[0]), float(pv[1]))
+		if not grid.is_walkable_point(pos, CombatData.PLAYER["radius"]):
+			if not by_id.has(id):
+				continue
+			pos = by_id[id]["home"]
+		var zone := id.get_slice("/", 0) if region != null else ""
+		pickups.append({"id": id, "kind": kind, "pos": pos, "zone": zone})
+
+
+static func _is_number(v) -> bool:
+	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT
 
 
 func _hurt_player(amount: float) -> bool:
@@ -619,6 +731,7 @@ func to_save() -> Dictionary:
 		},
 		"defeated": defeated.duplicate(),
 		"enemies": snap,
+		"pickups": pickups_to_save(),
 	}
 	if region != null:
 		out["zones"] = zones_to_save()
@@ -637,7 +750,7 @@ func zones_to_save() -> Dictionary:
 	if region == null:
 		return out
 	for id in region.zone_ids():
-		out[id] = {"defeated": [], "enemies": []}
+		out[id] = {"defeated": [], "enemies": [], "pickups": pickups_to_save(id)}
 	for id in defeated:
 		var z := String(id).get_slice("/", 0)
 		if out.has(z):
@@ -672,6 +785,7 @@ func apply_zones(zones: Dictionary) -> void:
 			var id := String(s.get("id", ""))
 			if id.begins_with(prefix) and by_id.has(id) and by_id[id]["alive"]:
 				_apply_snapshot(by_id[id], s)
+		_restore_pickups(entry.get("pickups", []), prefix, by_id)
 
 
 func _mark_defeated(e: Dictionary) -> void:
@@ -714,6 +828,7 @@ func apply_save(data: Dictionary) -> void:
 		player["sprint_wait"] = 0
 		player["sprint_lock"] = false
 	defeated = []
+	pickups = []
 	for id in data.get("defeated", []):
 		defeated.append(String(id))
 	for e in enemies:
@@ -723,6 +838,10 @@ func apply_save(data: Dictionary) -> void:
 		for e in enemies:
 			if e["id"] == s.get("id", "") and e["alive"]:
 				_apply_snapshot(e, s)
+	var by_id := {}
+	for e in enemies:
+		by_id[e["id"]] = e
+	_restore_pickups(data.get("pickups", []), "", by_id)
 
 
 static func _vec(v, fallback: Vector2) -> Vector2:
