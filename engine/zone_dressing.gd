@@ -7,7 +7,7 @@ extends RefCounted
 
 const DENSITY := {"precinct_row": 0.06, "neon_arcade": 0.11, "helix_plaza": 0.02, "the_stacks": 0.09, "canal_edge": 0.07}  # props per wall-side street tile; default 0.05
 const DEFAULT_DENSITY := 0.05
-const KEEP_CLEAR := 2.0  # tiles from sites, landmarks, doors, gates, lights
+const KEEP_CLEAR := 2.0  # tiles from sites, landmarks, doors, gates, lights, steam vents
 const MIN_SPACING := 2.0  # tiles between two props
 const WALL_OFFSET := 0.32  # a prop sits this far from its tile centre, toward the wall
 const WIDE_ROLES := ["prop.dumpster", "prop.bench"]  # only where the street is 3+ tiles wide
@@ -84,12 +84,12 @@ static func street_width(region: Region, cell: Vector2i, dir: Vector2i) -> int:
 
 
 ## Every cell props keep clear of: evidence and encounter sites, landmark cells,
-## door cells, gate cells and street lights, across the whole region.
+## door cells, gate cells, street lights and steam vents, across the whole region.
 static func keep_clear_cells(region: Region) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for id in region.zone_ids():
 		var lay := region.layout(id)
-		for key in ["evidence_sites", "encounter_sites", "street_lights"]:
+		for key in ["evidence_sites", "encounter_sites", "street_lights", "steam_vents"]:
 			for c in lay.get(key, []):
 				out.append(c)
 		for lm in lay.get("landmarks", {}).values():

@@ -16,7 +16,8 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              and seeks it to the frame counter, M1-6)
              fx/ (M1-7) fx_library.gd (FxLibrary: effects as data, emitter factory),
              fx_pool.gd (FxPool: fixed round-robin pools, 51 emitters), weather.gd (Weather:
-             rain box over the view, steam at district["steam_vents"], makes the street wet)
+             rain box over the view, steam at district["steam_vents"] on the slice street, makes the street wet;
+             in the region each ZoneView builds its own layout steam_vents, M1-17)
              launch_args.gd (LaunchArgs: argument parsing, NEW_GAME_VERSION, which
              fixtures pin the slice street)
              input_setup.gd, palette.gd (named colours, get_color), save_system.gd

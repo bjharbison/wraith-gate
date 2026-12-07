@@ -131,4 +131,7 @@ const LAYOUT := {
 		Vector2i(100, 75), Vector2i(93, 119), Vector2i(54, 96), Vector2i(78, 108), Vector2i(71, 69), Vector2i(93, 60),
 		Vector2i(93, 90), Vector2i(60, 82),
 	],
+	# Steam vents (M1-17): street tiles with one wall, to the north or west (a face
+	# the camera sees). View only; ZoneView builds a steam column on each.
+	"steam_vents": [Vector2i(73, 84), Vector2i(100, 115), Vector2i(100, 56), Vector2i(60, 115), Vector2i(70, 56), Vector2i(103, 84)],
 }

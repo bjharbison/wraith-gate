@@ -64,6 +64,7 @@ All coordinates are region tiles. `Vector2i` and `Rect2i` are fine in authored d
 	"evidence_sites": [Vector2i],    # 8 per zone
 	"encounter_sites": [Vector2i],   # 14 per zone
 	"street_lights": [Vector2i],
+	"steam_vents": [Vector2i],      # M1-17: at most ZoneView.MAX_VENTS (6), view only
 }
 ```
 
@@ -72,6 +73,7 @@ All coordinates are region tiles. `Vector2i` and `Rect2i` are fine in authored d
 - Since M1-4 every tile is dressed. Kit kinds added: `lab`, `bay`, `dock`, `warehouse`, `boathouse`, `mission`, `outflow`, `cutter_shop`, `shelter` (industrial pieces; every Helix building gets the white `helix_white` style). Code-built kinds are listed in `BuildingKit.CODE_KINDS`: `container` (one box per 2.6 of height, ribs and door rods), `tower` (four white setbacks, cyan bands and fins, the HELIX board; one occluder), `fence`, `post`, the walls (`overline`: solid to 3.2 with pylons and a deck to 6.0, the deck running on over each gate east of a row with the street's board; `tower_wall`, `arcade_wall`, `stacks_wall`), and the blocking props `car`, `cart`, `stop_shelter`, `van`, `truck`, `shuttle`, `crates`, `ferry_hut` (never occluders). A test fails if a layout uses a kind that is in neither list.
 - Water blocks walking only. Bridges and the pier are simply tiles that are not water. The view draws the water 0.4 below the street with a stone quay lip and bollards on dry banks, a dark skirt where a bridge or the pier meets it, decks and railings on the bridges and the pier, and the moored ferry; none of it touches the grid.
 - A landmark's `cell` is where a person stands to use it; it is always a street tile. Mood values are `Palette` constant names.
+- A steam vent (M1-17) is a street tile whose one wall is to its north or west, so the column stands against a south or east face, the faces the camera sees; it keeps off sites, landmarks, doors, gates and lamps, and props keep clear of it. `ZoneView` builds the columns with the zone and frees them with it; the slice street keeps its own in `Weather`.
 - Mood `lamp` tints the zone's street lights; `ambient`, `fog` and `fog_density` are what the environment drifts toward while Clay is in the zone.
 
 Rules the tests enforce (`test_region_*` in `tests/headless_tests.gd`): zones tile the map; every building, water rect, site and landmark lies inside its zone; nothing overlaps anything, gates included; every site and landmark cell is walkable; with every gate open there are no unreachable pockets; with every gate closed each zone is sealed and whole; encounter sites are 12+ tiles from the opening spawn and clear of gates; the zone list matches `story/data/cast.json`; every landmark id is in the bible.

@@ -38,6 +38,9 @@ const ZONE_VARIANTS := {
 const KIND_VARIANT := {"precinct": 3, "morgue": 0, "paper_lantern": 4, "feed_booth": 5, "mission": 2}
 ## The tower forecourt inside the Helix fence: from this column east, down to the fence row.
 const HELIX_FORECOURT_X0 := 20
+## Steam columns a zone may have (M1-17): 6 x 14 particles on PC, half on the
+## Deck, the slice street's budget. A test holds every layout to it.
+const MAX_VENTS := 6
 const HELIX_FENCE_Y := 30
 
 var zone_id := ""
@@ -50,6 +53,7 @@ var prop_count := 0
 var fog_cards: Array[MeshInstance3D] = []
 ## Lit-air cones under lamps; each has "shaft_color" and "shaft_height" metas.
 var shafts: Array[MeshInstance3D] = []
+var steam: Array[CPUParticles3D] = []  # one per layout steam vent (M1-17)
 var seed := ""
 var _steps: Array = []  # pending build items: [kind, payload]
 var _built := false
@@ -78,6 +82,8 @@ func setup(p_region: Region, p_zone_id: String, p_seed := "") -> void:
 			_steps.append(["kerb", b])
 	for cell in lay.get("street_lights", []):
 		_steps.append(["light", cell])
+	for cell in lay.get("steam_vents", []).slice(0, MAX_VENTS):
+		_steps.append(["steam", cell])
 	_steps.append(["mist", zone_id])
 	for p in ZoneDressing.plan(region, zone_id, seed):
 		_steps.append(["prop", p])
@@ -109,6 +115,8 @@ func build_step(max_items: int) -> bool:
 				_build_kerb(step[1])
 			"light":
 				_build_street_light(step[1])
+			"steam":
+				_build_steam(step[1])
 			"mist":
 				_build_mist()
 			"prop":
@@ -140,6 +148,10 @@ func apply_quality(preset: Dictionary) -> void:
 	var cards := int(preset.get("fog_cards", fog_cards.size()))
 	for i in fog_cards.size():
 		fog_cards[i].visible = i < cards
+	var n := FxLibrary.scaled_amount(int(FxLibrary.STEAM["amount"]), float(preset.get("particles_scale", 1.0)))
+	for s in steam:
+		if s.amount != n:
+			s.amount = n  # restarts the emitter, so only on a change
 	var mode := String(preset.get("light_shafts", "cards"))
 	for s in shafts:
 		s.material_override = MaterialLibrary.light_shaft(s.get_meta("shaft_color"), mode, float(s.get_meta("shaft_height")))
@@ -349,6 +361,15 @@ func _build_street_light(cell: Vector2i) -> void:
 	lamp.add_child(light)
 	budget_lights.append(light)
 	_add_shaft(lamp, light.position, light.light_color)
+
+
+## A steam column on a vent (M1-17), the same emitter as the slice street's
+## (Weather). It lives under this zone, so it is built and freed with it.
+func _build_steam(cell: Vector2i) -> void:
+	var s := FxLibrary.build_steam(1.0)
+	s.position = Iso.to_world(Iso.cell_center(cell), 0.05)
+	add_child(s)
+	steam.append(s)
 
 
 ## A cone of lit air from a lamp down to the street (light_shaft shader). Not a

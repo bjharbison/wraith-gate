@@ -59,7 +59,7 @@ func _init() -> void:
 		"test_pause_menu_difficulty_rows", "test_hud_hp_bar_width", "test_view_reads_windup_frames",
 		"test_bot_finishes_each_difficulty", "test_replay_carries_tuning", "test_tuning_never_changes_the_world",
 		"test_hit_signals_match_damage", "test_projectile_end_reasons", "test_signals_do_not_change_sim",
-		"test_fx_pool_is_fixed", "test_fx_scale", "test_fx_definitions_complete", "test_steam_vents_on_street",
+		"test_fx_pool_is_fixed", "test_fx_scale", "test_fx_definitions_complete", "test_steam_vents_on_street", "test_region_steam_vents", "test_zone_view_steam",
 		"test_weather_rain_and_steam", "test_view_wires_fx", "test_katana_trail_reveal", "test_fx_reduced_motion",
 		"test_zone_rosters_fit", "test_spawn_region_determinism", "test_swarm_packs",
 		"test_region_enemies_reachable_and_safe", "test_region_closed_gate_blocks_aggro",
@@ -3044,6 +3044,57 @@ func test_steam_vents_on_street() -> void:
 			if not grid.is_walkable(v + d):
 				blocked += 1
 		check(grid.is_walkable(v) and blocked >= 1, "vent %s is street against a building" % v)
+
+
+## M1-17: every zone has a few vents, each a street tile with exactly one wall,
+## on its north or west side (a south or east face, the faces the camera sees),
+## clear of sites, landmarks, doors, gates and lights, inside the particle budget.
+func test_region_steam_vents() -> void:
+	var r := Region.downtown()
+	var keep := {}  # cell -> how many keep-clear entries name it; a vent names itself once
+	for c in ZoneDressing.keep_clear_cells(r):
+		keep[c] = int(keep.get(c, 0)) + 1
+	var total := 0
+	for id in r.zone_ids():
+		var vents: Array = r.layout(id).get("steam_vents", [])
+		check(vents.size() >= 1 and vents.size() <= ZoneView.MAX_VENTS, "%s: 1 to %d vents (%d)" % [id, ZoneView.MAX_VENTS, vents.size()])
+		total += vents.size()
+		var seen := {}
+		for v in vents:
+			check(r.zone_rect(id).has_point(v) and r.zone_at(v) == id, "%s: vent %s is in the zone" % [id, v])
+			var side := ZoneDressing.wall_side(r, v)
+			check(side == Vector2i(0, -1) or side == Vector2i(-1, 0), "%s: vent %s is street against a south or east face (%s)" % [id, v, side])
+			check(int(keep.get(v, 0)) == 1, "%s: vent %s is not on a site, landmark, door, gate or lamp" % [id, v])
+			check(not seen.has(v), "%s: vent %s listed once" % [id, v])
+			seen[v] = true
+	check(total <= ZoneView.MAX_VENTS * r.zone_ids().size(), "region vents inside the budget (%d)" % total)
+	check(r.as_district().get("steam_vents", []).is_empty(), "the region's vents live with their zones, not in the whole-map weather")
+	# Props keep clear of vents (ZoneDressing).
+	var clear := ZoneDressing.keep_clear_cells(r)
+	for v in r.layout("neon_arcade")["steam_vents"]:
+		check(clear.has(v), "props keep clear of vent %s" % v)
+
+
+func test_zone_view_steam() -> void:
+	var r := Region.downtown()
+	var zv := ZoneView.new()
+	zv.setup(r, "neon_arcade", SEED)
+	while not zv.build_step(1000):
+		pass
+	var vents: Array = r.layout("neon_arcade")["steam_vents"]
+	check(zv.steam.size() == vents.size(), "one steam column per vent (%d)" % zv.steam.size())
+	var where := {}
+	for s in zv.steam:
+		where[Iso.cell_of(Iso.to_tile(s.position))] = true
+		check(s.get_parent() == zv, "the column belongs to the zone, so it is freed with it")
+		check(s.emitting and not s.one_shot, "steam is continuous")
+	for v in vents:
+		check(where.has(v), "a column stands on vent %s" % v)
+	zv.apply_quality({"particles_scale": 0.5})
+	check(zv.steam[0].amount == FxLibrary.scaled_amount(int(FxLibrary.STEAM["amount"]), 0.5), "Deck scale halves the steam (%d)" % zv.steam[0].amount)
+	zv.apply_quality({"particles_scale": 1.0})
+	check(zv.steam[0].amount == int(FxLibrary.STEAM["amount"]), "PC scale (%d)" % zv.steam[0].amount)
+	zv.free()
 
 
 func test_weather_rain_and_steam() -> void:
