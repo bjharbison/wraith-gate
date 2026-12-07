@@ -49,6 +49,25 @@ M1-7 particles    (independent; slice street)
 - M1-14 (sprint) and M1-15 (pickups) are independent of each other and of M1-9; all three share `combat_system.gd`, `main.gd` and `replay_codec.gd`, so whoever lands second rebases. Neither changes `REPLAY_VERSION`; M1-9 does. M4-3 (audio) can subscribe to M1-15's `pickup_dropped` / `pickup_collected`.
 - M1-13 (difficulty and Clay's health) is independent of M1-7, M1-8 and M1-9; it shares `combat_system.gd` and `main.gd` with them, so whoever lands second rebases.
 
+## Dependency order inside M2
+
+Everything in M2 stands on `docs/STORY.md` (M2-1: the case dictionary, `CaseState`, `Story.find_clue`). Land in this order; each spec says what to do when an earlier piece is shaped differently from what it expected.
+
+```
+M2-5 evidence v2 ──┬─> M2-4 dialogue ──> M2-7 interviews ──┐
+(CaseWorld, CaseText, CasePanel,                           ├──> M2-11 hints
+ story_command, replay v3, save)                           │
+                   ├─> M2-6 board ─────────────────────────┤
+                   └─> M2-8 accusation and beat gating ────┴──> M2-9 bot v2 (needs all of them)
+```
+
+- **M2-5 builds what the others share**: `story/case_world.gd` (where a clue is and whether Clay can reach it), `story/case_text.gd` (a title and body for any clue, authored fallbacks), `ui/case_panel.gd` (the one framed panel), `main.story_screen`, `main.story_command(command, arg)` and the replay's `story` list (replay version 3). After M2-5 alone the Canon Case can be walked to the open accusation with placeholder text: every clue is an examine point until the item that owns its source lands.
+- **Story commands** are the only thing a replay or the bot knows about story screens: `find` (M2-5), `trust` and `quest` (M2-4), `present` (M2-7), `link` and `theory` (M2-6), `accuse` (M2-8). `grant` is M2-5's bot-only stand-in and M2-9 deletes it.
+- **Save keys** under `story`: `beat`, `facts`, `collected`, `accused` (M2-5), `interviews` and `flags.quests_started` (M2-4, M2-7), `board` = `{links, theory, failed}` (M2-6; M2-11 adds the resets of `failed`), the rest of `flags` (M2-8).
+- **Hashes.** M2-5 changes what `Story.to_save()` returns on generation 2, so the recorded region hashes in the tests are re-recorded there, once; the slice (generation 1) numbers must not move in any M2 item.
+- The dialogue file schema is fixed by M2-4's spec; M2-2 (Design) writes the Canon dialogue against it, and until then M2-4's template conversations carry every `talk:` clue.
+- M2-8 makes a new generation 2 game start gated at beat 1. Fixtures, `--beat=`, old saves (`story.beat` 0 means "before gating": every gate open) and the M1 tests that expect the whole map are listed in its spec.
+
 ## Specced ahead (later milestones)
 
 M3-7 (Cyberdeck), M3-8 (level-up choices) and M3-9 (Sublevel Seven and the Aperture Warden; needs M1-9 and M1-8) are written ahead to keep six specs ready; they are taken when M3 is reached. They share the replay bit field: attack 1, dash 2, swap 4, interact 8 (M1-9), level-up pick `<< 4` (16 and 32, M3-8), sprint 64 (M1-14), hack 128 (M3-7). Pad buttons: LT is Sprint (M1-14), so M3-7's Hack is on LB and zoom moves to the right stick when M3-7 lands. M3-8 needs M1-13's `set_tuning`; M3-7 needs M1-7's effect seams.

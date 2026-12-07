@@ -43,20 +43,20 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 ## M2 The Canon Case (checkpoint CP2)
 
 - [ ] M2-1 [F] Story Director v2 core: `beat_sheet.gd`, `case_generator.gd`, `case_validator.gd` with the mystery-novel rules as tests. Specs for M2-4 to M2-9.
-- [ ] M2-2 [F] Dialogue system design and schema; write the Canon Case dialogue for the core cast (all 15 beats).
-- [ ] M2-3 [F] Freeze `story/canon_case.json`; write case files, evidence text, journal entries and the epilogues for right and wrong accusations.
-- [ ] M2-4 [O] Dialogue runtime and UI (controller-first), conditions and effects, variant selection from facts.
-- [ ] M2-5 [O] Evidence system v2: five evidence kinds, examine view, links to facts.
-- [ ] M2-6 [O] Investigation Board: place clues, draw links, theory check.
-- [ ] M2-7 [O] Interviews: present evidence, catch a lie, unlock the secret.
-- [ ] M2-11 [O] Story-mode detection hints (reads `CombatData.DIFFICULTY[id]["hints"]`): on the Investigation Board, a nudge when two placed clues can be linked and, after three failed theory checks, which link does not hold; in interviews, a mark on a line that evidence in hand contradicts. A hint only points at what the player's own evidence already supports; the director computes it from facts and no model is involved. Needs M2-6 and M2-7 and M1-13. (playtest 2026-12-04; spec comes with M2-1)
-- [ ] M2-8 [O] Accusation flow and consequences; beat gating of zones and quests.
-- [ ] M2-9 [O] Bot player v2: plays dialogue, board and accusation; Canon Case end-to-end test.
+- [ ] M2-2 [F] Write the Canon Case dialogue for the core cast (all 15 beats) as `story/dialogue/<person>.json`, against the schema fixed in `docs/specs/M2-4.md` (2026-12-07); refine the schema there if the writing needs it. Every `talk:` and `interview:` clue of the Canon Case gets authored nodes; guilty and innocent variants where the bible has them.
+- [ ] M2-3 [F] Freeze `story/canon_case.json` (the output of `CaseGenerator.generate` for the canon seed, loaded instead of generated, with a test that it still validates); write the Canon text files the M2 specs read: `story/text/canon_clues.json` (a title and body for each of the 38 clues), `beats.json`, `epilogues.json` (proven, unproven, wrong), `hints.json`; journal entries.
+- [ ] M2-5 [O] Evidence system v2: five evidence kinds, examine view, links to facts. Builds what the rest of M2 shares: `CaseWorld`, `CaseText`, `CasePanel`, story commands in replays, the case in the save. Do first. (spec: yes)
+- [ ] M2-4 [O] Dialogue runtime and UI (controller-first), conditions and effects, variant selection from facts. Needs M2-5. Template conversations carry every `talk:` clue until M2-2's files exist. (spec: yes)
+- [ ] M2-7 [O] Interviews: present evidence, catch a lie, unlock the secret. Needs M2-4. (spec: yes)
+- [ ] M2-6 [O] Investigation Board: place clues, draw links, theory check. Needs M2-5. (spec: yes)
+- [ ] M2-8 [O] Accusation flow and consequences; beat gating of zones and quests. Needs M2-5. A new game starts gated at beat 1. (spec: yes)
+- [ ] M2-11 [O] Story-mode detection hints (reads `CombatData.DIFFICULTY[id]["hints"]`): on the Investigation Board, a nudge when two placed clues can be linked and, after three failed theory checks, which link does not hold; in interviews, a mark on a line that evidence in hand contradicts. A hint only points at what the player's own evidence already supports; the director computes it from facts and no model is involved. Needs M2-6 and M2-7 and M1-13. (playtest 2026-12-04) (spec: yes)
+- [ ] M2-9 [O] Bot player v2: plays dialogue, board and accusation; Canon Case end-to-end test. Needs M2-4 to M2-8. Deletes M2-5's temporary `grant` command. (spec: yes)
 - [ ] M2-10 [O-free] Checkpoint CP2 build and release.
 
 ## M3 New Case, city life, the fight (checkpoint CP3)
 
-- [ ] M3-1 [F] New Case generation for the full beat sheet; guilty/innocent dialogue variants for every core character who can be the culprit; 500-seed validation.
+- [ ] M3-1 [F] New Case generation for the full beat sheet: the generator, validator and tables exist since M2-1 (15 culprit and keystone combinations, 300 seeds valid); this item reads every combination as a story, fixes or widens the tables in `story/case_data.gd` (bible first), writes the text every table row promises (`story/text/clues.json` variants; guilty/innocent dialogue variants for every core character who can be the culprit) and runs a 500-seed validation.
 - [ ] M3-2 [F] Side cast: dialogue trees, routines, wants, and reactions for 12+ characters. Specs for M3-4 to M3-10.
 - [ ] M3-3 [F] Quest slate: 6 to 10 quests with stakes and visible outcomes, tied to beats and side characters.
 - [ ] M3-4 [O] Living City v2: schedules across 4 day-parts, panic and hope effects on characters, permanent consequences.
