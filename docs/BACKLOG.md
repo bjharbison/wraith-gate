@@ -2,7 +2,7 @@
 
 Work top to bottom. Roles: `[F]` Design run (Fable), `[O]` Build run (Opus, needs a spec in `docs/specs/<id>.md`), `[O-free]` Build run, no spec needed. Mark done as `- [x] ... (YYYY-MM-DD, abc1234)`. Rules: `docs/RUN_RULES.md`. Design: `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`.
 
-An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. Inside M1 every `[O]` item is specced. Every specced M1 `[O]` item is done (M1-9, 2026-12-06); Build runs take the M1 `[O-free]` items top to bottom. M3-7, M3-8 and M3-9 are specced ahead to keep the buffer at six; they wait for their milestone. If the top item's branch is in progress from an earlier run today, take the next one.
+An `[O]` item with a spec is marked `(spec: yes)`; a static test fails if the file is missing. Spec order and dependencies: `docs/specs/README.md`. Every specced M1 `[O]` item is done; Build runs take the M1 `[O-free]` items top to bottom and do not start M2 until M1 is finished (M1-11, the CP1 build, is its last item). M2's seven `[O]` items are all specced (2026-12-07) and listed in landing order: M2-5 first, because it builds what the others share. M3-7, M3-8 and M3-9 are specced ahead; they wait for their milestone. Ten specs are ready. If the top item's branch is in progress from an earlier run today, take the next one.
 
 The Design run keeps at least six `[O]` items specced ahead at all times; writing those specs is part of every Design run and comes before its own `[F]` item when the buffer is low.
 
@@ -42,7 +42,7 @@ The Design run keeps at least six `[O]` items specced ahead at all times; writin
 
 ## M2 The Canon Case (checkpoint CP2)
 
-- [ ] M2-1 [F] Story Director v2 core: `beat_sheet.gd`, `case_generator.gd`, `case_validator.gd` with the mystery-novel rules as tests. Specs for M2-4 to M2-9.
+- [x] M2-1 [F] Story Director v2 core: `beat_sheet.gd`, `case_generator.gd`, `case_validator.gd` with the mystery-novel rules as tests. Specs for M2-4 to M2-9. (2026-12-07, 0157a79; specs 68924de, with M2-11; also `case_data.gd`, `case_state.gd`; design in `docs/STORY.md`)
 - [ ] M2-2 [F] Write the Canon Case dialogue for the core cast (all 15 beats) as `story/dialogue/<person>.json`, against the schema fixed in `docs/specs/M2-4.md` (2026-12-07); refine the schema there if the writing needs it. Every `talk:` and `interview:` clue of the Canon Case gets authored nodes; guilty and innocent variants where the bible has them.
 - [ ] M2-3 [F] Freeze `story/canon_case.json` (the output of `CaseGenerator.generate` for the canon seed, loaded instead of generated, with a test that it still validates); write the Canon text files the M2 specs read: `story/text/canon_clues.json` (a title and body for each of the 38 clues), `beats.json`, `epilogues.json` (proven, unproven, wrong), `hints.json`; journal entries.
 - [ ] M2-5 [O] Evidence system v2: five evidence kinds, examine view, links to facts. Builds what the rest of M2 shares: `CaseWorld`, `CaseText`, `CasePanel`, story commands in replays, the case in the save. Do first. (spec: yes)
