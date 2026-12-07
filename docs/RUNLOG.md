@@ -401,4 +401,4 @@ One entry per scheduled run, appended at the bottom. Format:
 - Acceptance: `--bot` region HELIX-ALPHA-2049 done 2346 ticks, hash 3964535960, identical (view only).
 - Screenshots (looked at): `docs/screenshots/m1-19-stacks-before.png` and `m1-19-stacks-after.png` (`--fixture=at:container_yard`): codes read as pale stencils on the door ends, two cabins with lit windows on the left stacks, open containers glow amber with cargo shapes at the bottom right.
 - For Brian's playtest: whether the Stacks now read as a working yard; whether the codes are legible on the Deck at 1280x800; the extra draw calls (about 284 in the Stacks) go to M1-10.
-- Next: Build B takes M1-10 (performance; now with the Stacks' container details), then M1-11 (CP1 build), then M2-5. 27 of 58 backlog items done.
+- Next: Build B takes M1-10 (performance; now with the Stacks' container details), then M1-11 (CP1 build), then M2-5. 28 of 58 backlog items done (counted from the checked boxes; earlier entries counted one or two short).
