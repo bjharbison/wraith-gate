@@ -51,6 +51,9 @@ var _space_seen := ""  # spaces.current as main last handled it
 var combat := CombatSystem.new()
 var view: WorldView3D
 var rig: CameraRig
+## --fixture=hidden_bruiser (M1-12): Clay south of an Arcade block, a Bruiser in the alley behind it.
+const HIDDEN_FIXTURE_CLAY := Vector2(86.5, 72.5)
+const HIDDEN_FIXTURE_BRUISER := Vector2(80.5, 66.5)
 var hud: Hud
 var pause_menu: PauseMenu
 var seed_text := DEFAULT_SEED
@@ -149,6 +152,8 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	add_child(view)
 	view.build(district, combat, Story, rig, region, spaces)
 	rig.target = view.player_view
+	rig.combat = combat
+	rig.watch_enemies = true
 	rig.snap_to_target()
 	_apply_quality()
 	MaterialLibrary.set_motion(not bool(Settings.get_value("reduced_motion")))
@@ -570,6 +575,31 @@ func _apply_fixture(name: String) -> void:
 		combat.player["pos"] = Iso.cell_center(mark["cell"] if not mark.is_empty() else room.spawn())
 		combat.player["facing"] = Vector2(0, 1)
 		_space_changed(false)
+		view.sync(0.0)
+		rig.snap_to_target()
+		return
+	if name == "hidden_bruiser" or name == "hidden_bruiser:off":
+		# Region fixture (M1-12): an aggro Bruiser in the Arcade alley behind a
+		# 6 m block, Clay in the open south of it. The block fades for the
+		# Bruiser; ":off" turns the enemy rays off for the before shot.
+		if region == null:
+			push_warning("Wraith Gate: --fixture=%s needs --gen=2." % name)
+			return
+		combat.player["pos"] = HIDDEN_FIXTURE_CLAY
+		combat.player["facing"] = (HIDDEN_FIXTURE_BRUISER - HIDDEN_FIXTURE_CLAY).normalized()
+		for e in combat.enemies:
+			if e["role"] == "bruiser" and e["alive"] and e["zone"] == "neon_arcade":
+				var to_p: Vector2 = (HIDDEN_FIXTURE_CLAY - HIDDEN_FIXTURE_BRUISER).normalized()
+				e["pos"] = HIDDEN_FIXTURE_BRUISER
+				e["aggro"] = true
+				e["state"] = "pursue"
+				e["facing"] = to_p
+				break
+		if not grid.is_walkable_point(HIDDEN_FIXTURE_CLAY) or not grid.is_walkable_point(HIDDEN_FIXTURE_BRUISER):
+			push_warning("Wraith Gate: hidden_bruiser fixture points are not walkable.")
+		rig.watch_enemies = not name.ends_with(":off")
+		_enter_zone(false)
+		view.snap_streaming()
 		view.sync(0.0)
 		rig.snap_to_target()
 		return

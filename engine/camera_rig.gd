@@ -3,7 +3,8 @@ extends Node3D
 ## Orthographic isometric camera. The pivot follows the target smoothly; the
 ## camera child holds the fixed angle. Zoom changes Camera3D.size. Shake is a
 ## screen-space offset (h/v_offset), deterministic, and off in reduced motion.
-## Buildings between camera and Clay fade (collision layer 2 only).
+## Buildings between camera and Clay fade (collision layer 2 only), and so do
+## buildings that hide a nearby enemy that is after him (M1-12).
 
 const ZOOM_MIN := 10.0
 const ZOOM_MAX := 26.0
@@ -26,8 +27,22 @@ const OCCLUSION_LEAD := 0.35
 ## ray enters it well over this far from the aim. (Design run 2026-12-06: the
 ## Paper Lantern faded whenever Clay stood at its door.)
 const PROBE_INSIDE := 1.0
+## Enemies the camera keeps in sight (M1-12): an aggro enemy, or one showing a
+## telegraph, within this many tiles of Clay. One ray each, nearest first, at
+## most WATCH_MAX a frame, so nothing winds up unseen in a 2-tile alley.
+const WATCH_RADIUS := 14.0
+const WATCH_MAX := 6
+## Height of an enemy ray's aim above its feet (its middle).
+const ENEMY_AIM_UP := 0.9
+## A ray that passes through several buildings fades them all, up to this many.
+const MAX_LAYERS := 4
 
 var target: Node3D
+## The simulation the enemy rays read (M1-12). Read-only; null in fixtures and
+## tests that have no fight, which then fade for Clay alone.
+var combat: CombatSystem
+## Off only for the before shot of --fixture=hidden_bruiser:off.
+var watch_enemies := true
 var camera: Camera3D
 var yaw_deg := Iso.YAW_DEG
 var zoom := 18.0
@@ -97,6 +112,54 @@ static func is_occluding(hit: Vector3, aim: Vector3) -> bool:
 	return hit.distance_to(aim) >= PROBE_INSIDE
 
 
+## Tile positions of the enemies whose buildings should fade: alive, in the
+## space being simulated, aggro or showing a telegraph (windup, or a melee
+## attack, as WorldView3D draws it), within WATCH_RADIUS of Clay; nearest
+## first (ties by list order), at most WATCH_MAX. Pure: reads, never writes.
+static func watch_targets(clay: Vector2, enemies: Array, space: String) -> Array:
+	var near: Array = []
+	for i in enemies.size():
+		var e: Dictionary = enemies[i]
+		if not e["alive"] or String(e.get("space", "")) != space:
+			continue
+		var state := String(e["state"])
+		if not (e["aggro"] or state == "windup" or state == "attack"):
+			continue
+		var d: float = clay.distance_to(e["pos"])
+		if d <= WATCH_RADIUS:
+			near.append([d, i, e["pos"]])
+	near.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var out: Array = []
+	for n in near.slice(0, WATCH_MAX):
+		out.append(n[2])
+	return out
+
+
+## One aim point per watched enemy, at its middle.
+static func enemy_aims(tiles: Array) -> Array[Vector3]:
+	var aims: Array[Vector3] = []
+	for t in tiles:
+		aims.append(Iso.to_world(t, ENEMY_AIM_UP))
+	return aims
+
+
+## The occluders hiding any aim point: a ray from aim + back to aim, through up
+## to MAX_LAYERS buildings, each hit passed through is_occluding so a ray that
+## ends inside a wall does not fade it. cast(from, to, exclude) returns an
+## intersect_ray result; a callable so the rule is testable without physics.
+static func occluders_for(aims: Array, back: Vector3, cast: Callable) -> Dictionary:
+	var hits := {}
+	for to in aims:
+		var exclude: Array = []
+		for i in MAX_LAYERS:
+			var r: Dictionary = cast.call(to + back, to, exclude)
+			if r.is_empty() or not is_occluding(r["position"], to):
+				break
+			hits[r["collider"]] = true
+			exclude.append(r["rid"])
+	return hits
+
+
 func _update_occlusion() -> void:
 	if target == null or not is_inside_tree():
 		return
@@ -115,17 +178,15 @@ func _update_occlusion() -> void:
 	var flat_vel := Vector3(_target_vel.x, 0.0, _target_vel.z)
 	if flat_vel.length() > 0.5:
 		aims.append(base + flat_vel * OCCLUSION_LEAD + Vector3.UP * 0.9)
-	var hits := {}
-	for to in aims:
-		var exclude: Array[RID] = []
-		for i in 4:
-			var q := PhysicsRayQueryParameters3D.create(to + back, to, OCCLUDER_LAYER)
-			q.exclude = exclude
-			var r := space.intersect_ray(q)
-			if r.is_empty() or not is_occluding(r["position"], to):
-				break
-			hits[r["collider"]] = true
-			exclude.append(r["rid"])
+	if watch_enemies and combat != null and not combat.player.is_empty():
+		aims.append_array(enemy_aims(watch_targets(combat.player["pos"], combat.enemies, combat.space)))
+	var cast := func(from: Vector3, to: Vector3, exclude: Array) -> Dictionary:
+		var q := PhysicsRayQueryParameters3D.create(from, to, OCCLUDER_LAYER)
+		var ex: Array[RID] = []
+		ex.assign(exclude)
+		q.exclude = ex
+		return space.intersect_ray(q)
+	var hits := occluders_for(aims, back, cast)
 	for body in _faded.keys():
 		if not is_instance_valid(body):
 			_faded.erase(body)  # its zone was streamed out while faded

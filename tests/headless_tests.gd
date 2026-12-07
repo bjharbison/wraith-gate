@@ -70,7 +70,7 @@ func _init() -> void:
 		"test_facade_recipes_complete", "test_facade_plan_deterministic", "test_facade_plan_bounds",
 		"test_facade_plan_caps", "test_kit_shape", "test_kit_building_clutter", "test_style_variants",
 		"test_zone_variety", "test_tower_windows_in_shader", "test_ground_paving_data",
-		"test_occlusion_ignores_the_wall_behind",
+		"test_occlusion_ignores_the_wall_behind", "test_occlusion_watch_targets", "test_occlusion_fades_for_hidden_enemy",
 		"test_sprint_data_shape", "test_sprint_is_faster_and_drains", "test_sprint_needs_movement_and_stamina",
 		"test_sprint_runs_dry_then_locks", "test_sprint_holds_regen", "test_sprint_and_actions",
 		"test_sprint_shares_the_pool", "test_sprint_survives_save_shape", "test_replay_codec_sprint_bit",
@@ -3862,6 +3862,85 @@ func test_occlusion_ignores_the_wall_behind() -> void:
 	var through := thinnest / maxf(absf(dir.x), absf(dir.z))
 	check(through > CameraRig.PROBE_INSIDE * 2.0, "a ray through the thinnest occluder runs %.2f, well over PROBE_INSIDE" % through)
 	check(CameraRig.is_occluding(aim - dir * through, aim), "a building in front of Clay still fades")
+
+
+# --- occlusion for enemies (M1-12) ----------------------------------------------
+
+func test_occlusion_watch_targets() -> void:
+	var clay := Vector2(50.5, 50.5)
+	var idle := CombatSystem._new_enemy("z/e00_bruiser", "bruiser", 0, clay + Vector2(3, 0), "z")
+	var aggro := CombatSystem._new_enemy("z/e01_bruiser", "bruiser", 1, clay + Vector2(5, 0), "z")
+	aggro["aggro"] = true
+	var far := CombatSystem._new_enemy("z/e02_sniper", "sniper", 2, clay + Vector2(14.5, 0), "z")
+	far["aggro"] = true
+	var edge := CombatSystem._new_enemy("z/e03_sniper", "sniper", 3, clay + Vector2(0, CameraRig.WATCH_RADIUS), "z")
+	edge["aggro"] = true
+	var tele := CombatSystem._new_enemy("z/e04_drifter", "drifter", 4, clay + Vector2(-2, 0), "z")
+	tele["state"] = "windup"  # a telegraph counts even before the aggro flag (fixtures, loads)
+	var dead := CombatSystem._new_enemy("z/e05_bruiser", "bruiser", 5, clay + Vector2(1, 0), "z")
+	dead["aggro"] = true
+	dead["alive"] = false
+	var inside := CombatSystem._new_enemy("z/e06_bruiser", "bruiser", 6, clay + Vector2(1, 1), "z")
+	inside["aggro"] = true
+	inside["space"] = "clay_office"
+	var got := CameraRig.watch_targets(clay, [idle, aggro, far, edge, tele, dead, inside], "")
+	check(got == [tele["pos"], aggro["pos"], edge["pos"]], "aggro or telegraphing, alive, on the street, within 14 tiles, nearest first: %s" % [got])
+	# The cap: at most WATCH_MAX rays a frame, the nearest ones.
+	var many: Array = []
+	for i in 10:
+		var e := CombatSystem._new_enemy("z/e%02d_swarm" % i, "swarm", i, clay + Vector2(10 - i, 0), "z")
+		e["aggro"] = true
+		many.append(e)
+	got = CameraRig.watch_targets(clay, many, "")
+	check(got.size() == CameraRig.WATCH_MAX and CameraRig.WATCH_MAX == 6, "six rays at most (%d)" % got.size())
+	check(got[0] == clay + Vector2(1, 0) and got[5] == clay + Vector2(6, 0), "the nearest six")
+	check(CameraRig.watch_targets(clay, [inside], "clay_office") == [inside["pos"]], "inside, the room's enemies are watched")
+	check(CameraRig.watch_targets(clay, [aggro], "clay_office").is_empty(), "and the street's are not")
+	check(CameraRig.watch_targets(clay, [], "").is_empty(), "no enemies, no rays")
+
+
+## A fake ray cast over boxes standing on the ground: first box the segment
+## enters, skipping excluded ones. Same result shape as intersect_ray.
+func _box_caster(boxes: Dictionary) -> Callable:
+	return func(from: Vector3, to: Vector3, exclude: Array) -> Dictionary:
+		var best := {}
+		var best_t := INF
+		for rid in boxes.keys():
+			if rid in exclude:
+				continue
+			var aabb: AABB = boxes[rid]
+			var hit = aabb.intersects_segment(from, to)
+			if hit == null:
+				continue
+			var t: float = from.distance_to(hit)
+			if t < best_t:
+				best_t = t
+				best = {"position": hit, "collider": rid, "rid": rid}
+		return best
+
+
+func test_occlusion_fades_for_hidden_enemy() -> void:
+	var yaw := deg_to_rad(45.0)
+	var pitch := deg_to_rad(35.264)
+	var dir := Vector3(-sin(yaw) * cos(pitch), -sin(pitch), -cos(yaw) * cos(pitch))
+	var back := -dir * 60.0
+	# A 6 m block; a Bruiser in the alley on its far (north-west) side; Clay in
+	# the open south of it. The camera looks from the south-east.
+	var block := AABB(Vector3(82, 0, 64), Vector3(8, 6.6, 8))
+	var wall_behind := AABB(Vector3(70, 0, 50), Vector3(9, 5, 9))  # far from both: never on a ray
+	var cast := _box_caster({"block": block, "other": wall_behind})
+	var bruiser := Vector3(80.5, 0.0, 66.5)
+	var clay := Vector3(86.5, 0.0, 74.5)
+	var aims := CameraRig.enemy_aims([Iso.to_tile(bruiser)])
+	check(aims.size() == 1 and is_equal_approx(aims[0].y, CameraRig.ENEMY_AIM_UP), "one aim per watched enemy, at its middle")
+	var hits := CameraRig.occluders_for(aims, back, cast)
+	check(hits.has("block") and hits.size() == 1, "the block hiding the Bruiser fades: %s" % [hits.keys()])
+	check(CameraRig.occluders_for([clay + Vector3.UP * 0.9], back, cast).is_empty(), "nothing hides Clay in the open")
+	# An enemy pressed into a wall's camera-side face: the ray meets the face
+	# just short of the aim, which is_occluding rejects (the wall is behind it).
+	var pressed := Vector3(85.0, CameraRig.ENEMY_AIM_UP, 71.7)
+	check(CameraRig.occluders_for([pressed], back, cast).is_empty(), "a ray that ends inside a wall does not fade it")
+	check(CameraRig.occluders_for([], back, cast).is_empty(), "no aims, nothing fades")
 
 
 # --- sprint (M1-14) -------------------------------------------------------------

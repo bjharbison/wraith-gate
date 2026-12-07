@@ -9,7 +9,8 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              iso.gd (tile <-> world, screen -> tile direction)
              world_grid.gd (AStarGrid2D, LOS, wall sliding)
              district_data.gd (authored Downtown layout)
-             camera_rig.gd (ortho iso camera, shake, occlusion fade)
+             camera_rig.gd (ortho iso camera, shake, occlusion fade for Clay and, M1-12,
+             for aggro or telegraphing enemies within 14 tiles: watch_targets, occluders_for)
              world_view_3d.gd (3D drawing of the simulation; --fixture=cast)
              actor_view.gd (ActorView: one drawn character; picks a clip from sim state
              and seeks it to the frame counter, M1-6)

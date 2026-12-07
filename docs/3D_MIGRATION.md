@@ -26,7 +26,7 @@ Consequence: the old determinism, save and pathfinding guarantees carry over unc
 
 ## Occlusion
 
-Buildings are `StaticBody3D` on collision layer 2 (`occluders`). Each frame the rig casts a ray from the camera toward Clay against layer 2 only; any building hit fades to 25% alpha and restores when it no longer blocks. Characters have no physics bodies, so the cast cannot hit them.
+Buildings are `StaticBody3D` on collision layer 2 (`occluders`). Each frame the rig casts rays from the camera toward Clay (head, middle, feet, both sides, and where he will be in 0.35 s) against layer 2 only; any building hit fades and restores when it no longer blocks. Since M1-12 it also casts one ray at each enemy that is aggro or showing a telegraph within 14 tiles of Clay (nearest six a frame, `CameraRig.watch_targets`), so nothing winds up unseen in an alley. Every hit passes `CameraRig.is_occluding`, so a ray that ends inside a wall does not fade it. Characters have no physics bodies, so the cast cannot hit them.
 
 ## Renderer
 
