@@ -14,7 +14,12 @@ const CONTAINER_COLORS := ["CONTAINER_RUST", "CONTAINER_TEAL", "CONTAINER_OCHRE"
 const PROP_KINDS := ["car", "cart", "stop_shelter", "van", "truck", "shuttle", "crates", "ferry_hut"]  # blocking props: never occluders
 ## Kinds built here in code (or from fixed vehicle roles) rather than from AssetTable.BUILDING_KINDS.
 const CODE_KINDS := ["container", "tower", "fence", "post", "overline", "tower_wall", "arcade_wall", "stacks_wall",
-	"car", "cart", "stop_shelter", "van", "truck", "shuttle", "crates", "ferry_hut"]
+	"car", "cart", "stop_shelter", "van", "truck", "shuttle", "crates", "ferry_hut",
+	"wall", "desk", "cabinet", "counter", "shelf"]
+## Interior kinds (M1-9): a plain wall slab, and furniture as boxes of the row's
+## height. Furniture at or above OCCLUDER_MIN is an occluder and fades.
+const INTERIOR_KINDS := ["wall", "desk", "cabinet", "counter", "shelf"]
+const OCCLUDER_MIN := 2.0
 const KIT_PIECE_MAX := 7.0  # tiles: a longer lot side is split so no piece stretches past ~1.4x
 const SIGN_HEIGHT := 2.2  # board centre above the street
 const VEHICLE_ROLES := ["vehicle.police", "vehicle.sedan"]
@@ -75,6 +80,10 @@ static func build(parent: Node3D, b: Array, key: int, lights: Array, opts := {})
 			return _arcade_wall(parent, b)
 		"stacks_wall":
 			return _stacks_wall(parent, b)
+		"wall":
+			return _interior_wall(parent, b)
+		"desk", "cabinet", "counter", "shelf":
+			return _furniture(parent, b, key, kind)
 	if AssetTable.BUILDING_KINDS.has(kind):
 		return _kit_building(parent, b, key, lights, opts)
 	return _facade(parent, b, key, lights)
@@ -834,4 +843,81 @@ static func _ferry_hut(parent: Node3D, b: Array) -> Node3D:
 	var board := sign_board(String(SignNames.FIXED["ferry_hut"]), col, w - 0.3)
 	board.position = Vector3(-0.1, height - 0.45, d * 0.5 + 0.02)
 	root.add_child(board)
+	return root
+
+
+# --- interiors (M1-9) ---------------------------------------------------------------
+
+## An interior wall: a plain slab with a dark skirting strip. An occluder; fades.
+static func _interior_wall(parent: Node3D, b: Array) -> StaticBody3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var body := _body(parent, b)
+	var wall := MaterialLibrary.unique("office_wall")
+	var trim := MaterialLibrary.unique("office_trim")
+	PrimitiveKit.box(Vector3.ZERO, Vector3(w, height, d), wall, body).name = "Wall"
+	PrimitiveKit.box(Vector3(0, -height * 0.5 + 0.08, 0), Vector3(w + 0.04, 0.16, d + 0.04), trim, body).name = "Skirting"
+	PrimitiveKit.box(Vector3(0, height * 0.5 - 0.04, 0), Vector3(w + 0.04, 0.08, d + 0.04), trim, body).name = "Cap"
+	body.set_meta("fade_materials", [wall, trim])
+	return body
+
+
+## Desks, cabinets, the counter and shelves: a box of the row's height with a
+## darker top edge, plus a few code-built details chosen by kind and hash(key)
+## (presentation only). Below OCCLUDER_MIN it is a plain node with no body.
+static func _furniture(parent: Node3D, b: Array, key: int, kind: String) -> Node3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var tall := height >= OCCLUDER_MIN
+	var root: Node3D
+	var base_y := 0.0
+	if tall:
+		root = _body(parent, b)
+		base_y = -height * 0.5
+	else:
+		root = _low_root(parent, b, kind.capitalize())
+	var main := MaterialLibrary.unique("office_metal" if kind in ["cabinet", "shelf"] else "office_wood")
+	var top := MaterialLibrary.unique("office_top" if kind != "shelf" else "office_trim")
+	var inset := 0.08
+	PrimitiveKit.box(Vector3(0, base_y + height * 0.5 - 0.03, 0), Vector3(w - inset, height - 0.06, d - inset), main, root).name = "Box"
+	PrimitiveKit.box(Vector3(0, base_y + height - 0.03, 0), Vector3(w - inset * 0.5, 0.06, d - inset * 0.5), top, root).name = "Top"
+	var fade: Array = [main, top]
+	match kind:
+		"desk":
+			# A monitor with a lit screen and a paper stack.
+			var screen := MaterialLibrary.emissive(Palette.CYAN.darkened(0.35), 1.4)
+			fade.append(screen)
+			var mx := -w * 0.2 if absi(hash(key)) % 2 == 0 else w * 0.2
+			PrimitiveKit.box(Vector3(mx, base_y + height + 0.22, -d * 0.15), Vector3(0.55, 0.36, 0.06), MaterialLibrary.shared("pole"), root).name = "Monitor"
+			PrimitiveKit.box(Vector3(mx, base_y + height + 0.22, -d * 0.15 + 0.035), Vector3(0.48, 0.29, 0.01), screen, root).name = "Screen"
+			PrimitiveKit.box(Vector3(-mx, base_y + height + 0.05, d * 0.1), Vector3(0.32, 0.1, 0.24), MaterialLibrary.shared("curb"), root).name = "Papers"
+		"counter":
+			# Greaves's desk: a raised front rail and a desk lamp.
+			var lamp := MaterialLibrary.emissive(Palette.WINDOW_WARM, 2.0)
+			fade.append(lamp)
+			PrimitiveKit.box(Vector3(0, base_y + height + 0.12, d * 0.4), Vector3(w - 0.1, 0.24, 0.08), top, root).name = "Rail"
+			PrimitiveKit.box(Vector3(w * 0.35, base_y + height + 0.3, -d * 0.1), Vector3(0.18, 0.1, 0.18), lamp, root).name = "Lamp"
+		"cabinet":
+			# Drawer lines on the camera-facing side.
+			var rows := maxi(2, int(height / 0.4))
+			for i in range(1, rows):
+				PrimitiveKit.box(Vector3(0, base_y + height * float(i) / rows, d * 0.5 - 0.02), Vector3(w - 0.3, 0.03, 0.02), top, root)
+		"shelf":
+			# Evidence boxes on three boards, colours by hash.
+			var cols := ["CONTAINER_OCHRE", "CURB", "CONTAINER_SLATE"]
+			for level in 3:
+				var y := base_y + 0.35 + level * 0.65
+				PrimitiveKit.box(Vector3(0, y - 0.18, 0), Vector3(w - 0.05, 0.04, d - 0.05), top, root)
+				var n := int(d / 0.7)
+				for i in n:
+					var h := absi(hash("%d:%d:%d" % [key, level, i]))
+					if h % 4 == 0:
+						continue
+					var box_mat := MaterialLibrary.solid(Palette.get_color(cols[h % cols.size()]), 0.8)
+					fade.append(box_mat)
+					PrimitiveKit.box(Vector3(0, y, -d * 0.5 + 0.35 + i * 0.7), Vector3(w * 0.7, 0.3, 0.5), box_mat, root)
+	if tall:
+		root.set_meta("fade_materials", fade)
 	return root

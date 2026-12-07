@@ -12,6 +12,7 @@ var _objective: Label
 var _toast: Label
 var _center: Label
 var _hint: Label
+var _prompt: Label
 var _vignette: ColorRect
 var _toast_time := 0.0
 var _hurt_time := 0.0
@@ -26,6 +27,9 @@ const TOAST_W := 560.0
 ## Stamina bar (M1-14): yellow while Clay sprints, dim cyan while sprint is locked.
 const STAMINA_SPRINT := Palette.YELLOW
 const STAMINA_SPENT_ALPHA := 0.45
+## Door prompt (M1-9): one line centred above the hint bar.
+const PROMPT_SIZE := 18
+const PROMPT_BOTTOM := 64.0  # px from the bottom edge to the prompt's top
 
 var _pad := false
 
@@ -44,11 +48,19 @@ static func stamina_color(p: Dictionary) -> Color:
 	return Palette.CYAN
 
 
+## The prompt line for what Interact would do: "E: enter the precinct" /
+## "B: leave". "" hides it.
+static func prompt_text(action: String, pad: bool) -> String:
+	if action == "":
+		return ""
+	return "%s: %s" % ["B" if pad else "E", action]
+
+
 ## Control hints for the bottom line: controller names when a pad is connected.
 static func hint_text(pad: bool) -> String:
 	if pad:
-		return "Move L-stick / D-pad   Sprint LT   Attack X / RT   Dash A   Swap Y   Zoom LB / RB   Pause Start   Save Back"
-	return "Move WASD   Sprint Ctrl   Attack J / click   Dash Space   Swap Q   Zoom wheel   Save F5   Load F9   Pause Esc"
+		return "Move L-stick / D-pad   Sprint LT   Attack X / RT   Dash A   Swap Y   Interact B   Zoom LB / RB   Pause Start   Save Back"
+	return "Move WASD   Sprint Ctrl   Attack J / click   Dash Space   Swap Q   Interact E   Zoom wheel   Save F5   Load F9   Pause Esc"
 
 
 func setup(orchestrator) -> void:
@@ -79,6 +91,11 @@ func setup(orchestrator) -> void:
 	_pad = not Input.get_connected_joypads().is_empty()
 	_hint.text = hint_text(_pad)
 	Input.joy_connection_changed.connect(_on_joy_changed)
+	_prompt = _label(root, Vector2.ZERO, PROMPT_SIZE, Palette.YELLOW)
+	_prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_prompt.offset_top = -PROMPT_BOTTOM
+	_prompt.offset_bottom = -PROMPT_BOTTOM + PROMPT_SIZE + 8
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center = _label(root, Vector2.ZERO, 28, Color("#ffffff"))
 	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -93,6 +110,16 @@ func _on_joy_changed(_device: int, _connected: bool) -> void:
 func toast(text: String) -> void:
 	_toast.text = text
 	_toast_time = 4.0
+
+
+## action: what Interact does here ("enter the precinct", "leave") or "".
+func set_prompt(action: String) -> void:
+	if _prompt != null:
+		_prompt.text = prompt_text(action, _pad)
+
+
+func prompt_shown() -> String:
+	return _prompt.text if _prompt != null else ""
 
 
 func hurt() -> void:

@@ -35,6 +35,8 @@ REQUIRED = [
     "engine/zone_dressing.gd", "engine/zones/sign_names.gd",
     "engine/actor_view.gd", "assets/characters/character_kit.gd",
     "engine/facade_kit.gd", "docs/FACADES.md",
+    "engine/interior.gd", "engine/world_spaces.gd", "engine/interior_view.gd",
+    "engine/zones/interior_clay_office.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -312,7 +314,8 @@ if region_path.exists() and cast_path.exists():
     if sorted(doors) != sorted(cast_interiors):
         errors.append(f"downtown_region.gd doors {doors} do not match cast.json interiors {cast_interiors}")
     bible_text = bible_path.read_text(encoding="utf-8") if bible_path.exists() else ""
-    for zf in sorted((ROOT / "engine/zones").glob("zone_*.gd")):
+    layout_files = sorted((ROOT / "engine/zones").glob("zone_*.gd")) + sorted((ROOT / "engine/zones").glob("interior_*.gd"))
+    for zf in layout_files:
         for mark in re.findall(r'^\t\t"(\w+)": \{"name": "', zf.read_text(encoding="utf-8"), re.M):
             if f"`{mark}`" not in bible_text:
                 errors.append(f"{zf.name}: landmark {mark} is not in docs/story/BIBLE.md (names go into the bible first)")

@@ -19,6 +19,8 @@ extends Node3D
 ##                        | fx (slice street: a katana hit mid-swing, sparks and trail in flight)
 ##                        | sprint | sprint:spent (slice street: Clay mid-sprint, or run dry)
 ##                        | pickups (slice street: Clay hurt beside a small, a large and a far health cell)
+##                        | in:<interior id>[:<landmark>] (region: Clay inside that interior at its
+##                        spawn, or at one of its landmarks, M1-9)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
@@ -43,7 +45,9 @@ const DT := 1.0 / 60.0
 var district: Dictionary = DistrictData.DOWNTOWN
 var grid := WorldGrid.new()
 var region: Region  # null on the slice street (generation 1)
-var zone_id := ""  # the zone Clay stands in; "" on the slice street
+var zone_id := ""  # the zone Clay stands in (the interior id while inside); "" on the slice street
+var spaces: WorldSpaces  # region only (M1-9): street and interiors; null on the slice
+var _space_seen := ""  # spaces.current as main last handled it
 var combat := CombatSystem.new()
 var view: WorldView3D
 var rig: CameraRig
@@ -117,6 +121,11 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	if region != null and _args.has("beat"):
 		region.apply_beat(int(_args["beat"]))
 	zone_id = region.zone_at(district["player_spawn"]) if region != null else ""
+	spaces = null
+	_space_seen = ""
+	if region != null:
+		spaces = WorldSpaces.new()
+		spaces.setup(region, DowntownRegion.interiors())
 	Story.generate(seed, district, version)
 	if region != null:
 		City.setup(seed, region.zone_ids())
@@ -135,7 +144,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 		view.queue_free()
 	view = WorldView3D.new()
 	add_child(view)
-	view.build(district, combat, Story, rig, region)
+	view.build(district, combat, Story, rig, region, spaces)
 	rig.target = view.player_view
 	rig.snap_to_target()
 	_apply_quality()
@@ -154,7 +163,7 @@ func save_game() -> void:
 	var payload: Dictionary
 	if region != null:
 		payload = SaveStore.pack_region(seed_text, Story.generation_version, "new", playtime_ticks,
-			region.zone_of(combat.player["pos"]), combat.to_save()["player"], combat.zones_to_save(),
+			zone_id, _player_save(), combat.zones_to_save(),
 			Story.to_save(), City.to_save(), _last_save)
 	else:
 		payload = SaveStore.pack(seed_text, Story.generation_version, "new", playtime_ticks,
@@ -181,6 +190,8 @@ func load_game() -> void:
 	if region != null:
 		# Same helper as the bot's death retry, so the two cannot drift.
 		BotRunner.apply_checkpoint(combat, {"player": data.get("player", {}), "zones": SaveStore.region_zones(data)})
+		BotRunner.apply_spaces(spaces, combat, data.get("player", {}))
+		_space_changed(false)
 	else:
 		combat.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
 	Story.apply_save(data.get("story", {}))
@@ -203,6 +214,7 @@ func _physics_process(_delta: float) -> void:
 		playtime_ticks += 1
 		var r := _bot.tick()
 		City.advance(DT)
+		_space_changed(true)
 		if r != "":
 			var res := _bot.result()
 			print(_bot_line(res))
@@ -213,21 +225,54 @@ func _physics_process(_delta: float) -> void:
 		return
 	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	playtime_ticks += 1
-	combat.step({
+	var input := {
 		"move": Iso.screen_to_tile_dir(stick, rig.yaw_deg),
 		"attack": Input.is_action_just_pressed("attack"),
 		"dash": Input.is_action_just_pressed("dash"),
 		"swap": Input.is_action_just_pressed("swap_weapon"),
 		"sprint": Input.is_action_pressed("sprint"),  # held, not just-pressed (M1-14)
-	})
+		"interact": Input.is_action_just_pressed("interact"),  # doors (M1-9)
+	}
+	combat.step(input)
+	if spaces != null:
+		spaces.step(combat, input)  # the only door logic; the bot runner calls the same
+		_space_changed(true)
 	City.advance(DT)
 	_check_evidence()
 	_enter_zone(true)
 
 
+## Region only (M1-9): after Clay went through a door (or a load or fixture put
+## him somewhere else), the grid main hands out follows the space, zone_id is
+## the interior id while inside, and the camera snaps.
+func _space_changed(announce: bool) -> void:
+	if spaces == null or spaces.current == _space_seen:
+		return
+	_space_seen = spaces.current
+	grid = spaces.grid()
+	if spaces.current != "":
+		zone_id = spaces.current
+		if announce:
+			hud.toast(spaces.interior(spaces.current).display_name().capitalize())
+	else:
+		zone_id = region.zone_of(combat.player["pos"])
+		if announce:
+			hud.toast(region.zone_name(zone_id))
+	view.sync(0.0)
+	rig.snap_to_target()
+
+
+## The player part of a save: combat's, plus where Clay is (M1-9).
+func _player_save() -> Dictionary:
+	var out: Dictionary = combat.to_save()["player"]
+	if spaces != null:
+		out.merge(spaces.to_save(), true)
+	return out
+
+
 ## Region only: notices Clay crossing into another zone and names it.
 func _enter_zone(announce: bool) -> void:
-	if region == null:
+	if region == null or (spaces != null and spaces.current != ""):
 		return
 	var id := region.zone_of(combat.player["pos"])
 	if id == "" or id == zone_id:
@@ -271,7 +316,7 @@ func _start_bot() -> void:
 	else:
 		source = BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"]))
 	_bot = BotRunner.new()
-	_bot.attach(seed_text, district, grid, combat, Story, source, opts)
+	_bot.attach(seed_text, district, grid, combat, Story, source, opts, spaces)
 	hud.toast("Bot at the wheel." if replay.is_empty() else "Replaying a recorded run.")
 
 
@@ -306,6 +351,9 @@ func _process(delta: float) -> void:
 		return
 	if view:
 		view.sync(delta)
+	# Door prompt (M1-9): a read-only query, set per rendered frame so frozen
+	# screenshot runs show it too.
+	hud.set_prompt(spaces.prompt(combat.player["pos"]) if spaces != null and not downed and _bot == null else "")
 	if _shot_frames > 0:
 		_shot_frames -= 1
 		if _shot_frames == 0:
@@ -503,6 +551,22 @@ func _apply_fixture(name: String) -> void:
 		rig.zoom = view.showcase_zoom
 		rig.camera.size = rig.zoom
 		rig.target = cast
+		view.sync(0.0)
+		rig.snap_to_target()
+		return
+	if name.begins_with("in:"):
+		# Region fixture (M1-9): Clay inside an interior, at its spawn.
+		var room_id := name.trim_prefix("in:").get_slice(":", 0)
+		var spot := name.trim_prefix("in:").get_slice(":", 1) if name.count(":") > 1 else ""
+		if spaces == null or spaces.interior(room_id) == null:
+			push_warning("Wraith Gate: --fixture=%s needs --gen=2 and a known interior." % name)
+			return
+		spaces.enter(combat, room_id)
+		var room: Interior = spaces.interior(room_id)
+		var mark := room.landmark(spot)
+		combat.player["pos"] = Iso.cell_center(mark["cell"] if not mark.is_empty() else room.spawn())
+		combat.player["facing"] = Vector2(0, 1)
+		_space_changed(false)
 		view.sync(0.0)
 		rig.snap_to_target()
 		return

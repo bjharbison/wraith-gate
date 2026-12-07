@@ -81,6 +81,11 @@ func _init() -> void:
 		"test_pickup_rules", "test_pickups_roundtrip_slice", "test_pickups_roundtrip_region",
 		"test_pickup_load_is_defensive", "test_bot_takes_a_cell_when_hurt", "test_bot_death_keeps_collected_pickup",
 		"test_pickup_primitives", "test_view_streams_pickups", "test_view_plays_pickup_fx",
+		"test_interior_layout_valid", "test_spaces_enter_and_leave", "test_spaces_need_reach_and_idle",
+		"test_door_beat_gating", "test_enter_space_resets_combat_state", "test_interior_save_roundtrip",
+		"test_save_inside_unknown_interior", "test_replay_codec_interact_bit", "test_bot_replay_through_door",
+		"test_interact_on_controller", "test_interior_view_builds", "test_prompt_text",
+		"test_pickups_wait_outside",
 	]
 	for t in tests:
 		_current = t
@@ -498,7 +503,7 @@ func test_hud_hints_fit_1280x800() -> void:
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.HINT_SIZE).x
 		check(w <= room, "hint fits 1280 wide (pad=%s, %d px of %d)" % [pad, w, room])
 	var pad_hint := Hud.hint_text(true)
-	for word in ["X", "A", "Y", "Start", "Back"]:
+	for word in ["X", "A", "Y", "B", "Start", "Back"]:
 		check(pad_hint.contains(word), "pad hint names %s" % word)
 	var bottom := Hud.TOAST_TOP + 4 * font.get_height(Hud.TOAST_SIZE)
 	check(bottom < 800.0 - 40.0, "four toast lines clear the hint line at 800 tall")
@@ -4681,3 +4686,374 @@ func test_view_plays_pickup_fx() -> void:
 	check(c.pickups.is_empty(), "the cell was taken")
 	check(view.fx.plays("pickup_heal") == n + 1, "collecting plays pickup_heal once")
 	_free_view(w)
+
+
+# --- interiors (M1-9) ----------------------------------------------------------------
+
+const PRECINCT_DOOR := Vector2i(22, 80)
+
+
+## A region world with its WorldSpaces (the precinct registered).
+func _spaces_world(beat: int = Region.OPEN_ALL) -> Dictionary:
+	var w := make_region_world(SEED, beat)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	w["spaces"] = sp
+	return w
+
+
+func test_interior_layout_valid() -> void:
+	var rooms := DowntownRegion.interiors()
+	check(not rooms.is_empty(), "the region has interiors")
+	var door_ids: Array = []
+	for d in DowntownRegion.REGION["doors"]:
+		door_ids.append(d["id"])
+	var cast = JSON.parse_string(FileAccess.get_file_as_string("res://story/data/cast.json"))
+	for id in rooms.keys():
+		var L: Dictionary = rooms[id]
+		check(L["id"] == id, "%s: id matches its key" % id)
+		check(door_ids.has(id), "%s has a street door" % id)
+		check(cast["interiors"].has(id), "%s is in cast.json interiors" % id)
+		var size: Vector2i = L["size"]
+		var cells := {}
+		var overlap := false
+		for b in L["buildings"]:
+			var r := Rect2i(int(b[0]), int(b[1]), int(b[2]), int(b[3]))
+			check(Rect2i(Vector2i.ZERO, size).encloses(r), "%s: row %s inside the room" % [id, b])
+			for x in range(r.position.x, r.end.x):
+				for y in range(r.position.y, r.end.y):
+					if cells.has(Vector2i(x, y)):
+						overlap = true
+					cells[Vector2i(x, y)] = true
+		check(not overlap, "%s: no rows overlap" % id)
+		var room := Interior.new()
+		room.build(L)
+		var g := room.grid
+		check(g.is_walkable(room.spawn()), "%s: spawn walkable" % id)
+		for e in room.exits():
+			check(g.is_walkable(e), "%s: exit %s walkable" % [id, e])
+		var reach := _flood(g, room.exits()[0])
+		check(reach.size() == g.walkable_cells().size(), "%s: one walkable piece (%d of %d)" % [id, reach.size(), g.walkable_cells().size()])
+		for name in L["landmarks"].keys():
+			var cell: Vector2i = L["landmarks"][name]["cell"]
+			check(reach.has(cell), "%s: landmark %s reachable from the exit" % [id, name])
+		for c in L.get("evidence_sites", []) + L.get("street_lights", []):
+			check(g.is_walkable(c), "%s: site %s walkable" % [id, c])
+	var office: Dictionary = rooms["clay_office"]
+	var g2 := WorldGrid.new()
+	g2.build(office)
+	check(g2.walkable_cells().size() == 334, "the precinct has 334 walkable tiles (%d)" % g2.walkable_cells().size())
+
+
+func test_spaces_enter_and_leave() -> void:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	c.player["pos"] = Iso.cell_center(PRECINCT_DOOR)
+	check(sp.step(c, {}) == "-", "no interact: no change")
+	check(sp.step(c, {"interact": true}) == "clay_office", "interact at the precinct door enters it")
+	var room: Interior = sp.interior("clay_office")
+	check(c.grid == room.grid and sp.grid() == room.grid, "the combat grid is the interior's")
+	check(c.space == "clay_office", "combat simulates the interior")
+	check(c.player["pos"] == Iso.cell_center(room.exits()[0]) + Vector2(0, -1), "Clay one tile inside the first exit")
+	check(c.player["facing"] == Vector2(0, -1), "facing north")
+	var path := sp.grid().find_path(c.player["pos"], Iso.cell_center(room.landmark("clay_desk")["cell"]))
+	check(not path.is_empty(), "a path to Clay's desk")
+	check(sp.step(c, {"interact": true}) == "", "interact by the exit leaves")
+	check(c.player["pos"] == Vector2(22.5, 80.5), "Clay back at the precinct door")
+	check(c.grid == w["region"].grid and c.space == "" and sp.current == "", "back on the region grid")
+	w["story"].free()
+
+
+func test_spaces_need_reach_and_idle() -> void:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	c.player["pos"] = Iso.cell_center(PRECINCT_DOOR) + Vector2(0, 3)
+	check(sp.step(c, {"interact": true}) == "-", "3 tiles from the door: nothing")
+	c.player["pos"] = Iso.cell_center(PRECINCT_DOOR)
+	c.player["dash_frames"] = 3
+	check(sp.step(c, {"interact": true}) == "-", "mid-dash: nothing")
+	c.player["dash_frames"] = 0
+	c.player["action"] = {"verb": "katana", "frame": 2, "dir": Vector2(0, 1), "hit_ids": []}
+	check(sp.step(c, {"interact": true}) == "-", "mid-attack: nothing")
+	c.player["action"] = {}
+	check(sp.step(c, {"interact": true}) == "clay_office", "idle at the door: in")
+	c.player["pos"] = Iso.cell_center(sp.interior("clay_office").spawn())
+	check(sp.step(c, {"interact": true}) == "-", "inside, far from an exit: nothing")
+	w["story"].free()
+
+
+func test_door_beat_gating() -> void:
+	var r := Region.downtown(1)
+	var sp := WorldSpaces.new()
+	sp.setup(r, DowntownRegion.interiors())
+	check(sp.is_door_open(r.door("clay_office")), "the precinct is open at beat 1")
+	for b in [1, 6, 15, Region.OPEN_ALL]:
+		r.apply_beat(b)
+		check(not sp.is_door_open(r.door("paper_lantern")), "no Lantern interior yet: shut at beat %d" % b)
+	check(sp.door_in_reach(Iso.cell_center(r.door("paper_lantern")["cell"])).is_empty(), "a shut door is not in reach")
+	var stub := {"id": "paper_lantern", "name": "the Paper Lantern", "size": Vector2i(6, 6), "spawn": Vector2i(2, 2),
+		"exits": [Vector2i(2, 5)], "buildings": [], "water": [], "landmarks": {}}
+	var rooms := DowntownRegion.interiors()
+	rooms["paper_lantern"] = stub
+	sp.setup(r, rooms)
+	r.apply_beat(5)
+	check(not sp.is_door_open(r.door("paper_lantern")), "with a stub: shut at beat 5")
+	r.apply_beat(6)
+	check(sp.is_door_open(r.door("paper_lantern")), "with a stub: open at beat 6")
+
+
+func test_enter_space_resets_combat_state() -> void:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	c.player["pos"] = Iso.cell_center(PRECINCT_DOOR)
+	var brute = null
+	for e in c.enemies:
+		if e["role"] == "bruiser" and brute == null:
+			brute = e
+	var near: Vector2 = c.player["pos"] + Vector2(3, 0)
+	brute["pos"] = near if c.grid.is_walkable_point(near, CombatData.ENEMY_RADIUS) else c.player["pos"] + Vector2(-3, 0)
+	brute["aggro"] = true
+	brute["has_token"] = true
+	brute["state"] = "windup"
+	c._spawn_projectile("enemy", c.player["pos"] + Vector2(2, 0), Vector2(-1, 0), 8.0, 10.0, 60, 0.25)
+	check(c.projectiles.size() == 1, "a shot in flight")
+	sp.enter(c, "clay_office")
+	check(c.projectiles.is_empty(), "entering clears projectiles")
+	check(brute["state"] == "idle" and not brute["aggro"] and not brute["has_token"], "the Bruiser drops the chase and its token")
+	check(brute["pos"] == brute["home"], "and is back home")
+	var hp: float = c.player["hp"]
+	var at: Vector2 = brute["pos"]
+	for i in 300:
+		c.step({})
+		sp.step(c, {})
+	check(c.player["hp"] == hp, "300 ticks inside: no damage")
+	check(brute["pos"] == at, "the Bruiser has not moved")
+	check(c.nearest_visible_enemy(1000.0) == null, "no street enemy is a target inside")
+	w["story"].free()
+
+
+func _save_payload(w: Dictionary, zone: String) -> Dictionary:
+	var c: CombatSystem = w["combat"]
+	var player: Dictionary = c.to_save()["player"]
+	player.merge(w["spaces"].to_save(), true)
+	var payload := SaveStore.pack_region(SEED, 2, "new", 10, zone, player, c.zones_to_save(), w["story"].to_save(), {})
+	return JSON.parse_string(JSON.stringify(payload))
+
+
+func _load_payload(parsed: Dictionary) -> Dictionary:
+	var w := _spaces_world()
+	BotRunner.apply_checkpoint(w["combat"], {"player": parsed["player"], "zones": SaveStore.region_zones(parsed)})
+	BotRunner.apply_spaces(w["spaces"], w["combat"], parsed["player"])
+	return w
+
+
+func test_interior_save_roundtrip() -> void:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	c.player["pos"] = Iso.cell_center(PRECINCT_DOOR)
+	sp.step(c, {"interact": true})
+	var at: Vector2 = Iso.cell_center(sp.interior("clay_office").landmark("varga_desk")["cell"])
+	c.player["pos"] = at
+	var parsed := _save_payload(w, sp.current)
+	check(parsed["player"]["zone"] == "clay_office", "player.zone is the interior id")
+	check(parsed["player"]["space"] == "clay_office", "player.space saved")
+	check(parsed["zones"].has("clay_office"), "the interior has its own zone entry")
+	var w2 := _load_payload(parsed)
+	var c2: CombatSystem = w2["combat"]
+	var sp2: WorldSpaces = w2["spaces"]
+	check(sp2.current == "clay_office" and c2.space == "clay_office", "loads inside")
+	check(c2.player["pos"] == at, "at the same spot (%s)" % c2.player["pos"])
+	check(c2.grid == sp2.interior("clay_office").grid, "on the interior grid")
+	sp2.leave(c2)
+	check(c2.player["pos"] == Vector2(22.5, 80.5), "leaving after a load: at the precinct door")
+	# A street save still loads on the street.
+	var w3 := _spaces_world()
+	w3["combat"].player["pos"] = Vector2(30.5, 82.5)
+	var p3 := _save_payload(w3, "precinct_row")
+	var w4 := _load_payload(p3)
+	check(w4["spaces"].current == "" and w4["combat"].player["pos"] == Vector2(30.5, 82.5), "a street save stays on the street")
+	for x in [w, w2, w3, w4]:
+		x["story"].free()
+
+
+func test_save_inside_unknown_interior() -> void:
+	var w := _spaces_world()
+	var parsed := _save_payload(w, "precinct_row")
+	parsed["player"]["space"] = "nowhere"
+	parsed["player"]["entered_from"] = [22, 80]
+	parsed["player"]["pos"] = [3.5, 3.5]
+	var w2 := _load_payload(parsed)
+	check(w2["spaces"].current == "" and w2["combat"].space == "", "an unknown interior loads on the street")
+	check(w2["combat"].player["pos"] == Vector2(22.5, 80.5), "at entered_from")
+	parsed["player"]["entered_from"] = [0, 0]
+	var w3 := _load_payload(parsed)
+	check(w3["combat"].player["pos"] == Iso.cell_center(w3["region"].player_spawn()), "a bad entered_from falls back to the spawn")
+	for x in [w, w2, w3]:
+		x["story"].free()
+
+
+func test_replay_codec_interact_bit() -> void:
+	var q := ReplayCodec.quantize({"interact": true, "move": Vector2(0, -1)})
+	check(q["interact"] == true, "quantize keeps interact")
+	check(ReplayCodec.pack(q)[2] == 8, "interact is bit 8")
+	check(ReplayCodec.unpack(ReplayCodec.pack(q)) == q, "pack/unpack keeps interact")
+	check(ReplayCodec.quantize({})["interact"] == false, "a missing key is false")
+	check(ReplayCodec.REPLAY_VERSION == 2, "replay version 2")
+	var path := "user://test_replay_v1.json"
+	var rep := {"replay_version": 1, "seed": "X", "generation_version": 1, "ticks": 2, "deaths": 0,
+		"result": "done", "state_hash": 5, "inputs": [[2, 0, 0, 1]]}
+	ReplayCodec.save(path, rep)
+	var back := ReplayCodec.load(path)
+	check(back == rep, "a version 1 replay still loads")
+	check(ReplayCodec.decode(back["inputs"])[0]["interact"] == false, "and its inputs never interact")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## Spawn to the precinct door, in, 60 ticks inside, out, a few steps.
+func _door_inputs() -> Array:
+	var out: Array = []
+	for i in 18:
+		out.append({"move": Vector2(0, -1)})
+	out.append({"interact": true})
+	for i in 60:
+		out.append({})
+	out.append({"interact": true})
+	for i in 10:
+		out.append({"move": Vector2(0, 1)})
+	return out
+
+
+func _run_door_replay() -> Dictionary:
+	var w := _spaces_world()
+	var runner := BotRunner.new()
+	runner.attach(SEED, w["district"], w["grid"], w["combat"], w["story"],
+		BotRunner.ReplaySource.new(_door_inputs()), {"replay": {"state_hash": -1}}, w["spaces"])
+	var seen := {}
+	while runner.tick() == "":
+		seen[w["spaces"].current] = true
+	var out := {"hash": runner.state_hash(), "seen": seen, "pos": w["combat"].player["pos"], "inputs": runner._inputs}
+	w["story"].free()
+	return out
+
+
+func test_bot_replay_through_door() -> void:
+	var a := _run_door_replay()
+	var b := _run_door_replay()
+	check(a["seen"].has("clay_office"), "the run passes through the precinct")
+	check(a["hash"] == b["hash"], "same inputs, same state hash")
+	check(a["pos"].distance_to(Vector2(22.5, 80.5)) < 1.5, "and ends back on the street by the door (%s)" % a["pos"])
+	var rec: Array = ReplayCodec.decode(ReplayCodec.encode(a["inputs"]))
+	check(rec == a["inputs"], "the recording keeps the interact presses")
+
+
+func test_interact_on_controller() -> void:
+	InputSetup.register()
+	check("interact" in InputSetup.ACTIONS, "interact is a listed action")
+	check(_has_pad_button("interact", JOY_BUTTON_B), "interact is on B")
+	var has_e := false
+	for ev in InputMap.action_get_events("interact"):
+		if ev is InputEventKey and ev.physical_keycode == KEY_E:
+			has_e = true
+	check(has_e, "interact is on E")
+	for other in InputSetup.ACTIONS:
+		if other != "interact":
+			check(not _has_pad_button(other, JOY_BUTTON_B), "B is not also %s" % other)
+
+
+func test_interior_view_builds() -> void:
+	var room := Interior.new()
+	room.build(InteriorClayOffice.LAYOUT)
+	var iv := InteriorView.new()
+	iv.setup(room)
+	check(iv.rows == InteriorClayOffice.LAYOUT["buildings"].size(), "one node per layout row")
+	check(iv.budget_lights.size() == InteriorClayOffice.LAYOUT["street_lights"].size(), "every ceiling lamp is in the budget")
+	var walls := 0
+	for n in iv.get_children():
+		if n is StaticBody3D and n.collision_layer == CameraRig.OCCLUDER_LAYER and n.has_meta("fade_materials"):
+			walls += 1
+	check(walls >= 7, "walls (and tall shelves) are occluders that fade (%d)" % walls)
+	check(iv.find_child("Window", true, false) != null, "the office window is in the north wall")
+	iv.apply_quality({"max_dynamic_lights": 2})
+	check(iv.budget_lights[1].visible and not iv.budget_lights[2].visible, "the light budget hides from the end")
+	iv.free()
+	# WorldView3D follows the space.
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(w["district"], c, w["story"], rig, w["region"], sp)
+	var before := JSON.stringify(c.to_save())
+	view.sync(0.016)
+	check(view.region_view.visible and view.interior_views.is_empty(), "on the street: region shown, no room built")
+	c.player["pos"] = Iso.cell_center(PRECINCT_DOOR)
+	sp.enter(c, "clay_office")
+	view.sync(0.016)
+	var room_view: InteriorView = view.interior_view("clay_office")
+	check(room_view != null and room_view.visible, "inside: the room is shown")
+	check(not view.region_view.visible and view.region_view.process_mode == Node.PROCESS_MODE_DISABLED, "inside: the region is hidden and out of physics")
+	check(not view.weather.visible, "no rain indoors")
+	var shown := 0
+	for id in view.enemy_views.keys():
+		if view.enemy_views[id].visible:
+			shown += 1
+	check(shown == 0, "no street enemy is drawn inside")
+	for id in view.evidence_views.keys():
+		check(not view.evidence_views[id].visible, "street evidence hidden inside")
+	sp.leave(c)
+	view.sync(0.016)
+	check(view.region_view.visible and not room_view.visible, "outside again: the reverse")
+	check(view.weather.visible, "rain again")
+	check(view.interior_view("clay_office") == room_view, "the room is kept, not rebuilt")
+	sp.leave(c)
+	var after_c := c.to_save()
+	check(after_c["player"]["pos"] == [22.5, 80.5], "the view never moved Clay")
+	view.free()
+	rig.free()
+	w["story"].free()
+	check(before != "", "simulation snapshot taken")
+
+
+func test_prompt_text() -> void:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	check(sp.prompt(Iso.cell_center(PRECINCT_DOOR)) == "enter the precinct", "at the door")
+	check(sp.prompt(Iso.cell_center(PRECINCT_DOOR) + Vector2(0, 4)) == "", "away from it")
+	check(sp.prompt(Iso.cell_center(w["region"].door("paper_lantern")["cell"])) == "", "a shut door has no prompt")
+	sp.enter(c, "clay_office")
+	check(sp.prompt(c.player["pos"]) == "leave", "by the exit")
+	check(sp.prompt(Iso.cell_center(sp.interior("clay_office").spawn())) == "", "elsewhere inside")
+	check(Hud.prompt_text("enter the precinct", false) == "E: enter the precinct", "keyboard wording")
+	check(Hud.prompt_text("leave", true) == "B: leave", "pad wording")
+	check(Hud.prompt_text("", true) == "", "no action, no prompt")
+	w["story"].free()
+
+
+## M1-15 test 17: cells lie on the street and wait there while Clay is inside.
+func test_pickups_wait_outside() -> void:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	c.player["pos"] = Iso.cell_center(PRECINCT_DOOR)
+	sp.enter(c, "clay_office")
+	c.drop_pickup("t/door", "health_small", Iso.cell_center(PRECINCT_DOOR))
+	var room: Interior = sp.interior("clay_office")
+	# A street cell whose coordinates coincide with a spot inside the room.
+	c.drop_pickup("t/overlap", "health_small", Iso.cell_center(room.spawn()))
+	c.player["hp"] = 20.0
+	for cell in [Vector2i(22, 13), room.spawn(), Vector2i(11, 14)]:
+		c.player["pos"] = Iso.cell_center(cell)
+		for i in 20:
+			c.step({})
+	check(c.pickup_by_id("t/door") != null and c.pickup_by_id("t/overlap") != null, "60 ticks inside, even on the street cell's coordinates: not collected")
+	check(c.player["hp"] == 20.0, "and no heal")
+	c.player["pos"] = Iso.cell_center(room.exits()[0])
+	sp.leave(c)
+	c.step({})
+	check(c.pickup_by_id("t/door") == null and c.player["hp"] > 20.0, "leave: collected")
+	w["story"].free()

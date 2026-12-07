@@ -6,7 +6,8 @@ extends RefCounted
 ## stepped with quantize(input), when recording and when playing back, which
 ## is what makes playback exact.
 
-const REPLAY_VERSION := 1
+const REPLAY_VERSION := 2  # 2 (M1-9): bit 8 is interact. Version 1 files load (their bits never set 8).
+const REPLAY_VERSIONS_READ := [1, 2]
 const MOVE_STEPS := 127  # move components are stored as ints in [-127, 127]
 
 
@@ -32,6 +33,8 @@ static func pack(input: Dictionary) -> Array:
 		bits |= 2
 	if bool(input.get("swap", false)):
 		bits |= 4
+	if bool(input.get("interact", false)):
+		bits |= 8
 	if bool(input.get("sprint", false)):
 		bits |= 64
 	return [_q(m.x), _q(m.y), bits]
@@ -44,7 +47,7 @@ static func unpack(row: Array) -> Dictionary:
 	return {
 		"move": Vector2(float(mx) / MOVE_STEPS, float(my) / MOVE_STEPS),
 		"attack": bits & 1 != 0, "dash": bits & 2 != 0, "swap": bits & 4 != 0,
-		"sprint": bits & 64 != 0,
+		"interact": bits & 8 != 0, "sprint": bits & 64 != 0,
 	}
 
 
@@ -90,7 +93,7 @@ static func load(path: String) -> Dictionary:
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
-	if int(parsed.get("replay_version", 0)) != REPLAY_VERSION or typeof(parsed.get("inputs")) != TYPE_ARRAY:
+	if not REPLAY_VERSIONS_READ.has(int(parsed.get("replay_version", 0))) or typeof(parsed.get("inputs")) != TYPE_ARRAY:
 		return {}
 	return _ints(parsed)
 

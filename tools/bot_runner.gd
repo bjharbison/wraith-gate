@@ -37,6 +37,7 @@ var grid: WorldGrid
 var combat: CombatSystem
 var story: StoryDirector
 var source
+var spaces: WorldSpaces = null  # region only (M1-9): doors and interiors
 var clear_all := false
 var max_ticks := MAX_TICKS
 var record := true
@@ -75,13 +76,17 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	combat.set_tuning(String(tune.get("difficulty", CombatData.DIFFICULTY_DEFAULT)), int(tune.get("health_steps", 0)))
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
 	Region.spawn_world(world, combat, story.rng)
+	var spaces: WorldSpaces = null
+	if world.get("region") != null:
+		spaces = WorldSpaces.new()
+		spaces.setup(world["region"], DowntownRegion.interiors())
 	var src
 	if replay.is_empty():
 		src = BotPlayer.new(combat, grid, story, o)
 	else:
 		src = ReplaySource.new(ReplayCodec.decode(replay.get("inputs", [])))
 	var runner := BotRunner.new()
-	runner.attach(seed, district, grid, combat, story, src, o)
+	runner.attach(seed, district, grid, combat, story, src, o, spaces)
 	while runner.tick() == "":
 		pass
 	var r := runner.result()
@@ -91,8 +96,9 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 
 ## Drives a world that already exists (main.gd uses this for visible runs).
 func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat: CombatSystem,
-		p_story: StoryDirector, p_source, opts: Dictionary = {}) -> void:
+		p_story: StoryDirector, p_source, opts: Dictionary = {}, p_spaces: WorldSpaces = null) -> void:
 	seed_text = p_seed
+	spaces = p_spaces
 	district = p_district
 	grid = p_grid
 	combat = p_combat
@@ -113,8 +119,11 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 
 
 ## The single pickup rule: every uncollected evidence within EVIDENCE_RADIUS
-## of Clay's position is collected.
+## of Clay's position is collected. Evidence lies on the street, so nothing is
+## collected while Clay is inside (M1-9; M2-5 gives evidence a space).
 static func collect_nearby(p_combat: CombatSystem, p_story: StoryDirector) -> void:
+	if p_combat.space != "":
+		return
 	for e in p_story.evidence:
 		if e["collected"]:
 			continue
@@ -131,6 +140,8 @@ func tick() -> String:
 	if record:
 		_inputs.append(input)
 	combat.step(input)
+	if spaces != null:
+		spaces.step(combat, input)
 	ticks += 1
 	collect_nearby(combat, story)
 
@@ -213,8 +224,13 @@ static func drops_in_ledger(p_combat: CombatSystem) -> int:
 	return n
 
 
+## The space joins the hash only while Clay is inside (M1-9), so every run that
+## never takes a door keeps the hash it had before interiors existed.
 func state_hash() -> int:
-	return hash(JSON.stringify([combat.to_save(), story.to_save()]))
+	var parts: Array = [combat.to_save(), story.to_save()]
+	if spaces != null and spaces.current != "":
+		parts.append(spaces.current)
+	return hash(JSON.stringify(parts))
 
 
 func _finish(r: String) -> String:
@@ -225,6 +241,8 @@ func _finish(r: String) -> String:
 
 func _take_checkpoint() -> void:
 	_checkpoint = {"combat": combat.to_save(), "story": story.to_save()}
+	if spaces != null:
+		_checkpoint["combat"]["player"].merge(spaces.to_save(), true)
 	_cp_counts = [story.collected_count(), combat.defeated.size(), combat.pickups.size()]
 
 
@@ -237,6 +255,8 @@ func _restore() -> void:
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
 	Region.spawn_world({"district": district, "grid": grid, "region": region}, combat, story.rng)
 	apply_checkpoint(combat, _checkpoint["combat"])
+	if spaces != null:
+		apply_spaces(spaces, combat, _checkpoint["combat"].get("player", {}))
 	story.apply_save(_checkpoint["story"])
 	combat.player["hp"] = combat.player["max_hp"]
 	if source.has_method("reset"):
@@ -253,6 +273,19 @@ static func apply_checkpoint(p_combat: CombatSystem, checkpoint: Dictionary) -> 
 		p_combat.apply_zones(checkpoint.get("zones", {}))
 	else:
 		p_combat.apply_save(checkpoint)
+
+
+## After apply_checkpoint on a world set up on the street (M1-9): back into
+## the saved interior, then the saved position if it is walkable there. Same
+## helper for main.gd's load_game and the bot's death retry.
+static func apply_spaces(p_spaces: WorldSpaces, p_combat: CombatSystem, player: Dictionary) -> void:
+	p_spaces.apply_save(player, p_combat)
+	if p_spaces.current == "":
+		return
+	var pos := CombatSystem._vec(player.get("pos", null), p_combat.player["pos"])
+	if p_spaces.grid().is_walkable_point(pos):
+		p_combat.player["pos"] = pos
+	p_combat.player["facing"] = CombatSystem._vec(player.get("facing", null), p_combat.player["facing"])
 
 
 func _progress_now() -> Array:

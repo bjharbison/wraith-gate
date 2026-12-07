@@ -47,10 +47,22 @@ var _time := 0.0
 const PICKUP_HEIGHT := 0.55  # the cell's centre above the ground
 const PICKUP_SWAY := 0.5  # radians either side of facing the camera
 var _mood_zone := ""
+## Interiors (M1-9): the simulation's spaces (null on the slice). The view
+## follows spaces.current: inside, the region is hidden and taken out of the
+## physics space, and the matching InteriorView (built on first entry, kept)
+## is shown. Views of the other space are hidden, not freed.
+var spaces: WorldSpaces
+var interior_views := {}  # interior id -> InteriorView
+var _view_space := ""
+var _bounds: Node3D
+var _preset := {}
+const MOON_ENERGY := 0.45
+const MOON_INSIDE := 0.12
 
 func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirector, rig: CameraRig,
-		p_region: Region = null) -> void:
+		p_region: Region = null, p_spaces: WorldSpaces = null) -> void:
 	district = p_district
+	spaces = p_spaces
 	combat = p_combat
 	story = p_story
 	camera_rig = rig
@@ -102,7 +114,12 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 func sync(delta: float) -> void:
 	_time += delta
 	var p: Dictionary = combat.player
-	if region_view != null:
+	if spaces != null and spaces.current != _view_space:
+		_switch_space(spaces.current)
+	var inside := _view_space != ""
+	if inside:
+		_drift_mood(spaces.interior(_view_space).layout.get("mood", {}), "in:" + _view_space, delta)
+	elif region_view != null:
 		region_view.update(p["pos"])
 		_sync_mood(p["pos"], delta)
 	_place_actor(player_view, p["pos"], p["facing"])
@@ -116,7 +133,8 @@ func sync(delta: float) -> void:
 	_pose_body(player_view, p["facing"], p["flash"], 0.0, Vector3.ZERO)
 	_sync_trail(p)
 	_sync_dash(p)
-	weather.follow(Iso.to_world(p["pos"]))
+	if not inside:
+		weather.follow(Iso.to_world(p["pos"]))
 	if _hold_after > 0 and delta > 0.0:
 		_hold_after -= 1
 		if _hold_after == 0:
@@ -124,17 +142,19 @@ func sync(delta: float) -> void:
 			_held = true
 
 	var cam_basis := camera_rig.camera.global_transform.basis if camera_rig and camera_rig.camera else Basis()
-	if region != null:
+	if region != null and not inside:
 		_stream_enemy_views(p["pos"])
 	for e in combat.enemies:
 		var v: ActorView = enemy_views.get(e["id"])
 		if v != null:
-			_sync_enemy(v, e, cam_basis, delta)
+			v.visible = String(e.get("space", "")) == _view_space
+			if v.visible:
+				_sync_enemy(v, e, cam_basis, delta)
 
 	_sync_projectiles()
 	for ev in story.evidence:
 		var n: Node3D = evidence_views[ev["id"]]
-		n.visible = not ev["collected"]
+		n.visible = not ev["collected"] and not inside  # evidence lies on the street (M2-5 gives it a space)
 		var gem: Node3D = n.get_node("Gem")
 		gem.rotation.y = _time * 1.8
 		gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
@@ -158,8 +178,13 @@ func _sync_pickups(pos: Vector2, cam_basis: Basis = Basis()) -> void:
 			remove_child(old)
 			old.queue_free()
 	var face_yaw := atan2(cam_basis.z.x, cam_basis.z.z)
+	var inside := _view_space != ""  # every cell lies on the street (M1-15)
 	for pk in combat.pickups:
 		var id: String = pk["id"]
+		if inside:
+			if pickup_views.has(id):
+				pickup_views[id].visible = false
+			continue
 		if not pickup_views.has(id):
 			if region != null and pos.distance_to(pk["pos"]) > Region.LOAD_MARGIN:
 				continue
@@ -169,6 +194,7 @@ func _sync_pickups(pos: Vector2, cam_basis: Basis = Basis()) -> void:
 			add_child(root)
 			pickup_views[id] = root
 		var n: Node3D = pickup_views[id]
+		n.visible = true
 		n.position = Iso.to_world(pk["pos"])
 		var cell: Node3D = n.get_node_or_null("Cell")
 		if cell == null:
@@ -474,6 +500,9 @@ func _flash(v: Node3D, on: bool, dash: bool) -> void:
 ## renderer-level ones). Sign and street lights past max_dynamic_lights are
 ## hidden in build order; omni_shadows switches their shadows.
 func apply_quality(preset: Dictionary) -> void:
+	_preset = preset
+	for id in interior_views.keys():
+		interior_views[id].apply_quality(preset)
 	if region_view != null:
 		region_view.apply_quality(preset)
 	MaterialLibrary.set_backdrop_layers(int(preset.get("backdrop_layers", 2)))
@@ -505,14 +534,57 @@ func _sync_mood(pos: Vector2, delta: float) -> void:
 	var id := region.zone_of(pos)
 	if id == "":
 		return
-	var mood: Dictionary = region.zone(id).get("mood", {})
+	_drift_mood(region.zone(id).get("mood", {}), id, delta)
+
+
+## The one mood blend, for zones and interiors: snaps on the first call after
+## _mood_zone is cleared, then drifts.
+func _drift_mood(mood: Dictionary, key: String, delta: float) -> void:
 	if mood.is_empty():
 		return
 	var k := 1.0 if _mood_zone == "" else 1.0 - exp(-1.5 * delta)
-	_mood_zone = id
+	_mood_zone = key
 	env.ambient_light_color = env.ambient_light_color.lerp(Palette.get_color(String(mood["ambient"])), k)
 	env.fog_light_color = env.fog_light_color.lerp(Palette.get_color(String(mood["fog"])), k)
 	env.fog_density = lerpf(env.fog_density, float(mood["fog_density"]), k)
+
+
+# --- interiors (M1-9) ---------------------------------------------------------------
+
+## Follows spaces.current. Inside: the region is hidden and disabled (its
+## occluder bodies leave the physics space, so the camera ray only meets the
+## room), weather and the region bounds are hidden, the moon dims, the room is
+## shown. Outside: the reverse, and the zones around Clay load at once.
+func _switch_space(to: String) -> void:
+	_view_space = to
+	_mood_zone = ""
+	var inside := to != ""
+	if inside and not interior_views.has(to):
+		var iv := InteriorView.new()
+		add_child(iv)
+		iv.setup(spaces.interior(to))
+		if not _preset.is_empty():
+			iv.apply_quality(_preset)
+		interior_views[to] = iv
+	for id in interior_views.keys():
+		var iv: InteriorView = interior_views[id]
+		iv.visible = id == to
+		iv.process_mode = Node.PROCESS_MODE_INHERIT if id == to else Node.PROCESS_MODE_DISABLED
+	if region_view != null:
+		region_view.visible = not inside
+		region_view.process_mode = Node.PROCESS_MODE_DISABLED if inside else Node.PROCESS_MODE_INHERIT
+		if not inside:
+			region_view.load_now(combat.player["pos"])
+	if _bounds != null:
+		_bounds.visible = not inside
+	weather.visible = not inside
+	moon.light_energy = MOON_INSIDE if inside else MOON_ENERGY
+	for id in projectile_views.keys():
+		projectile_views[id].visible = not inside
+
+
+func interior_view(id: String) -> InteriorView:
+	return interior_views.get(id)
 
 
 # --- environment and city ---------------------------------------------------------
@@ -538,7 +610,7 @@ func _build_environment() -> void:
 	add_child(we)
 	moon = DirectionalLight3D.new()
 	moon.light_color = Palette.MOON
-	moon.light_energy = 0.45
+	moon.light_energy = MOON_ENERGY
 	moon.shadow_enabled = true
 	moon.rotation_degrees = Vector3(-58.0, -25.0, 0.0)
 	add_child(moon)
@@ -568,6 +640,9 @@ func _build_ground() -> void:
 
 
 func _build_bounds() -> void:
+	_bounds = Node3D.new()
+	_bounds.name = "Bounds"
+	add_child(_bounds)
 	var size: Vector2i = district["size"]
 	var mat := MaterialLibrary.solid(Palette.CURB, 0.7)
 	var edge := MaterialLibrary.solid(Palette.CYAN.darkened(0.55), 0.4)
@@ -579,8 +654,8 @@ func _build_bounds() -> void:
 		[Vector3(-0.15, 0.25, h * 0.5), Vector3(0.3, 0.5, h)],
 		[Vector3(w + 0.15, 0.25, h * 0.5), Vector3(0.3, 0.5, h)],
 	]:
-		PrimitiveKit.box(spec[0], spec[1], mat, self)
-		PrimitiveKit.box(spec[0] + Vector3(0, 0.27, 0), Vector3(spec[1].x, 0.04, spec[1].z), edge, self)
+		PrimitiveKit.box(spec[0], spec[1], mat, _bounds)
+		PrimitiveKit.box(spec[0] + Vector3(0, 0.27, 0), Vector3(spec[1].x, 0.04, spec[1].z), edge, _bounds)
 
 
 func _build_street_light(cell: Vector2i) -> void:

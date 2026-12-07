@@ -66,3 +66,11 @@ static func layouts() -> Dictionary:
 		"the_stacks": ZoneTheStacks.LAYOUT,
 		"canal_edge": ZoneCanalEdge.LAYOUT,
 	}
+
+
+## Interior id -> its authored layout (M1-9). A door in REGION["doors"] whose
+## interior is missing here is shut and shows no prompt.
+static func interiors() -> Dictionary:
+	return {
+		"clay_office": InteriorClayOffice.LAYOUT,
+	}

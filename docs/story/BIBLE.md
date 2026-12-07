@@ -254,7 +254,7 @@ The layout is data (`engine/zones/`, rules in `docs/REGION.md`, map in `docs/map
 
 | Id | The text calls it | Zone | What it is for |
 | --- | --- | --- | --- |
-| `precinct` | the precinct | `precinct_row` | Clay's office is upstairs (door to `clay_office`); Greaves's desk and the evidence room are inside |
+| `precinct` | the precinct | `precinct_row` | Clay's office, Greaves's desk and the evidence room are all on its ground floor (door to `clay_office`) |
 | `car_pool` | the car pool | `precinct_row` | the walk in beat 1; the first Drifter watches from across the Row |
 | `morgue` | the city morgue | `precinct_row` | Castellan and Auberon work here |
 | `row_corner` | the Row at Gantry Street | `precinct_row` | where the first echoes stand in beat 3 |
@@ -276,6 +276,17 @@ The layout is data (`engine/zones/`, rules in `docs/REGION.md`, map in `docs/map
 | `tower_outflow` | the tower outflow | `canal_edge` | the way under the tower (door to `sublevel_seven`), at the west end of the north bank |
 | `west_bridge` | the west bridge | `canal_edge` | the long way round to the outflow if Tam will not cross |
 | `east_bridge` | the east bridge | `canal_edge` | the quiet crossing by the Stacks gate |
+
+Inside the precinct (`clay_office`, M1-9; layout `engine/zones/interior_clay_office.gd`). The interior is the precinct's whole ground floor:
+
+| Id | The text calls it | What it is for |
+| --- | --- | --- |
+| `office_window` | the office window | Clay's office; where beat 1 starts, rain on the glass |
+| `clay_desk` | Clay's desk | Clay's office |
+| `varga_desk` | Varga's desk | the squad room; her report to the Captain is found here at beat 11 |
+| `greaves_desk` | Greaves's desk | the front counter; evidence is signed out here at beat 2 |
+| `evidence_room` | the evidence room | Greaves keeps it; she is trapped in it at beat 11 |
+| `captain_office` | the Captain's office | where Clay's Helix access is suspended at beat 11 |
 
 **Gates and beats.** The Row opens to the Plaza at beat 4, the Row and the Plaza open to the Arcade at 6, the Arcade to the Stacks at 9, the Arcade and the Stacks to the canal at 13. Both Plaza gates close at beat 11 and stay closed; the Finale goes in through the outflow.
 

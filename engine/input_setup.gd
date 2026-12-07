@@ -9,7 +9,7 @@ const TRIGGER_DEADZONE := 0.5  # LT counts as held past half travel (sprint, M1-
 ## Every action the game registers. Tests check each one is on a controller.
 const ACTIONS := [
 	"move_left", "move_right", "move_up", "move_down", "attack", "dash", "sprint",
-	"swap_weapon", "pause", "zoom_in", "zoom_out", "quick_save", "quick_load", "restart",
+	"swap_weapon", "interact", "pause", "zoom_in", "zoom_out", "quick_save", "quick_load", "restart",
 ]
 ## Actions with no pad binding of their own, and the controller path instead.
 const KEYBOARD_ONLY := {
@@ -27,6 +27,8 @@ static func register() -> void:
 	# Sprint (M1-14): hold LT past half travel, or either Ctrl key.
 	_action("sprint", [_key(KEY_CTRL), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)], TRIGGER_DEADZONE)
 	_action("swap_weapon", [_key(KEY_Q), _joy(JOY_BUTTON_Y)])
+	# Interact (M1-9): doors now, dialogue later (M2-4).
+	_action("interact", [_key(KEY_E), _joy(JOY_BUTTON_B)])
 	_action("pause", [_key(KEY_ESCAPE), _joy(JOY_BUTTON_START)])
 	_action("zoom_in", [_mouse(MOUSE_BUTTON_WHEEL_UP), _joy(JOY_BUTTON_RIGHT_SHOULDER)])
 	_action("zoom_out", [_mouse(MOUSE_BUTTON_WHEEL_DOWN), _joy(JOY_BUTTON_LEFT_SHOULDER)])

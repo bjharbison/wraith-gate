@@ -24,6 +24,13 @@ const DEFS := {
 	"skin":        {"kind": "solid", "color": "SKIN", "rough": 0.8},
 	"water":       {"kind": "solid", "color": "WATER", "rough": 0.05, "metal": 0.7},
 	"helix_glass": {"kind": "solid", "color": "KIT_HELIX", "rough": 0.25, "darken": 0.55, "metal": 0.5},
+	# Interiors (M1-9).
+	"floor_office": {"kind": "solid", "color": "KIT_INTERIOR", "rough": 0.7, "darken": 0.5},
+	"office_wall":  {"kind": "solid", "color": "KIT_INTERIOR", "rough": 0.85, "darken": 0.2},
+	"office_trim":  {"kind": "solid", "color": "KIT_INTERIOR", "rough": 0.6, "darken": 0.65},
+	"office_wood":  {"kind": "solid", "color": "OFFICE_WOOD", "rough": 0.6},
+	"office_top":   {"kind": "solid", "color": "OFFICE_WOOD", "rough": 0.45, "darken": 0.45},
+	"office_metal": {"kind": "solid", "color": "METAL_DARK", "rough": 0.5, "metal": 0.4},
 }
 
 ## Palette styles for kit models: the atlas stays as albedo, multiplied by the tint.

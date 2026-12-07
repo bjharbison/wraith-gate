@@ -49,6 +49,10 @@ ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)
              by a pure function from per-zone recipes; design: docs/FACADES.md); zone_dressing.gd
              (seeded clutter), zones/sign_names.gd (shop and street boards). Every zone is
              dressed (M1-3, M1-4). Design: docs/REGION.md
+             interior.gd (Interior: a room set on its own grid), world_spaces.gd (WorldSpaces:
+             street or interior, the only door logic, called by main and the bot runner),
+             interior_view.gd (InteriorView: floor, rows, ceiling lamps, north/west walls),
+             zones/interior_clay_office.gd (the precinct's ground floor). M1-9, REGION.md s.8
 tests/       validate_project.py (static), headless_tests.gd (behavioural)
 tools/       run_tests.sh, demo_pilot.gd (README capture)
              bot_player.gd (goal planner: survive/fight/collect/clear), bot_runner.gd (ticks a
@@ -121,7 +125,6 @@ Load order: regenerate the seeded world, then overlay the save. The defeated led
 Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact vocabulary are in `docs/story/BIBLE.md`; the cast roster as data is `story/data/cast.json`.
 
 ```
-engine/      interior.gd, world_spaces.gd, interior_view.gd   rooms as their own grids      M1-9
 story/       beat_sheet.gd, case_generator.gd, case_validator.gd, canon_case.json              M2-1, M2-3
              data/cast.json            core and side cast roster                               M0-2
              dialogue/*.json           authored dialogue with variant tags                     M2-2

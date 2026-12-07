@@ -48,6 +48,9 @@ var _active_zones: Array = []
 var pickups: Array = []
 ## Drawn from the seeded stream as the last draw of a spawn; never saved.
 var drop_salt := 0
+## The space being simulated (M1-9): "" is the street (the region grid),
+## anything else an interior id. Only WorldSpaces changes it, through enter_space.
+var space := ""
 
 
 func setup(world_grid: WorldGrid, spawn: Vector2) -> void:
@@ -62,6 +65,7 @@ func setup(world_grid: WorldGrid, spawn: Vector2) -> void:
 	drop_salt = 0
 	hitstop = 0
 	frame = 0
+	space = ""
 
 
 ## The one way difficulty and the health option enter the simulation. Takes
@@ -188,6 +192,7 @@ static func _new_enemy(id: String, role: String, index: int, home: Vector2, zone
 		"has_token": false, "attack_dir": Vector2(0, 1),
 		"hit_this_attack": false, "leash": 0, "stagger_frames": 0, "flash": 0,
 		"windup_frames": R["windup"],
+		"space": "",  # every roster enemy is on the street (M1-9); never saved, derived from the spawn
 	}
 
 
@@ -203,11 +208,44 @@ func step(input: Dictionary) -> void:
 		return
 	_step_player(input)
 	_collect_pickups()
-	_active_zones = region.active_zones(player["pos"]) if region != null and tiering else []
+	_active_zones = region.active_zones(player["pos"]) if region != null and tiering and space == "" else []
 	last_stepped = 0
 	for e in enemies:
 		_step_enemy(e)
 	_step_projectiles()
+
+
+## True when e is in the space being simulated (M1-9). An enemy elsewhere is
+## not stepped, cannot be hit and is never auto-aimed at.
+func _here(e: Dictionary) -> bool:
+	return String(e.get("space", "")) == space
+
+
+## Switches the simulated space (M1-9): the grid, and Clay to pos. Clears
+## projectiles, ends his action, dash and sprint, keeps hp, stamina and xp.
+## Walking through a door ends a chase: enemies of the space being left drop
+## aggro, go back home and give up their attack token. Nothing heals and
+## nothing respawns, so a door cannot be used to farm.
+func enter_space(space_id: String, p_grid: WorldGrid, pos: Vector2) -> void:
+	for e in enemies:
+		if e["alive"] and _here(e):
+			_release_token(e)
+			e["aggro"] = false
+			e["pos"] = e["home"]
+			e["path"] = []
+			e["leash"] = 0
+			e["stagger_frames"] = 0
+			_set_state(e, "idle")
+	space = space_id
+	grid = p_grid
+	projectiles.clear()
+	hitstop = 0
+	var p := player
+	p["pos"] = pos
+	p["action"] = {}
+	p["dash_frames"] = 0
+	p["sprinting"] = false
+	p["sprint_wait"] = 0
 
 
 ## Tiering (M1-8): an enemy whose home zone is not active and that is idle and
@@ -340,7 +378,7 @@ func is_katana_active() -> bool:
 func _katana_contact(a: Dictionary, V: Dictionary) -> void:
 	var p := player
 	for e in enemies:
-		if not e["alive"] or a["hit_ids"].has(e["id"]):
+		if not e["alive"] or not _here(e) or a["hit_ids"].has(e["id"]):
 			continue
 		var d: Vector2 = e["pos"] - p["pos"]
 		if d.length() > V["reach"]:
@@ -361,7 +399,7 @@ func nearest_visible_enemy(max_range: float):
 	var best = null
 	var best_d := max_range
 	for e in enemies:
-		if not e["alive"]:
+		if not e["alive"] or not _here(e):
 			continue
 		var d: float = player["pos"].distance_to(e["pos"])
 		if d <= best_d and grid.line_of_sight(player["pos"], e["pos"]):
@@ -373,7 +411,7 @@ func nearest_visible_enemy(max_range: float):
 # --- Enemies ------------------------------------------------------------------
 
 func _step_enemy(e: Dictionary) -> void:
-	if not e["alive"]:
+	if not e["alive"] or not _here(e):
 		return
 	e["state_frame"] += 1
 	e["flash"] = maxi(0, e["flash"] - 1)
@@ -600,8 +638,8 @@ func _drop_pos(e: Dictionary) -> Vector2:
 
 
 func _collect_pickups() -> void:
-	if pickups.is_empty():
-		return
+	if pickups.is_empty() or space != "":
+		return  # every cell lies on the street grid (M1-9)
 	var keep: Array = []
 	var taken: Array = []
 	for pk in pickups:
@@ -698,7 +736,7 @@ func _step_projectiles() -> void:
 		var hit := false
 		if pr["owner"] == "player":
 			for e in enemies:
-				if e["alive"] and e["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.ENEMY_RADIUS:
+				if e["alive"] and _here(e) and e["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.ENEMY_RADIUS:
 					_damage_enemy(e, pr["damage"])
 					hit_landed.emit(e["pos"], pr["dir"], "pulse", not e["alive"])
 					impact.emit(0.25)
