@@ -1,0 +1,166 @@
+# Story Director v2: how a case is built, proved and played
+
+Written by the Design run, 2026-12-07 (backlog M2-1). Story content, voices and the fact vocabulary are in `docs/story/BIBLE.md`; this file is the machinery. Build specs for M2-4 to M2-9 and M2-11 hang from the contracts here.
+
+## 1. The idea
+
+**Truth before text, proof before play.** A case is a plain dictionary rolled from the seed. Before anyone sees it, a validator walks it with the same progress rules the game runs and proves it can be finished. Text is chosen afterwards, by facts. No model takes part in any of it.
+
+```
+seed ──> CaseGenerator.roll_truth ──> CaseGenerator.build ──> CaseValidator.validate ──> case (ok)
+            CaseData tables              BeatSheet.cast          walks CaseState            │
+                                                                                            v
+                         StoryDirector.case + StoryDirector.state (CaseState) ── find_clue(id) ──> facts, beats
+```
+
+| File | Class | Job |
+| --- | --- | --- |
+| `story/case_data.gd` | `CaseData` | Every table the generator rolls from: suspects' records, methods and traces, first theories, keystones, places. No text. |
+| `story/beat_sheet.gd` | `BeatSheet` | The 15 beats as data: unlock facts (with slots), what opens and closes, who is met, what is lost, quests, city effect. `open_at(n)`, `cast(truth)`. |
+| `story/case_generator.gd` | `CaseGenerator` | `generate(seed, cast, site_counts, opts)`: rolls a truth, casts it into beats and clues, validates, re-rolls on a sub-seed if refused. |
+| `story/case_state.gd` | `CaseState` | The player's progress: beat, known facts, found clues, accused. The one set of progress rules. |
+| `story/case_validator.gd` | `CaseValidator` | The seven mystery rules and the shape checks, by walking `CaseState`. |
+| `story/story_director.gd` | `StoryDirector` (autoload `Story`) | Holds `case` and `state` for generation 2 on the region; `find_clue(id)` is the only way a clue is found in play. |
+
+All five story files are pure simulation: no autoload, no `Region`, no `WorldGrid`, no vectors (a static test enforces it). A case is JSON-safe, so the Canon Case can be frozen as `story/canon_case.json` (M2-3) and read back; numbers read back as floats, and every reader casts with `int()`.
+
+## 2. The case dictionary
+
+```
+{
+  "version": 2, "seed": "HELIX-ALPHA-2049", "mode": "canon" | "new", "attempt": 0,
+  "truth": {culprit, motive, method, tod_true, tod_reported, accomplice ("" = none), keystone,
+            keystone_holder, first_theory, second_theory},
+  "truth_facts": ["truth:culprit:lin", ...],          # never revealed by a clue
+  "beats": [15 x {n, id, name, unlock: [fact], opens, closes, meets, loses, quests, city}],
+  "clues": [ {id, beat, kind, source, zone, place, site, requires: [fact], reveals: [fact],
+              required, role, fallback} ],
+  "facts": [every fact some clue reveals, sorted],
+  "accusation": {
+    "opens_on": [fact],                               # the decisive trace
+    "pillars": {"means": [fact, fact], "opportunity": [fact, fact], "motive": [fact]},
+    "links": {"means": clue id, "opportunity": clue id, "motive": clue id},
+    "clears": {innocent id: fact}
+  },
+  "ok": true, "errors": []
+}
+```
+
+**A clue** is the unit of discovery. Finding it reveals all its facts at once.
+
+| Key | Meaning |
+| --- | --- |
+| `id` | `c_<name>`; stable across cases (`c_scene_trace`, `c_catch_keystone`), so dialogue and save data can name it |
+| `beat` | the earliest beat it can be found in |
+| `kind` | one of the five evidence kinds |
+| `source` | how it is found: `talk:<person>` (a conversation), `interview:<person>` (a lie caught by presenting evidence), `site` (a seeded evidence site), `record` (a thing examined at a landmark), `board` (a step on the Investigation Board) |
+| `zone` | the zone or interior it is found in; it must be open at the current beat |
+| `place` | a landmark id in that zone, or `""` (a seeded site, or an interior with no layout yet: found at that interior's door) |
+| `site` | for `site` clues, the index into the zone layout's `evidence_sites`; otherwise -1 |
+| `requires` | facts that must be known first (an interview requires the fact that contradicts the lie) |
+| `required` | true if the accusation or a beat unlock depends on it |
+| `role` | what it is for: `means`, `opportunity`, `motive`, `clears:<id>`, `herring:<id>` or `""` |
+| `fallback` | landmark where the same facts sit as a record if the side character in `source` is gone; `""` otherwise |
+
+A requirement is met by the fact itself or by any known fact below it: `clears:kade` is met by `clears:kade:gate_camera` (`CaseState.knows`).
+
+**The Canon Case has 38 clues** (generated, not hand-listed: `CaseGenerator.generate("HELIX-ALPHA-2049", ...)`). A New Case has 37 to 41.
+
+## 3. How a truth is rolled
+
+In this order, each from a list already filtered to what the tables allow, so a rolled truth is valid by construction (300 seeds in the tests, no re-rolls):
+
+1. culprit (five), 2. motive (the culprit's two), 3. keystone (those that can shield this culprit and leave at least one pair of theories), 4. method (the culprit's, limited by the keystone if it needs an override), 5. the pair of leading theories, 6. time-of-death window (three), 7. accomplice (half the cases; never the culprit, the first theory or Varga).
+
+Streams: `hash("<seed>::case::v2::<attempt>")`, one per attempt, used for the truth and then the evidence sites. The case never draws from the story stream (`<seed>::story::v2`), so it cannot move an enemy or a pickup.
+
+**Canon** is not searched for: `mode == "canon"` (or the canon seed) takes the truth from the `canon` block of `story/data/cast.json`. Only its evidence sites come from the stream.
+
+**Re-roll.** A case the validator refuses is rolled again on attempt + 1, up to `CaseData.MAX_ATTEMPTS` (32). The result carries `attempt`. After the last attempt `ok` is false and `errors` says why; the director logs an error and the caller must not start the case.
+
+## 4. How a truth becomes fifteen beats
+
+One sheet for every case (bible section 6 with the names taken out). What changes with the truth is who fills each part.
+
+| Beat | Unlocks on | Clues that arrive | What it does |
+| --- | --- | --- | --- |
+| 1 Opening Image | nothing | the call | opens the precinct and the Row |
+| 2 Theme Stated | the call | the evidence kit | |
+| 3 Set-Up | the kit | the Captain's line; Castellan's reported time of death (her lie) | |
+| 4 Catalyst | reported time, the Captain's line | the early trace of the method; Kade, Lin and Rhee each lie | opens the Plaza |
+| 5 Debate | the trace and the three lies | Voss's calendar | |
+| 6 Break into Two | the calendar | a sighting of the **first theory** | opens the Arcade and the Lantern |
+| 7 B Story | the sighting | Okafor lies | |
+| 8 Fun and Games | Okafor's lie | the first theory's herring and the interview that catches their lie; clearing links for the innocents who are never a theory; optional colour (shuttle camera, the 01:38 argument, the wiped camera, the method's second trace) | |
+| 9 Midpoint | herring and caught lie | the **first theory is cleared**; the courier case (the culprit's motive document, read as Helix's secret); the **second theory's** herring; gate residue | opens the Stacks; the first Gate |
+| 10 Bad Guys Close In | first theory cleared, motive document, second herring | the story is printed; the second theory's means and motive; if the keystone is not Castellan's, her lie breaks here and gives the true time of death | |
+| 11 All Is Lost | the printed story | Varga's report | **closes the Plaza; Varga is out** |
+| 12 Dark Night | Varga's secret | the board step: something does not fit | |
+| 13 Break into Three | the board step | the keystone's record; the **keystone lie is caught**; the second theory is cleared; the culprit's gap | opens the canal |
+| 14 Finale | keystone caught, true time, the gap, second theory cleared | the decisive trace and the culprit's means, in Sublevel Seven; the accomplice's act if there is one | opens Sublevel Seven; the accusation |
+| 15 Final Image | an accusation, right or wrong | the routing code | the hook |
+
+`BeatSheet.open_at(n)` is the list of zones and interiors Clay may be in at beat n. It is a pure function of the beat number, and a test holds it equal to the region's gates and doors at every beat.
+
+## 5. Progress: `CaseState`
+
+```
+var beat := 1          var known := {}  # fact -> true
+var found := {}        var accused := ""
+signal beat_changed(beat)   signal fact_revealed(fact)
+
+knows(requirement) / knows_all(requirements)
+available(case) -> [clue]            # beat reached, zone open now, requirements known, not found
+find(case, clue_id) -> bool          # learn its facts
+can_advance(case) / advance(case)    # one beat per call, only when the next beat's unlock is known
+can_accuse(case)                     # beat 14, decisive trace found, nobody accused yet
+accuse(case, suspect) -> {suspect, correct, supported}   # permanent; {} if not open
+deduce(case) -> {suspect: {means, opportunity, motive, cleared}}   # from known facts only
+viable(case) -> [suspect]            # all three pillars supported
+to_save() -> {beat, facts, found, accused}      apply_save(case, data)
+```
+
+- **Beats advance by themselves.** `StoryDirector.find_clue(id)` finds the clue and then advances while the next unlock is known. Nothing else moves a beat.
+- **The accusation opens on a fact about the method** (the decisive trace), so opening it says nothing about who. A wrong name is allowed, recorded, and permanent; the case still reaches beat 15.
+- **`deduce` never reads the truth.** Means: a trace of some method is known and so is the suspect's access to that method. Opportunity: a time of death (reported or true) and where the record puts them are known, and no clearing fact is. Motive: a motive document names them. So at beat 10 of the Canon Case `viable` is `[kade]` (the second theory, under the reported time), at 13 nobody, at 14 `[lin]`. The board's theory check and the Story-mode hints read this and nothing else.
+- **Save.** `to_save()` maps onto the save's `story` keys that already exist: `beat`, `facts`, `accused`, and found clue ids in `collected`. Load order stays "regenerate from the seed, then overlay": the case is rebuilt from the seed and `apply_save` drops anything it does not recognise. M2-5 makes the director's `to_save` carry it.
+
+## 6. Proof: `CaseValidator`
+
+`validate(case, cast) -> {ok, errors}`. Every error starts with its rule.
+
+| Rule | Checked by |
+| --- | --- |
+| shape | truth slots allowed by the cast file and the tables; 15 beats; clue ids unique; kinds and sources known; each clue's zone open at its beat and its place inside its zone; seeded clues on distinct sites; at least 4 evidence kinds; a dimensional clue reveals a `gate:` fact; no clue reveals a `truth:` fact; fallbacks open; the eager walk finds every clue |
+| R1 culprit met before the Midpoint | the earliest clue whose source is the culprit is before beat 9 |
+| R2 everything the Finale needs is obtainable with no optional step | an eager walk over **required clues only** reaches the accusation with all nine accusation facts and then beat 15; a required clue from a side character has a fallback |
+| R3 every herring is explained | each `herring:<id>` has a reachable `herring_explained:<id>`; what clears a suspect is a different kind of evidence from what accused them; no herring points at the culprit |
+| R4 the Midpoint clears the first theory | the eager walk learns the clearing fact at beat 9 exactly |
+| R5 All Is Lost costs something, never the case | beat 11 names a loss that is not a suspect; the **lazy walk** still gets every accusation fact |
+| R6 beats cannot unlock out of order | for each beat, the latest of the earliest beats its unlock facts can be revealed in is the beat before it |
+| R7 exactly one suspect has all three pillars | with every fact known `viable` is the culprit alone; nothing clears the culprit; something clears every innocent |
+
+**Two walks.** The eager player finds everything available and advances when possible. The lazy player finds, at each beat, only what unlocks the next beat, and goes back for the rest from the Finale. The Plaza closes at beat 11 and never reopens, so the lazy walk is what proves no clue the case needs can be stranded there. Each rule has a test that breaks a valid case one way and looks for that rule's error.
+
+## 7. What the rest of M2 builds on this
+
+| Item | Uses | Adds |
+| --- | --- | --- |
+| M2-5 evidence v2 | `case["clues"]` with source `site` and `record` | world points for them (site index -> cell, landmark -> cell, interior without a layout -> its door), examine view, `Story.to_save` / `apply_save` carrying `CaseState`, the old three pickups retired on generation 2 |
+| M2-4 dialogue | clues with source `talk:<person>` | `story/dialogue/<person>.json`, runtime and UI; a line's effect `find:<clue id>` calls `find_clue`; variants picked by conditions on facts, beat and `guilty` / `innocent`; a template conversation when no authored node covers a clue |
+| M2-7 interviews | clues with source `interview:<person>`, their `requires` | "present evidence": presenting a clue that reveals a required fact finds the interview clue; `lie_caught` |
+| M2-6 board | `found`, `deduce`, `viable`, clues with source `board` | the board UI, links, the theory check, `story.board` in the save |
+| M2-11 hints | `deduce`, `available`, `requires` | Story-mode nudges computed from known facts |
+| M2-8 accusation and gating | `beat_changed`, `BeatSheet` (`opens`, `closes`, `loses`, `city`), `can_accuse`, `accuse` | `Region.apply_beat` on every beat, beat card, city effect, the accusation screen and both outcomes |
+| M2-9 bot v2 | `available`, `find_clue`, `can_accuse` | a planner that plays the whole case; the Canon Case end-to-end test |
+
+Until M2-5 lands, generation 2 still plays the three old street pickups: `StoryDirector.generate` keeps the version 1 roll on the story stream (so enemy placement per seed is what CP1 shipped) and builds the case beside it.
+
+## 8. Rules for anyone changing this
+
+1. A new fact id, place or person goes into the bible first, then `CaseData`. The static test fails otherwise.
+2. A new clue goes into `CaseGenerator.build` with a beat, a zone that is open at that beat and, if required and sourced from a side character, a fallback. Run the 300-seed test.
+3. Never make the accusation's opening or a beat unlock depend on something only an optional clue reveals.
+4. Never put a required clue in the Plaza unless a beat unlock at or before beat 11 needs it. The lazy walk will say so.
+5. Changing what a seed produces is a generation change: bump `CaseData.CASE_VERSION` (it is in the stream name) and say so in the run log. The Canon Case is frozen separately (M2-3).
+6. Slots in fact templates are for ids. Text for the player is never assembled from them (bible section 9, rule 1).

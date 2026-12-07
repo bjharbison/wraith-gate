@@ -16,9 +16,13 @@ const SUSPECTS := [
 ]
 const MOTIVES := ["buried test data", "a stolen patent", "a blackmail ledger", "a board coup"]
 const EVIDENCE_KINDS := ["forensic", "digital", "witness"]
+const CAST_PATH := "res://story/data/cast.json"
 
 signal evidence_collected(evidence_id: String)
 signal case_file_complete
+signal clue_found(clue_id: String)  # generation 2 (M2-1)
+signal fact_revealed(fact: String)
+signal beat_changed(beat: int)
 
 var seed_text := ""
 var generation_version := GENERATION_VERSION_STABLE
@@ -26,6 +30,12 @@ var rng := RandomNumberGenerator.new()
 var murderer := ""
 var motive := ""
 var evidence: Array = []  # [{id, kind, cell:[x,y], points_to, collected}]
+## Generation 2 on the region (M2-1): the validated case and the player's
+## progress through it. {} and null on the slice. Not saved yet and nothing
+## advances it yet: M2-5 turns its clues into the evidence above and M2-8
+## drives the beats (docs/STORY.md).
+var case := {}
+var state: CaseState = null
 
 
 static func is_known_version(version: int) -> bool:
@@ -42,13 +52,28 @@ func generate(seed: String, district: Dictionary, version: int = GENERATION_VERS
 	generation_version = version
 	rng = RandomNumberGenerator.new()
 	rng.seed = hash("%s::story::v%d" % [seed, version])
-	match version:
-		GENERATION_VERSION_NEXT:
-			# M2-1 replaces this branch with the beat-sheet generator. Until then
-			# version 2 runs the version 1 roll on its own stream.
-			_roll_v1(district)
-		_:
-			_roll_v1(district)
+	case = {}
+	state = null
+	# The three street pickups still come from the version 1 roll on this
+	# stream until M2-5 replaces them with the case's clues; spawn_roster and
+	# spawn_region read the same stream after it, so the draw order must not move.
+	_roll_v1(district)
+	if version == GENERATION_VERSION_NEXT and district.has("site_counts"):
+		# The case rolls on its own streams (seed::case::v2::attempt), so it
+		# never moves a spawn.
+		case = CaseGenerator.generate(seed, load_cast(), district["site_counts"])
+		state = CaseState.new()
+		state.fact_revealed.connect(func(f: String) -> void: fact_revealed.emit(f))
+		state.beat_changed.connect(func(b: int) -> void: beat_changed.emit(b))
+		if not bool(case.get("ok", false)):
+			push_error("StoryDirector: no valid case for seed '%s': %s" % [seed, case.get("errors", [])])
+
+
+## The cast roster (story/data/cast.json) parsed; {} if the file is missing or broken.
+static func load_cast(path: String = CAST_PATH) -> Dictionary:
+	var text := FileAccess.get_file_as_string(path)
+	var parsed = JSON.parse_string(text) if text != "" else null
+	return parsed if parsed is Dictionary else {}
 
 
 func _roll_v1(district: Dictionary) -> void:
@@ -69,6 +94,19 @@ func _roll_v1(district: Dictionary) -> void:
 			"points_to": herring if i == 2 else murderer,
 			"collected": false,
 		})
+
+
+## The one way a clue is found in play (M2-1): the evidence pickup, a dialogue
+## effect, an interview and the board all end here. Learns the clue's facts,
+## then moves the beat on for as long as the next beat's unlock facts are
+## known. False when there is no case or the clue cannot be found now.
+func find_clue(clue_id: String) -> bool:
+	if state == null or not state.find(case, clue_id):
+		return false
+	clue_found.emit(clue_id)
+	while state.advance(case):
+		pass
+	return true
 
 
 func collect(evidence_id: String) -> bool:

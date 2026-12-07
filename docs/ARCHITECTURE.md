@@ -35,7 +35,13 @@ assets/      asset_table.gd (role -> file; the only place with asset paths)
              kits/<pack>/ (four KayKit CC0 packs, each with its LICENSE.txt; restyled by
              MaterialLibrary.restyle per role category; --fixture=kits:<category> shows them)
 combat/      combat_data.gd (all numbers, frame data), combat_system.gd
-story/       story_director.gd      (autoload Story)
+story/       story_director.gd      (autoload Story; generation 2 on the region also holds the
+             case and the progress through it, find_clue(id) is the one way a clue is found)
+             case_data.gd (CaseData: every table a case is rolled from), beat_sheet.gd (BeatSheet:
+             the 15 beats as data, open_at(beat)), case_generator.gd (CaseGenerator: seed -> truth ->
+             beats and clues), case_state.gd (CaseState: beat, known facts, found clues, accusation,
+             deduce), case_validator.gd (CaseValidator: the seven mystery rules, by walking
+             CaseState). M2-1, design: docs/STORY.md
 simulation/  living_city.gd         (autoload City)
 ai/          narrative_provider.gd  (autoload Narrative, offline templates)
 ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)
@@ -81,6 +87,10 @@ Downtown is what a new game plays since M1-8 (`LaunchArgs.NEW_GAME_VERSION`; `--
 - **Far zones are simulated less, by a rule from simulation state only** (`Region.active_zones`): an idle, calm enemy whose home zone is not active is not stepped (`CombatSystem.is_dormant`, M1-8); a replay test proves it changes nothing.
 - **Encounters (M1-8).** 56 enemies on fixed per-zone rosters (`CombatData.ZONE_ROSTERS`), placed on each zone's encounter sites from the seed by `Region.spawn_world`; ids `<zone>/eNN_<role>`; one ledger per zone in the save; enemy rigs are made and freed by distance to Clay.
 
+## The case (M2-1)
+
+Full design in `docs/STORY.md`. A case is a plain, JSON-safe dictionary: the truth, the 15 beats with their unlock facts, about 38 clues (each with a beat, a zone, a source and the facts it reveals) and what the accusation needs. `CaseGenerator` rolls it from `hash("<seed>::case::v2::<attempt>")`, a stream of its own, so it never moves a spawn. `CaseValidator` then proves it by walking `CaseState`, the same progress rules the game runs: once finding everything, once doing the least each beat allows and coming back after the Plaza has closed. A refused case is rolled again on the next attempt. The Canon Case's truth comes from the `canon` block of `story/data/cast.json`. Beats advance only inside `StoryDirector.find_clue`. Until M2-5, generation 2 still plays the three old pickups from the version 1 roll, with the case built beside it.
+
 ## Shaders (M1-5)
 
 Full reference in `docs/SHADERS.md`. Ground and water are one shader (`wet_street`) with per-zone data; outdoor kit pieces and containers get triplanar dirt (`grime`); sign boards hum and stutter (`neon_sign`); mist sheets, lamp shafts and the city-depth backdrop are flat meshes on their own shaders. No textures and no screen-space reads, so the Deck preset and the cloud's Compatibility fallback draw the same thing. Reduced motion is one shader global (`wg_motion`). The rest of the game treats a material as opaque and asks `MaterialLibrary` to fade it.
@@ -92,7 +102,7 @@ Full reference in `docs/FACADES.md`. A kit building gets a wall look (a tint and
 ## Determinism
 
 - `Story.generate(seed)` seeds `Story.rng` from `seed::story::v<GENERATION_VERSION>`, rolls the truth, then `CombatSystem.spawn_roster(Story.rng, ...)` consumes the same stream in fixed order. Same seed, same world.
-- `City` has its own stream (`seed::city`).
+- `City` has its own stream (`seed::city`). The case has its own (`seed::case::v2::<attempt>`, M2-1).
 - Presentation uses no RNG: window lights and narrative template choice come from `hash()`, and shake is sin/cos. Shader noise is a hash of world position and `TIME`, inside the GPU; nothing reads it back.
 - Enemy repath times are staggered by spawn index, not by RNG.
 
@@ -125,7 +135,7 @@ Load order: regenerate the seeded world, then overlay the save. The defeated led
 Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact vocabulary are in `docs/story/BIBLE.md`; the cast roster as data is `story/data/cast.json`.
 
 ```
-story/       beat_sheet.gd, case_generator.gd, case_validator.gd, canon_case.json              M2-1, M2-3
+story/       canon_case.json           the Canon Case, frozen                                  M2-3
              data/cast.json            core and side cast roster                               M0-2
              dialogue/*.json           authored dialogue with variant tags                     M2-2
 ui/          dialogue, board, journal                                                          M2
@@ -144,4 +154,4 @@ ui/          dialogue, board, journal                                           
 
 ### Planned signals (simulation to presentation)
 
-Existing plus: `beat_changed`, `fact_revealed`, `lie_caught` (M2); `quest_changed`, `character_changed` (M3).
+`clue_found`, `fact_revealed` and `beat_changed` exist on `Story` since M2-1 (nothing listens yet). Still to come: `lie_caught` (M2-7); `quest_changed`, `character_changed` (M3).

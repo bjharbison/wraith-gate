@@ -37,6 +37,8 @@ REQUIRED = [
     "engine/facade_kit.gd", "docs/FACADES.md",
     "engine/interior.gd", "engine/world_spaces.gd", "engine/interior_view.gd",
     "engine/zones/interior_clay_office.gd",
+    "story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
+    "story/case_validator.gd", "docs/STORY.md",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -357,6 +359,38 @@ if signs_path.exists() and bible_path.exists():
 view = ROOT / "engine/world_view_3d.gd"
 if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
     errors.append("engine/world_view_3d.gd: Color(\"#...\") literal; name it in engine/palette.gd")
+
+# M2-1: the case code is pure simulation, and every id it rolls from is in the bible first.
+CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
+              "story/case_validator.gd"]
+for rel in CASE_FILES:
+    path = ROOT / rel
+    if not path.exists():
+        continue
+    code = "\n".join(line.split("#")[0] for line in path.read_text().splitlines())
+    for banned, why in ((r"\b(Story|City|Narrative|SaveSystem|Settings)\.", "reads an autoload"),
+                        (r"\bVector[23]i?\b", "uses a vector (cases are plain JSON data)"),
+                        (r"\b(Region|WorldGrid|CombatSystem)\b", "reaches into the world (take data as arguments)")):
+        if re.search(banned, code):
+            errors.append(f"{rel}: {why}")
+case_data = ROOT / "story/case_data.gd"
+if case_data.exists() and bible_path.exists():
+    cd_text = case_data.read_text()
+    bible_text = bible_path.read_text()
+    ids = set()
+    for key in ("claim", "true", "gap", "why", "herring", "detail", "early", "decisive", "accomplice_act"):
+        ids.update(re.findall(r'"%s": "([a-z0-9_]+)"' % key, cd_text))
+    access = re.findall(r'"access": \{([^}]*)\}', cd_text)
+    for block in access:
+        ids.update(re.findall(r': "([a-z0-9_]+)"', block))
+    standing = re.search(r"const STANDING := \[(.*?)\]", cd_text, re.S)
+    if standing:
+        ids.update(re.findall(r'"([a-z0-9_]+)"', standing.group(1)))
+    if len(ids) < 60:
+        errors.append(f"story/case_data.gd: only {len(ids)} ids found; the bible check is not reading the tables")
+    for name in sorted(ids):
+        if f"`{name}`" not in bible_text:
+            errors.append(f"story/case_data.gd: `{name}` is not in docs/story/BIBLE.md (names and facts go into the bible first)")
 
 # Backlog and specs: an [O] item marked "spec: yes" must have docs/specs/<id>.md.
 backlog = (ROOT / "docs/BACKLOG.md").read_text(encoding="utf-8") if (ROOT / "docs/BACKLOG.md").exists() else ""

@@ -86,10 +86,23 @@ func _init() -> void:
 		"test_save_inside_unknown_interior", "test_replay_codec_interact_bit", "test_bot_replay_through_door",
 		"test_interact_on_controller", "test_interior_view_builds", "test_prompt_text",
 		"test_pickups_wait_outside", "test_city_one_toast_per_turn",
+		"test_beat_sheet_shape", "test_beat_sheet_matches_region", "test_case_data_tables",
+		"test_canon_case", "test_canon_case_follows_the_bible", "test_case_determinism",
+		"test_cases_valid_across_seeds", "test_case_fact_vocabulary", "test_case_rules_bite",
+		"test_case_shape_checks_bite", "test_case_reroll_on_sub_seed", "test_case_state_progress",
+		"test_case_state_accusation", "test_case_state_save", "test_case_theories_from_known_facts",
+		"test_director_builds_case_for_region",
 	]
+	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
+	# loop while writing an item. tools/run_tests.sh never sets it.
+	var only := OS.get_environment("WG_TEST_FILTER")
 	for t in tests:
+		if only != "" and not String(t).contains(only):
+			continue
 		_current = t
 		call(t)
+	if only != "":
+		print("FILTERED RUN (%s): not the full suite" % only)
 	print("\n%d passed, %d failed" % [_passes, _fails])
 	quit(1 if _fails > 0 else 0)
 
@@ -5102,3 +5115,539 @@ func test_city_one_toast_per_turn() -> void:
 	slice.advance(LivingCity.TURN_SECONDS)
 	check(said == ["Civilian losses reported in Downtown."], "the slice keeps its one record and wording: %s" % [said])
 	slice.free()
+
+
+# --- M2-1: beat sheet, case generator, case validator ------------------------
+
+func _cast() -> Dictionary:
+	return StoryDirector.load_cast()
+
+
+func _site_counts() -> Dictionary:
+	return Region.downtown().as_district()["site_counts"]
+
+
+func _case(seed: String = SEED, opts: Dictionary = {}) -> Dictionary:
+	return CaseGenerator.generate(seed, _cast(), _site_counts(), opts)
+
+
+## Plays a case eagerly and stops once it has done everything beat `until` allows.
+func _case_played_to(case: Dictionary, until: int) -> CaseState:
+	var state := CaseState.new()
+	var moved := true
+	while moved:
+		moved = false
+		for c in state.available(case):
+			if state.find(case, c["id"]):
+				moved = true
+		if state.beat < until and state.advance(case):
+			moved = true
+	return state
+
+
+func _rule_errors(case: Dictionary, rule: String) -> int:
+	var n := 0
+	for e in CaseValidator.validate(case, _cast())["errors"]:
+		if String(e).begins_with(rule):
+			n += 1
+	return n
+
+
+func _case_clue(case: Dictionary, id: String) -> Dictionary:
+	return CaseState.clue(case, id)
+
+
+func test_beat_sheet_shape() -> void:
+	check(BeatSheet.BEATS.size() == 15 and BeatSheet.COUNT == 15, "fifteen beats")
+	var ids := {}
+	var zones := {}
+	for z in _cast()["zones"] + _cast()["interiors"]:
+		zones[z] = true
+	for i in BeatSheet.BEATS.size():
+		var b: Dictionary = BeatSheet.BEATS[i]
+		check(int(b["n"]) == i + 1, "beat %d is numbered in order" % (i + 1))
+		ids[b["id"]] = true
+		for key in ["name", "unlock", "opens", "closes", "meets", "loses", "quests", "city"]:
+			check(b.has(key), "beat %d has %s" % [i + 1, key])
+		for z in b["opens"] + b["closes"]:
+			check(zones.has(z), "beat %d opens or closes a known place (%s)" % [i + 1, z])
+		for t in b["unlock"]:
+			var rest := String(t)
+			for slot in BeatSheet.SLOTS:
+				rest = rest.replace("{%s}" % slot, "x")
+			check(not rest.contains("{") and not rest.contains("}"), "beat %d unlock uses known slots only (%s)" % [i + 1, t])
+	check(ids.size() == 15, "beat ids are unique")
+	check(BeatSheet.BEATS[0]["unlock"].is_empty(), "the Opening Image needs nothing")
+	check(BeatSheet.BEATS[8]["id"] == "midpoint" and CaseData.BEAT_MIDPOINT == 9, "beat 9 is the Midpoint")
+	check(BeatSheet.BEATS[10]["id"] == "all_is_lost" and CaseData.BEAT_ALL_IS_LOST == 11, "beat 11 is All Is Lost")
+	check(BeatSheet.BEATS[13]["id"] == "finale" and CaseData.BEAT_FINALE == 14, "beat 14 is the Finale")
+	check(BeatSheet.BEATS[10]["loses"].get("ally", "") == "varga", "All Is Lost costs Varga")
+	var cast := BeatSheet.cast(CaseGenerator.canon_truth(_cast()))
+	for b in cast:
+		for u in b["unlock"]:
+			check(not String(u).contains("{"), "cast unlock is filled (%s)" % u)
+	check(cast[13]["unlock"].has("alibi_true:lin:shuttle_0210"), "canon Finale waits for Lin's 02:10 shuttle: %s" % [cast[13]["unlock"]])
+	check(BeatSheet.BEATS[13]["unlock"].has("alibi_true:{culprit}:{gap}"), "casting never edits the sheet itself")
+
+
+func test_beat_sheet_matches_region() -> void:
+	var zone_ids: Array = _cast()["zones"]
+	for n in range(1, 16):
+		var region := Region.downtown(n)
+		var want: Array = []
+		for z in region.open_zones():
+			want.append(z)
+		want.sort()
+		var got: Array = []
+		for z in BeatSheet.open_at(n):
+			if zone_ids.has(z):
+				got.append(z)
+		got.sort()
+		check(got == want, "beat %d: sheet opens %s, region gates give %s" % [n, got, want])
+	for d in DowntownRegion.REGION["doors"]:
+		var id := String(d["id"])
+		var from := int(d["open_from"])
+		check(BeatSheet.is_open(id, from) and (from == 1 or not BeatSheet.is_open(id, from - 1)),
+			"door %s opens at beat %d on the sheet too" % [id, from])
+	check(not BeatSheet.is_open("helix_plaza", 11) and BeatSheet.is_open("helix_plaza", 10), "the Plaza closes at beat 11")
+	check(not BeatSheet.is_open("helix_plaza", 15), "and stays closed")
+
+
+func test_case_data_tables() -> void:
+	var cast := _cast()
+	var region := Region.downtown()
+	var marks := {}
+	for name in region.landmark_names():
+		marks[name] = String(region.landmark(name)["zone"])
+	for name in InteriorClayOffice.LAYOUT["landmarks"].keys():
+		marks[name] = "clay_office"
+	for place in CaseData.PLACES:
+		check(marks.get(place, "") == CaseData.PLACES[place], "place %s is a landmark of %s" % [place, CaseData.PLACES[place]])
+	for name in marks:
+		check(CaseData.PLACES.has(name), "landmark %s is in CaseData.PLACES" % name)
+	var by_id := {}
+	for c in cast["core"]:
+		by_id[c["id"]] = c
+	var capable: Array = []
+	for c in cast["core"]:
+		if c["culprit_capable"]:
+			capable.append(c["id"])
+	capable.sort()
+	var suspects: Array = CaseData.SUSPECTS.duplicate()
+	suspects.sort()
+	check(capable == suspects, "CaseData.SUSPECTS are the culprit-capable core cast")
+	check(CaseData.EVIDENCE_KINDS == cast["evidence_kinds"], "evidence kinds match the cast file")
+	for m in cast["methods"]:
+		check(CaseData.METHODS.has(m), "method %s has a table row" % m)
+	for s in CaseData.SUSPECTS:
+		check(CaseData.PEOPLE.has(s), "%s has a people row" % s)
+		check(by_id[s]["motives"].has(CaseData.PEOPLE[s]["motive"]), "%s's theory motive is one of theirs" % s)
+		for m in by_id[s]["methods"]:
+			check(CaseData.METHODS[m]["access"].has(s), "%s has means for %s" % [s, m])
+		for key in ["clear", "gap_clue"]:
+			var row: Dictionary = CaseData.PEOPLE[s][key]
+			var zone := CaseData.zone_of_place(row["place"])
+			check(zone != "" and zone != "helix_plaza", "%s %s is somewhere that never closes (%s)" % [s, key, row["place"]])
+		var keys := CaseData.keystones_for(s, by_id[s]["methods"])
+		check(not keys.is_empty(), "%s can be shielded by some keystone" % s)
+		for k in keys:
+			check(not CaseData.theory_pairs(s, k).is_empty() and not CaseData.methods_for(k, by_id[s]["methods"]).is_empty(),
+				"%s with %s has theories and a method" % [s, k])
+	for k in cast["keystones"]:
+		check(CaseData.KEYSTONES.has(k), "keystone %s has a table row" % k)
+		check(by_id[CaseData.KEYSTONES[k]["holder"]]["keystone"] == k, "keystone %s is held by who the cast file says" % k)
+		for pair in CaseData.theory_pairs("lin", k) + CaseData.theory_pairs("kade", k):
+			check(pair[0] != pair[1] and pair[0] != CaseData.KEYSTONES[k]["holder"], "first theory is never the holder (%s)" % [pair])
+	for f in CaseData.FIRST_THEORIES:
+		check(CaseData.SUSPECTS.has(f), "first theory %s is a suspect" % f)
+		check(CaseData.FIRST_THEORIES[f]["kind"] != CaseData.PEOPLE[f]["clear"]["kind"], "%s: herring and clearing kinds differ" % f)
+	check(CaseData.zone_of_place("nowhere") == "" and CaseData.source_person("talk:seo") == "seo"
+		and CaseData.source_person("site") == "" and CaseData.source_kind("interview:kade") == "interview", "lookups")
+
+
+func test_canon_case() -> void:
+	var cast := _cast()
+	var case := _case()
+	check(bool(case["ok"]), "the Canon Case validates: %s" % [case["errors"]])
+	check(case["mode"] == "canon" and int(case["attempt"]) == 0 and int(case["version"]) == 2, "canon, first attempt, version 2")
+	var t: Dictionary = case["truth"]
+	for key in ["culprit", "motive", "method", "tod_true", "tod_reported", "accomplice", "keystone", "first_theory", "second_theory"]:
+		check(t[key] == cast["canon"][key], "canon %s is %s" % [key, cast["canon"][key]])
+	check(t["keystone_holder"] == "castellan", "Castellan holds the canon keystone")
+	check(_case("SOME-OTHER-SEED", {"mode": "canon"})["truth"] == t, "mode canon forces the canon truth on any seed")
+	check(_case("SOME-OTHER-SEED")["mode"] == "new", "any other seed is a New Case")
+	var text := JSON.stringify(case)
+	var thawed: Dictionary = JSON.parse_string(text)  # numbers come back as floats
+	check(CaseValidator.validate(thawed, cast)["ok"], "a case read back from JSON still validates (it can be frozen as canon_case.json): %s" % [CaseValidator.validate(thawed, cast)["errors"]])
+	var thawed_end: CaseState = CaseValidator.walk(thawed)["state"]
+	var fresh_end: CaseState = CaseValidator.walk(case)["state"]
+	check(JSON.stringify(thawed_end.to_save()) == JSON.stringify(fresh_end.to_save()), "and plays to the same end")
+	check(not text.contains("Vector") and not text.contains("("), "no vectors in a case")
+	var kinds := {}
+	for c in case["clues"]:
+		kinds[c["kind"]] = true
+	check(kinds.size() == 5, "the Canon Case uses all five evidence kinds (%s)" % [kinds.keys()])
+	check(case["truth_facts"].has("truth:culprit:lin") and not case["facts"].has("truth:culprit:lin"), "truth facts are kept apart from what clues reveal")
+	check(CaseGenerator.accusation_facts(case).size() == 9, "five pillar facts and four clearing facts: %s" % [CaseGenerator.accusation_facts(case)])
+
+
+func test_canon_case_follows_the_bible() -> void:
+	var case := _case()
+	var w := CaseValidator.walk(case)
+	var learned: Dictionary = w["learned"]
+	var state: CaseState = w["state"]
+	check(state.beat == 15 and state.accused == "lin", "the eager walk ends at the Final Image with Lin accused (beat %d, %s)" % [state.beat, state.accused])
+	var expect := {
+		"standing:call_logged": 1, "tod_reported:0220_0240": 3, "lie:castellan": 3,
+		"trace:purge_lock:frost_burn": 4, "lie:kade": 4, "lie:lin": 4, "lie:rhee": 4,
+		"standing:courier_meeting": 5, "seen:okafor:shuttle_stop:around_0200": 6, "lie:okafor": 7,
+		"herring:okafor:courier_case": 8, "caught:okafor": 8, "secret:okafor": 8,
+		"clears:okafor:lantern_camera": 9, "herring_explained:okafor": 9, "motive_doc:buried_test_data:lin": 9,
+		"herring:kade:badge_0205": 9, "gate:the_stacks:open": 9,
+		"secret:varga": 11, "standing:does_not_fit": 12,
+		"keystone_doc:tod_shift:probe_note": 13, "caught:castellan": 13, "tod_true:0150_0200": 13,
+		"clears:kade:gate_camera": 13, "alibi_true:lin:shuttle_0210": 13,
+		"trace:purge_lock:console_override": 14, "access:lin:lattice_key": 14, "accused:lin": 14,
+		"standing:routing_code": 15,
+	}
+	for f in expect:
+		check(int(learned.get(f, 0)) == expect[f], "%s is learned at beat %d (got %d)" % [f, expect[f], learned.get(f, 0)])
+	check(not state.knows("accomplice"), "the Canon Case has no accomplice")
+	check(_case_clue(case, "c_lie_okafor")["zone"] == "paper_lantern", "Okafor lies in his booth at the Lantern")
+	check(_case_clue(case, "c_decisive_trace")["zone"] == "sublevel_seven", "the override record is in Sublevel Seven")
+	check(case["beats"][10]["closes"] == ["helix_plaza"], "All Is Lost closes the Plaza")
+
+
+func test_case_determinism() -> void:
+	var a := JSON.stringify(_case("WG-CASE-7"))
+	check(a == JSON.stringify(_case("WG-CASE-7")), "same seed, same case")
+	var truths := {}
+	var sites := {}
+	for i in 24:
+		var c := _case("WG-DET-%d" % i)
+		truths[JSON.stringify(c["truth"])] = true
+		sites[JSON.stringify([_case_clue(c, "c_gate_residue")["site"], _case_clue(c, "c_mid_trace")["site"]])] = true
+	check(truths.size() >= 12, "24 seeds give many different truths (%d)" % truths.size())
+	check(sites.size() >= 6, "evidence sites move with the seed (%d)" % sites.size())
+	var canon_a := _case()
+	var canon_b := _case("X", {"mode": "canon"})
+	check(JSON.stringify(canon_a["clues"]) != "" and canon_a["truth"] == canon_b["truth"], "canon truth does not depend on the seed text")
+
+
+func test_cases_valid_across_seeds() -> void:
+	var cast := _cast()
+	var counts := {"culprit": {}, "motive": {}, "method": {}, "keystone": {}, "first_theory": {}, "second_theory": {}, "tod_true": {}}
+	var with_helper := 0
+	var bad := 0
+	var rerolled := 0
+	var total := 300
+	for i in total:
+		var c := _case("WG-SWEEP-%d" % i)
+		if not bool(c["ok"]):
+			bad += 1
+			if bad <= 3:
+				print("  WG-SWEEP-%d: %s" % [i, c["errors"]])
+			continue
+		if int(c["attempt"]) > 0:
+			rerolled += 1
+		for key in counts:
+			counts[key][c["truth"][key]] = int(counts[key].get(c["truth"][key], 0)) + 1
+		if c["truth"]["accomplice"] != "":
+			with_helper += 1
+			check(c["truth"]["accomplice"] != c["truth"]["culprit"] and c["truth"]["accomplice"] != "varga", "accomplice is someone else, never Varga")
+		var lazy: CaseState = CaseValidator.lazy_walk(c)["state"]
+		check(lazy.knows_all(CaseGenerator.accusation_facts(c)), "WG-SWEEP-%d: the lazy player can still finish" % i)
+	check(bad == 0, "%d of %d seeds give a valid case" % [total - bad, total])
+	check(rerolled == 0, "a rolled truth is valid by construction: no re-rolls (%d)" % rerolled)
+	check(counts["culprit"].size() == 5, "every suspect is the culprit somewhere: %s" % [counts["culprit"]])
+	check(counts["motive"].size() == cast["motives"].size(), "every motive appears: %s" % [counts["motive"]])
+	check(counts["method"].size() == cast["methods"].size(), "every method appears: %s" % [counts["method"]])
+	check(counts["keystone"].size() == cast["keystones"].size(), "every keystone appears: %s" % [counts["keystone"]])
+	check(counts["first_theory"].size() == CaseData.FIRST_THEORIES.size(), "every first theory appears: %s" % [counts["first_theory"]])
+	check(counts["tod_true"].size() == CaseData.TOD_WINDOWS.size(), "every time-of-death window appears")
+	for s in counts["culprit"]:
+		check(int(counts["culprit"][s]) >= total / 10, "%s is the culprit often enough (%d)" % [s, counts["culprit"][s]])
+	check(with_helper > total / 4 and with_helper < total * 3 / 4, "about half the cases have an accomplice (%d)" % with_helper)
+
+
+func test_case_fact_vocabulary() -> void:
+	var seen_kinds := {}
+	for i in 40:
+		var c := _case("WG-VOCAB-%d" % i)
+		for f in c["facts"]:
+			var kind := String(f).split(":")[0]
+			seen_kinds[kind] = true
+			check(CaseData.FACT_KINDS.has(kind), "fact %s uses a kind from the bible's vocabulary" % f)
+			if kind == "standing":
+				check(CaseData.STANDING.has(String(f).split(":")[1]), "standing fact %s is listed" % f)
+			check(String(f) == String(f).to_lower() and not String(f).contains(" "), "fact ids are lower case with no spaces (%s)" % f)
+		for clue in c["clues"]:
+			for r in clue["requires"]:
+				check(c["facts"].has(r) or r == "standing:accusation_made", "%s requires a fact some clue reveals (%s)" % [clue["id"], r])
+	for kind in ["standing", "secret", "lie", "caught", "alibi_claim", "alibi_true", "seen", "access", "trace",
+			"tod_reported", "tod_true", "motive_doc", "clears", "herring", "herring_explained", "gate", "keystone_doc", "accomplice"]:
+		check(seen_kinds.has(kind), "cases use fact kind %s" % kind)
+
+
+## Each rule must be able to fail: break a valid case one way and look for that rule.
+func test_case_rules_bite() -> void:
+	var good := _case()
+	check(CaseValidator.validate(good, _cast())["ok"], "the unbroken case passes")
+	var c := good.duplicate(true)
+	for clue in c["clues"]:
+		if CaseData.source_person(clue["source"]) == "lin":
+			clue["source"] = "record"
+	check(_rule_errors(c, "R1") == 1, "R1: a culprit never met is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_opportunity")["required"] = false
+	check(_rule_errors(c, "R2") > 0, "R2: an accusation fact behind an optional clue is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_first_sighting")["fallback"] = ""
+	check(_rule_errors(c, "R2") == 1, "R2: a required clue that needs a side character with no fallback is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_clear_first")["reveals"].erase("herring_explained:okafor")
+	check(_rule_errors(c, "R3") == 1, "R3: an unexplained herring is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_clear_first")["kind"] = "forensic"
+	check(_rule_errors(c, "R3") == 1, "R3: clearing by the kind of evidence that accused is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_clear_first")["beat"] = 10
+	check(_rule_errors(c, "R4") == 1, "R4: a first theory not cleared at the Midpoint is reported")
+	c = good.duplicate(true)
+	c["beats"][10]["loses"] = {}
+	check(_rule_errors(c, "R5") == 1, "R5: an All Is Lost that takes nothing is reported")
+	c = good.duplicate(true)
+	var moved := _case_clue(c, "c_clear_rhee")
+	moved["zone"] = "helix_plaza"
+	moved["place"] = "plaza_gate"
+	check(_rule_errors(c, "R5") > 0, "R5: a required clue left in the zone that closes is reported")
+	check(_rule_errors(c, "R2") == 0, "and only R5 sees it: the eager route still works")
+	c = good.duplicate(true)
+	_case_clue(c, "c_does_not_fit")["beat"] = 10
+	check(_rule_errors(c, "R6") > 0, "R6: a beat that can be unlocked early is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_story_printed")["reveals"] = ["standing:camera_wiped"]
+	check(_rule_errors(c, "R6") > 0, "R6: an unlock fact nothing reveals is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_varga_report")["reveals"].append("clears:lin:terminal_session")
+	c["facts"].append("clears:lin:terminal_session")
+	check(_rule_errors(c, "R7") > 0, "R7: a fact that clears the culprit is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_clear_castellan")["reveals"] = ["standing:camera_wiped"]
+	c["facts"].erase("clears:castellan:morgue_intake")
+	check(_rule_errors(c, "R7") > 0, "R7: an innocent nothing clears is reported")
+
+
+func test_case_shape_checks_bite() -> void:
+	var cast := _cast()
+	var good := _case("WG-SHAPE-1")
+	check(bool(good["ok"]), "a valid case to start from")
+	var c := good.duplicate(true)
+	c["clues"][3]["reveals"].append("truth:culprit:%s" % c["truth"]["culprit"])
+	check(_rule_errors(c, "shape") > 0, "a clue may never reveal a truth fact")
+	c = good.duplicate(true)
+	_case_clue(c, "c_gate_residue")["site"] = -1
+	check(_rule_errors(c, "shape") > 0, "a seeded clue without a site is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_gate_residue")["reveals"] = ["standing:aperture_open"]
+	check(_rule_errors(c, "shape") > 0, "a dimensional clue must say something about the aperture")
+	c = good.duplicate(true)
+	_case_clue(c, "c_scene_trace")["beat"] = 3
+	check(_rule_errors(c, "shape") > 0, "a clue in a zone that is not open yet is reported")
+	c = good.duplicate(true)
+	_case_clue(c, "c_calendar")["place"] = "seo_cart"
+	check(_rule_errors(c, "shape") > 0, "a place outside the clue's zone is reported")
+	c = good.duplicate(true)
+	c["clues"].append(c["clues"][0].duplicate(true))
+	check(_rule_errors(c, "shape") > 0, "duplicate clue ids are reported")
+	for bad in [{"culprit": "varga"}, {"motive": "board_coup", "culprit": "lin"}, {"keystone": "nonsense"},
+			{"second_theory": "okafor", "first_theory": "okafor"}, {"accomplice": "varga"}, {"tod_true": "0300_0310"}]:
+		var truth := CaseGenerator.canon_truth(cast)
+		for key in bad:
+			truth[key] = bad[key]
+		var verdict := CaseValidator.validate({"version": 2, "seed": "x", "mode": "new", "truth": truth, "beats": [],
+			"clues": [], "facts": [], "accusation": {}}, cast)
+		check(not verdict["ok"], "truth %s is refused" % [bad])
+	var holder_is_culprit := CaseGenerator.canon_truth(cast)
+	holder_is_culprit["culprit"] = "castellan"
+	holder_is_culprit["motive"] = "blackmail_ledger"
+	check(not _case("x", {"truth": holder_is_culprit})["ok"], "a culprit who holds the keystone is refused")
+	check(not CaseValidator.validate({}, cast)["ok"], "an empty case is refused, not crashed on")
+	check(_case("x", {"truth": CaseGenerator.canon_truth(cast)})["ok"], "a given valid truth builds")
+	check(not _case("x", {"mode": "new"}).is_empty() and not CaseGenerator.generate("x", cast, {})["ok"],
+		"without evidence sites the generator reports failure instead of inventing them")
+
+
+func test_case_reroll_on_sub_seed() -> void:
+	var cast := _cast()
+	var calls := [0]
+	var picky := func(case: Dictionary) -> Dictionary:
+		calls[0] += 1
+		if int(case["attempt"]) < 2:
+			return {"ok": false, "errors": ["test: refused"]}
+		return CaseValidator.validate(case, cast)
+	var a := _case("WG-REROLL", {"check": picky})
+	var b := _case("WG-REROLL", {"check": picky})
+	check(bool(a["ok"]) and int(a["attempt"]) == 2 and calls[0] == 6, "a refused case is rolled again on the next sub-seed (attempt %d)" % a["attempt"])
+	check(JSON.stringify(a) == JSON.stringify(b), "the re-roll is deterministic")
+	var plain := _case("WG-REROLL")
+	check(int(plain["attempt"]) == 0, "without the refusal the first attempt stands")
+	var differs := false
+	for i in 12:
+		var x := _case("WG-REROLL-%d" % i)
+		var y := _case("WG-REROLL-%d" % i, {"check": picky})
+		if JSON.stringify(x["truth"]) != JSON.stringify(y["truth"]) or JSON.stringify(x["clues"]) != JSON.stringify(y["clues"]):
+			differs = true
+	check(differs, "a sub-seed is a different stream")
+	var never := func(_case_arg: Dictionary) -> Dictionary:
+		return {"ok": false, "errors": ["test: never"]}
+	var failed := _case("WG-REROLL", {"check": never})
+	check(not bool(failed["ok"]) and failed["errors"] == ["test: never"] and int(failed["attempt"]) == CaseData.MAX_ATTEMPTS - 1,
+		"after MAX_ATTEMPTS the generator reports failure")
+
+
+func test_case_state_progress() -> void:
+	var case := _case()
+	var state := CaseState.new()
+	var beats: Array = []
+	var facts: Array = []
+	state.beat_changed.connect(func(b): beats.append(b))
+	state.fact_revealed.connect(func(f): facts.append(f))
+	check(state.beat == 1 and not state.can_advance(case), "starts at beat 1 and cannot advance on nothing")
+	check(not state.find(case, "c_scene_trace"), "a clue in a closed zone cannot be found")
+	check(not state.find(case, "c_nope"), "an unknown clue cannot be found")
+	var open: Array = []
+	for c in state.available(case):
+		open.append(c["id"])
+	check(open == ["c_call"], "beat 1 offers the phone call only: %s" % [open])
+	check(state.find(case, "c_call") and not state.find(case, "c_call"), "a clue is found once")
+	check(facts == ["standing:call_logged"], "finding it reveals its facts")
+	check(state.advance(case) and state.beat == 2 and beats == [2], "then the beat advances, once")
+	check(not state.advance(case), "and not twice")
+	state.known["clears:kade:gate_camera"] = true
+	check(state.knows("clears:kade") and state.knows("clears:kade:gate_camera") and not state.knows("clears:kad")
+		and not state.knows("clears:lin"), "a requirement is met by the fact or by a fact below it, on whole segments")
+	state = _case_played_to(case, 8)
+	check(state.beat == 8 and not state.found.has("c_catch_castellan"), "play stops where asked")
+	check(not state.find(case, "c_clear_first"), "beat 9 clues wait for beat 9")
+	check(_case_clue(case, "c_catch_first")["requires"] == ["herring:okafor:courier_case"], "the interview needs the evidence that contradicts the lie")
+	state = _case_played_to(case, 11)
+	var gone: Array = []
+	for c in case["clues"]:
+		if c["zone"] == "helix_plaza" and not state.found.has(c["id"]):
+			gone.append(c["id"])
+	check(gone.is_empty(), "the eager player left nothing in the Plaza")
+	var lazy := CaseState.new()
+	for id in ["c_call"]:
+		lazy.find(case, id)
+	lazy.beat = 11
+	check(not lazy.find(case, "c_scene_trace"), "after beat 11 nothing in the Plaza can be found")
+
+
+func test_case_state_accusation() -> void:
+	var case := _case()
+	var state := _case_played_to(case, 13)
+	check(not state.can_accuse(case) and state.accuse(case, "lin").is_empty(), "no accusation before the Finale")
+	state = _case_played_to(case, 14)
+	check(state.beat == 14 and state.can_accuse(case), "the accusation opens in the Finale once the decisive trace is found")
+	check(state.accuse(case, "varga").is_empty() and state.accused == "", "only a suspect can be accused")
+	var wrong := state.accuse(case, "kade")
+	check(wrong == {"suspect": "kade", "correct": false, "supported": false}, "a wrong accusation is recorded as wrong and unsupported: %s" % [wrong])
+	check(state.accuse(case, "lin").is_empty() and state.accused == "kade", "an accusation is permanent")
+	check(state.knows("accused:kade") and state.advance(case) and state.beat == 15, "the case still reaches the Final Image")
+	var right := _case_played_to(case, 14)
+	check(right.accuse(case, "lin") == {"suspect": "lin", "correct": true, "supported": true}, "the right name with all three pillars")
+	var early := _case_played_to(case, 13)
+	early.beat = 14
+	early.known["trace:purge_lock:console_override"] = true
+	var thin := early.accuse(case, "lin")
+	check(thin.get("correct", false) and not thin.get("supported", true), "right name, missing a pillar: correct but unsupported")
+
+
+func test_case_state_save() -> void:
+	var case := _case()
+	var state := _case_played_to(case, 9)
+	var data := state.to_save()
+	check(not JSON.stringify(data).contains("(") and JSON.parse_string(JSON.stringify(data)) is Dictionary, "progress is plain JSON")
+	check(data["beat"] == 9 and data["facts"].has("clears:okafor:lantern_camera") and data["found"].has("c_courier_case") and data["accused"] == "", "shape: beat, facts, found, accused")
+	var back := CaseState.new()
+	back.apply_save(case, JSON.parse_string(JSON.stringify(data)))
+	check(JSON.stringify(back.to_save()) == JSON.stringify(data), "round trip")
+	var a: Array = []
+	var b: Array = []
+	for c in state.available(case):
+		a.append(c["id"])
+	for c in back.available(case):
+		b.append(c["id"])
+	check(a == b and back.can_advance(case) == state.can_advance(case), "a loaded state offers the same clues")
+	var odd := CaseState.new()
+	odd.apply_save(case, {"beat": 99, "found": ["c_call", "c_from_another_build"], "accused": "nobody", "facts": ["standing:call_logged"]})
+	check(odd.beat == 15 and odd.found.keys() == ["c_call"] and odd.accused == "", "a strange save is clamped, not trusted")
+	var empty := CaseState.new()
+	empty.apply_save(case, {})
+	check(empty.beat == 1 and empty.known.is_empty(), "an empty save is a fresh case")
+	var done := _case_played_to(case, 14)
+	done.accuse(case, "rhee")
+	var again := CaseState.new()
+	again.apply_save(case, done.to_save())
+	check(again.accused == "rhee" and not again.can_accuse(case), "an accusation survives a load: it cannot be taken back")
+
+
+func test_case_theories_from_known_facts() -> void:
+	var case := _case()
+	var s8 := _case_played_to(case, 8)
+	check(s8.deduce(case)["okafor"]["opportunity"] and s8.deduce(case)["okafor"]["motive"], "beat 8: Okafor looks placed and motivated")
+	var s9 := _case_played_to(case, 9)
+	check(not s9.deduce(case)["okafor"]["opportunity"] and s9.deduce(case)["okafor"]["cleared"], "the Midpoint clears him")
+	var s10 := _case_played_to(case, 10)
+	check(s10.viable(case) == ["kade"], "beat 10, under the reported time of death: only Kade fits (%s)" % [s10.viable(case)])
+	var s13 := _case_played_to(case, 13)
+	check(s13.viable(case).is_empty(), "beat 13: Kade is cleared and the means against Lin are still in the sublevel (%s)" % [s13.viable(case)])
+	check(s13.deduce(case)["lin"]["opportunity"] and s13.deduce(case)["lin"]["motive"] and not s13.deduce(case)["lin"]["means"], "Lin has opportunity and motive, not yet means")
+	var s14 := _case_played_to(case, 14)
+	check(s14.viable(case) == ["lin"], "the Finale leaves one name (%s)" % [s14.viable(case)])
+	for i in 30:
+		var c := _case("WG-THEORY-%d" % i)
+		var end := _case_played_to(c, 14)
+		check(end.viable(c) == [c["truth"]["culprit"]], "WG-THEORY-%d: the finished board supports only the culprit" % i)
+		var mid := _case_played_to(c, 8)
+		check(not mid.viable(c).has(c["truth"]["culprit"]), "WG-THEORY-%d: the culprit cannot be proved by beat 8" % i)
+
+
+func test_director_builds_case_for_region() -> void:
+	var district := Region.downtown().as_district()
+	check(district["site_counts"].size() == 5 and int(district["site_counts"]["the_stacks"]) == 8, "the region reports evidence sites per zone")
+	var a := StoryDirector.new()
+	a.generate(SEED, district, 2)
+	check(bool(a.case.get("ok", false)) and a.case["truth"]["culprit"] == "lin", "generation 2 on the region builds the Canon Case for the canon seed")
+	check(a.state != null and a.state.beat == 1, "with fresh progress")
+	var b := StoryDirector.new()
+	b.generate(SEED, district, 1)
+	check(b.case.is_empty() and b.state == null, "generation 1 has no case")
+	b.generate(SEED, DistrictData.DOWNTOWN, 2)
+	check(b.case.is_empty(), "the slice street has no case even on generation 2")
+	var plain := StoryDirector.new()
+	plain.generate("WG-DIR-1", district, 2)
+	var manual := RandomNumberGenerator.new()
+	manual.seed = hash("WG-DIR-1::story::v2")
+	check(plain.murderer == StoryDirector.SUSPECTS[manual.randi_range(0, 3)]["id"], "the case never draws from the story stream (spawns do not move)")
+	check(plain.case["mode"] == "new" and bool(plain.case["ok"]), "another seed is a valid New Case")
+	check(StoryDirector.load_cast("user://no_such_cast.json").is_empty(), "a missing cast file is {} and no crash")
+	var heard := {"clues": [], "facts": [], "beats": []}
+	a.clue_found.connect(func(id): heard["clues"].append(id))
+	a.fact_revealed.connect(func(f): heard["facts"].append(f))
+	a.beat_changed.connect(func(n): heard["beats"].append(n))
+	check(not a.find_clue("c_scene_trace") and heard["clues"].is_empty(), "find_clue refuses a clue that cannot be found yet")
+	check(a.find_clue("c_call") and not a.find_clue("c_call"), "find_clue finds a clue once")
+	check(heard["clues"] == ["c_call"] and heard["facts"] == ["standing:call_logged"] and heard["beats"] == [2] and a.state.beat == 2,
+		"it announces the clue and its facts, and the beat moves on by itself: %s" % [heard])
+	check(not b.find_clue("c_call"), "no case, no clue")
+	var steps := 0
+	while a.state.beat < 14 and steps < 200:
+		steps += 1
+		for c in a.state.available(a.case):
+			a.find_clue(c["id"])
+	check(a.state.beat == 14 and heard["beats"] == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "finding clues walks the director through every beat in order: %s" % [heard["beats"]])
+	a.free()
+	b.free()
+	plain.free()

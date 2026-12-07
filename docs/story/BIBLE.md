@@ -197,8 +197,58 @@ Facts are strings, `kind:subject[:detail]`. The generator emits them, evidence a
 | `herring:<id>:<detail>` | a clue that points at an innocent | `herring:okafor:courier_case` |
 | `herring_explained:<id>` | its innocent explanation, once found | `herring_explained:okafor` |
 | `gate:<zone>:<state>` | world state from the aperture | `gate:the_stacks:open` |
+| `keystone_doc:<keystone>:<detail>` | the record that contradicts a keystone lie (M2-1) | `keystone_doc:tod_shift:probe_note` |
+| `accomplice:<id>:<act>` | what the accomplice did after the fact (M2-1) | `accomplice:kade:reset_lock_log` |
+| `accused:<id>` | the name the player gave; permanent (M2-1) | `accused:lin` |
 
 Evidence kinds (five, from the brief): `forensic`, `digital`, `witness`, `environmental`, `dimensional`. Every case uses at least four of the five, and every `dimensional` clue also says something about the aperture, so the murder and the Gate stay one story.
+
+### Case tables (M2-1)
+
+The generator rolls from these and nothing else; the data is `story/case_data.gd`, and a static test fails if an id there is missing here. Every row is a promise of authored text: M2-3 writes the Canon Case's lines, M3-1 the rest.
+
+**Where each suspect says they were, and what the record says.** The record is the same whether they are guilty or not; an innocent also has a clearing link, and a culprit has a gap instead.
+
+| Id | Claims (`alibi_claim`) | The record (`alibi_true`) | Cleared by (`clears`) | The gap if guilty (`alibi_true`) | If the accomplice (`accomplice`) |
+| --- | --- | --- | --- | --- | --- |
+| `kade` | `gate_until_0235` | `sublevel_0205`: his badge opened the sublevel at 02:05 | `gate_camera`: Corporal Marsh and the gate recorder have him at the gate through the true time of death. Only means anything once the true time is known | `off_gate_0144`: the gate camera shows him leave his post at 01:44 | `reset_lock_log`: reset the lock's cycle log before he logged the discovery |
+| `lin` | `shuttle_0140` | `shuttle_0210`: she rode the 02:10 | `terminal_session`: Theo Ansah saw her at her terminal in the upper lab, and the session runs unbroken | `shuttle_0210`: with the true time known, the 02:10 shuttle puts her in the tower | `retuned_console`: put the console back to its pre-run tuning |
+| `okafor` | `lantern_all_night` | `shuttle_dock_0115`: he collected the case at the dock at 01:15 | `lantern_camera`: the bar camera has him from 01:35 to 02:50 | `lantern_gap_0140`: the bar camera loses him for twenty-five minutes from 01:40 | `moved_the_case`: carried something out of the tower that was not Voss's case |
+| `rhee` | `learned_at_six` | `call_0208`: she took Kade's call at 02:08 | `landline`: both calls ran through her apartment's landline across the bay | `tower_garage_0140`: her car is in the tower garage log at 01:40 | `stalled_the_call`: held the call to the precinct back by half an hour |
+| `castellan` | `tod_0220_0240` | `van_logged_out_0130`: the examiner's van left the county morgue at 01:30, without her | `morgue_intake`: the county intake log and Felix Auberon have her across town until 03:00 | `intake_unsigned`: the intake line that covers her is in another hand | `held_the_report`: sat on the first report until the scene was clean |
+
+While someone is a leading theory, the motive their secret gives them is the one the evidence shows: Kade `buried_test_data`, Lin `stolen_patent`, Okafor `blackmail_ledger`, Rhee `board_coup`, Castellan `blackmail_ledger`.
+
+**Traces of each method.** The early trace is on the plaza, at the examiner's bay, and is what makes it murder. The second is somewhere in the city. The decisive one is in Sublevel Seven and opens the accusation.
+
+| Method | Early | In the city | Decisive | Means (`access`) |
+| --- | --- | --- | --- | --- |
+| `purge_lock` | `frost_burn` on the stretcher rail | `chill`: the van's cold log, colder than any fall | `console_override` | Lin `lattice_key`, Kade `security_master`, Rhee `board_token`, Castellan `cloned_key` |
+| `emitter_surge` | `scorch_cuff`: a scorch on the suit cuff, bagged in the van | `device_casing`: the shell of a tuning device, dumped in the Stacks | `tuning_file`, changed after 01:30 | Lin `lattice_knowledge`, Okafor `planted_device` |
+| `suit_feed` | `collar_residue` the first report did not test for | `canister_stamp`: a breather canister's batch stamp, in the Stacks | `locker_log` | Kade `lockers`, Rhee `locker_override`, Okafor `canister`, Castellan `chemistry` |
+
+**First leading theories.** Only Okafor, Lin or Rhee: the early evidence has to be something a street witness can start. Kade cannot be first, because only the true time of death clears him, and Castellan is trusted until her lie is caught.
+
+| Id | The sighting (beat 6) | The herring (beat 8) | Explained by |
+| --- | --- | --- | --- |
+| `okafor` | Mama Seo: the fixer off the Helix shuttle `around_0200` | `courier_case`: a dead woman's sealed case | he was her courier |
+| `lin` | Mama Seo: a second person off the shuttle `after_0200` | `late_shuttle`: Finch's log has her on the 02:10, not the 01:40 | she stayed to copy her own notes |
+| `rhee` | Ilse Marchetti: a board car at the plaza gate `before_0300` | `call_0208`: Marsh heard Kade make the call | the cover-up is real and is not the murder |
+
+**Second leading theories, by keystone.** The keystone lie points at an innocent until it is caught.
+
+| Keystone | Can shield | Points at | With | Broken by (`keystone_doc`) |
+| --- | --- | --- | --- | --- |
+| `tod_shift` | Lin, Okafor, Rhee | Kade | `badge_0205` | `probe_note`: her own first reading |
+| `wiped_footage` | Lin, Okafor, Rhee, Castellan | Lin, or Rhee | `lattice_key_log`, or `board_token_reader`: whose credential the door remembers | `wipe_timestamp`: the wipe is later than the "discovery" |
+| `borrowed_token` | Kade, Lin, Okafor, Castellan (a method that needs an override) | Okafor, or Kade | `token_fenced`: Ruk was offered a board token; or `token_custody`: lost tokens are signed to security | `token_calendar`: her own calendar has the token in her hand that week |
+| `bought_witness` | Kade, Lin, Rhee, Castellan | Rhee, or Castellan | `car_on_quay`: Vesna Dragan saw a board car on Quay Road; or `van_on_shuttle_lane`: one frame of the examiner's van on Shuttle Lane | `courier_payment`: Dex Moreau carried the money |
+
+Castellan's shifted time of death is told in every case. When it is not the keystone it breaks earlier, at beat 10, and the keystone is whatever still hides the culprit after that.
+
+**Standing facts a clue can reveal** (`standing:<name>`): `call_logged`, `kit_signed`, `accident_line`, `courier_meeting`, `aperture_open`, `argument_0138`, `camera_wiped`, `ledger`, `figures_falsified`, `patent_voss_only`, `board_forced_run`, `story_printed`, `does_not_fit`, `outflow_route`, `accusation_made`, `routing_code`.
+
+**Side characters and required clues.** When a clue the Finale needs comes from a side character, the same facts are also on a record at a named place (the clue's `fallback`), so a character who is gone costs the player a conversation and never the case.
 
 ### Rules the validator enforces (M2-1)
 
@@ -209,6 +259,8 @@ Evidence kinds (five, from the brief): `forensic`, `digital`, `witness`, `enviro
 5. All Is Lost removes an ally, a zone or a clue, and never a clue the Finale requires.
 6. No beat's unlock condition can be met before the previous beat's.
 7. Exactly one suspect has means, opportunity and motive all supported once every fact is known.
+
+The validator (`story/case_validator.gd`) checks these by walking the same progress rules the game runs (`story/case_state.gd`), twice: once as a player who finds everything, once as a player who does the least each beat allows and comes back for the rest after the Plaza has closed. How: `docs/STORY.md`.
 
 ## 6. The fifteen beats of the Canon Case
 
@@ -346,4 +398,5 @@ Rule for all of them: a side character can make the case **easier, faster or kin
 - A **wrong accusation is permanent**: the case still ends, with a worse fight and a different epilogue.
 - The hook: **someone above Lin ordered the figures changed.**
 - **The Overline** divides Downtown, and the street names are **the Row, Lantern Street, Gantry Street, Shuttle Lane, Signal Street, Quay Road** (section 7).
+- **Case tables (M2-1, section 5):** who can be a first or second leading theory, which keystone can shield which culprit, the early and city traces of the emitter and suit methods (`scorch_cuff`, `device_casing`, `collar_residue`), each suspect's gap when guilty and act as accomplice, and that **Castellan's time-of-death lie is told in every case** and breaks at beat 10 when it is not the keystone.
 - The **precinct holds Clay's office**; the **city morgue is on the Row**; the **outflow is on the north bank**, so the Finale needs the ferry or the west bridge.

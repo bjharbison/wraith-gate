@@ -281,6 +281,9 @@ func _compose() -> Dictionary:
 		buildings.append_array(layout(id).get("buildings", []))
 		water.append_array(layout(id).get("water", []))
 	buildings.append_array(data.get("borders", []))
+	var site_counts := {}
+	for id in _order:
+		site_counts[id] = layout(id).get("evidence_sites", []).size()
 	return {
 		"id": String(data["id"]),
 		"name": String(data["name"]),
@@ -289,6 +292,7 @@ func _compose() -> Dictionary:
 		"buildings": buildings,
 		"water": water,
 		"evidence_candidates": sites("evidence_sites"),
+		"site_counts": site_counts,  # zone id -> evidence sites; a case's seeded clues index into them (M2-1)
 		"enemy_candidates": sites("encounter_sites"),
 		"street_lights": sites("street_lights"),
 	}
