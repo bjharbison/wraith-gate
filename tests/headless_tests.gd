@@ -85,7 +85,7 @@ func _init() -> void:
 		"test_door_beat_gating", "test_enter_space_resets_combat_state", "test_interior_save_roundtrip",
 		"test_save_inside_unknown_interior", "test_replay_codec_interact_bit", "test_bot_replay_through_door",
 		"test_interact_on_controller", "test_interior_view_builds", "test_prompt_text",
-		"test_pickups_wait_outside",
+		"test_pickups_wait_outside", "test_city_one_toast_per_turn",
 	]
 	for t in tests:
 		_current = t
@@ -5057,3 +5057,48 @@ func test_pickups_wait_outside() -> void:
 	c.step({})
 	check(c.pickup_by_id("t/door") == null and c.player["hp"] > 20.0, "leave: collected")
 	w["story"].free()
+
+
+# --- city toasts in the region (M1-18) ------------------------------------------------
+
+func test_city_one_toast_per_turn() -> void:
+	var r := Region.downtown()
+	var names := {}
+	for id in r.zone_ids():
+		names[id] = r.zone_name(id)
+	var city := LivingCity.new()
+	city.setup(SEED, r.zone_ids(), names)
+	var heard: Array = []
+	city.city_event.connect(func(t): heard.append(t))
+	for id in city.districts.keys():
+		city.districts[id]["stability"] = 30.0
+	city.districts["the_stacks"]["stability"] = 20.0
+	city.advance(LivingCity.TURN_SECONDS)
+	check(heard.size() == 1, "five records at low stability: one toast a turn (%d)" % heard.size())
+	check(heard.size() > 0 and heard[0] == "Civilian losses reported in The Stacks.", "about the worst zone, by its region name: %s" % [heard])
+	heard.clear()
+	city.districts["canal_edge"]["stability"] = 1.0
+	city.advance(LivingCity.TURN_SECONDS)
+	check(heard == ["Canal Edge has fallen to the Gates."], "a zone falling outranks losses: %s" % [heard])
+	heard.clear()
+	for id in city.districts.keys():
+		city.districts[id]["stability"] = 30.0
+		city.districts[id]["failed"] = false
+	city.advance(LivingCity.TURN_SECONDS)
+	check(heard == ["Civilian losses reported in Precinct Row."], "a tie goes to record order: %s" % [heard])
+	for id in city.districts.keys():
+		check(_near(city.districts[id]["stability"], 28.5), "every record still moves (%s)" % id)
+	heard.clear()
+	for id in city.districts.keys():
+		city.districts[id]["stability"] = 80.0
+	city.advance(LivingCity.TURN_SECONDS)
+	check(heard.is_empty(), "a calm city says nothing")
+	city.free()
+	var slice := LivingCity.new()
+	slice.setup(SEED)
+	var said: Array = []
+	slice.city_event.connect(func(t): said.append(t))
+	slice.districts["downtown"]["stability"] = 30.0
+	slice.advance(LivingCity.TURN_SECONDS)
+	check(said == ["Civilian losses reported in Downtown."], "the slice keeps its one record and wording: %s" % [said])
+	slice.free()

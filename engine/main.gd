@@ -128,7 +128,10 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 		spaces.setup(region, DowntownRegion.interiors())
 	Story.generate(seed, district, version)
 	if region != null:
-		City.setup(seed, region.zone_ids())
+		var zone_names := {}
+		for id in region.zone_ids():
+			zone_names[id] = region.zone_name(id)
+		City.setup(seed, region.zone_ids(), zone_names)
 	else:
 		City.setup(seed)
 	combat = CombatSystem.new()
