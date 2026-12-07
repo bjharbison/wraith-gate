@@ -26,6 +26,15 @@ const VEHICLE_ROLES := ["vehicle.police", "vehicle.sedan"]
 ## Landmark kinds without a sign key still get a lit board in this colour.
 const LANDMARK_SIGN_COLOURS := {"morgue": "cyan", "outflow": "yellow"}
 const CONTAINER_LEVEL := 2.6  # height of one shipping container
+## M1-19: one stack in CONTAINER_OPEN_EVERY has its bottom container open and
+## lit from inside; one in CONTAINER_CABIN_EVERY carries a yard-office cabin.
+## Both picked by hash() of the row key (presentation only, never an RNG).
+const CONTAINER_OPEN_EVERY := 5
+const CONTAINER_CABIN_EVERY := 4
+const CABIN_HEIGHT := 1.5
+const CABIN_LENGTH := 2.4
+## Owner prefixes for the painted codes (invented, no real operator).
+const CONTAINER_OWNERS := ["WGL", "HLX", "KSN", "ORB", "TAV", "MRD", "CNL", "STK"]
 ## The Overline: a solid wall to OVERLINE_BASE, pylons, then a deck on top.
 const OVERLINE_BASE := 3.2
 const OVERLINE_DECK_T := 0.4
@@ -534,6 +543,11 @@ static func _low_root(parent: Node3D, b: Array, name: String) -> Node3D:
 ## (hash), corrugation ribs and door rods on the camera-facing sides in one
 ## multimesh per stack. The industrial kit has no shipping container (its
 ## containers_* are gas canisters and its cargo crates stretch into cushions).
+## M1-19: door hardware (seam, hinges, cam handles) and a painted code on each
+## door end; container_look picks a few stacks whose bottom container stands
+## open, lit from inside (emissive, no light), and some that carry a yard-office
+## cabin with lit windows on the top level. Everything stays inside the row's
+## footprint; only the cabin rises above the row (view only, not in collision).
 static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
 	var w := float(b[2])
 	var d := float(b[3])
@@ -544,8 +558,15 @@ static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
 	var along_x := w >= d
 	var length := (w if along_x else d) - 0.1
 	var depth := (d if along_x else w) - 0.1
+	var look := container_look(key, levels)
 	var fade: Array = []
 	var ribs: Array = []
+	var hardware: Array = []
+	# Local frame: a = along the length (toward the door end), c = across it.
+	var at := func(a: float, y: float, c: float) -> Vector3:
+		return Vector3(a, y, c) if along_x else Vector3(c, y, a)
+	var sized := func(a: float, y: float, c: float) -> Vector3:
+		return Vector3(a, y, c) if along_x else Vector3(c, y, a)
 	for i in levels:
 		var hsh := absi(hash("c:%d:%d" % [key, i]))
 		var col := Palette.get_color(CONTAINER_COLORS[hsh % CONTAINER_COLORS.size()]).lightened(0.12)
@@ -563,14 +584,121 @@ static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
 			ribs.append(_unit_box(Vector3(off, cy, side) if along_x else Vector3(side, cy, off), Vector3(0.07, rib_h, 0.04) if along_x else Vector3(0.04, rib_h, 0.07)))
 			t += 0.45
 		var end := length * 0.5 - inset * 0.5 + 0.02  # the door end toward +X (or +Z)
+		var half := (depth - inset) * 0.5  # half the door end's width
+		if i == 0 and look["open"]:
+			_open_doors(body, mat, fade, at, sized, end, cy, step, half)
+			continue
 		for rod in [-0.3, -0.1, 0.1, 0.3]:
 			var o: float = rod * depth
 			ribs.append(_unit_box(Vector3(end, cy, o) if along_x else Vector3(o, cy, end), Vector3(0.04, rib_h, 0.06) if along_x else Vector3(0.06, rib_h, 0.04)))
+			# A cam handle on each locking rod, turned toward the door's middle.
+			var toward := -signf(o) * 0.07
+			hardware.append(_unit_box(at.call(end + 0.005, cy - step * 0.12, o + toward), sized.call(0.03, 0.05, 0.16)))
+		# The seam between the two leaves, and three hinge blocks on each outer edge.
+		hardware.append(_unit_box(at.call(end + 0.005, cy, 0.0), sized.call(0.03, step - 0.2, 0.03)))
+		for sc in [-1.0, 1.0]:
+			for hy in [-0.32, 0.0, 0.32]:
+				hardware.append(_unit_box(at.call(end + 0.005, cy + hy * step, sc * (half - 0.06)), sized.call(0.03, 0.14, 0.07)))
+		_painted_code(body, String(look["code"]) if i == 0 else container_code(key * 31 + i), along_x, end + 0.025, cy + step * 0.18, half)
 	var rib_mat := MaterialLibrary.unique("facade_roof")
 	fade.append(rib_mat)
 	_boxes(ribs, rib_mat, body, "Ribs")
+	var hw_mat := MaterialLibrary.unique("pole")
+	fade.append(hw_mat)
+	_boxes(hardware, hw_mat, body, "DoorHardware")
+	if look["cabin"]:
+		_yard_cabin(body, fade, at, sized, height * 0.5, length, depth)
 	body.set_meta("fade_materials", fade)
 	return body
+
+
+## What a stack shows, from hash() of its row key alone (presentation only):
+## "code" (its painted owner code), "open" (its bottom container stands open
+## and lit) and "cabin" (a yard office on top). Pure; tests read it.
+static func container_look(key: int, _levels: int) -> Dictionary:
+	return {
+		"code": container_code(key),
+		"open": absi(hash("co:%d" % key)) % CONTAINER_OPEN_EVERY == 0,
+		"cabin": absi(hash("cc:%d" % key)) % CONTAINER_CABIN_EVERY == 0,
+	}
+
+
+## A painted owner code on two lines, like "KSNU\n418203": three letters, U, six digits.
+static func container_code(key: int) -> String:
+	var hsh := absi(hash("code:%d" % key))
+	return "%sU\n%06d" % [CONTAINER_OWNERS[hsh % CONTAINER_OWNERS.size()], (hsh / CONTAINER_OWNERS.size()) % 1000000]
+
+
+## The bottom container stands open: a warm glow where the doors were (an
+## emissive panel just inside the end, no light) and both leaves folded flat
+## against the long sides, so nothing leaves the footprint.
+static func _open_doors(body: Node3D, mat: Material, fade: Array, at: Callable, sized: Callable, end: float, cy: float, step: float, half: float) -> void:
+	var glow := MaterialLibrary.emissive(Palette.MOOD_STACKS_LAMP.darkened(0.25), 0.75)
+	var dark := MaterialLibrary.solid(Palette.MOOD_STACKS_LAMP.darkened(0.85), 0.9)
+	fade.append_array([glow, dark])
+	# A dark frame (the container's open mouth) and the lit inside within it.
+	PrimitiveKit.box(at.call(end, cy, 0.0), sized.call(0.02, step - 0.2, half * 2.0 - 0.12), dark, body).name = "OpenFrame"
+	PrimitiveKit.box(at.call(end + 0.005, cy - 0.05, 0.0), sized.call(0.02, step - 0.5, half * 2.0 - 0.36), glow, body).name = "OpenGlow"
+	# Cargo inside, as dark shapes against the glow.
+	var crates: Array = [
+		_unit_box(at.call(end + 0.012, cy - step * 0.5 + 0.55, -half * 0.35), sized.call(0.02, 0.7, half * 0.55)),
+		_unit_box(at.call(end + 0.012, cy - step * 0.5 + 0.4, half * 0.3), sized.call(0.02, 0.4, half * 0.6)),
+	]
+	_boxes(crates, dark, body, "OpenCargo")
+	# The two door leaves, swung round flat against the long sides.
+	var leaf := half - 0.02
+	for sc in [-1.0, 1.0]:
+		PrimitiveKit.box(at.call(end - leaf * 0.5 - 0.02, cy, sc * (half + 0.03)), sized.call(leaf, step - 0.2, 0.03), mat, body).name = "OpenLeaf"
+
+
+## The owner code painted on the right-hand door leaf: pale, unlit paint (a
+## Label3D, like a sign's text; it does not fade, as sign text does not).
+static func _painted_code(body: Node3D, code: String, along_x: bool, end: float, y: float, half: float) -> void:
+	var label := Label3D.new()
+	label.name = "Code"
+	label.text = code
+	label.font_size = 48
+	label.outline_size = 0
+	label.modulate = Color(0.78, 0.78, 0.72, 0.85)
+	label.shaded = false
+	label.double_sided = false
+	var font := label.font if label.font != null else ThemeDB.fallback_font
+	var widest := 1.0
+	for line in code.split("\n"):
+		widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x)
+	label.pixel_size = half * 0.7 / widest
+	var across := half * 0.5  # the middle of the right-hand leaf as the camera sees it
+	if along_x:
+		label.position = Vector3(end, y, -across)
+		label.rotation_degrees.y = 90.0
+	else:
+		label.position = Vector3(across, y, end)
+	body.add_child(label)
+
+
+## A yard office on the stack's roof, at the end away from the doors: a cabin
+## box, a roof slab and lit windows on the two camera-facing sides (emissive,
+## no light). Inside the footprint; CABIN_HEIGHT above the row.
+static func _yard_cabin(body: Node3D, fade: Array, at: Callable, sized: Callable, top: float, length: float, depth: float) -> void:
+	var shell := MaterialLibrary.grimy(Palette.get_color("CONTAINER_SLATE").lightened(0.2), 0.7, 0.5)
+	var roof := MaterialLibrary.unique("facade_roof")
+	var lit := MaterialLibrary.emissive(Palette.LAMP.lerp(Palette.MOOD_STACKS_LAMP, 0.35).darkened(0.1), 0.6)
+	fade.append_array([shell, roof, lit])
+	var cl := minf(CABIN_LENGTH, length - 0.4)
+	var cd := depth - 0.3
+	var ca := -length * 0.5 + 0.2 + cl * 0.5
+	var cabin := Node3D.new()
+	cabin.name = "Cabin"
+	body.add_child(cabin)
+	PrimitiveKit.box(at.call(ca, top + (CABIN_HEIGHT - 0.12) * 0.5, 0.0), sized.call(cl, CABIN_HEIGHT - 0.12, cd), shell, cabin).name = "Shell"
+	PrimitiveKit.box(at.call(ca, top + CABIN_HEIGHT - 0.06, 0.0), sized.call(cl + 0.1, 0.12, cd + 0.1), roof, cabin).name = "Roof"
+	var panes: Array = []
+	var wy := top + CABIN_HEIGHT * 0.55
+	# Two windows on the long side the camera sees, one on the end toward the doors.
+	for f in [-0.25, 0.25]:
+		panes.append(_unit_box(at.call(ca + f * cl, wy, cd * 0.5 + 0.01), sized.call(cl * 0.32, 0.5, 0.03)))
+	panes.append(_unit_box(at.call(ca + cl * 0.5 + 0.01, wy, 0.0), sized.call(0.03, 0.5, cd * 0.5)))
+	_boxes(panes, lit, cabin, "Windows")
 
 
 ## Helix glass: dark, smooth panes between mullions; with lit, one pane in three

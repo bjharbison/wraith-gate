@@ -45,7 +45,7 @@ func _init() -> void:
 		"test_dressing_deterministic", "test_dressing_keeps_clear", "test_blocking_props_in_grid",
 		"test_zone_view_dressed", "test_zone_node_budget",
 		"test_all_layout_kinds_resolve", "test_helix_style", "test_tower_is_one_occluder",
-		"test_overline_fades_as_one", "test_container_levels", "test_low_kinds_have_no_occluder",
+		"test_overline_fades_as_one", "test_container_levels", "test_container_look_is_pure", "test_container_details_in_footprint", "test_container_details_fade", "test_low_kinds_have_no_occluder",
 		"test_blocking_props_in_grid_all_zones", "test_water_dressing", "test_zone_light_budget_order",
 		"test_actor_pick_player", "test_actor_pick_enemy", "test_action_fraction_monotonic",
 		"test_character_table_complete", "test_character_meets_actor_contract",
@@ -1956,9 +1956,85 @@ func test_container_levels() -> void:
 				levels += 1
 		check(stack is StaticBody3D and levels == int(pair[1]), "a %.1f high stack has %d levels (%d)" % [h, pair[1], levels])
 		var box := BuildingKit.aabb_of(stack)
-		var ok := absf(box.size.x - 6.0) < 0.1 + 0.001 and absf(box.size.z - 2.0) < 0.1 + 0.001 and absf(box.size.y - h) < 0.1
+		# M1-19: a yard-office cabin stands on some stacks; it is the only thing above the row.
+		var look := BuildingKit.container_look(i - 1, int(pair[1]))
+		var top := h + (BuildingKit.CABIN_HEIGHT if look["cabin"] else 0.0)
+		var ok := absf(box.size.x - 6.0) < 0.1 + 0.001 and absf(box.size.z - 2.0) < 0.1 + 0.001 and absf(box.size.y - top) < 0.1
 		check(ok, "a %.1f stack fills its row (%s)" % [h, box.size])
 	root.free()
+
+
+## M1-19: what a stack shows (painted code, an open lit container, a yard
+## office on top) is a pure function of the row key and the level count.
+func test_container_look_is_pure() -> void:
+	var opened := 0
+	var cabins := 0
+	var codes := {}
+	for key in 400:
+		var a := BuildingKit.container_look(key, 2)
+		var b := BuildingKit.container_look(key, 2)
+		check(a == b, "container_look(%d) is the same twice" % key)
+		check(String(a["code"]).length() >= 8 and String(a["code"]).contains("\n"), "a painted code on two lines (%s)" % a["code"])
+		codes[a["code"]] = true
+		if a["open"]:
+			opened += 1
+		if a["cabin"]:
+			cabins += 1
+	check(opened >= 40 and opened <= 140, "a few containers stand open (%d of 400)" % opened)
+	check(cabins >= 40 and cabins <= 140, "some stacks carry a yard office (%d of 400)" % cabins)
+	check(codes.size() >= 300, "codes differ between stacks (%d distinct)" % codes.size())
+	# The Stacks as laid out: at least one open container and one cabin.
+	var any_open := false
+	var any_cabin := false
+	for row in ZoneTheStacks.LAYOUT["buildings"]:
+		if row.size() > 6 and String(row[6]) == "container":
+			var look := BuildingKit.container_look(int(row[0]) * 1000 + int(row[1]), maxi(1, roundi(float(row[4]) / BuildingKit.CONTAINER_LEVEL)))
+			any_open = any_open or look["open"]
+			any_cabin = any_cabin or look["cabin"]
+	check(any_open and any_cabin, "the Stacks show an open container (%s) and a cabin (%s)" % [any_open, any_cabin])
+
+
+## Every detail stays inside the stack's footprint (x and z), and lights none.
+func test_container_details_in_footprint() -> void:
+	var lights: Array = []
+	var seen_open := false
+	var seen_cabin := false
+	var seen_code := false
+	for key in 60:
+		for dims in [[6, 2, 5.2], [2, 6, 7.8], [6, 2, 2.6]]:
+			var root := Node3D.new()
+			var stack := BuildingKit.build(root, [0, 0, dims[0], dims[1], dims[2], "", "container"], key, lights)
+			var box := BuildingKit.aabb_of(stack)
+			var w := float(dims[0])
+			var d := float(dims[1])
+			check(box.position.x >= -w * 0.5 - 0.001 and box.end.x <= w * 0.5 + 0.001, "key %d %s: x inside the footprint (%s)" % [key, dims, box])
+			check(box.position.z >= -d * 0.5 - 0.001 and box.end.z <= d * 0.5 + 0.001, "key %d %s: z inside the footprint (%s)" % [key, dims, box])
+			check(stack.find_child("DoorHardware", false, false) != null, "door hardware on every stack")
+			seen_open = seen_open or stack.find_child("OpenGlow*", false, false) != null
+			seen_cabin = seen_cabin or stack.find_child("Cabin", false, false) != null
+			seen_code = seen_code or stack.find_child("Code*", false, false) is Label3D
+			for n in stack.find_children("*", "Light3D", true, false):
+				check(false, "no light in a container (%s)" % n.name)
+			root.free()
+	check(seen_open and seen_cabin and seen_code, "open containers, cabins and codes all appear")
+	check(lights.is_empty(), "containers add nothing to the light budget")
+
+
+## The new pieces fade with the stack: every mesh material is in fade_materials.
+func test_container_details_fade() -> void:
+	var lights: Array = []
+	for key in 40:
+		var root := Node3D.new()
+		var stack := BuildingKit.build(root, [0, 0, 6, 2, 5.2, "", "container"], key, lights)
+		var fade: Array = stack.get_meta("fade_materials")
+		for n in stack.find_children("*", "GeometryInstance3D", true, false):
+			if n is Label3D:
+				continue
+			var mat: Material = n.material_override
+			if mat == null and n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+				mat = (n as MeshInstance3D).mesh.surface_get_material(0)
+			check(mat != null and fade.has(mat), "key %d: %s fades with the stack" % [key, n.name])
+		root.free()
 
 
 func test_low_kinds_have_no_occluder() -> void:

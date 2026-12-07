@@ -39,7 +39,7 @@ No texture files were added. Every pattern is computed in the shader from world 
 | Precinct Row | slate brick, rust brick, grey panel, ochre plaster; the precinct is always grey panel | civic: ledges everywhere, stair heads, few signs |
 | Neon Arcade | all six, plum first; the Paper Lantern is always plum plaster | dense: AC units, conduits, awnings, blade signs, most billboards |
 | Helix Plaza | white panel, pale blue panel | clean: ledges, skylights, solar panels, masts; no pipes or awnings |
-| The Stacks | corrugated rust, steel and teal; containers get sheet ribs and the yard has slabs | pipes, vents, conduits (only two kit buildings stand here; the zone's variety is its containers) |
+| The Stacks | corrugated rust, steel and teal; containers get sheet ribs and the yard has slabs | pipes, vents, conduits (only two kit buildings stand here; the zone's variety is its containers). M1-19: every container door end has a seam, hinges, cam handles and a painted owner code; one stack in 5 has its bottom container open and lit from inside, one in 4 carries a yard-office cabin with lit windows (`BuildingKit.container_look`, from `hash()` of the row key) |
 | Canal Edge | teal brick first, slate, grey panel, ochre | weathered: pipes, balconies, rusty metal |
 
 ## Numbers (headless, seed HELIX-ALPHA-2049)
@@ -51,6 +51,8 @@ No texture files were added. Every pattern is computed in the shader from world 
 | Helix Plaza | 7 | 3 | 11 | 177 |
 | The Stacks | 2 | 2 | 2 | 11 |
 | Canal Edge | 42 | 8 | 58 | 280 |
+
+M1-19 adds to the Stacks (69 stacks, 113 containers; 12 open, 18 cabins): 69 door-hardware multimeshes, 101 painted-code labels, 5 meshes per open container and 3 per cabin, about 284 draw calls, no lights. The switches are `CONTAINER_OPEN_EVERY` and `CONTAINER_CABIN_EVERY` in `BuildingKit`; the labels are the bulk.
 
 Mesh counts per zone did not rise (Helix fell by 10: the tower's bands are gone). The Arcade's 169 extra draw calls are the cost to watch in M1-10; the switches are `FacadeKit.CAST_SHADOWS` (shaded clutter in the shadow pass) and the rates in `RECIPES`.
 
