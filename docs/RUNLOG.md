@@ -383,3 +383,22 @@ One entry per scheduled run, appended at the bottom. Format:
 - Screenshots (looked at): `docs/screenshots/m1-12-hidden-bruiser-before.png` (the Bruiser hidden by the block) and `m1-12-hidden-bruiser-after.png` (the block faded, the Bruiser, its ring and health bar in view). `m1-17-steam-lantern.png` (zoom 12, the vent on the Paper Lantern's south face): the column reads as a faint lit puff by the lamp, as faint as the slice street's in `fx-street-after.png`; the cloud renderer is an approximation.
 - For Brian's playtest: whether enemy fading feels early enough in the Arcade alleys, and whether 14 tiles is too far (more buildings blink); whether the steam is visible on the Deck.
 - Next: Build B takes M1-19 (the Stacks, part two), then M1-10 (performance; add the 20 steam columns and the enemy rays), then M1-11 (CP1 build). 26 of 58 backlog items done.
+
+
+## 2026-12-07 Build C
+- Item: M1-19 (the Stacks look pass, second part), the top open M1 `[O-free]` item. Every specced M1 `[O]` item is done and the backlog holds M2 until M1 is finished, so M2-5 waits, as Build A read it. Main green at start (17671 checks). No unmerged `run/*` branch needs work: only `run/20261202-buildB-M0-7`, `run/20261203-buildA-M0-3` and `run/20261203-design-M0-1` are ahead of main, all from before main was re-rooted on 2026-12-03, with their content on main and their items done; left alone. Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access, as in earlier runs.
+- Done: on main at d20646a (branch `run/20261207-buildC-M1-19`), fast-forward.
+  - `BuildingKit._container`: every door end gets hardware in one multimesh per stack (`DoorHardware`: the seam between leaves, three hinge blocks per outer edge, a cam handle on each locking rod) and a painted owner code on the right-hand leaf (`Code`, a Label3D like sign text, two lines such as `KSNU / 418203`; invented owner prefixes in `CONTAINER_OWNERS`).
+  - `BuildingKit.container_look(key, levels)` (pure, `hash()` of the row key only): one stack in `CONTAINER_OPEN_EVERY` 5 has its bottom container open (a dark mouth, an amber emissive inside with two cargo silhouettes, both leaves folded flat against the long sides); one in `CONTAINER_CABIN_EVERY` 4 carries a yard-office cabin on its top level (shell, roof slab, three lit windows on the camera-facing sides). In the Stacks today: 69 stacks, 12 open, 18 cabins. Emissive only, no lights.
+  - Everything sits inside the row's footprint in x and z. Only the cabin rises above the row (`CABIN_HEIGHT` 1.5); it is view only, so the occluder's collision box stays the layout row's height.
+- Decisions:
+  - "Top-level stacks" read as "on the top of a stack", any height; cabins stand at the end away from the doors so they never hide the door end.
+  - The painted code does not fade (a Label3D, as sign text already does not); every mesh material of the new pieces is in `fade_materials` (tested).
+  - First renders: the open glow and the cabin windows read as flat white blocks; both dimmed and warmed (glow `MOOD_STACKS_LAMP` 0.75, windows lamp-white toward amber 0.6) and cargo silhouettes added.
+  - `test_container_levels` now expects the cabin's height on a stack that `container_look` says carries one (it read the row height only); not weakened, it still checks every stack's footprint and height.
+  - Tests were written before the code but first run after it, in the same step.
+- Tests: 19247 passed, 0 failed (was 17671; most new checks are per-key loops). New: `test_container_look_is_pure` (same answer twice, rates, distinct codes, the laid-out Stacks show both), `test_container_details_in_footprint` (60 keys, three shapes, no light), `test_container_details_fade`.
+- Acceptance: `--bot` region HELIX-ALPHA-2049 done 2346 ticks, hash 3964535960, identical (view only).
+- Screenshots (looked at): `docs/screenshots/m1-19-stacks-before.png` and `m1-19-stacks-after.png` (`--fixture=at:container_yard`): codes read as pale stencils on the door ends, two cabins with lit windows on the left stacks, open containers glow amber with cargo shapes at the bottom right.
+- For Brian's playtest: whether the Stacks now read as a working yard; whether the codes are legible on the Deck at 1280x800; the extra draw calls (about 284 in the Stacks) go to M1-10.
+- Next: Build B takes M1-10 (performance; now with the Stacks' container details), then M1-11 (CP1 build), then M2-5. 27 of 58 backlog items done.
