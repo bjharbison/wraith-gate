@@ -54,7 +54,7 @@ No texture files were added. Every pattern is computed in the shader from world 
 
 M1-19 adds to the Stacks (69 stacks, 113 containers; 12 open, 18 cabins): 69 door-hardware multimeshes, 101 painted-code labels, 5 meshes per open container and 3 per cabin, about 284 draw calls, no lights. The switches are `CONTAINER_OPEN_EVERY` and `CONTAINER_CABIN_EVERY` in `BuildingKit`; the labels are the bulk.
 
-Mesh counts per zone did not rise (Helix fell by 10: the tower's bands are gone). The Arcade's 169 extra draw calls are the cost to watch in M1-10; the switches are `FacadeKit.CAST_SHADOWS` (shaded clutter in the shadow pass) and the rates in `RECIPES`.
+Mesh counts per zone did not rise (Helix fell by 10: the tower's bands are gone). The Arcade's 169 extra draw calls are the cost to watch in M1-10; the switches were `FacadeKit.CAST_SHADOWS` (shaded clutter in the shadow pass) and the rates in `RECIPES`. M1-10 made the shadow switch preset data: `clutter_shadows` (PC on, Deck off), applied by `ZoneView.apply_quality`.
 
 ## Changing things
 

@@ -55,6 +55,7 @@ var fog_cards: Array[MeshInstance3D] = []
 var shafts: Array[MeshInstance3D] = []
 var steam: Array[CPUParticles3D] = []  # one per layout steam vent (M1-17)
 var seed := ""
+var _clutter: Array[MultiMeshInstance3D] = []  # facade clutter that may cast (M1-10)
 var _steps: Array = []  # pending build items: [kind, payload]
 var _built := false
 
@@ -95,10 +96,15 @@ func is_built() -> bool:
 	return _built
 
 
-## Builds up to max_items pending items. True once the zone is complete.
-func build_step(max_items: int) -> bool:
+## Builds up to max_items pending items, and with max_ms > 0 stops early once
+## that much time has gone (always at least one item; M1-10: a streamed zone
+## should not stall a frame). True once the zone is complete.
+func build_step(max_items: int, max_ms := 0.0) -> bool:
 	var n := 0
+	var t0 := Time.get_ticks_usec()
 	while n < max_items and not _steps.is_empty():
+		if n > 0 and max_ms > 0.0 and (Time.get_ticks_usec() - t0) >= max_ms * 1000.0:
+			break
 		var step: Array = _steps.pop_front()
 		match String(step[0]):
 			"ground":
@@ -138,13 +144,21 @@ func _water_cells() -> Dictionary:
 	return out
 
 
-## Lights past the preset's cap are hidden in build order (per zone).
+## Lights past the preset's cap are hidden in build order (per zone). No light
+## casts a shadow here: RegionView picks the few nearest Clay (M1-10,
+## "max_shadowed_lights"). Facade clutter joins the sun's shadow pass only when
+## the preset's "clutter_shadows" says so.
 func apply_quality(preset: Dictionary) -> void:
 	var cap := int(preset.get("max_dynamic_lights", budget_lights.size()))
-	var shadows := bool(preset.get("omni_shadows", false))
 	for i in budget_lights.size():
 		budget_lights[i].visible = i < cap
-		budget_lights[i].shadow_enabled = shadows
+		budget_lights[i].shadow_enabled = false
+	var cast := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(preset.get("clutter_shadows", true)) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _clutter.is_empty() and _built:
+		for m in find_children(FacadeKit.DETAIL_NAME, "MultiMeshInstance3D", true, false):
+			_clutter.append(m)
+	for m in _clutter:
+		m.cast_shadow = cast
 	var cards := int(preset.get("fog_cards", fog_cards.size()))
 	for i in fog_cards.size():
 		fog_cards[i].visible = i < cards
@@ -198,6 +212,7 @@ func _ground_plane(pos: Vector3, size: Vector2) -> void:
 	m.position = pos
 	m.name = "Ground"
 	m.material_override = MaterialLibrary.surface(String(ZONE_SURFACE.get(zone_id, "street")), lamp_color())
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # flat: nothing below it to shade (M1-10)
 	add_child(m)
 
 
@@ -445,7 +460,9 @@ func _wants_kerb(b: Array) -> bool:
 func _build_kerb(b: Array) -> void:
 	var w := float(b[2])
 	var d := float(b[3])
-	PrimitiveKit.box(Vector3(float(b[0]) + w * 0.5, 0.04, float(b[1]) + d * 0.5), Vector3(w + 0.25, 0.08, d + 0.25), MaterialLibrary.shared("curb"), self)
+	var kerb := PrimitiveKit.box(Vector3(float(b[0]) + w * 0.5, 0.04, float(b[1]) + d * 0.5), Vector3(w + 0.25, 0.08, d + 0.25), MaterialLibrary.shared("curb"), self)
+	kerb.name = "Kerb"
+	kerb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # 8 cm high (M1-10)
 
 
 ## Which face a building's sign goes on, and the shop name for a signed row.
@@ -568,6 +585,7 @@ func _build_paint(rect: Rect2i) -> void:
 	mmi.name = "Paint"
 	mmi.multimesh = mm
 	mmi.material_override = MaterialLibrary.emissive(Palette.YELLOW, 0.4)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # 2 cm of paint (M1-10)
 	add_child(mmi)
 
 

@@ -23,6 +23,8 @@ extends Node3D
 ##                        spawn, or at one of its landmarks, M1-9)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
+##   --perf=PATH          region (M1-10): freeze the sim, stand Clay at each PerfProbe.SPOTS
+##                        landmark, read the renderer's draw counts, write JSON to PATH, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
 ##                        2 ticks per rendered frame and saves PNG frames to DIR
 ##                        (--frames=N, --zoom=SIZE)
@@ -63,6 +65,11 @@ var _args := {}
 var _shot_path := ""
 var _shot_frames := 0
 var _capture_dir := ""
+var _perf_path := ""  # --perf (M1-10)
+var _perf_i := -1
+var _perf_frame := 0
+var _perf_rows: Array = []
+var _perf_peak := {}
 var _capture_index := 0
 var _capture_total := 240
 var _pilot: DemoPilot
@@ -94,6 +101,8 @@ func _ready() -> void:
 		if _args.has("zoom"):
 			rig.zoom = float(_args["zoom"])  # may exceed ZOOM_MAX: overview shots only
 			rig.camera.size = rig.zoom
+	if _args.has("perf") and region != null:
+		_perf_path = String(_args["perf"])
 	if _args.has("capture"):
 		_capture_dir = String(_args["capture"])
 		_capture_total = int(_args.get("frames", 240))
@@ -216,7 +225,7 @@ func load_game() -> void:
 func _physics_process(_delta: float) -> void:
 	# Screenshot runs freeze the simulation: software rendering is slow and
 	# physics catch-up would otherwise fast-forward the fight.
-	if paused or downed or _shot_path != "" or _capture_dir != "":
+	if paused or downed or _shot_path != "" or _capture_dir != "" or _perf_path != "":
 		return
 	if _bot:
 		playtime_ticks += 1
@@ -362,6 +371,9 @@ func _process(delta: float) -> void:
 	# Door prompt (M1-9): a read-only query, set per rendered frame so frozen
 	# screenshot runs show it too.
 	hud.set_prompt(spaces.prompt(combat.player["pos"]) if spaces != null and not downed and _bot == null else "")
+	if _perf_path != "":
+		_perf_step()
+		return
 	if _shot_frames > 0:
 		_shot_frames -= 1
 		if _shot_frames == 0:
@@ -369,6 +381,42 @@ func _process(delta: float) -> void:
 			img.save_png(_shot_path)
 			print("screenshot saved: ", _shot_path)
 			get_tree().quit()
+
+
+## --perf (M1-10): one PerfProbe.SPOTS landmark at a time; let the view settle,
+## keep the highest renderer counts over a few frames, then move on. Writes
+## every row as JSON and prints one PERF line each. View reads only.
+func _perf_step() -> void:
+	_perf_frame += 1
+	if _perf_i >= 0 and _perf_frame > PerfProbe.SETTLE_FRAMES:
+		var info := PerfProbe.frame_info()
+		for k in info.keys():
+			_perf_peak[k] = maxi(int(_perf_peak.get(k, 0)), int(info[k]))
+	if _perf_i >= 0 and _perf_frame < PerfProbe.SETTLE_FRAMES + PerfProbe.SAMPLE_FRAMES:
+		return
+	if _perf_i >= 0:
+		var row := {"spot": PerfProbe.SPOTS[_perf_i], "zone": region.zone_of(combat.player["pos"]),
+			"quality": active_quality(), "loaded": view.region_view.loaded_ids().size()}
+		row.merge(_perf_peak)
+		row.merge(PerfProbe.count(view))
+		_perf_rows.append(row)
+		print("PERF ", JSON.stringify(row))
+	_perf_i += 1
+	_perf_frame = 0
+	_perf_peak = {}
+	if _perf_i >= PerfProbe.SPOTS.size():
+		var f := FileAccess.open(_perf_path, FileAccess.WRITE)
+		if f:
+			f.store_string(JSON.stringify(_perf_rows, "\t"))
+		print("perf saved: ", _perf_path)
+		get_tree().quit()
+		return
+	var mark := region.landmark(String(PerfProbe.SPOTS[_perf_i]))
+	combat.player["pos"] = Iso.cell_center(mark["cell"])
+	_enter_zone(false)
+	view.snap_streaming()
+	view.sync(0.0)
+	rig.snap_to_target()
 
 
 ## Fixed-step capture: identical output however slow the renderer is.

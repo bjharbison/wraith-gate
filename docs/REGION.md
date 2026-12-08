@@ -106,7 +106,7 @@ Editing a layout by hand is expected. Run the tests; they say exactly which rule
 - Loading goes by distance, not by open gates: you can see across a closed gate.
 - `RegionView.update(pos)` runs every rendered frame. It starts and frees `ZoneView`s to match `wanted_zones`, then gives the nearest unfinished zone `BUILD_ITEMS_PER_FRAME` (10) build items. `load_now(pos)` does the same without the budget, for new game, load, fixtures and screenshots.
 - Each `ZoneView` keeps its own `budget_lights`; the quality preset's `max_dynamic_lights` is a cap **per loaded zone**.
-- In the middle of the Arcade all five zones are within 40 tiles, so all can be loaded at once. That is accepted for v0.1: off-screen meshes and lights are culled by the engine, and the cost that streaming bounds is build time and memory. M1-10 measures it and may lower the margins or split zones into smaller pieces.
+- In the middle of the Arcade all five zones are within 40 tiles, so all can be loaded at once. That is accepted for v0.1: off-screen meshes and lights are culled by the engine, and the cost that streaming bounds is build time and memory. M1-10 measures it and may lower the margins or split zones into smaller pieces. M1-10 measured it (`docs/PERF.md`): five zones loaded at the Paper Lantern draw 853 calls on the Deck preset after the pass, so the margins stay; streaming builds at most 4 ms a frame and only the nearest lamps cast omni shadows.
 - The view never tells the simulation what is loaded.
 
 ## 6. Simulation for zones that are not drawn

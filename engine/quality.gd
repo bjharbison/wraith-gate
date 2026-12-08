@@ -19,6 +19,8 @@ const PRESETS := {
 		"shadow_atlas_size": 2048,
 		"omni_shadows": false,
 		"max_dynamic_lights": 12,  # per loaded zone; the view's budget
+		"max_shadowed_lights": 0,  # region: the nearest N lit lamps cast shadows (M1-10)
+		"clutter_shadows": false,  # facade clutter in the sun's shadow pass (M1-10)
 		"glow": true,
 		"glow_intensity": 0.55,
 		"ssr": false,
@@ -41,6 +43,8 @@ const PRESETS := {
 		"shadow_atlas_size": 4096,
 		"omni_shadows": true,
 		"max_dynamic_lights": 32,
+		"max_shadowed_lights": 4,
+		"clutter_shadows": true,
 		"glow": true,
 		"glow_intensity": 0.65,
 		"ssr": true,

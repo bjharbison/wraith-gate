@@ -9,14 +9,24 @@ extends Node3D
 signal zones_changed(loaded: Array)
 
 const BUILD_ITEMS_PER_FRAME := 10
+## Streaming stops building for the frame once this much time has gone (M1-10;
+## one item always builds). View only, so wall-clock time may decide it.
+const BUILD_MS_PER_FRAME := 4.0
 const BACKDROP_MARGIN := 64.0  # tiles of lower city drawn beyond the region's edge
 const BACKDROP_Y := -1.6  # below the canal bed
+## Omni shadows (M1-10): only the preset's "max_shadowed_lights" visible lamps
+## nearest Clay cast one, across every loaded zone, re-picked once he has moved
+## SHADOW_REPICK tiles or a zone changed. A preset may ask for at most
+## SHADOWED_LIGHTS_MAX (each is six shadow-map faces a frame).
+const SHADOW_REPICK := 2.0
+const SHADOWED_LIGHTS_MAX := 8
 
 var region: Region
 var zones := {}  # zone id -> ZoneView
 var gate_views := {}  # gate id -> Node3D
 var _preset := {}
 var seed := ""  # presentation only: shop names and clutter (ZoneView)
+var _shadow_from := Vector2.INF  # where the shadowed lights were last picked
 
 
 func setup(p_region: Region, p_seed := "") -> void:
@@ -79,10 +89,12 @@ func update(pos: Vector2) -> void:
 	pending.sort_custom(func(a, b): return region.distance_to_zone(pos, a) < region.distance_to_zone(pos, b))
 	if not pending.is_empty():
 		var zv: ZoneView = zones[pending[0]]
-		if zv.build_step(budget):
+		if zv.build_step(budget, BUILD_MS_PER_FRAME):
 			zv.apply_quality(_preset)
 			changed = true
 	_sync_gates()
+	if changed or _shadow_from.distance_to(pos) >= SHADOW_REPICK:
+		pick_shadows(pos)
 	if changed:
 		zones_changed.emit(loaded_ids())
 
@@ -97,6 +109,7 @@ func load_now(pos: Vector2) -> void:
 			pass
 		zv.apply_quality(_preset)
 	_sync_gates()
+	pick_shadows(pos)
 	zones_changed.emit(loaded_ids())
 
 
@@ -105,6 +118,8 @@ func apply_quality(preset: Dictionary) -> void:
 	for id in zones.keys():
 		if zones[id].is_built():
 			zones[id].apply_quality(preset)
+	if _shadow_from != Vector2.INF:
+		pick_shadows(_shadow_from)
 
 
 func budget_lights() -> Array:
@@ -112,6 +127,62 @@ func budget_lights() -> Array:
 	for id in loaded_ids():
 		out.append_array(zones[id].budget_lights)
 	return out
+
+
+## The preset's shadow count, clamped; 0 when the preset has omni shadows off.
+func shadow_budget() -> int:
+	if not bool(_preset.get("omni_shadows", false)):
+		return 0
+	return clampi(int(_preset.get("max_shadowed_lights", 0)), 0, SHADOWED_LIGHTS_MAX)
+
+
+## Gives a shadow to the visible lamps of built zones nearest pos, and takes it
+## from every other one. View only.
+func pick_shadows(pos: Vector2) -> void:
+	_shadow_from = pos
+	var lights: Array = []
+	var points: Array = []
+	for id in loaded_ids():
+		var zv: ZoneView = zones[id]
+		if not zv.is_built():
+			continue
+		for l in zv.budget_lights:
+			l.shadow_enabled = false
+			if l.visible:
+				lights.append(l)
+				points.append(light_tile(l))
+	for i in nearest(points, pos, shadow_budget()):
+		lights[i].shadow_enabled = true
+
+
+func shadowed_lights() -> Array:
+	var out: Array = []
+	for l in budget_lights():
+		if l.shadow_enabled:
+			out.append(l)
+	return out
+
+
+## A light's place on the tile grid (x, z of its position under this node);
+## works before the view is in the tree.
+func light_tile(light: Node3D) -> Vector2:
+	var t := Transform3D.IDENTITY
+	var n: Node = light
+	while n != null and n != self:
+		if n is Node3D:
+			t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return Vector2(t.origin.x, t.origin.z)
+
+
+## Indices of the n points nearest pos; ties keep index order. Pure.
+static func nearest(points: Array, pos: Vector2, n: int) -> Array:
+	var idx: Array = range(points.size())
+	idx.sort_custom(func(a, b):
+		var da: float = pos.distance_squared_to(points[a])
+		var db: float = pos.distance_squared_to(points[b])
+		return da < db or (da == db and a < b))
+	return idx.slice(0, maxi(n, 0))
 
 
 func _retarget(pos: Vector2) -> bool:

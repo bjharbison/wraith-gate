@@ -19,3 +19,48 @@ Rain follows the camera, so its cost is the same anywhere on the 160x120 region.
 ## Pickups (M1-15)
 
 A health cell is three meshes (two emissive bars and a ground disc), no light and no collider. Downtown drops about 13 from its 51 hostile enemies on HELIX-ALPHA-2049 (13 on every difficulty); views exist only within `Region.LOAD_MARGIN` of Clay. The `pickup_heal` burst is unlit, so light budgets are unchanged.
+
+## Region budgets (M1-10, 2026-12-07)
+
+How to measure: `xvfb-run "$GODOT_BIN" --path . -- --perf=out.json --quality=deck` stands Clay at one landmark per zone (`PerfProbe.SPOTS`), freezes the simulation, lets the view settle and keeps the highest renderer counts over 10 frames. The headless half, `PerfProbe.zone_report`, counts a built zone with no renderer; `test_zone_perf_budget` holds every zone to `PerfProbe.ZONE_BUDGET`.
+
+**Caveat.** The cloud has no Vulkan, so these runs draw on the Compatibility renderer (Mesa llvmpipe). Draw calls there include the sun's shadow pass but are not Forward+'s numbers, and frame times mean nothing. Compare rows with each other, not with a Deck.
+
+### What changed
+
+- **Omni shadows** were on for every visible lamp on PC (`omni_shadows`, up to 32 a zone): 108 shadowed lights at the Paper Lantern with five zones loaded, six shadow-map faces each. Now `RegionView.pick_shadows` gives a shadow to the preset's `max_shadowed_lights` lamps nearest Clay (PC 4, Deck 0, cap `SHADOWED_LIGHTS_MAX` 8), re-picked after he moves 2 tiles or a zone changes. Every other lamp still lights the street.
+- **Flat pieces leave the sun's shadow pass**: ground chunks (220 in the Stacks alone), kerbs and lane paint never had anything below them to shade.
+- **Facade clutter shadows are preset data** (`clutter_shadows`: PC on, Deck off), replacing `FacadeKit.CAST_SHADOWS`. At Deck zoom the clutter's own shadows were a few pixels; the before/after shots are `docs/screenshots/m1-10-arcade-deck-before.png` / `-after.png`, and `m1-10-arcade-pc-after.png` shows PC with four shadowed lamps.
+- **Streaming has a time budget**: a frame builds at most 10 items or 4 ms (`RegionView.BUILD_MS_PER_FRAME`), one item always. Worst single step on the cloud CPU dropped from 40.8 ms (a frame and a half) to 5 to 9 ms; a zone streams in over 9 to 30 frames.
+
+### Rendered, Compatibility renderer, 1280x800 (draw calls / objects; shadowed lights)
+
+| Spot (zones loaded) | Deck before | Deck after | PC before | PC after |
+| --- | --- | --- | --- | --- |
+| precinct (3) | 606 / 1032 | 399 / 825 | 1347 / 1574; 67 shadowed | 734 / 1024; 4 |
+| helix_tower (4) | 779 / 1095 | 471 / 787 | 1571 / 1698; 88 | 755 / 940; 4 |
+| paper_lantern (5) | 1373 / 1689 | 853 / 1169 | 4115 / 3774; 108 | 1780 / 1782; 4 |
+| container_yard (3) | 1665 / 1981 | 1125 / 1441 | 3320 / 3094; 73 | 1906 / 1906; 4 |
+| mission (3) | 569 / 885 | 383 / 699 | 1300 / 1357; 73 | 818 / 958; 4 |
+
+Visible lights at those spots (all loaded zones, plus Clay's key light and the fx pool's flash lights): Deck 41 to 65, PC 72 to 113. Shadow casters (visible geometry that casts) at the Paper Lantern: 2892 before, 1442 on the Deck and 1615 on PC after.
+
+### Per zone, headless, Deck preset (`PerfProbe.zone_report`)
+
+| Zone | Draw items | of them multimeshes / labels | Shadow casters (before) | Lights (budgeted) | Build frames | Whole build |
+| --- | --- | --- | --- | --- | --- | --- |
+| Precinct Row | 485 | 76 / 4 | 163 (426) | 18 (18) | 16 | 58 to 78 ms |
+| Helix Plaza | 430 | 15 / 7 | 153 (397) | 17 (17) | 9 to 11 | 35 to 60 ms |
+| Neon Arcade | 728 | 173 / 24 | 273 (605) | 37 (36; Mama Seo's cart light is outside the budget on purpose) | 22 | 71 to 77 ms |
+| the Stacks | 939 | 173 / 104 | 515 (809) | 20 (20) | 29 to 30 | 58 to 79 ms |
+| Canal Edge | 580 | 63 / 8 | 203 (520) | 21 (21) | 13 | 46 to 51 ms |
+
+The Stacks has the most draw items: 104 painted-code labels and 69 door-hardware multimeshes (M1-19). The switches if the Deck needs it: `BuildingKit.CONTAINER_OPEN_EVERY` / `CONTAINER_CABIN_EVERY`, and the labels could become one multimesh of decals. Not done: the Deck counts are now below the Arcade's PC counts before this pass.
+
+### Simulation (AI tiering, M1-8)
+
+`test_combat_step_timing`, 56 enemies at the spawn, 3600 ticks: 0.11 ms a tick with tiering (far, calm enemies dormant), 1.04 ms without, on the cloud CPU. A whole `--bot` region run (2346 ticks) takes about 3 s of wall time including start-up. Tiering is left as it is.
+
+### Pooling
+
+Effects were pooled in M1-7 (`FxPool`, 51 fixed emitters; a fight allocates nothing). Enemy rigs are made and freed by distance (`Region.LOAD_MARGIN`); with at most about 20 in range that is a handful of instantiations as Clay crosses a zone, inside the streaming budget, so they are not pooled. Steam: 20 columns in the region, at most 6 a zone, only loaded zones draw theirs. Occlusion: at most 6 enemy rays a frame plus Clay's 6 probes (M1-12).

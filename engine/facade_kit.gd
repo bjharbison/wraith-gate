@@ -28,7 +28,10 @@ const ROOF_MAX := 3.2  # tallest roof piece (a mast) above the roof
 const SLOT := 1.3  # wall slot width for upper-wall clutter
 const BAY := 2.6  # ground-floor bay width (awnings, doors)
 const ROOF_CELL := 1.5
-const CAST_SHADOWS := true  # the shaded multimesh only; M1-10 may turn it off
+## The shaded multimesh ("FacadeDetail") casts by default; the quality preset's
+## "clutter_shadows" switches it per zone (ZoneView.apply_quality, M1-10).
+## The lit one ("FacadeLit") never casts.
+const DETAIL_NAME := "FacadeDetail"
 
 ## Per zone: how often each piece appears (0..1 per slot, bay, roof cell or
 ## roof), and the colours it draws from (Palette names; "neon" are Palette.SIGNS keys).
@@ -289,7 +292,7 @@ static func _roof(out: Dictionary, rec: Dictionary, rect: Rect2, top: float, key
 static func build(body: Node3D, height: float, masses: Array, key: int, recipe_id: String) -> Array:
 	var planned := plan(masses, key, recipe_id)
 	var fade: Array = []
-	for part in [["detail", "FacadeDetail"], ["lit", "FacadeLit"]]:
+	for part in [["detail", DETAIL_NAME], ["lit", "FacadeLit"]]:
 		var boxes: Array = planned[part[0]]
 		if boxes.is_empty():
 			continue
@@ -308,7 +311,7 @@ static func build(body: Node3D, height: float, masses: Array, key: int, recipe_i
 		mmi.multimesh = mm
 		var mat := MaterialLibrary.detail() if part[0] == "detail" else MaterialLibrary.detail_lit()
 		mmi.material_override = mat
-		if part[0] == "lit" or not CAST_SHADOWS:
+		if part[0] == "lit":
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.position = Vector3(0.0, -height * 0.5, 0.0)
 		body.add_child(mmi)

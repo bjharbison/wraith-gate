@@ -50,7 +50,9 @@ ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)
              region.gd (Region: five zones on one 160x120 grid, gates set from the story
              beat, wanted_zones / active_zones, world_for(version)); zones/downtown_region.gd
              and zones/zone_<id>.gd (authored layout data); region_view.gd + zone_view.gd
-             (the view streams zones in and out around Clay); building_kit.gd (one layout
+             (the view streams zones in and out around Clay, at most 10 items or 4 ms a frame;
+             RegionView.pick_shadows gives the preset's max_shadowed_lights nearest lamps a
+             shadow, M1-10); building_kit.gd (one layout
              row in, one building out: kit pieces fitted to lots, or code-built for the
              tower, containers, walls and blocking props, list in CODE_KINDS); facade_kit.gd
              (FacadeKit, M1-16: facade and roof clutter as two multimeshes per building, planned
@@ -66,6 +68,9 @@ tools/       run_tests.sh, demo_pilot.gd (README capture)
              bot_player.gd (goal planner: survive/fight/collect/clear), bot_runner.gd (ticks a
              world, death retry through to_save/apply_save, stall/blocked detection, recording),
              replay_codec.gd (quantized inputs, run-length JSON replays); main: --bot, --replay
+             perf_probe.gd (PerfProbe, M1-10: count() and zone_report() per zone, held to
+             ZONE_BUDGET by a test; main --perf=PATH reads the renderer's draw counts at one
+             landmark per zone; numbers in docs/PERF.md)
 ```
 
 ## Layers

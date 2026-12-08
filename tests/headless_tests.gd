@@ -92,6 +92,8 @@ func _init() -> void:
 		"test_case_shape_checks_bite", "test_case_reroll_on_sub_seed", "test_case_state_progress",
 		"test_case_state_accusation", "test_case_state_save", "test_case_theories_from_known_facts",
 		"test_director_builds_case_for_region",
+		"test_perf_preset_keys", "test_region_shadow_budget", "test_flat_pieces_cast_no_shadow",
+		"test_clutter_shadows_follow_preset", "test_zone_perf_budget", "test_perf_probe_counts",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item. tools/run_tests.sh never sets it.
@@ -5857,3 +5859,124 @@ func test_director_builds_case_for_region() -> void:
 	a.free()
 	b.free()
 	plain.free()
+
+
+# --- M1-10: performance pass ---------------------------------------------------------
+
+func test_perf_preset_keys() -> void:
+	var d: Dictionary = QualityPresets.PRESETS["deck"]
+	var p: Dictionary = QualityPresets.PRESETS["pc"]
+	check(int(d["max_shadowed_lights"]) == 0, "the Deck casts no omni shadows")
+	check(int(p["max_shadowed_lights"]) >= 1 and int(p["max_shadowed_lights"]) <= RegionView.SHADOWED_LIGHTS_MAX,
+		"PC shadows a few lights, at most %d" % RegionView.SHADOWED_LIGHTS_MAX)
+	check(d["clutter_shadows"] == false and p["clutter_shadows"] == true, "facade clutter casts shadows on PC only")
+
+
+func test_region_shadow_budget() -> void:
+	check(RegionView.nearest([Vector2(5, 0), Vector2(1, 0), Vector2(3, 0), Vector2(1, 0)], Vector2.ZERO, 2) == [1, 3],
+		"nearest two, ties in index order")
+	check(RegionView.nearest([Vector2(1, 0)], Vector2.ZERO, 0).is_empty(), "n 0 picks none")
+	check(RegionView.nearest([Vector2(1, 0), Vector2(2, 0)], Vector2.ZERO, 5) == [0, 1], "n past the count picks all")
+	var r := Region.downtown()
+	var rv := RegionView.new()
+	rv.setup(r)
+	rv.apply_quality(QualityPresets.get_preset("pc"))
+	var n := int(QualityPresets.PRESETS["pc"]["max_shadowed_lights"])
+	for mark in ["container_yard", "paper_lantern"]:
+		var pos := Iso.cell_center(r.landmark(mark)["cell"])
+		rv.load_now(pos)
+		rv.update(pos)
+		var lit := rv.shadowed_lights()
+		check(lit.size() == n, "PC at %s: exactly %d lights cast shadows across %d loaded zones (%d)" % [mark, n, rv.loaded_ids().size(), lit.size()])
+		var far := 0.0
+		for l in lit:
+			check(l.visible, "a shadowed light is a visible one")
+			far = maxf(far, rv.light_tile(l).distance_to(pos))
+		var nearest_ok := true
+		for l in rv.budget_lights():
+			if l.visible and not l.shadow_enabled and rv.light_tile(l).distance_to(pos) < far - 0.001:
+				nearest_ok = false
+		check(nearest_ok, "at %s they are the visible lights nearest Clay (farthest %.1f tiles)" % [mark, far])
+	rv.apply_quality(QualityPresets.get_preset("deck"))
+	check(rv.shadowed_lights().is_empty(), "the Deck shadows none")
+	rv.free()
+
+
+func test_flat_pieces_cast_no_shadow() -> void:
+	var r := Region.downtown()
+	for zone in ["the_stacks", "canal_edge"]:
+		var zv := ZoneView.new()
+		zv.setup(r, zone, SEED)
+		while not zv.build_step(1000):
+			pass
+		var bad := []
+		for m in zv.find_children("*", "GeometryInstance3D", true, false):
+			var nm := String(m.name)
+			if (nm.begins_with("Ground") or nm.begins_with("Kerb") or nm == "Paint") and m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				bad.append(nm)
+		check(bad.is_empty(), "%s: ground, kerbs and lane paint cast no shadow (%d do)" % [zone, bad.size()])
+		check(not zv.find_children("Ground*", "MeshInstance3D", true, false).is_empty(), "%s: the ground pieces are named" % zone)
+		zv.free()
+
+
+func test_clutter_shadows_follow_preset() -> void:
+	var r := Region.downtown()
+	var zv := ZoneView.new()
+	zv.setup(r, "neon_arcade", SEED)
+	while not zv.build_step(1000):
+		pass
+	var detail := zv.find_children("FacadeDetail", "MultiMeshInstance3D", true, false)
+	var lit := zv.find_children("FacadeLit", "MultiMeshInstance3D", true, false)
+	check(detail.size() > 20, "the Arcade has facade clutter (%d)" % detail.size())
+	for id in ["pc", "deck", "pc"]:
+		zv.apply_quality(QualityPresets.get_preset(id))
+		var want: bool = QualityPresets.PRESETS[id]["clutter_shadows"]
+		var ok := true
+		for m in detail:
+			ok = ok and ((m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF) == want)
+		for m in lit:
+			ok = ok and m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		check(ok, "%s: clutter shadows %s, lit clutter never" % [id, "on" if want else "off"])
+	zv.free()
+
+
+func test_zone_perf_budget() -> void:
+	var r := Region.downtown()
+	for zone in DRESSED_ZONES:
+		var rep := PerfProbe.zone_report(r, zone, SEED, QualityPresets.get_preset("deck"))
+		var cap: Dictionary = PerfProbe.ZONE_BUDGET[zone]
+		print("  PERF %s: %s" % [zone, rep])
+		for k in cap.keys():
+			check(int(rep[k]) <= int(cap[k]), "%s: %s %d within its budget %d" % [zone, k, int(rep[k]), int(cap[k])])
+		var unbudgeted := int(rep["lights"]) - int(rep["budget_lights"])  # Mama Seo's cart light, on purpose
+		check(int(rep["lights_visible"]) <= int(QualityPresets.PRESETS["deck"]["max_dynamic_lights"]) + unbudgeted, "%s: Deck light cap holds" % zone)
+		check(unbudgeted <= 1, "%s: at most the cart's one light sits outside the budget (%d)" % [zone, unbudgeted])
+		check(int(rep["build_frames"]) <= 120, "%s: streams in within two seconds of frames (%d)" % [zone, int(rep["build_frames"])])
+
+
+func test_perf_probe_counts() -> void:
+	var root := Node3D.new()
+	PrimitiveKit.box(Vector3.ZERO, Vector3.ONE, MaterialLibrary.shared("curb"), root)
+	var flat := PrimitiveKit.box(Vector3.ZERO, Vector3.ONE, MaterialLibrary.shared("curb"), root)
+	flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mmi := MultiMeshInstance3D.new()
+	root.add_child(mmi)
+	var on := OmniLight3D.new()
+	on.shadow_enabled = true
+	root.add_child(on)
+	var off := OmniLight3D.new()
+	off.visible = false
+	root.add_child(off)
+	var c := PerfProbe.count(root)
+	check(c["draw_items"] == 3 and c["shadow_casters"] == 2, "two boxes and a multimesh are three draw items, two cast (%s)" % c)
+	check(c["lights"] == 2 and c["lights_visible"] == 1 and c["lights_shadowed"] == 1, "lights counted by state (%s)" % c)
+	root.free()
+	var r := Region.downtown()
+	var zones := {}
+	for spot in PerfProbe.SPOTS:
+		var mark := r.landmark(String(spot))
+		check(not mark.is_empty(), "perf spot %s is a landmark" % spot)
+		if not mark.is_empty():
+			zones[r.zone_of(Iso.cell_center(mark["cell"]))] = true
+	check(zones.size() == r.zone_ids().size(), "the perf spots stand in every zone (%s)" % [zones.keys()])
+	check(LaunchArgs.parse(PackedStringArray(["--perf=/tmp/x.json"])).get("perf", "") == "/tmp/x.json", "--perf=PATH parses")
