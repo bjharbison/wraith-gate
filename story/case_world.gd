@@ -7,6 +7,10 @@ extends RefCounted
 ## Interior layouts and Iso, but no autoload and no node.
 
 const REACH := 1.6  # tiles from a point's cell centre
+## Sources whose points open the examine view (M2-4: talk clues are found by
+## talking to the person instead; interview and board keep the stand-in until
+## M2-7 and M2-6).
+const EXAMINE_SOURCES := ["site", "record", "board", "interview"]
 
 var region: Region
 var interiors := {}  # id -> Interior (pass WorldSpaces.interiors)
@@ -156,9 +160,51 @@ static func is_calm(combat: CombatSystem) -> bool:
 ## by main.gd (which then clears input["interact"] so the same press cannot
 ## also take a door: a clue point beats a door) and the tests.
 static func interact_point(world: CaseWorld, story: StoryDirector, combat: CombatSystem, space: String,
+		input: Dictionary, sources: Array = []) -> Dictionary:
+	if world == null or story == null or story.state == null or not bool(input.get("interact", false)):
+		return {}
+	if not is_calm(combat):
+		return {}
+	return world.point_in_reach(story.case, story.state, space, combat.player["pos"], sources)
+
+
+## CasePeople.where with each row placed: "space" and "cell" added. Rows whose
+## place has no cell are dropped (M2-4).
+func people_rows(case: Dictionary, state: CaseState) -> Array:
+	var out: Array = []
+	for r in CasePeople.where(case, state):
+		var at := place_cell(String(r["zone"]), String(r["place"]))
+		if at.is_empty():
+			continue
+		var row: Dictionary = r.duplicate()
+		row["space"] = at["space"]
+		row["cell"] = at["cell"]
+		out.append(row)
+	return out
+
+
+## The nearest placed person in reach in this space, {} if none. On a tie the
+## earlier row wins.
+func person_in_reach(case: Dictionary, state: CaseState, space: String, pos: Vector2) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for r in people_rows(case, state):
+		if not in_reach(r, space, pos):
+			continue
+		var d := pos.distance_to(Iso.cell_center(r["cell"]))
+		if d < best_d:
+			best = r
+			best_d = d
+	return best
+
+
+## What one Interact press does about people (M2-4): the row of the person it
+## starts a conversation with, or {}. Same calm rule as interact_point. main
+## asks after the examine points and before the doors.
+static func talk_row(world: CaseWorld, story: StoryDirector, combat: CombatSystem, space: String,
 		input: Dictionary) -> Dictionary:
 	if world == null or story == null or story.state == null or not bool(input.get("interact", false)):
 		return {}
 	if not is_calm(combat):
 		return {}
-	return world.point_in_reach(story.case, story.state, space, combat.player["pos"])
+	return world.person_in_reach(story.case, story.state, space, combat.player["pos"])

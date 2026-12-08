@@ -14,6 +14,8 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              world_view_3d.gd (3D drawing of the simulation; --fixture=cast)
              actor_view.gd (ActorView: one drawn character; picks a clip from sim state
              and seeks it to the frame counter, M1-6)
+             people_view.gd (PeopleView, M2-4: the people Clay talks to, view only, made and
+             freed by distance; CasePeople rows placed by CaseWorld)
              fx/ (M1-7) fx_library.gd (FxLibrary: effects as data, emitter factory),
              fx_pool.gd (FxPool: fixed round-robin pools, 51 emitters), weather.gd (Weather:
              rain box over the view, steam at district["steam_vents"] on the slice street, makes the street wet;
@@ -52,9 +54,15 @@ story/       story_director.gd      (autoload Story; generation 2 on the region 
              reach rule; point(), points(), try_find(), is_calm(); reads Region and Interior
              layouts, no autoload, no node), case_text.gd (CaseText: title and body for a clue,
              canon table -> variants table -> authored fallback lines; pure)
+             dialogue_session.gd (DialogueSession: one conversation; returns effects, never
+             changes the state), dialogue_templates.gd (DialogueTemplates: the authored floor
+             when a file does not give the clue), case_people.gd (CasePeople: who stands where,
+             by clue; pure). Dialogue.for_person picks file or template. M2-4
 simulation/  living_city.gd         (autoload City)
 ai/          narrative_provider.gd  (autoload Narrative, offline templates)
 ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)
+             case_panel.gd (CasePanel, M2-5), dialogue_screen.gd (DialogueScreen, M2-4: a
+             session on the panel, docked at the foot; effects go to main.story_command)
              region.gd (Region: five zones on one 160x120 grid, gates set from the story
              beat, wanted_zones / active_zones, world_for(version)); zones/downtown_region.gd
              and zones/zone_<id>.gd (authored layout data); region_view.gd + zone_view.gd
@@ -106,7 +114,7 @@ Downtown is what a new game plays since M1-8 (`LaunchArgs.NEW_GAME_VERSION`; `--
 
 Full design in `docs/STORY.md`. A case is a plain, JSON-safe dictionary: the truth, the 15 beats with their unlock facts, about 38 clues (each with a beat, a zone, a source and the facts it reveals) and what the accusation needs. `CaseGenerator` rolls it from `hash("<seed>::case::v2::<attempt>")`, a stream of its own, so it never moves a spawn. `CaseValidator` then proves it by walking `CaseState`, the same progress rules the game runs: once finding everything, once doing the least each beat allows and coming back after the Plaza has closed. A refused case is rolled again on the next attempt. The Canon Case's truth comes from the `canon` block of `story/data/cast.json`. Beats advance only inside `StoryDirector.find_clue`.
 
-**Clues in the world (M2-5).** Main and `BotRunner.run_headless` build a `CaseWorld` (region and interiors) and `Story.bind_world` it before `generate`. On generation 2 the version 1 roll still draws on the story stream (so spawns do not move) and its three pickups are thrown away; `Story.evidence` lists every placeable clue `{id, kind, cell, space, source, person, available, collected}`. Clay finds one by pressing Interact in reach (1.6 tiles) while calm (up, no action, not dashing, no aggro enemy); a clue point beats a door on the same press. Everything that changes Story's saved state from the UI goes through `main.story_command(command, arg)`; the bot and replays apply the same commands through `BotRunner.story_command`, recorded in the replay's `story` list (replay version 3). `grant` is the bot's temporary stand-in for doors and conversations (M2-9 deletes it). The examine view is a `CasePanel` (`ui/case_panel.gd`), the one framed panel every story screen uses; `main.story_screen` is non-empty while one is open, and the world, playtime and the city hold still.
+**Clues in the world (M2-5).** Main and `BotRunner.run_headless` build a `CaseWorld` (region and interiors) and `Story.bind_world` it before `generate`. On generation 2 the version 1 roll still draws on the story stream (so spawns do not move) and its three pickups are thrown away; `Story.evidence` lists every placeable clue `{id, kind, cell, space, source, person, available, collected}`. Clay finds one by pressing Interact in reach (1.6 tiles) while calm (up, no action, not dashing, no aggro enemy); a clue point beats a door on the same press. **People and dialogue (M2-4).** Interact asks, in order: an examine point (every source but `talk`), a person in reach (`CaseWorld.talk_row`), a door. A conversation is `Dialogue.for_person` -> `DialogueSession` -> `DialogueScreen`; effects (`find`, `trust`, `quest`) go through `main.story_command`. `PeopleView` (owned by `WorldView3D`) draws `CasePeople.where` rows. Trust and started quests are on the director and in the save, written only once used so older state hashes stand. Everything that changes Story's saved state from the UI goes through `main.story_command(command, arg)`; the bot and replays apply the same commands through `BotRunner.story_command`, recorded in the replay's `story` list (replay version 3). `grant` is the bot's temporary stand-in for doors and conversations (M2-9 deletes it). The examine view is a `CasePanel` (`ui/case_panel.gd`), the one framed panel every story screen uses; `main.story_screen` is non-empty while one is open, and the world, playtime and the city hold still.
 
 ## Shaders (M1-5)
 
@@ -154,9 +162,7 @@ Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact voca
 ```
 story/       canon_case.json           the Canon Case, frozen                                  M2-3
              data/cast.json            core and side cast roster                               M0-2
-             dialogue/*.json           authored dialogue with variant tags                     M2-2
-ui/          case_panel.gd (CasePanel, the examine view and every later story screen)          M2-5
-             dialogue, board, journal                                                          M2
+ui/          board, journal, accusation screens (on CasePanel)                                 M2
 ```
 
 ### Rules that hold across all of it

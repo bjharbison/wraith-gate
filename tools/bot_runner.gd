@@ -228,6 +228,7 @@ func _story_tick() -> void:
 ## (through main.story_command) and the bot both end here.
 ##   find <clue id>: CaseWorld.try_find, reach and availability checked.
 ##   grant <clue id>: bot only, temporary (M2-9 deletes it): find_clue with no reach check.
+##   trust <person|signed int>, quest <id> (M2-4): StoryDirector.apply_command.
 func story_command(command: String, arg: String) -> bool:
 	var ok := false
 	match command:
@@ -236,6 +237,8 @@ func story_command(command: String, arg: String) -> bool:
 				ok = world.try_find(story, arg, spaces.current if spaces != null else "", combat.player["pos"])
 		"grant":
 			ok = story.find_clue(arg)
+		"trust", "quest":
+			ok = story.apply_command(command, arg)  # M2-4: the same function main uses
 	if ok and record:
 		_story.append([ticks, command, arg])
 	return ok

@@ -43,6 +43,11 @@ var state: CaseState = null
 var world: CaseWorld = null
 ## The Investigation Board (M2-6 fills it; M2-5 only carries it in the save).
 var board := {"links": [], "theory": {}}
+## Per person (M2-4): {"trust": int, "presented": [], "caught": false}. M2-7
+## fills the last two. Trust is -3..3 and gates optional lines only.
+var interviews := {}
+## Quest ids a dialogue started (M2-4 stores them; M3-5 acts on them).
+var quests_started: Array = []
 
 
 ## Call before generate(). null unbinds.
@@ -67,6 +72,8 @@ func generate(seed: String, district: Dictionary, version: int = GENERATION_VERS
 	case = {}
 	state = null
 	board = {"links": [], "theory": {}}
+	interviews = {}
+	quests_started = []
 	# The version 1 roll always draws on this stream: spawn_roster and
 	# spawn_region read the same stream after it, so the draw order must not
 	# move. On generation 2 with a case its three pickups are thrown away (M2-5).
@@ -194,8 +201,15 @@ func suspect_name(id: String) -> String:
 func to_save() -> Dictionary:
 	if state != null:
 		var s := state.to_save()
-		return {"collected": s["found"], "beat": s["beat"], "facts": s["facts"],
+		var out := {"collected": s["found"], "beat": s["beat"], "facts": s["facts"],
 			"accused": s["accused"], "board": board.duplicate(true)}
+		# M2-4: written only once something is in them, so a run that never
+		# talks keeps the state hash it had before (bot and replay hashes).
+		if not interviews.is_empty():
+			out["interviews"] = interviews.duplicate(true)
+		if not quests_started.is_empty():
+			out["flags"] = {"quests_started": quests_started.duplicate()}
+		return out
 	var ids: Array = []
 	for e in evidence:
 		if e["collected"]:
@@ -219,11 +233,60 @@ func apply_save(data: Dictionary) -> void:
 			for k in b.keys():
 				if not board.has(k):
 					board[k] = b[k] if typeof(b[k]) not in [TYPE_ARRAY, TYPE_DICTIONARY] else b[k].duplicate(true)
+		interviews = {}
+		var iv = data.get("interviews", {})
+		if iv is Dictionary:
+			for person in iv:
+				if iv[person] is Dictionary:
+					var row: Dictionary = iv[person].duplicate(true)
+					row["trust"] = clampi(int(row.get("trust", 0)), Dialogue.TRUST_MIN, Dialogue.TRUST_MAX)
+					interviews[String(person)] = row
+		quests_started = []
+		var flags = data.get("flags", {})
+		if flags is Dictionary and flags.get("quests_started") is Array:
+			for q in flags["quests_started"]:
+				if not quests_started.has(String(q)):
+					quests_started.append(String(q))
 		_refresh_evidence()
 		return
 	var ids: Array = data.get("collected", [])
 	for e in evidence:
 		e["collected"] = ids.has(e["id"])
+
+
+func trust_of(person: String) -> int:
+	return int(interviews.get(person, {}).get("trust", 0))
+
+
+## Clamped to Dialogue.TRUST_MIN..TRUST_MAX; returns the new value.
+func add_trust(person: String, delta: int) -> int:
+	var row: Dictionary = interviews.get(person, {"trust": 0, "presented": [], "caught": false})
+	row["trust"] = clampi(int(row.get("trust", 0)) + delta, Dialogue.TRUST_MIN, Dialogue.TRUST_MAX)
+	interviews[person] = row
+	return int(row["trust"])
+
+
+## The story commands that need no world (M2-4), shared by main.story_command
+## and BotRunner.story_command so a replay applies them the same way:
+##   trust "<person>|<signed int>": add_trust; true only when the value moved.
+##   quest "<id>": appends once.
+## find (reach) and grant stay with their callers. False when nothing changed.
+func apply_command(command: String, arg: String) -> bool:
+	if state == null:
+		return false
+	match command:
+		"trust":
+			var parts := arg.split("|")
+			if parts.size() != 2 or parts[0] == "" or not parts[1].is_valid_int():
+				return false
+			var before := trust_of(parts[0])
+			return add_trust(parts[0], int(parts[1])) != before
+		"quest":
+			if arg == "" or quests_started.has(arg):
+				return false
+			quests_started.append(arg)
+			return true
+	return false
 
 
 func _other_suspect() -> String:

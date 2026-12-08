@@ -40,6 +40,8 @@ REQUIRED = [
     "story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
     "story/case_validator.gd", "docs/STORY.md", "story/dialogue.gd", "story/dialogue/varga.json",
     "story/case_world.gd", "story/case_text.gd", "ui/case_panel.gd",
+    "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
+    "ui/dialogue_screen.gd", "engine/people_view.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -368,7 +370,8 @@ if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
 
 # M2-1: the case code is pure simulation, and every id it rolls from is in the bible first.
 CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
-              "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd"]
+              "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd",
+              "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():

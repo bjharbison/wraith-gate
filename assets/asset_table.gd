@@ -304,6 +304,20 @@ const CHARACTERS := {
 		"anims": {"idle": "idle", "move": "run", "windup": "slash", "attack": "slash",
 			"recover": "idle", "stagger": "hurt", "down": "die"},
 	},
+	# People Clay talks to (M2-4, PeopleView.ROLES). No ring, bar or telegraph:
+	# CharacterKit leaves them off a char.npc_ role so nobody reads as an enemy.
+	"char.npc_coat": {
+		"model": "char.model.rogue", "scale": 0.82, "tint": "NPC_COAT",
+		"accessories": [], "ring": "", "anims": {"idle": "idle"},
+	},
+	"char.npc_suit": {
+		"model": "char.model.mage", "scale": 0.82, "tint": "NPC_SUIT",
+		"accessories": [], "ring": "", "anims": {"idle": "idle"},
+	},
+	"char.npc_uniform": {
+		"model": "char.model.knight", "scale": 0.82, "tint": "NPC_UNIFORM",
+		"accessories": [], "ring": "", "anims": {"idle": "idle"},
+	},
 }
 
 const AUDIO := {}           # "sfx.pulse" -> path

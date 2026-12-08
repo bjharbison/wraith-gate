@@ -3,7 +3,8 @@ extends SceneTree
 ##   godot --headless --main-pack build/<pack>.pck --script <abs path>/tools/export_smoke.gd
 ## Exits 0 when the pack carries the story data, the shaders and the main scene, 1 otherwise.
 
-const MUST_READ := ["res://story/data/cast.json"]
+## path -> a key the parsed file must have. M2-4: the dialogue files ship too.
+const MUST_READ := {"res://story/data/cast.json": "core", "res://story/dialogue/varga.json": "person"}
 
 
 func _init() -> void:
@@ -11,7 +12,7 @@ func _init() -> void:
 	for path in MUST_READ:
 		var text := FileAccess.get_file_as_string(path)
 		var data = JSON.parse_string(text) if text != "" else null
-		if not (data is Dictionary) or not data.has("core"):
+		if not (data is Dictionary) or not data.has(MUST_READ[path]):
 			print("EXPORT SMOKE missing or unreadable: ", path)
 			ok = false
 	# Shaders and their includes (M1-5): a pack without them draws magenta streets.

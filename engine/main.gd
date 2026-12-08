@@ -24,6 +24,8 @@ extends Node3D
 ##                        | clue:<clue id> (region, M2-5: the case played forward until that clue
 ##                        is available, Clay one tile south of its point, enemies parked)
 ##                        | examine:<clue id> (the same, with the examine view open)
+##                        | talk:<person>[:<beat>] (region, M2-4: the conversation open;
+##                        --fixture-step=choices|template|closed)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --perf=PATH          region (M1-10): freeze the sim, stand Clay at each PerfProbe.SPOTS
@@ -63,7 +65,8 @@ var hud: Hud
 var pause_menu: PauseMenu
 var case_world: CaseWorld  # region only (M2-5): where the case's clues are; null on the slice
 var case_panel: CasePanel  # every story screen's panel (M2-5)
-var story_screen := ""  # "" or "examine" (later: "dialogue", "interview", "board", "accuse")
+var dialogue_screen: DialogueScreen  # conversations (M2-4), the same panel look
+var story_screen := ""  # "" , "examine" or "dialogue" (later: "interview", "board", "accuse")
 var _swallow_interact := false  # the press that closed a panel does not also reach the world
 var seed_text := DEFAULT_SEED
 var paused := false
@@ -269,11 +272,20 @@ func _physics_process(_delta: float) -> void:
 	if _swallow_interact:
 		input["interact"] = false
 		_swallow_interact = false
-	# A clue point beats a door: the press that opens a point cannot also take one.
-	var pt := CaseWorld.interact_point(case_world, Story, combat, spaces.current if spaces != null else "", input)
+	# A clue point beats a person and a person beats a door: the press that
+	# opens one cannot also take the next (M2-5, M2-4). Talk clues are found by
+	# talking, so the examine branch leaves them out.
+	var here := spaces.current if spaces != null else ""
+	var pt := CaseWorld.interact_point(case_world, Story, combat, here, input, CaseWorld.EXAMINE_SOURCES)
 	if not pt.is_empty():
 		input["interact"] = false
 		_open_point(pt)
+		if story_screen != "":
+			return
+	var row := CaseWorld.talk_row(case_world, Story, combat, here, input)
+	if not row.is_empty():
+		input["interact"] = false
+		_open_dialogue(String(row["person"]))
 		if story_screen != "":
 			return
 	combat.step(input)
@@ -504,6 +516,9 @@ func _setup_pause_menu() -> void:
 	layer.add_child(case_panel)
 	case_panel.accepted.connect(func(_i: int) -> void: _on_panel_done())
 	case_panel.cancelled.connect(_on_panel_done)
+	dialogue_screen = DialogueScreen.new()
+	layer.add_child(dialogue_screen)
+	dialogue_screen.closed.connect(_on_panel_done)
 	pause_menu.resume_requested.connect(func(): _set_paused(false))
 	pause_menu.load_requested.connect(_on_menu_load)
 	pause_menu.quit_requested.connect(func(): get_tree().quit())
@@ -614,7 +629,23 @@ func story_command(command: String, arg: String) -> bool:
 			if case_world == null:
 				return false
 			return case_world.try_find(Story, arg, spaces.current if spaces != null else "", combat.player["pos"])
+		"trust", "quest":
+			return Story.apply_command(command, arg)  # M2-4; BotRunner applies replays the same way
 	return false
+
+
+## The orchestrator as DialogueScreen's game (M2-4).
+func text_scale() -> float:
+	return float(Settings.get_value("text_scale"))
+
+
+## Opens a conversation with a person in reach (M2-4). Nothing to say: no screen.
+func _open_dialogue(person: String) -> void:
+	story_screen = "dialogue"
+	if not dialogue_screen.open(person, self):
+		story_screen = ""
+	elif not dialogue_screen.is_open():
+		_on_panel_done()  # the whole conversation fired on open (no line held)
 
 
 ## Interact on a clue point. Every source opens the examine view until its own
@@ -642,6 +673,9 @@ func _close_story_screen() -> void:
 	story_screen = ""
 	if case_panel != null:
 		case_panel.hide_panel()
+	if dialogue_screen != null:
+		dialogue_screen.hide_panel()
+		dialogue_screen.session = null
 
 
 ## What Interact would do here, for the HUD: a clue point first, then a door.
@@ -649,12 +683,26 @@ func _prompt() -> String:
 	if spaces == null or downed or _bot != null or story_screen != "":
 		return ""
 	if case_world != null and Story.state != null and CaseWorld.is_calm(combat):
-		var pt := case_world.point_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"])
+		var pt := case_world.point_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"], CaseWorld.EXAMINE_SOURCES)
 		if not pt.is_empty():
-			if String(pt["source"]) in ["talk", "interview"]:
-				return "talk to " + CaseText.person_name(StoryDirector.load_cast(), String(pt["person"]))
+			if String(pt["source"]) == "interview":
+				return "talk to " + _first_name(String(pt["person"]))
 			return "examine"
+		var row := case_world.person_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"])
+		if not row.is_empty():
+			return "answer the phone" if bool(row["phone"]) else "talk to " + _first_name(String(row["person"]))
 	return spaces.prompt(combat.player["pos"])
+
+
+## "Marcus" for "Marcus Kade"; titles kept off ("Detective Ines Varga" -> "Ines",
+## "Dr. Imogen Lin" -> "Imogen", "Mama Jun Seo" -> "Jun").
+func _first_name(person: String) -> String:
+	var words := CaseText.person_name(StoryDirector.load_cast(), person).split(" ")
+	var titles := ["Detective", "Dr.", "Captain", "Sergeant", "Officer", "Mama", "Mr.", "Ms.", "Mrs.", "Sister", "Old", "Corporal"]
+	for w in words:
+		if not titles.has(w):
+			return w
+	return words[0] if not words.is_empty() else person
 
 
 func _on_beat_changed(beat: int) -> void:
@@ -710,6 +758,10 @@ func _apply_fixture(name: String) -> void:
 		rig.target = cast
 		view.sync(0.0)
 		rig.snap_to_target()
+		return
+	if name.begins_with("talk:"):
+		_apply_talk_fixture(name.get_slice(":", 1), int(name.get_slice(":", 2)) if name.get_slice(":", 2).is_valid_int() else 1,
+			String(_args.get("fixture-step", "")))
 		return
 	if name.begins_with("clue:") or name.begins_with("examine:"):
 		_apply_clue_fixture(name.get_slice(":", 1), name.begins_with("examine:"))
@@ -875,6 +927,69 @@ func _apply_clue_fixture(clue_id: String, examine: bool) -> void:
 	rig.snap_to_target()
 	if examine and Story.state.is_available(Story.case, target):
 		_open_point(pt)
+
+
+## M2-4: --fixture=talk:<person>[:<beat>] [--fixture-step=choices|template|closed].
+## Brings the Canon Case to that beat finding only clues of earlier beats (so
+## what the person holds at that beat is still theirs to give), parks every
+## enemy, stands Clay one walkable tile from the person (south first), and
+## opens the conversation unless the step is "closed". "choices" accepts until
+## the choices show; "template" opens with a directory that has no files and
+## steps to the giving line.
+const TALK_FIXTURE_NO_FILES := "res://tests/fixtures/no_dialogue/"
+
+
+func _apply_talk_fixture(person: String, beat: int, step: String) -> void:
+	if region == null or Story.state == null or case_world == null:
+		push_warning("Wraith Gate: --fixture=talk: needs --gen=2.")
+		return
+	var moved := true
+	while moved and Story.state.beat < beat:
+		moved = false
+		for c in Story.state.available(Story.case):
+			if int(c["beat"]) < beat and Story.find_clue(c["id"]):
+				moved = true
+				break
+	for e in combat.enemies:
+		e["alive"] = false
+		e["aggro"] = false
+		e["pos"] = e["home"]
+	var row := {}
+	for r in case_world.people_rows(Story.case, Story.state):
+		if r["person"] == person:
+			row = r
+	if row.is_empty():
+		push_warning("Wraith Gate: %s stands nowhere at beat %d." % [person, Story.state.beat])
+		return
+	if String(row["space"]) != "":
+		spaces.enter(combat, String(row["space"]))
+	var g := spaces.grid()
+	var cell: Vector2i = row["cell"]
+	var stand := Iso.cell_center(cell + Vector2i(0, 1))
+	for d in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
+		if g.is_walkable(cell + d):
+			stand = Iso.cell_center(cell + d)
+			break
+	combat.player["pos"] = stand
+	combat.player["facing"] = (Iso.cell_center(cell) - stand).normalized()
+	_space_changed(false)
+	_enter_zone(false)
+	if spaces.current == "":
+		view.snap_streaming()
+	view.sync(0.0)
+	rig.snap_to_target()
+	if step == "closed":
+		return
+	if step == "template":
+		dialogue_screen.dir = TALK_FIXTURE_NO_FILES
+	_open_dialogue(person)
+	if step == "template" and story_screen == "dialogue":
+		dialogue_screen.handle_action("ui_accept")  # to the giving line
+	if step == "choices":
+		var guard := 0
+		while story_screen == "dialogue" and dialogue_screen.shown()["choices"].is_empty() and guard < 20:
+			dialogue_screen.handle_action("ui_accept")
+			guard += 1
 
 
 ## M1-7: Clay with the katana on the open south street (14.5, 22.5; nothing

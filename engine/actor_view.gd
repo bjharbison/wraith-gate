@@ -62,7 +62,7 @@ static func create(p_role: String) -> ActorView:
 		v.set_meta(key, inner.get_meta(key))
 	inner.free()
 	v.accessories = v.get_meta("accessories", {})
-	if not v.accessories.is_empty():
+	if v.has_meta("accessories"):  # a kit body (CharacterKit), even with no accessories (M2-4 people)
 		v.model_role = String(AssetTable.CHARACTERS[p_role]["model"])
 		var players := v.get_node("Body").find_children("*", "AnimationPlayer", true, false)
 		if not players.is_empty():

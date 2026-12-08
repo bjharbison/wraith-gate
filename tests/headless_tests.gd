@@ -104,6 +104,11 @@ func _init() -> void:
 		"test_old_region_save_loads_as_beat_1", "test_generation_2_spawns_unchanged",
 		"test_replay_codec_story_list", "test_bot_walks_the_case", "test_bot_death_keeps_found_clues",
 		"test_interact_prefers_clue_to_door", "test_view_markers_follow_case",
+		"test_dialogue_session_walk", "test_dialogue_variants_by_fact", "test_dialogue_template_for_missing_file",
+		"test_dialogue_template_when_file_misses_clue", "test_every_talk_clue_can_be_talked", "test_templates_complete",
+		"test_people_where", "test_trust_clamped_and_saved", "test_dialogue_commands_replay",
+		"test_dialogue_screen_shows_session", "test_dialogue_screen_fits_1280x800", "test_talk_needs_idle_and_reach",
+		"test_people_view_streams", "test_npc_roles_meet_actor_contract",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item. tools/run_tests.sh never sets it.
@@ -2261,7 +2266,9 @@ func test_character_table_complete() -> void:
 			if CharacterKit.ACCESSORIES.has(acc):
 				var bone := String(CharacterKit.ACCESSORIES[acc]["bone"])
 				check(sk.find_bone(bone) >= 0, "%s: bone %s exists in %s" % [role, bone, model])
-		check(Palette.BY_NAME.has(String(C["tint"])) and Palette.BY_NAME.has(String(C["ring"])), "%s: tint and ring are palette names" % role)
+		# People (M2-4) have no ring: "" there, a palette name everywhere else.
+		var ring_ok := String(C["ring"]) == "" if CharacterKit.is_person(role) else Palette.BY_NAME.has(String(C["ring"]))
+		check(Palette.BY_NAME.has(String(C["tint"])) and ring_ok, "%s: tint and ring are palette names" % role)
 		inst.free()
 	for acc in CharacterKit.ACCESSORIES:
 		var n := CharacterKit.build_accessory(acc)
@@ -3610,7 +3617,8 @@ func test_pack_region_preserves_unknown_keys() -> void:
 	check(out["zones"].has("clay_office") and out["zones"]["clay_office"]["defeated"] == ["x"], "an interior's ledger survives")
 	check(out["quests"].get("q1", {}) == {"state": "open"}, "quests survive")
 	check(out.get("future_key", {}) == {"kept": true}, "unknown top-level key survives")
-	check(out["story"]["flags"] == {"seen_rain": true}, "story keys Story does not write survive")
+	# M2-4: flags.quests_started is Story's now; every other flag is kept.
+	check(out["story"]["flags"].get("seen_rain") == true and out["story"]["flags"].get("quests_started") == [], "story keys Story does not write survive (%s)" % [out["story"]["flags"]])
 	check(out["player"]["level_choices"] == ["grit"] and out["player"]["zone"] == "precinct_row", "player keys survive and zone is set")
 	check(not previous["zones"].has("precinct_row"), "previous not mutated into")
 	w["story"].free()
@@ -6822,3 +6830,558 @@ func test_view_markers_follow_case() -> void:
 	view.free()
 	rig.free()
 	story.free()
+
+
+# --- M2-4: dialogue runtime and UI ---------------------------------------------
+
+const NO_DIALOGUE := "res://tests/fixtures/no_dialogue/"
+
+
+## Plays a session to its end: accept through lines, pick the last listed
+## choice (usually the one that ends it). Applies every effect through `apply`
+## (a Callable taking the effect string). Returns every effect fired, in order.
+## A case brought to beat n having found only clues of earlier beats, so the
+## clues of beat n itself are all still to find.
+func _case_reaching(case: Dictionary, n: int) -> CaseState:
+	var state := CaseState.new()
+	var moved := true
+	while moved and state.beat < n:
+		moved = false
+		for c in state.available(case):
+			if int(c["beat"]) < n and state.find(case, c["id"]):
+				moved = true
+		while state.beat < n and state.advance(case):
+			moved = true
+	return state
+
+
+func _play_session(s: DialogueSession, apply: Callable, limit: int = 300) -> Array:
+	var fired: Array = []
+	var guard := 0
+	while not s.view()["done"] and guard < limit:
+		guard += 1
+		var out: Array
+		var choices: Array = s.view()["choices"]
+		if choices.is_empty():
+			out = s.advance()
+		else:
+			out = s.choose(choices.size() - 1)
+		for e in out:
+			fired.append(e)
+			apply.call(String(e))
+	return fired
+
+
+func _apply_to_state(case: Dictionary, state: CaseState) -> Callable:
+	return func(effect: String) -> void:
+		if effect.begins_with("find:"):
+			_find_and_advance(case, state, effect.substr(5))
+
+
+func test_dialogue_session_walk() -> void:
+	var case := _case()
+	var state := CaseState.new()
+	var file := Dialogue.load_file("varga")
+	var before := JSON.stringify(state.to_save())
+	var s := DialogueSession.new()
+	check(s.start(file, Dialogue.context(case, state, "varga", 0)), "Varga has something to say at beat 1")
+	var v := s.view()
+	check(v["who"] == "varga" and String(v["text"]).begins_with("Coat, Mercer.") and v["choices"].is_empty(), "the first line, no choices (%s)" % [v])
+	check(s.advance().is_empty() and s.view()["text"] == "When?" and s.view()["who"] == "clay", "the second line is Clay's")
+	check(s.advance().is_empty() and String(s.view()["text"]).contains("{time:0236}"), "the third line, raw")
+	var fired := s.advance()
+	check(fired == ["find:c_call"], "the last advance fires the node's effects (%s)" % [fired])
+	check(s.view()["choices"] == ["Who called it in?", "Let's go."], "then two choices (%s)" % [s.view()["choices"]])
+	check(s.advance().is_empty() and s.view()["choices"].size() == 2, "advance while choices show does nothing")
+	check(s.choose(0).is_empty() and String(s.view()["text"]).begins_with("Their security chief."), "choice 0 plays who_called")
+	s.advance()
+	s.advance()
+	s.advance()
+	check(s.view()["done"], "and ends")
+	check(JSON.stringify(state.to_save()) == before, "the session never changed the state")
+	var idle := DialogueSession.new()
+	var at4 := _case_reaching(case, 4)
+	var only_idle := {"person": "varga", "version": 1, "entries": [], "nodes": {}, "idle": [{"when": [], "text": "Still here."}]}
+	check(idle.start(only_idle, Dialogue.context(case, at4, "varga", 0)) and idle.view()["text"] == "Still here.", "no entry: the idle line is a one-line conversation")
+	idle.advance()
+	check(idle.view()["done"], "which ends after one press")
+	var mute := DialogueSession.new()
+	check(not mute.start({"person": "varga", "version": 1, "entries": [], "nodes": {}, "idle": []}, Dialogue.context(case, at4, "varga", 0)), "nothing at all to say: start is false")
+
+
+func test_dialogue_variants_by_fact() -> void:
+	var case := _case()
+	var state := CaseState.new()
+	_find_and_advance(case, state, "c_call")
+	var file := Dialogue.load_file("varga")
+	var s := DialogueSession.new()
+	s.start(file, Dialogue.context(case, state, "varga", 0))
+	var lines: Array = [s.view()["text"]]
+	while not s.view()["done"] and s.view()["choices"].is_empty():
+		s.advance()
+		if not s.view()["done"]:
+			lines.append(s.view()["text"])
+	check(lines.size() == 2 and String(lines[1]).begins_with("Greaves has the kit"), "before the kit: two lines (%s)" % [lines])
+	_find_and_advance(case, state, "c_evidence_kit")
+	var t := DialogueSession.new()
+	var ctx := Dialogue.context(case, state, "varga", 0)
+	if Dialogue.entry_node(file, ctx) == "walking_out":
+		t.start(file, ctx)
+		check(String(t.view()["text"]).begins_with("Car pool."), "after the kit: the third line (%s)" % t.view()["text"])
+	else:
+		# The beat moved past walking_out; read the node directly.
+		var only := file.duplicate(true)
+		only["entries"] = [{"when": [], "node": "walking_out"}]
+		t.start(only, ctx)
+		check(String(t.view()["text"]).begins_with("Car pool."), "after the kit: the third line (%s)" % t.view()["text"])
+		t.advance()
+		check(t.view()["done"], "and only that one")
+
+
+func test_dialogue_template_for_missing_file() -> void:
+	var case := _case()
+	var cast := _cast()
+	var at4 := _case_reaching(case, 4)
+	var file := Dialogue.for_person(case, at4, "kade", cast, false, NO_DIALOGUE)
+	check(DialogueTemplates.is_template(file), "no file for Kade: a template")
+	var s := DialogueSession.new()
+	check(s.start(file, Dialogue.context(case, at4, "kade", 0)), "the template starts")
+	var lines: Array = []
+	var fired := _play_session(s, func(_e): pass)
+	var t := DialogueSession.new()
+	t.start(file, Dialogue.context(case, at4, "kade", 0))
+	while not t.view()["done"]:
+		lines.append(t.view()["text"])
+		t.advance()
+	check(fired.back() == "find:c_lie_kade", "it ends with find:c_lie_kade (%s)" % [fired])
+	check(lines.size() == 3 and lines[1] == DialogueTemplates.LIES["kade"], "the giving line is his lie (%s)" % [lines])
+	check(DialogueTemplates.OPEN["kade"].has(lines[0]), "the opening line is one of his")
+	check(t.view()["done"] and file["nodes"]["template"]["lines"][2]["who"] == "note", "the third line is the notebook")
+	var at6 := _case_reaching(case, 6)
+	var seo := Dialogue.for_person(case, at6, "seo", cast, false, NO_DIALOGUE)
+	var line0 := String(seo["nodes"]["template"]["lines"][0]["text"])
+	var line1 := String(seo["nodes"]["template"]["lines"][1]["text"])
+	check(DialogueTemplates.OPEN[""].has(line0) and DialogueTemplates.GIVE[""].has(line1), "Seo uses the side rows (%s / %s)" % [line0, line1])
+	var nothing := Dialogue.for_person(case, CaseState.new(), "kade", cast, false, NO_DIALOGUE)
+	var u := DialogueSession.new()
+	u.start(nothing, Dialogue.context(case, CaseState.new(), "kade", 0))
+	check(u.view()["text"] == DialogueTemplates.IDLE["kade"], "nothing to give: his idle line (%s)" % u.view()["text"])
+
+
+func test_dialogue_template_when_file_misses_clue() -> void:
+	var case := _case()
+	var cast := _cast()
+	var state := CaseState.new()
+	var varga := Dialogue.load_file("varga")
+	var dir := "user://m2_4_dialogue/"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var no_find: Dictionary = varga.duplicate(true)
+	no_find["nodes"]["the_call"]["effects"] = []
+	var false_entry: Dictionary = varga.duplicate(true)
+	false_entry["entries"][0]["when"] = ["can_find:c_call", "after:5"]
+	var on_choice: Dictionary = varga.duplicate(true)
+	on_choice["nodes"]["the_call"]["effects"] = []
+	on_choice["nodes"]["the_call"]["choices"][1]["effects"] = ["find:c_call"]
+	for pair in [["no_find", no_find], ["false_entry", false_entry], ["on_choice", on_choice]]:
+		var sub := dir + String(pair[0]) + "/"
+		DirAccess.make_dir_recursive_absolute(sub)
+		var f := FileAccess.open(sub + "varga.json", FileAccess.WRITE)
+		f.store_string(JSON.stringify(pair[1]))
+		f.close()
+		var got := Dialogue.for_person(case, state, "varga", cast, false, sub)
+		check(DialogueTemplates.is_template(got), "%s: falls to the template" % pair[0])
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(sub + "varga.json"))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(sub))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
+	var authored := Dialogue.for_person(case, state, "varga", cast)
+	check(not DialogueTemplates.is_template(authored) and authored["person"] == "varga" and authored["nodes"].has("the_call"), "the unchanged file is authored")
+	check(DialogueTemplates.is_template(Dialogue.for_person(case, state, "varga", cast, true)), "dry = true gives the template")
+	# A New Case where Seo's sighting names Lin: her canon line must not play.
+	var other := {}
+	for i in 200:
+		var cs := _case("WG-SEO-%d" % i, {"mode": "new"})
+		var c := _case_clue(cs, "c_first_sighting")
+		if not c.is_empty() and String(c["source"]) == "talk:seo" and str(c["reveals"]).contains("seen:lin"):
+			other = cs
+			break
+	check(not other.is_empty(), "a New Case where Seo saw Lin exists")
+	if not other.is_empty():
+		var st := _case_reaching(other, int(_case_clue(other, "c_first_sighting")["beat"]))
+		check(DialogueTemplates.is_template(Dialogue.for_person(other, st, "seo", cast)), "there Seo talks from the template")
+	var canon6 := _case_reaching(case, 6)
+	check(not DialogueTemplates.is_template(Dialogue.for_person(case, canon6, "seo", cast)), "in the Canon Case Seo talks from seo.json")
+
+
+## The whole case by talking: every talk clue found only through for_person and
+## a DialogueSession, at minimum trust.
+func _talk_whole_case(case: Dictionary, cast: Dictionary, label: String) -> CaseState:
+	var state := CaseState.new()
+	var apply := _apply_to_state(case, state)
+	var guard := 0
+	var moved := true
+	while moved and guard < 500:
+		moved = false
+		guard += 1
+		for c in state.available(case):
+			var source := String(c["source"])
+			if source.begins_with("talk:"):
+				var person := source.substr(5)
+				var file := Dialogue.for_person(case, state, person, cast, false, Dialogue.DIR, Dialogue.TRUST_MIN)
+				var s := DialogueSession.new()
+				if s.start(file, Dialogue.context(case, state, person, Dialogue.TRUST_MIN)):
+					_play_session(s, apply)
+				if not state.found.has(c["id"]):
+					check(false, "%s: talking to %s at beat %d did not give %s" % [label, person, state.beat, c["id"]])
+					_find_and_advance(case, state, String(c["id"]))
+				moved = true
+			else:
+				moved = _find_and_advance(case, state, String(c["id"]))
+			if moved:
+				break
+		if not moved and state.can_accuse(case):
+			state.accuse(case, String(case["truth"]["culprit"]))
+			while state.advance(case):
+				pass
+			moved = true
+	return state
+
+
+func test_every_talk_clue_can_be_talked() -> void:
+	var cast := _cast()
+	var cases: Array = [["canon", _case()]]
+	for i in 30:
+		cases.append(["seed %d" % i, _case("WG-TALKALL-%d" % i, {"mode": "new"})])
+	var ended := 0
+	for pair in cases:
+		var case: Dictionary = pair[1]
+		var state := _talk_whole_case(case, cast, pair[0])
+		var all_talk := true
+		for c in case["clues"]:
+			if String(c["source"]).begins_with("talk:") and not state.found.has(c["id"]):
+				all_talk = false
+		check(all_talk, "%s: every talk clue was found" % pair[0])
+		ended += 1 if state.beat == 15 else 0
+		if state.beat != 15:
+			check(false, "%s: reached beat %d, not 15" % [pair[0], state.beat])
+	check(ended == cases.size(), "all %d cases end at beat 15 by talking (%d)" % [cases.size(), ended])
+
+
+func test_templates_complete() -> void:
+	for id in ["kade", "lin", "okafor", "rhee", "castellan", "varga", ""]:
+		check(DialogueTemplates.OPEN.has(id) and DialogueTemplates.GIVE.has(id) and DialogueTemplates.IDLE.has(id), "rows for '%s'" % id)
+	for id in ["kade", "lin", "okafor", "rhee", "castellan", "varga"]:
+		check(DialogueTemplates.LIES.has(id), "a lie for %s" % id)
+	var texts: Array = []
+	for table in [DialogueTemplates.OPEN, DialogueTemplates.GIVE]:
+		for k in table:
+			texts.append_array(table[k])
+	for table in [DialogueTemplates.LIES, DialogueTemplates.IDLE]:
+		for k in table:
+			texts.append(table[k])
+	var ok := true
+	for t in texts:
+		var s := String(t)
+		if s.length() >= 240:
+			ok = false
+		var stripped := s
+		for re in ["{time:", "{name:"]:
+			stripped = stripped.replace(re, "")
+		var bad := false
+		var at := s.find("{")
+		while at != -1:
+			if not (s.substr(at, 6) == "{time:" or s.substr(at, 6) == "{name:"):
+				bad = true
+			at = s.find("{", at + 1)
+		if bad:
+			ok = false
+	check(ok and texts.size() >= 30, "every template text is short and has only {time:} and {name:} (%d texts)" % texts.size())
+
+
+func test_people_where() -> void:
+	var case := _case()
+	var rows_at := func(beat: int, state: CaseState = null) -> Dictionary:
+		var st: CaseState = state if state != null else _case_reaching(case, beat)
+		var out := {}
+		for r in CasePeople.where(case, st):
+			out[r["person"]] = r
+		return out
+	var b1: Dictionary = rows_at.call(1)
+	check(b1.has("varga") and b1["varga"]["place"] == "office_window" and b1["varga"]["clue"] == "c_call", "beat 1: Varga at the office window (%s)" % [b1.get("varga")])
+	var st3 := CaseState.new()
+	for id in ["c_call", "c_evidence_kit"]:
+		_find_and_advance(case, st3, id)
+	var b3: Dictionary = rows_at.call(3, st3)
+	check(st3.beat == 3 and b3.has("castellan") and b3["castellan"]["place"] == "car_pool" and bool(b3["castellan"]["phone"]), "beat 3: a phone row for Castellan at the car pool (%s)" % [b3.get("castellan")])
+	var st4 := CaseState.new()
+	for id in ["c_call", "c_evidence_kit", "c_captain_line", "c_tod_report"]:
+		_find_and_advance(case, st4, id)
+	var b4: Dictionary = rows_at.call(4, st4)
+	check(st4.beat == 4, "beat 4 reached (%d)" % st4.beat)
+	check(b4.has("kade") and b4["kade"]["place"] == "plaza_gate" and b4.has("rhee") and b4["rhee"]["place"] == "plaza_gate", "Kade and Rhee at the plaza gate")
+	check(b4.has("lin") and b4["lin"]["place"] == "helix_tower", "Lin at the tower")
+	check(not bool(b4["kade"]["phone"]), "Kade is met in person")
+	_find_and_advance(case, st4, "c_lie_kade")
+	var after: Dictionary = rows_at.call(4, st4)
+	check(after.has("kade") and after["kade"]["place"] == "plaza_gate" and after["kade"]["clue"] == "", "after his lie Kade stays where he was, with nothing to give (%s)" % [after.get("kade")])
+	var st11 := _case_played_to(case, 11)
+	check(st11.beat >= 11, "beat 11 reached (%d)" % st11.beat)
+	var b11 := CasePeople.where(case, st11)
+	var in_plaza := false
+	var varga := false
+	for r in b11:
+		in_plaza = in_plaza or r["zone"] == "helix_plaza"
+		varga = varga or r["person"] == "varga"
+	check(not in_plaza and not varga, "beat 11: nobody in the closed plaza, Varga gone")
+	var everyone := CasePeople.everyone(case)
+	check(everyone.size() >= 10 and everyone[0] == "varga" and everyone.has("okafor"), "everyone lists the people in first-appearance order (%s)" % [everyone])
+	var st15 := _case_played_to(case, 14)
+	if st15.can_accuse(case):
+		st15.accuse(case, "lin")
+	var accused := false
+	for r in CasePeople.where(case, st15):
+		accused = accused or r["person"] == st15.accused
+	check(st15.accused != "" and not accused, "the accused has no row")
+
+
+func test_trust_clamped_and_saved() -> void:
+	var story := _bound_story()
+	check(story.trust_of("varga") == 0, "trust starts at 0")
+	story.add_trust("varga", 2)
+	check(story.add_trust("varga", 5) == Dialogue.TRUST_MAX, "clamped at +3")
+	check(story.add_trust("kade", -9) == Dialogue.TRUST_MIN, "clamped at -3")
+	story.quests_started.append("q_test")
+	var saved := story.to_save()
+	check(saved["interviews"]["varga"]["trust"] == 3 and saved["flags"]["quests_started"] == ["q_test"], "the save carries trust and quests (%s)" % [saved])
+	var other := _bound_story()
+	var thawed: Dictionary = JSON.parse_string(JSON.stringify(saved))
+	thawed["interviews"]["lin"] = {"trust": 9}
+	other.apply_save(thawed)
+	check(other.trust_of("varga") == 3 and other.trust_of("kade") == -3 and other.trust_of("lin") == 3, "a round trip keeps trust, clamped (%d %d %d)" % [other.trust_of("varga"), other.trust_of("kade"), other.trust_of("lin")])
+	check(other.quests_started == ["q_test"], "and quests")
+	other.generate(SEED, Region.world_for(2)["district"], 2)
+	check(other.interviews.is_empty() and other.quests_started.is_empty(), "generate resets both")
+	var fresh := _bound_story()
+	var fs := fresh.to_save()
+	check(not fs.has("interviews") and not fs.has("flags"), "an untouched director writes neither key, so older hashes stand")
+	# commands
+	check(story.apply_command("trust", "lin|+1") and story.trust_of("lin") == 1, "trust command")
+	check(not story.apply_command("trust", "lin|+0"), "a zero step changes nothing")
+	check(not story.apply_command("trust", "varga|+1"), "a step past the cap changes nothing")
+	check(story.apply_command("quest", "q_two") and not story.apply_command("quest", "q_two"), "quest appends once")
+	check(not story.apply_command("trust", "nonsense"), "a malformed arg is refused")
+	var packed := SaveStore.pack_region(SEED, 2, "new", 0, "precinct_row", {}, {}, story.to_save(), {}, {})
+	check(packed["story"]["interviews"]["lin"]["trust"] == 1 and packed["story"]["flags"]["quests_started"].has("q_two"), "the save file carries both")
+	story.free()
+	other.free()
+	fresh.free()
+
+
+func _talk_varga_run(replay: Dictionary = {}) -> Dictionary:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	var runner := BotRunner.new()
+	var inputs: Array = []
+	for i in 30:
+		inputs.append({"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false})
+	var src = BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"])) if not replay.is_empty() else BotRunner.ReplaySource.new(inputs)
+	var opts := {"replay": replay} if not replay.is_empty() else {"record": true}
+	runner.attach(SEED, w["district"], w["grid"], combat, story, src, opts, sp)
+	# Stand Clay at Varga's window (the office) and talk.
+	var at := cw.place_cell("clay_office", "office_window")
+	sp.enter(combat, "clay_office")
+	combat.player["pos"] = Iso.cell_center(at["cell"]) + Vector2(0, 1)
+	var res := ""
+	var t := 0
+	while res == "" and t < 30:
+		res = runner.tick()
+		t += 1
+		if t == 5 and replay.is_empty():
+			check(runner.story_command("find", "c_call"), "the find is in reach")
+			check(runner.story_command("trust", "varga|+1"), "trust is applied")
+	var out := {"hash": runner.state_hash(), "interviews": story.interviews.duplicate(true),
+		"replay": runner.result()["replay"], "found": story.state.found.has("c_call")}
+	story.free()
+	return out
+
+
+func test_dialogue_commands_replay() -> void:
+	var a := _talk_varga_run()
+	check(a["found"] and a["interviews"].get("varga", {}).get("trust", 0) == 1, "the run talked to Varga (%s)" % [a["interviews"]])
+	var rows: Array = a["replay"]["story"]
+	check(rows.size() == 2 and rows[1][1] == "trust" and rows[1][2] == "varga|+1", "both commands were recorded (%s)" % [rows])
+	var replay: Dictionary = ReplayCodec._ints(JSON.parse_string(JSON.stringify(a["replay"])))
+	var b := _talk_varga_run(replay)
+	check(b["hash"] == a["hash"] and b["interviews"] == a["interviews"], "played back: same state hash and interviews (%s / %s)" % [a["interviews"], b["interviews"]])
+
+
+class StubGame:
+	extends RefCounted
+	var story: StoryDirector
+	var commands: Array = []
+	func get_story() -> StoryDirector:
+		return story
+	func text_scale() -> float:
+		return 1.0
+	func story_command(command: String, arg: String) -> bool:
+		var ok := false
+		if command == "find":
+			ok = story.find_clue(arg)
+		else:
+			ok = story.apply_command(command, arg)
+		if ok:
+			commands.append([command, arg])
+		return ok
+
+
+func test_dialogue_screen_shows_session() -> void:
+	var game := StubGame.new()
+	game.story = _bound_story()
+	var screen := DialogueScreen.new()
+	check(screen.open("varga", game), "Varga opens")
+	var sh := screen.shown()
+	check(sh["title"] == "Detective Ines Varga" and String(sh["body"]).begins_with("Coat, Mercer.") and sh["choices"].is_empty(), "title, first line, no choices (%s)" % [sh])
+	screen.handle_action("ui_accept")
+	check(screen.shown()["title"] == "Clay Mercer", "Clay's line carries his name")
+	screen.handle_action("ui_accept")
+	check(String(screen.shown()["body"]).contains("02:36"), "time rendered (%s)" % screen.shown()["body"])
+	screen.handle_action("ui_accept")
+	check(screen.shown()["choices"].size() == 2 and game.story.state.found.has("c_call"), "after three accepts: two choices, and c_call found")
+	screen.handle_action("ui_down")
+	check(screen.shown()["cursor"] == 1, "the cursor moves")
+	var closed := [false]
+	screen.closed.connect(func(): closed[0] = true)
+	screen.handle_action("ui_accept")
+	check(closed[0], "'Let's go.' ends it and the screen closes")
+	game.story.free()
+	# cancel on the first line still finds the clue
+	var g2 := StubGame.new()
+	g2.story = _bound_story()
+	var s2 := DialogueScreen.new()
+	s2.open("varga", g2)
+	var closed2 := [false]
+	s2.closed.connect(func(): closed2[0] = true)
+	s2.handle_action("ui_cancel")
+	check(closed2[0] and g2.story.state.found.has("c_call"), "cancel on the first line finds c_call before closing")
+	g2.story.free()
+	screen.free()
+	s2.free()
+
+
+func test_dialogue_screen_fits_1280x800() -> void:
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var longest := "M".repeat(Dialogue.MAX_TEXT)
+	var choices: Array = []
+	for i in Dialogue.MAX_CHOICES:
+		choices.append("A choice that is about as long as a choice gets, %d" % i)
+	for s in [SettingsStore.TEXT_SCALE_MIN, 1.0, SettingsStore.TEXT_SCALE_MAX]:
+		for pad in [false, true]:
+			var content := DialogueScreen.content_for("Detective Ines Varga", longest, choices, pad)
+			var size := CasePanel.panel_size(content, s, pad)
+			var full := ThemeDB.fallback_font.get_multiline_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT,
+				CasePanel.panel_width(s) - 2.0 * CasePanel.PAD, roundi(CasePanel.BODY_SIZE * s)).y
+			check(size.x <= room.x and size.y <= room.y, "fits at %.1f (pad %s): %s" % [s, pad, size])
+			check(CasePanel.body_height(content, s) + 0.5 >= full, "the longest line shows whole at %.1f, no scroll" % s)
+
+
+func test_talk_needs_idle_and_reach() -> void:
+	var w := _spaces_world()
+	var story: StoryDirector = w["story"]
+	var sp: WorldSpaces = w["spaces"]
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	var c: CombatSystem = w["combat"]
+	var at := cw.place_cell("clay_office", "office_window")
+	sp.enter(c, "clay_office")
+	c.player["pos"] = Iso.cell_center(at["cell"]) + Vector2(0, 1)
+	var row := CaseWorld.talk_row(cw, story, c, sp.current, {"interact": true})
+	check(row.get("person", "") == "varga", "in reach, calm, right space: Varga (%s)" % [row])
+	check(CaseWorld.talk_row(cw, story, c, sp.current, {"interact": false}).is_empty(), "no press, no talk")
+	check(CaseWorld.talk_row(cw, story, c, "", {"interact": true}).is_empty(), "wrong space: nobody")
+	c.player["pos"] = Iso.cell_center(at["cell"]) + Vector2(0, 3)
+	check(CaseWorld.talk_row(cw, story, c, sp.current, {"interact": true}).is_empty(), "out of reach: nobody")
+	c.player["pos"] = Iso.cell_center(at["cell"]) + Vector2(0, 1)
+	c.enemies[0]["aggro"] = true
+	check(CaseWorld.talk_row(cw, story, c, sp.current, {"interact": true}).is_empty(), "an aggro enemy: nobody")
+	c.enemies[0]["aggro"] = false
+	# The examine branch no longer answers for a talk clue.
+	check(CaseWorld.interact_point(cw, story, c, sp.current, {"interact": true}, CaseWorld.EXAMINE_SOURCES).is_empty(), "the talk clue is not an examine point")
+	check(not CaseWorld.EXAMINE_SOURCES.has("talk") and CaseWorld.EXAMINE_SOURCES.has("record"), "examine sources leave talk out")
+	story.free()
+
+
+func test_people_view_streams() -> void:
+	var w := _spaces_world()
+	var story: StoryDirector = w["story"]
+	var sp: WorldSpaces = w["spaces"]
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	for id in ["c_call", "c_evidence_kit"]:
+		story.find_clue(id)
+	var c: CombatSystem = w["combat"]
+	var pv := PeopleView.new()
+	pv.setup(story, cw)
+	var car := cw.place_cell("precinct_row", "car_pool")
+	var pos := Iso.cell_center(car["cell"]) + Vector2(0, 2)
+	var before := JSON.stringify([c.to_save(), story.to_save()])
+	for i in 120:
+		pv.sync("", pos)
+	check(JSON.stringify([c.to_save(), story.to_save()]) == before, "120 synced frames changed nothing in the simulation")
+	check(not pv.shown_people().has("castellan") and pv.has_phone("castellan"), "the phone row has a handset, no body (%s)" % [pv.shown_people()])
+	var rows := CasePeople.where(story.case, story.state)
+	var ok := true
+	for r in rows:
+		var cell := cw.place_cell(String(r["zone"]), String(r["place"]))
+		var want: bool = not bool(r["phone"]) and not cell.is_empty() and cell["space"] == "" and pos.distance_to(Iso.cell_center(cell["cell"])) <= PeopleView.SHOW_RADIUS
+		if pv.shown_people().has(r["person"]) != want:
+			ok = false
+	check(ok, "bodies exist only for rows in this space within the radius (%s)" % [pv.shown_people()])
+	pv.sync("clay_office", Iso.cell_center(cw.place_cell("clay_office", "greaves_desk")["cell"]))
+	check(pv.shown_people().has("brandt") and not pv.shown_people().has("castellan"), "inside the precinct: Brandt, not the street (%s)" % [pv.shown_people()])
+	var colliders := 0
+	var rings := 0
+	for n in pv.find_children("*", "", true, false):
+		if n is CollisionObject3D:
+			colliders += 1
+		if n.name == "Ring" or n.name == "Bar" or n.name == "Telegraph":
+			rings += 1
+	check(colliders == 0 and rings == 0, "no collider, ring, bar or telegraph on a person (%d, %d)" % [colliders, rings])
+	pv.free()
+	story.free()
+
+
+func test_npc_roles_meet_actor_contract() -> void:
+	for role in ["char.npc_coat", "char.npc_suit", "char.npc_uniform"]:
+		check(AssetTable.CHARACTERS.has(role), "%s is in the table" % role)
+		var v := ActorView.create(role)
+		check(v != null and v.anim != null, "%s is rigged" % role)
+		if v == null:
+			continue
+		check(v.get_node_or_null("Body") is Node3D, "%s has Body" % role)
+		var flash = v.get_meta("flash_materials", null)
+		check(flash is Array and not flash.is_empty() and flash[0] is StandardMaterial3D, "%s has flash_materials" % role)
+		check(v.get_node_or_null("Ring") == null and v.get_node_or_null("Bar") == null and v.get_node_or_null("Telegraph") == null, "%s has no ring, bar or telegraph" % role)
+		var hidden_kit := true
+		for ba in v.find_children("*", "BoneAttachment3D", true, false):
+			if not String(ba.name).begins_with("Acc_"):
+				for m in ba.get_children():
+					if m is MeshInstance3D:
+						hidden_kit = hidden_kit and not m.visible
+		check(hidden_kit, "%s: the kit's weapons are hidden" % role)
+		v.free()
+	for id in ["varga", "lin", "kade", "seo"]:
+		var role := PeopleView.role_for(id)
+		check(AssetTable.CHARACTERS.has(role), "%s -> %s" % [id, role])
+	check(PeopleView.role_for("kade") == "char.npc_uniform" and PeopleView.role_for("lin") == "char.npc_suit" and PeopleView.role_for("someone") == "char.npc_coat", "the role map")

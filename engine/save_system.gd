@@ -246,6 +246,13 @@ static func _pack_common(seed: String, generation_version: int, mode: String, pl
 		if story_save.has(k):
 			var v = story_save[k]
 			out["story"][k] = v.duplicate(true) if typeof(v) in [TYPE_ARRAY, TYPE_DICTIONARY] else v
+	# M2-4: trust per person and the quests a dialogue started. A director
+	# writes them only once used; a generation 2 save always carries both.
+	if story_save.has("beat"):
+		out["story"]["interviews"] = story_save.get("interviews", {}).duplicate(true)
+		var flags: Dictionary = out["story"].get("flags", {}) if out["story"].get("flags") is Dictionary else {}
+		flags["quests_started"] = story_save.get("flags", {}).get("quests_started", []).duplicate()
+		out["story"]["flags"] = flags
 	for k in ["turn", "accum", "districts"]:
 		if city_save.has(k):
 			out["city"][k] = city_save[k] if typeof(city_save[k]) != TYPE_DICTIONARY else city_save[k].duplicate(true)

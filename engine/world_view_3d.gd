@@ -19,6 +19,7 @@ var enemy_views := {}
 var _last_player_pos := Vector2.INF
 var projectile_views := {}  # projectile id -> MeshInstance3D
 var evidence_views := {}  # evidence id -> Node3D
+var people_view: PeopleView = null  # region with a case (M2-4): the people Clay talks to
 var _evidence_built := 0  # Story.evidence.size() when the markers were built
 ## Pickups on the ground (M1-15): pickup id -> Node3D. Reconciled with
 ## combat.pickups by polling in sync(); streamed by distance in the region.
@@ -86,6 +87,11 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 			_build_street_light(cell)
 	for e in story.evidence:
 		_build_evidence(e)
+	if region != null and story.world != null:
+		people_view = PeopleView.new()
+		people_view.name = "People"
+		add_child(people_view)
+		people_view.setup(story, story.world)
 	player_view = ActorView.create("char.clay")
 	add_child(player_view)
 	katana_trail = _build_trail()
@@ -153,6 +159,8 @@ func sync(delta: float) -> void:
 				_sync_enemy(v, e, cam_basis, delta)
 
 	_sync_projectiles()
+	if people_view != null:
+		people_view.sync(_view_space, p["pos"], delta)
 	_sync_evidence(inside)
 	_sync_pickups(p["pos"], cam_basis)
 
@@ -173,6 +181,11 @@ func _sync_evidence(inside: bool) -> void:
 			n.visible = bool(ev.get("available", false)) and not ev["collected"] and String(ev.get("space", "")) == _view_space
 		else:
 			n.visible = not ev["collected"] and not inside
+		# M2-4: a person's body stands on a talk or interview point, so the
+		# marker keeps its cyan ring and drops the stand-in figure.
+		var ghost: Node3D = n.get_node_or_null("Outline")
+		if ghost != null:
+			ghost.visible = people_view == null
 		var gem: Node3D = n.get_node_or_null("Gem")
 		if gem != null and n.visible:
 			gem.rotation.y = _time * 1.8

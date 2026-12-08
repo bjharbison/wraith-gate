@@ -28,3 +28,10 @@ func describe_evidence(kind: String, suspect_name: String, evidence_id: String) 
 	var options: Array = TEMPLATES.get(kind, ["Something doesn't add up about %s."])
 	var idx := absi(hash(evidence_id)) % options.size()
 	return options[idx] % suspect_name
+
+
+## M2-4: the seam a live provider will use to reword a selected dialogue line
+## for display. Offline it returns the text unchanged. It never chooses a line,
+## and its result is never stored. Only ui/dialogue_screen.gd calls it.
+func rephrase(_line_key: String, text: String) -> String:
+	return text

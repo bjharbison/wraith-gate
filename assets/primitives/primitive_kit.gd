@@ -13,7 +13,7 @@ extends RefCounted
 ## Props return a root Node3D placed at the origin; the caller sets position.
 
 const ROLES := ["char.clay", "char.bruiser", "char.sniper", "char.swarm", "char.drifter",
-	"prop.street_light", "prop.evidence_marker", "prop.contact_marker", "prop.pickup_health_small", "prop.pickup_health_large"]
+	"prop.street_light", "prop.evidence_marker", "prop.contact_marker", "prop.phone_marker", "prop.pickup_health_small", "prop.pickup_health_large"]
 
 const ROLE_COLORS := {
 	"bruiser": Palette.RED, "sniper": Palette.YELLOW,
@@ -34,6 +34,8 @@ static func build(role: String) -> Node3D:
 			return _evidence_marker()
 		"prop.contact_marker":
 			return _contact_marker()
+		"prop.phone_marker":
+			return _phone_marker()
 		"prop.pickup_health_small":
 			return _pickup_health(false)
 		"prop.pickup_health_large":
@@ -213,6 +215,22 @@ static func _contact_marker() -> Node3D:
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.position.y = 0.95
 	root.add_child(body)
+	return root
+
+
+## A call, not a meeting (M2-4): a small handset on a low post with a yellow
+## glow, where a person reaches Clay by phone. No light, no collider.
+static func _phone_marker() -> Node3D:
+	var root := Node3D.new()
+	root.set_meta("phone", true)
+	var post := MaterialLibrary.solid(Palette.POLE, 0.6)
+	var glow := MaterialLibrary.emissive(Palette.YELLOW, 1.6)
+	box(Vector3(0, 0.45, 0), Vector3(0.12, 0.9, 0.12), post, root)
+	box(Vector3(0, 0.98, 0), Vector3(0.34, 0.22, 0.16), post, root)
+	var handset := box(Vector3(0, 1.14, 0.02), Vector3(0.36, 0.08, 0.1), glow, root)
+	handset.name = "Handset"
+	for m in root.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root
 
 

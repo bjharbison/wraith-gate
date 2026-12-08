@@ -47,6 +47,11 @@ const KIT_HEIGHT := 2.19
 const TINTED := "tinted"
 
 
+## A person Clay talks to (M2-4): drawn with no combat overlays.
+static func is_person(role: String) -> bool:
+	return role.begins_with("char.npc_")
+
+
 ## null if the role or its model is missing (the caller falls back to PrimitiveKit).
 static func build(role: String) -> Node3D:
 	if not AssetTable.CHARACTERS.has(role):
@@ -110,6 +115,8 @@ static func build(role: String) -> Node3D:
 	# Overlays, sized by the role's footprint.
 	var height := KIT_HEIGHT * s
 	PrimitiveKit.blob_shadow(root)
+	if is_person(role):
+		return root  # M2-4: people get no ring, no bar and no telegraph
 	PrimitiveKit.ring(root, Palette.get_color(String(C["ring"])), clampf(0.42 * s / 0.82, 0.3, 0.55))
 	if role == "char.clay":
 		PrimitiveKit.key_light(root)
