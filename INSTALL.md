@@ -44,7 +44,9 @@ The game is laid out for the Deck's 1280x800 screen and scales up on larger disp
 | Move | Left stick or D-pad | WASD or arrow keys |
 | Attack | X or right trigger | J or left click |
 | Dash (dodge, brief invulnerability) | A | Space or Shift |
+| Sprint (drains stamina) | LT (hold) | Ctrl (hold) |
 | Swap Pulse Gun / Plasma Katana | Y | Q |
+| Interact (doors: enter, leave) | B | E |
 | Zoom | LB / RB | Mouse wheel |
 | Pause | Start | Esc |
 | Save | Back (during play) | F5 |
