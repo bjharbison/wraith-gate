@@ -386,6 +386,7 @@ Rule for all of them: a side character can make the case **easier, faster or kin
 6. **Clock times** are 24-hour, four digits, with a colon in text (`02:10`) and without in fact ids (`0210`).
 7. **Nothing graphic.** Describe traces and consequences.
 8. **Offline is the product.** Every line exists as authored text. A model may rephrase a selected line and is never asked what happened.
+9. **Dialogue files** (`story/dialogue/<person>.json`, M2-2) follow the rules in `docs/STORY.md` section 9: the clue is never behind a choice; a line written for one casting of a clue carries a `clue:` condition; guilt is read only in a suspect's `named` node; no line says what time it is now; a notebook line states what was said, not what it means.
 
 ## 10. Calls for Brian to check
 
@@ -399,4 +400,5 @@ Rule for all of them: a side character can make the case **easier, faster or kin
 - The hook: **someone above Lin ordered the figures changed.**
 - **The Overline** divides Downtown, and the street names are **the Row, Lantern Street, Gantry Street, Shuttle Lane, Signal Street, Quay Road** (section 7).
 - **Case tables (M2-1, section 5):** who can be a first or second leading theory, which keystone can shield which culprit, the early and city traces of the emitter and suit methods (`scorch_cuff`, `device_casing`, `collar_residue`), each suspect's gap when guilty and act as accomplice, and that **Castellan's time-of-death lie is told in every case** and breaks at beat 10 when it is not the keystone.
+- **Canon dialogue details (M2-2):** Castellan was never at the scene (she works the first window at County from the van crew's radioed probe reading, and Auberon keeps the carbon); the examiner's van reached the tower fast because it was already out on a river call; Okafor had the Shuttle Lane camera wiped because he had carried Voss's case past it; Voss told him that if she missed the meeting the case should go to "a detective who couldn't be bought"; Marsh logs Kade off the gate "a few minutes after two" for a sublevel door alarm; the voice that asked Castellan for a later hour is not named; Tam's brother's boat was taken the night of Run 41. Each suspect has a `named` answer in both variants, which is the first authored text for a guilty Kade, Okafor, Rhee and Castellan.
 - The **precinct holds Clay's office**; the **city morgue is on the Row**; the **outflow is on the north bank**, so the Finale needs the ferry or the west bridge.

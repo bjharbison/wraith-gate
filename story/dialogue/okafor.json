@@ -1,0 +1,170 @@
+{
+	"person": "okafor", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_lie_okafor"], "node": "the_booth"},
+		{"when": ["after:13", "fact:clears:okafor"], "node": "canal_tip"},
+		{"when": ["fact:clears:okafor"], "node": "courier"},
+		{"when": ["caught"], "node": "after_caught"},
+		{"when": ["fact:herring:okafor:courier_case"], "node": "nervous"},
+		{"when": ["found:c_lie_okafor"], "node": "performing"}
+	],
+	"nodes": {
+		"the_booth": {
+			"lines": [
+				{"who": "okafor", "text": "Detective! Sit. You look like a man who's been told the truth and didn't enjoy it."},
+				{"who": "clay", "text": "Elara Voss. She had you in her calendar for {time:0230}."},
+				{"who": "okafor", "text": "Never met the lady. Tobi was at the Lantern all night, ask anyone. Ask everyone. He'll wait."},
+				{"who": "clay", "text": "T.O. Lantern. Her handwriting."},
+				{"who": "okafor", "text": "Take Out. Tall Order. Table One. Detective, this city is full of initials. It's practically all we have left."},
+				{"who": "note", "text": "Okafor: never met Voss, at the Paper Lantern all night. He said it before I had finished the question."}
+			],
+			"effects": ["find:c_lie_okafor"],
+			"choices": [
+				{"text": "Who can vouch for you?", "goto": "vouch"},
+				{"text": "What do you sell, Tobi?", "goto": "sell"},
+				{"text": "I'll be back.", "goto": ""}
+			]
+		},
+		"vouch": {
+			"lines": [
+				{"who": "okafor", "text": "Pim poured. Vesna sang. Forty people watched Tobi lose at cards with great style. Pick a witness, they're all thirsty."}
+			]
+		},
+		"sell": {
+			"lines": [
+				{"who": "okafor", "text": "Introductions. A person needs a thing, a thing needs a person, Tobi stands between them and smiles."},
+				{"who": "clay", "text": "Is that legal?"},
+				{"who": "okafor", "text": "It's honest work, if you don't look straight at it."}
+			]
+		},
+		"performing": {
+			"lines": [
+				{"who": "okafor", "text": "Back so soon! Tobi was just telling the room what a fair-minded detective you are. The room was sceptical."}
+			],
+			"choices": [
+				{"text": "Mama Seo saw you step off the Helix shuttle.", "when": ["fact:seen:okafor"], "goto": "seo_saw"},
+				{"text": "You owe money, Tobi.", "goto": "debts"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"seo_saw": {
+			"lines": [
+				{"who": "okafor", "text": "Mama Seo sees four hundred faces a night through a cloud of broth. Tobi's flattered to be one of them. He was here."},
+				{"who": "clay", "text": "She was specific."},
+				{"who": "okafor", "text": "She's specific about noodles. Bring Tobi something that isn't soup."}
+			]
+		},
+		"debts": {
+			"lines": [
+				{"who": "okafor", "text": "Everybody owes money, Detective. Tobi simply owes it to more interesting people."}
+			]
+		},
+		"nervous": {
+			"lines": [
+				{"who": "okafor", "text": "Detective. You've got the look of a man with something in his pocket. Tobi doesn't care for pockets."},
+				{"who": "okafor", "text": "Whatever it is, he was here all night. He'd like that written down before the pocket opens."}
+			]
+		},
+		"caught_courier": {
+			"lines": [
+				{"who": "clay", "text": "A sealed case. Helix dock tag, her seal. Collected at the shuttle dock at {time:0115}. By you."},
+				{"who": "okafor", "text": "Fine. Fine! Tobi knew the lady. Tobi carried for the lady."},
+				{"who": "okafor", "text": "She paid in advance, Detective. In my line that's how you know a person is frightened. One case, one crossing, hand it back at {time:0230}. She never came."},
+				{"who": "clay", "text": "And you kept it."},
+				{"who": "okafor", "text": "A dead client's property, in Tobi's hands, on the night she died? He kept it very quietly. You'd have done the same, with a worse haircut."},
+				{"who": "note", "text": "Okafor was Voss's courier. He collected her sealed case at {time:0115} and has had it since. He lied because the case makes him look like the man who killed her."}
+			],
+			"choices": [
+				{"text": "What was she afraid of?", "goto": "afraid"},
+				{"text": "Why you?", "goto": "why_you"},
+				{"text": "Don't leave town.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "okafor", "text": "She didn't say and Tobi didn't ask. But she counted the money twice and looked at the ceiling once."},
+				{"who": "okafor", "text": "People look at the ceiling when the trouble is above them."}
+			]
+		},
+		"why_you": {
+			"lines": [
+				{"who": "okafor", "text": "She wanted someone nobody in that tower would believe she knew. Tobi's a natural. Nobody believes they know Tobi."}
+			]
+		},
+		"after_caught": {
+			"lines": [
+				{"who": "okafor", "text": "Tobi's told you the worst of it and you're still looking at him like a door you mean to open."},
+				{"who": "okafor", "text": "Ask the bar camera where he was. Then come back and apologise. He'll be gracious. He's been practising."}
+			]
+		},
+		"courier": {
+			"lines": [
+				{"who": "okafor", "text": "So. The camera says Tobi's a liar and not a killer. He's been called worse by better."}
+			],
+			"choices": [
+				{"text": "What did Voss tell you?", "goto": "voss_told"},
+				{"text": "The camera on Shuttle Lane.", "when": ["fact:standing:camera_wiped"], "goto": "lane_camera"},
+				{"text": "The sky over the yard.", "when": ["fact:gate:the_stacks"], "goto": "sky"},
+				{"text": "Stay where I can find you.", "goto": ""}
+			]
+		},
+		"voss_told": {
+			"lines": [
+				{"who": "okafor", "text": "That if she didn't come at {time:0230}, the case went to a detective who couldn't be bought."},
+				{"who": "clay", "text": "And you said?"},
+				{"who": "okafor", "text": "That there's no such animal. She said, find one anyway. So here you are, and here's Tobi, embarrassed for us both."}
+			]
+		},
+		"lane_camera": {
+			"lines": [
+				{"who": "okafor", "text": "Tobi paid for that hour to go missing. He'd walked a dead woman's case straight past it."},
+				{"who": "okafor", "text": "It seemed tidy at the time. It seems a good deal less tidy now."}
+			]
+		},
+		"sky": {
+			"lines": [
+				{"who": "okafor", "text": "Tobi saw it. Tobi has decided he didn't. A man has to keep some things off the books."}
+			]
+		},
+		"canal_tip": {
+			"lines": [
+				{"who": "okafor", "text": "They've shut the Plaza on you. Tobi heard. Tobi hears everything; it's a curse and a living."},
+				{"who": "okafor", "text": "There's an old man with a ferry on Quay Road. Whitlock. He knows what's under that tower. Tell him Tobi didn't send you. He'll like you better."}
+			],
+			"choices": [
+				{"text": "What did Voss tell you?", "goto": "voss_told"},
+				{"text": "Thanks, Tobi.", "effects": ["trust:+1"], "goto": "thanks"},
+				{"text": "Stay where I can find you.", "goto": ""}
+			]
+		},
+		"thanks": {
+			"lines": [
+				{"who": "okafor", "text": "Don't thank him in public, Detective. He has a reputation, and it's taken years to get it this low."}
+			]
+		},
+		"named": {
+			"lines": [
+				{"who": "okafor", "text": "She hired a thief to carry her conscience across town. What did she think was going to happen?", "when": ["guilty"]},
+				{"who": "okafor", "text": "Tobi opened the case. Of course he opened the case. And then there was no way to un-open it, and she was standing right there.", "when": ["guilty"]},
+				{"who": "okafor", "text": "Tobi? Detective, Tobi carried her case. He didn't close her door.", "when": ["innocent"]},
+				{"who": "okafor", "text": "You had the bar camera. You had it in your hand. I'd like that remembered. I. Not Tobi. Me.", "when": ["innocent"]}
+			]
+		}
+	},
+	"idle": [
+		{"when": ["fact:clears:okafor"], "text": "Nothing new, Detective. Tobi would tell you. That's a recent development and he's not used to it."},
+		{"when": [], "text": "Nothing for you tonight. Come back with a better question or a worse mood."}
+	],
+	"interview": {
+		"c_catch_first": {
+			"caught": "caught_courier",
+			"prompt": "Is that for Tobi? You shouldn't have. No, truly. You shouldn't have.",
+			"deflect": [
+				"Very pretty. Tobi's seen prettier. What has it to do with him?",
+				"You're holding that like a winning hand, Detective. It's a seven.",
+				"Tobi was here all night. That thing wasn't. They have never met.",
+				"Show it to Pim, he collects curiosities. Tobi collects alibis, and he has one."
+			]
+		}
+	}
+}

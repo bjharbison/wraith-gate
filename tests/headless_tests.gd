@@ -94,6 +94,10 @@ func _init() -> void:
 		"test_director_builds_case_for_region",
 		"test_perf_preset_keys", "test_region_shadow_budget", "test_flat_pieces_cast_no_shadow",
 		"test_clutter_shadows_follow_preset", "test_zone_perf_budget", "test_perf_probe_counts",
+		"test_dialogue_file_check", "test_dialogue_interview_block_check", "test_dialogue_conditions",
+		"test_dialogue_text_render", "test_dialogue_files_sound", "test_canon_dialogue_covers_every_clue",
+		"test_canon_case_talked_through", "test_canon_case_talked_late", "test_canon_lines_stay_out_of_other_cases",
+		"test_named_nodes_have_both_variants",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item. tools/run_tests.sh never sets it.
@@ -5980,3 +5984,321 @@ func test_perf_probe_counts() -> void:
 			zones[r.zone_of(Iso.cell_center(mark["cell"]))] = true
 	check(zones.size() == r.zone_ids().size(), "the perf spots stand in every zone (%s)" % [zones.keys()])
 	check(LaunchArgs.parse(PackedStringArray(["--perf=/tmp/x.json"])).get("perf", "") == "/tmp/x.json", "--perf=PATH parses")
+
+
+# --- M2-2: dialogue files and the Canon Case dialogue -------------------------
+
+const CORE_SUSPECTS := ["kade", "lin", "okafor", "rhee", "castellan"]
+
+
+func _dialogue_people() -> Array:
+	var out: Array = []
+	for f in DirAccess.get_files_at(Dialogue.DIR):
+		if String(f).ends_with(".json"):
+			out.append(String(f).get_basename())
+	out.sort()
+	return out
+
+
+func _find_and_advance(case: Dictionary, state: CaseState, clue_id: String) -> bool:
+	if not state.find(case, clue_id):
+		return false
+	while state.advance(case):
+		pass
+	return true
+
+
+## Talks to the person the way `for_person` will: the clue they hold must be
+## given on the forced path of the authored file. Applies every forced find.
+func _talk(case: Dictionary, state: CaseState, clue: Dictionary, label: String) -> bool:
+	var person := String(clue["source"]).substr(5)
+	var file := Dialogue.load_file(person)
+	var ctx := Dialogue.context(case, state, person, Dialogue.TRUST_MIN)
+	var gives := not file.is_empty() and Dialogue.gives(file, ctx, String(clue["id"]))
+	check(gives, "%s: %s gives %s at beat %d without a choice (entry '%s')" % [label, person, clue["id"], state.beat, Dialogue.entry_node(file, ctx) if not file.is_empty() else "no file"])
+	if not gives:
+		return _find_and_advance(case, state, String(clue["id"]))
+	for effect in Dialogue.forced_effects(file, ctx):
+		if String(effect).begins_with("find:"):
+			_find_and_advance(case, state, String(effect).substr(5))
+	return state.found.has(clue["id"])
+
+
+## Plays a case to the end. Talk clues go through the dialogue files; the rest
+## through the state. `late`: optional talk clues wait until the Finale.
+func _talk_through(case: Dictionary, label: String, late: bool) -> CaseState:
+	var state := CaseState.new()
+	var guard := 0
+	var moved := true
+	while moved and guard < 400:
+		moved = false
+		guard += 1
+		for c in state.available(case):
+			if late and not bool(c["required"]) and state.beat < CaseData.BEAT_FINALE:
+				continue
+			if String(c["source"]).begins_with("talk:"):
+				moved = _talk(case, state, c, label) or moved
+			else:
+				moved = _find_and_advance(case, state, String(c["id"])) or moved
+			if moved:
+				break
+		if not moved and state.can_accuse(case):
+			state.accuse(case, String(case["truth"]["culprit"]))
+			while state.advance(case):
+				pass
+			moved = true
+	return state
+
+
+func test_dialogue_file_check() -> void:
+	var cast := _cast()
+	var varga := Dialogue.load_file("varga")
+	check(not varga.is_empty() and Dialogue.check(varga, cast).is_empty(), "varga.json loads and is sound (%s)" % [Dialogue.check(varga, cast)])
+	check(Dialogue.load_file("nobody").is_empty(), "a missing file is {}")
+	var breaks := {
+		"a goto to a missing node": func(f): f["nodes"]["the_call"]["choices"][0]["goto"] = "nowhere",
+		"an entry to a missing node": func(f): f["entries"][0]["node"] = "nowhere",
+		"a condition on the truth": func(f): f["entries"][0]["when"] = ["fact:truth:culprit:lin"],
+		"a clue condition on the truth": func(f): f["entries"][0]["when"] = ["clue:c_call:truth:culprit"],
+		"an unknown condition": func(f): f["entries"][0]["when"] = ["mood:angry"],
+		"a bare condition with an argument": func(f): f["entries"][0]["when"] = ["guilty:lin"],
+		"a beat out of range": func(f): f["entries"][0]["when"] = ["after:16"],
+		"an unknown effect": func(f): f["nodes"]["the_call"]["effects"] = ["reveal:x"],
+		"a trust step too large": func(f): f["nodes"]["the_call"]["effects"] = ["trust:+4"],
+		"a slot in text": func(f): f["nodes"]["the_call"]["lines"][0]["text"] = "It was {culprit}.",
+		"an unknown name": func(f): f["nodes"]["the_call"]["lines"][0]["text"] = "Ask {name:nobody}.",
+		"a truth fact in text": func(f): f["nodes"]["the_call"]["lines"][0]["text"] = "truth:culprit:lin",
+		"an empty line": func(f): f["nodes"]["the_call"]["lines"][0]["text"] = " ",
+		"a 241-character line": func(f): f["nodes"]["the_call"]["lines"][0]["text"] = "x".repeat(241),
+		"an unknown speaker": func(f): f["nodes"]["the_call"]["lines"][0]["who"] = "narrator",
+		"five choices": func(f):
+			for i in 3:
+				f["nodes"]["the_call"]["choices"].append({"text": "More.", "goto": ""}),
+		"a goto loop with no choice": func(f):
+			f["nodes"]["who_called"]["goto"] = "brandt"
+			f["nodes"]["brandt"]["goto"] = "who_called",
+		"the wrong person": func(f): f["person"] = "clay",
+		"the wrong version": func(f): f["version"] = 2,
+		"an unknown key": func(f): f["facts"] = [],
+		"a node without lines": func(f): f["nodes"]["brandt"].erase("lines"),
+	}
+	for name in breaks:
+		var broken: Dictionary = varga.duplicate(true)
+		breaks[name].call(broken)
+		check(Dialogue.check(broken, cast).size() >= 1, "check refuses %s" % name)
+	var long_ok: Dictionary = varga.duplicate(true)
+	long_ok["nodes"]["the_call"]["lines"][0]["text"] = "x".repeat(240)
+	check(Dialogue.check(long_ok, cast).is_empty(), "240 characters is allowed")
+	check(Dialogue.clues_covered(varga) == ["c_call"], "varga's file covers the call and nothing else")
+
+
+func test_dialogue_interview_block_check() -> void:
+	var cast := _cast()
+	var okafor := Dialogue.load_file("okafor")
+	check(Dialogue.check(okafor, cast).is_empty(), "okafor.json with its interview block is sound")
+	var breaks := {
+		"an unknown interview key": func(f): f["interview"]["c_lie_okafor"] = f["interview"]["c_catch_first"],
+		"a caught node that is missing": func(f): f["interview"]["c_catch_first"]["caught"] = "nowhere",
+		"a find in the caught node": func(f): f["nodes"]["caught_courier"]["effects"] = ["find:c_catch_first"],
+		"no deflect lines": func(f): f["interview"]["c_catch_first"]["deflect"] = [],
+		"seven deflect lines": func(f): f["interview"]["c_catch_first"]["deflect"] = ["a", "b", "c", "d", "e", "f", "g"],
+		"a slot in a deflect line": func(f): f["interview"]["c_catch_first"]["deflect"][0] = "Ask {culprit}.",
+		"an empty prompt": func(f): f["interview"]["c_catch_first"]["prompt"] = "",
+	}
+	for name in breaks:
+		var broken: Dictionary = okafor.duplicate(true)
+		breaks[name].call(broken)
+		check(Dialogue.check(broken, cast).size() >= 1, "check refuses %s" % name)
+
+
+func test_dialogue_conditions() -> void:
+	var case := _case()
+	var state := CaseState.new()
+	var lin := Dialogue.context(case, state, "lin", 0)
+	var kade := Dialogue.context(case, state, "kade", 9)
+	check(lin["guilty"] and Dialogue.holds("guilty", lin) and not Dialogue.holds("innocent", lin), "Lin is guilty in the Canon Case")
+	check(not kade["guilty"] and Dialogue.holds("innocent", kade) and Dialogue.holds("!guilty", kade), "Kade is not")
+	check(int(kade["trust"]) == Dialogue.TRUST_MAX, "trust in a context is clamped")
+	check(Dialogue.holds("trust:3", kade) and not Dialogue.holds("trust:1", lin) and Dialogue.holds("trust:0", lin) and Dialogue.holds("trust:-3", lin), "trust:<n> is at least n")
+	check(Dialogue.holds("can_find:c_call", lin) and not Dialogue.holds("found:c_call", lin) and not Dialogue.holds("can_find:c_lie_lin", lin), "can_find and found before the call")
+	check(not Dialogue.holds("can_find:c_no_such_clue", lin), "an unknown clue cannot be found")
+	check(Dialogue.holds("before:2", lin) and Dialogue.holds("after:1", lin) and not Dialogue.holds("after:2", lin), "before and after read the beat")
+	_find_and_advance(case, state, "c_call")
+	check(Dialogue.holds("found:c_call", lin) and not Dialogue.holds("can_find:c_call", lin) and Dialogue.holds("after:2", lin), "after the call")
+	check(Dialogue.holds("fact:standing:call_logged", lin) and Dialogue.holds("fact:standing", lin) and not Dialogue.holds("fact:lie:lin", lin), "fact uses the prefix rule")
+	check(not Dialogue.holds("fact:truth:culprit:lin", lin) and not Dialogue.holds("fact:truth", lin), "a truth fact never holds")
+	check(not Dialogue.holds("accused", lin) and not Dialogue.holds("caught", lin), "nobody accused or caught yet")
+	check(Dialogue.holds("clue:c_first_sighting:seen:okafor", lin) and Dialogue.holds("clue:c_first_sighting:seen:okafor:shuttle_stop:around_0200", lin), "clue: reads what the clue reveals, with the prefix rule")
+	check(not Dialogue.holds("clue:c_first_sighting:seen:lin", lin) and not Dialogue.holds("clue:c_no_such:seen", lin) and not Dialogue.holds("clue:c_first_sighting:seen:oka", lin), "and fails on another fact, an unknown clue or half an id")
+	check(not Dialogue.clue_reveals(case, "c_call", "truth:culprit"), "clue_reveals never answers about the truth")
+	var end := _case_played_to(case, 14)
+	var okafor := Dialogue.context(case, end, "okafor", 0)
+	check(Dialogue.holds("caught", okafor) and Dialogue.holds("fact:clears:okafor", okafor) and not Dialogue.holds("caught", Dialogue.context(case, end, "kade", 0)), "caught is about the file's own person")
+	end.accuse(case, "lin")
+	check(Dialogue.holds("accused", okafor), "accused once someone is named")
+	check(Dialogue.all_hold([], lin) and Dialogue.all_hold(["after:1", "!before:1"], lin) and not Dialogue.all_hold(["after:1", "before:1"], lin), "all_hold needs every condition")
+
+
+func test_dialogue_text_render() -> void:
+	var cast := _cast()
+	check(Dialogue.render("Found at {time:0236}.", cast) == "Found at 02:36.", "{time:hhmm} shows as hh:mm")
+	check(Dialogue.render("{name:kade} and {name:varga}, {time:0140} to {time:0210}", cast) == "Marcus Kade and Detective Ines Varga, 01:40 to 02:10", "names and several slots in one line")
+	check(Dialogue.render("No slots here.", cast) == "No slots here.", "plain text is unchanged")
+	check(Dialogue.person_name(cast, "clay") == "Clay Mercer" and Dialogue.person_name(cast, "seo") == "Mama Jun Seo" and Dialogue.person_name(cast, "voss") == "Dr. Elara Voss", "person_name covers player, side cast and victim")
+
+
+func test_dialogue_files_sound() -> void:
+	var cast := _cast()
+	var people := _dialogue_people()
+	check(people.size() >= 16, "sixteen dialogue files or more (%d)" % people.size())
+	var seen_lines := {}
+	for person in people:
+		var file := Dialogue.load_file(person)
+		check(not file.is_empty(), "%s.json parses" % person)
+		check(String(file.get("person", "")) == person, "%s.json is about %s" % [person, person])
+		var errors := Dialogue.check(file, cast)
+		check(errors.is_empty(), "%s.json is sound (%s)" % [person, errors])
+		check(not (file.get("idle", []) as Array).is_empty() and (file["idle"].back()["when"] as Array).is_empty(), "%s always has something to say (a last idle line with no condition)" % person)
+		var reachable := {}
+		for e in file.get("entries", []):
+			reachable[e["node"]] = true
+		for block in (file.get("interview", {}) as Dictionary).values():
+			reachable[block["caught"]] = true
+		var todo: Array = reachable.keys()
+		while not todo.is_empty():
+			var node: Dictionary = file["nodes"][todo.pop_back()]
+			var nexts: Array = [node.get("goto", "")]
+			for choice in node.get("choices", []):
+				nexts.append(choice.get("goto", ""))
+			for n in nexts:
+				if n != "" and not reachable.has(n):
+					reachable[n] = true
+					todo.append(n)
+		for id in file["nodes"]:
+			check(reachable.has(id) or id == "named", "%s.json: node %s can be reached" % [person, id])
+			var node: Dictionary = file["nodes"][id]
+			var choices: Array = node.get("choices", [])
+			if not choices.is_empty():
+				var has_exit := false
+				for choice in choices:
+					if (choice.get("when", []) as Array).is_empty():
+						has_exit = true
+				check(has_exit, "%s.json: node %s always lists at least one choice" % [person, id])
+			for line in node["lines"]:
+				if String(line["who"]) != "clay" and String(line["who"]) != "note" and String(line["text"]).length() > 40:
+					var key := String(line["text"])
+					check(not seen_lines.has(key) or seen_lines[key] == person, "voices do not blur: a line of %s is not also said by %s" % [person, seen_lines.get(key, "")])
+					seen_lines[key] = person
+
+
+func test_canon_dialogue_covers_every_clue() -> void:
+	var case := _case()
+	var talk := 0
+	for c in case["clues"]:
+		var source := String(c["source"])
+		if source.begins_with("talk:"):
+			talk += 1
+			var file := Dialogue.load_file(source.substr(5))
+			check(Dialogue.clues_covered(file).has(c["id"]), "%s has authored nodes for %s" % [source.substr(5), c["id"]])
+		elif source.begins_with("interview:"):
+			var file := Dialogue.load_file(source.substr(10))
+			var block: Dictionary = (file.get("interview", {}) as Dictionary).get(c["id"], {})
+			check(not block.is_empty() and file["nodes"].has(block.get("caught", "")), "%s has an authored interview for %s" % [source.substr(10), c["id"]])
+			check((block.get("deflect", []) as Array).size() >= 3, "with three deflections or more")
+	check(talk >= 20, "the Canon Case has twenty talk clues or more (%d)" % talk)
+	for person in ["kade", "lin", "okafor", "rhee", "castellan", "varga"]:
+		check(not Dialogue.load_file(person).is_empty(), "core cast: %s has a file" % person)
+
+
+func test_canon_case_talked_through() -> void:
+	var case := _case()
+	var state := _talk_through(case, "canon", false)
+	check(state.beat == 15, "talking gets the Canon Case to beat 15 (beat %d)" % state.beat)
+	for c in case["clues"]:
+		if String(c["source"]).begins_with("talk:"):
+			check(state.found.has(c["id"]), "%s was found by talking" % c["id"])
+
+
+func test_canon_case_talked_late() -> void:
+	var case := _case()
+	var state := _talk_through(case, "canon late", true)
+	check(state.beat == 15, "a player who leaves optional talk until the Finale still ends the case (beat %d)" % state.beat)
+	# Every beat band of every file starts somewhere: no person in the case is
+	# ever left with nothing to say, at any beat, found or not.
+	for beat in range(1, 16):
+		var at := _case_played_to(case, beat)
+		for person in _dialogue_people():
+			var file := Dialogue.load_file(person)
+			var ctx := Dialogue.context(case, at, person, 0)
+			check(Dialogue.entry_node(file, ctx) != "" or Dialogue.idle_line(file, ctx) != "", "%s has an entry or an idle line at beat %d" % [person, beat])
+
+
+## An authored line written for the Canon casting of a clue must not play in a
+## case where that clue says something else: there the template takes over.
+func test_canon_lines_stay_out_of_other_cases() -> void:
+	var canon := _case()
+	var canon_reveals := {}
+	for c in canon["clues"]:
+		canon_reveals[c["id"]] = c["reveals"]
+	# Clues that are not in the Canon Case but are authored: the facts they must reveal.
+	var extra := {
+		"c_probe_note": ["keystone_doc:tod_shift:probe_note"],
+		"c_clear_kade": ["clears:kade:gate_camera"],
+	}
+	var authored := 0
+	var templated := 0
+	for i in 60:
+		var case := _case("WG-TALK-%d" % i, {"mode": "new"})
+		var state := CaseState.new()
+		var guard := 0
+		var moved := true
+		while moved and guard < 400:
+			moved = false
+			guard += 1
+			for c in state.available(case):
+				var source := String(c["source"])
+				if source.begins_with("talk:"):
+					var file := Dialogue.load_file(source.substr(5))
+					var ctx := Dialogue.context(case, state, source.substr(5), 0)
+					if not file.is_empty() and Dialogue.gives(file, ctx, String(c["id"])):
+						authored += 1
+						var expect: Array = canon_reveals.get(c["id"], extra.get(c["id"], []))
+						check(c["reveals"] == expect, "seed %d: authored %s plays only when it reveals what it was written for (%s)" % [i, c["id"], c["reveals"]])
+					else:
+						templated += 1
+				moved = _find_and_advance(case, state, String(c["id"])) or moved
+				if moved:
+					break
+	print("  DIALOGUE 60 New Cases: %d talk clues authored, %d templated" % [authored, templated])
+	check(authored > 600 and templated > 0, "across 60 New Cases authored lines carry most talk clues (%d) and templates the rest (%d)" % [authored, templated])
+
+
+func test_named_nodes_have_both_variants() -> void:
+	var case := _case()
+	var state := CaseState.new()
+	for person in CORE_SUSPECTS:
+		var file := Dialogue.load_file(person)
+		var node: Dictionary = file["nodes"].get("named", {})
+		check(not node.is_empty(), "%s has a 'named' node for the accusation" % person)
+		var guilty := 0
+		var innocent := 0
+		for line in node.get("lines", []):
+			var conds: Array = line.get("when", [])
+			guilty += 1 if conds == ["guilty"] else 0
+			innocent += 1 if conds == ["innocent"] else 0
+		check(guilty >= 1 and innocent >= 1 and guilty + innocent == node.get("lines", []).size(), "%s answers both ways and every line is one or the other" % person)
+		check((node.get("effects", []) as Array).is_empty() and (node.get("choices", []) as Array).is_empty(), "%s: the named node changes nothing" % person)
+		# Outside `named`, no line or choice of a suspect reads guilt: nothing a
+		# player can hear before the accusation depends on who did it.
+		for id in file["nodes"]:
+			if id == "named":
+				continue
+			var conds: Array = []
+			for line in file["nodes"][id]["lines"]:
+				conds.append_array(line.get("when", []))
+			for choice in file["nodes"][id].get("choices", []):
+				conds.append_array(choice.get("when", []))
+			check(not conds.has("guilty") and not conds.has("innocent") and not conds.has("!guilty") and not conds.has("!innocent"), "%s: node %s does not read guilt" % [person, id])
+		for e in file["entries"]:
+			check(not (e["when"] as Array).has("guilty") and not (e["when"] as Array).has("innocent"), "%s: no entry reads guilt" % person)
+	check(state.beat == 1, "nothing here moved a case")

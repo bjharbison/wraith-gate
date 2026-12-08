@@ -1,0 +1,42 @@
+{
+	"person": "moreau", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_wiped_camera"], "node": "envelope"},
+		{"when": ["found:c_wiped_camera"], "node": "court"}
+	],
+	"nodes": {
+		"envelope": {
+			"lines": [
+				{"who": "moreau", "text": "I carry things. That's all. Pallet carries, Pallet doesn't look."},
+				{"who": "clay", "text": "What did you carry the night Voss died?"},
+				{"who": "moreau", "text": "An envelope, to Nine's booth. Cash, by the weight. One line with it: Shuttle Lane camera, lose an hour."},
+				{"who": "clay", "text": "Who sent it?"},
+				{"who": "moreau", "text": "Wasn't signed and I don't ask. But the hour's gone. Go and look. There's a hole in that feed you could park in."},
+				{"who": "note", "text": "Dex Moreau carried cash to Nine's feed booth to have an hour wiped from the Shuttle Lane street camera on the night of the death. He says he does not know who paid."}
+			],
+			"effects": ["find:c_wiped_camera"],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "owe"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"owe": {
+			"lines": [
+				{"who": "moreau", "text": "A man with a booth and a long memory. Not a lot. Enough that I carry what I'm pointed at."},
+				{"who": "moreau", "text": "If you're looking for a favour to do me, Detective, that's the one."}
+			]
+		},
+		"court": {
+			"lines": [
+				{"who": "moreau", "text": "Nothing to carry, nothing to say."}
+			],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "owe"},
+				{"text": "Fine.", "goto": ""}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "I'm on a job. Walk with me or don't."}
+	]
+}

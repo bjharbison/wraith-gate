@@ -1,0 +1,77 @@
+{
+	"person": "auberon", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_keystone_doc", "clue:c_keystone_doc:keystone_doc:tod_shift:probe_note"], "node": "probe_note"},
+		{"when": ["can_find:c_probe_note"], "node": "probe_note_early"},
+		{"when": ["can_find:c_clear_castellan"], "node": "intake"},
+		{"when": ["fact:keystone_doc:tod_shift:probe_note"], "node": "after_note"},
+		{"when": ["found:c_clear_castellan"], "node": "desk"}
+	],
+	"nodes": {
+		"intake": {
+			"lines": [
+				{"who": "auberon", "text": "Detective Mercer? Felix Auberon. I assist Dr. Castellan. Mostly I hold things and label them."},
+				{"who": "clay", "text": "Where was she when Helix called it in?"},
+				{"who": "auberon", "text": "County, across town. I was with her. A transfer came in and the intake needs the examiner's signature. She signed out at {time:0300}. It's on the sheet."},
+				{"who": "auberon", "text": "The van was already out on a river call with the night crew. That's how it reached the tower so quickly. She wasn't on it."},
+				{"who": "note", "text": "County morgue intake log, and Auberon beside her: Castellan was across town until {time:0300}. She was never at Helix that night."}
+			],
+			"effects": ["find:c_clear_castellan"],
+			"choices": [
+				{"text": "You like working for her?", "goto": "like"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"like": {
+			"lines": [
+				{"who": "auberon", "text": "She's the best there is. She tells me so, and then she proves it, which is worse."}
+			]
+		},
+		"probe_note": {
+			"lines": [
+				{"who": "auberon", "text": "Detective. I've been hoping you'd come, and hoping you wouldn't."},
+				{"who": "auberon", "text": "The van crew read me the probe temperature over the radio. I wrote it down, and Dr. Castellan worked the first window from it. In her hand. This is the carbon."},
+				{"who": "clay", "text": "And the report?"},
+				{"who": "auberon", "text": "Says later. The cold doesn't do that, Detective. I checked the tables three times. I wanted to be wrong."},
+				{"who": "note", "text": "Auberon's carbon of Castellan's first probe note. Her own first reading puts the death well before the {time:0220} to {time:0240} she reported."}
+			],
+			"effects": ["find:c_keystone_doc"],
+			"choices": [
+				{"text": "This could cost you your job.", "goto": "job"},
+				{"text": "You did right.", "effects": ["trust:+1"], "goto": ""}
+			]
+		},
+		"probe_note_early": {
+			"lines": [
+				{"who": "auberon", "text": "Detective. I've been hoping you'd come, and hoping you wouldn't."},
+				{"who": "auberon", "text": "The van crew read me the probe temperature over the radio. I wrote it down, and Dr. Castellan worked the first window from it. In her hand. This is the carbon."},
+				{"who": "clay", "text": "And the report?"},
+				{"who": "auberon", "text": "Says later. The cold doesn't do that, Detective. I checked the tables three times. I wanted to be wrong."},
+				{"who": "note", "text": "Auberon's carbon of Castellan's first probe note. Her own first reading puts the death well before the {time:0220} to {time:0240} she reported."}
+			],
+			"effects": ["find:c_probe_note"],
+			"choices": [
+				{"text": "This could cost you your job.", "goto": "job"},
+				{"text": "You did right.", "effects": ["trust:+1"], "goto": ""}
+			]
+		},
+		"job": {
+			"lines": [
+				{"who": "auberon", "text": "I know. I'd like to keep it. I'd also like to sleep. It turns out I can't have both."}
+			]
+		},
+		"after_note": {
+			"lines": [
+				{"who": "auberon", "text": "Did you show her? No. Don't tell me. I'll know by whether she says good morning."}
+			]
+		},
+		"desk": {
+			"lines": [
+				{"who": "auberon", "text": "Dr. Castellan's inside. If she asks, I was labelling."}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Sorry, Detective. Nothing I'm allowed to hand over."}
+	]
+}

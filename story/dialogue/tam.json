@@ -1,0 +1,28 @@
+{
+	"person": "tam", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_outflow_route"], "node": "the_way_under"},
+		{"when": ["found:c_outflow_route"], "node": "stage"}
+	],
+	"nodes": {
+		"the_way_under": {
+			"lines": [
+				{"who": "tam", "text": "Ferry's a coin each way. Talk is free, if you don't mind it slow."},
+				{"who": "clay", "text": "I need a way under Helix Tower that isn't the front door."},
+				{"who": "tam", "text": "Outflow Seven. West end of the north bank, where the warm water comes out. There's a grating a man can lift if he doesn't mind his knees. I'll put you across."},
+				{"who": "clay", "text": "You've been in?"},
+				{"who": "tam", "text": "My brother went near it the night the sky went wrong. They found his mooring rope. Cut clean, no boat. Find out what took it, Detective, and the crossing's on me for life."},
+				{"who": "note", "text": "Old Tam Whitlock: the tower's outflow on the north bank of the canal leads under Helix. He will ferry me across. The long way round is the west bridge."}
+			],
+			"effects": ["find:c_outflow_route"]
+		},
+		"stage": {
+			"lines": [
+				{"who": "tam", "text": "Boat's ready when you are. The water's not, but it never is."}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Mind the edge. It's further down than it looks, and colder."}
+	]
+}

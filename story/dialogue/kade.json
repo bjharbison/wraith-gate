@@ -1,0 +1,108 @@
+{
+	"person": "kade", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_lie_kade"], "node": "gate_line"},
+		{"when": ["after:9", "fact:herring:kade:badge_0205"], "node": "cornered"},
+		{"when": ["found:c_lie_kade"], "node": "stonewall"}
+	],
+	"nodes": {
+		"gate_line": {
+			"lines": [
+				{"who": "kade", "text": "Detective. You're here for the sublevel. It's sealed for containment and it stays sealed. That's the answer to your second question."},
+				{"who": "clay", "text": "I haven't asked the first."},
+				{"who": "kade", "text": "Where was I. I was on the plaza gate until the alarm at {time:0235}. Ask the gate."},
+				{"who": "clay", "text": "And Dr. Voss?"},
+				{"who": "kade", "text": "In the examiner's van, in the bay. My people carried her up. You're welcome to the paperwork."},
+				{"who": "note", "text": "Kade: on the plaza gate until the alarm at {time:0235}. Sublevel Seven is sealed, 'containment'. The body was moved before I got here."}
+			],
+			"effects": ["find:c_lie_kade"],
+			"choices": [
+				{"text": "Who found her?", "goto": "who_found"},
+				{"text": "Open the sublevel.", "goto": "open_it"},
+				{"text": "That's all. For now.", "goto": ""}
+			]
+		},
+		"who_found": {
+			"lines": [
+				{"who": "kade", "text": "Security found her. Logged at {time:0236}, reported at {time:0240}. Four minutes is procedure, Detective, not delay."},
+				{"who": "clay", "text": "Which officer?"},
+				{"who": "kade", "text": "It'll be in the statement. You'll have the statement when counsel has read it."}
+			]
+		},
+		"open_it": {
+			"lines": [
+				{"who": "kade", "text": "You want the sublevel. I want a quiet week. One of us is going to be disappointed, and I've seen your clearance."},
+				{"who": "clay", "text": "Clearances change."},
+				{"who": "kade", "text": "So do postings. Good night, Detective."}
+			]
+		},
+		"stonewall": {
+			"lines": [
+				{"who": "kade", "text": "Nothing has changed. The lift is sealed, the statement is with counsel, and my people have been told to be polite."}
+			],
+			"choices": [
+				{"text": "Corporal Marsh was on the gate with you.", "goto": "marsh"},
+				{"text": "Who signed off on Run 41?", "goto": "waivers"},
+				{"text": "The 01:38 argument.", "when": ["fact:standing:argument_0138"], "goto": "argument"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"marsh": {
+			"lines": [
+				{"who": "kade", "text": "Marsh was on the gate. Marsh is a good soldier. She'll tell you what the log tells you."},
+				{"who": "clay", "text": "Those aren't always the same thing."},
+				{"who": "kade", "text": "They are on my gate."}
+			]
+		},
+		"waivers": {
+			"lines": [
+				{"who": "kade", "text": "Safety signs the safety waivers. That's why they're called that."},
+				{"who": "clay", "text": "And who is Safety?"},
+				{"who": "kade", "text": "Tonight? Nobody you can reach."}
+			]
+		},
+		"argument": {
+			"lines": [
+				{"who": "kade", "text": "Scientists argue. It's how they say good morning. I don't log tone of voice."},
+				{"who": "clay", "text": "She said the thing hadn't closed."},
+				{"who": "kade", "text": "Then she'd have filed an incident report. I'd have signed for it. I sign for everything down there."}
+			]
+		},
+		"cornered": {
+			"lines": [
+				{"who": "clay", "text": "Your badge opened Sublevel Seven at {time:0205}. You told me the gate until {time:0235}."},
+				{"who": "kade", "text": "Badges get borrowed. Logs get corrupted. I have a tower full of both problems tonight."},
+				{"who": "clay", "text": "That's two explanations. Most people stop at one."},
+				{"who": "kade", "text": "Careful, Detective. I have forty people whose jobs depend on this being an accident. You have a notebook."},
+				{"who": "kade", "text": "I'll say this once and deny it Thursday. I went down. I found what I found. I did not make it happen.", "when": ["after:10"]}
+			],
+			"choices": [
+				{"text": "Then tell me what you found.", "when": ["after:10"], "goto": "what_found"},
+				{"text": "Is that a threat?", "goto": "threat"},
+				{"text": "We're done. For now.", "goto": ""}
+			]
+		},
+		"what_found": {
+			"lines": [
+				{"who": "kade", "text": "A door that failed. A door I had signed for. That's all you get without a lawyer in the room, and he's slower than I am."}
+			]
+		},
+		"threat": {
+			"lines": [
+				{"who": "kade", "text": "It's a head count. Forty of mine, one of you. I don't make threats, Detective. I make rosters."}
+			]
+		},
+		"named": {
+			"lines": [
+				{"who": "kade", "text": "I signed for that door eleven times. Eleven. She was going to put my name on all of it.", "when": ["guilty"]},
+				{"who": "kade", "text": "I kept forty people in work for one more night. Write that down the way it's said. I won't be saying it again.", "when": ["guilty"]},
+				{"who": "kade", "text": "You're wrong, Detective. I cleaned up an accident I thought was mine. That's what I did, and it's all I did.", "when": ["innocent"]},
+				{"who": "kade", "text": "Check the gate recorder against the real hour. Then come and take these off, and bring someone who outranks you.", "when": ["innocent"]}
+			]
+		}
+	},
+	"idle": [
+		{"when": ["after:9"], "text": "The Plaza is on restricted access, Detective. So is my patience."},
+		{"when": [], "text": "We're finished, Detective. I'll tell you when we aren't."}
+	]
+}

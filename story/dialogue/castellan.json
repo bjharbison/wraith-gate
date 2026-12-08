@@ -1,0 +1,158 @@
+{
+	"person": "castellan", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_tod_report"], "node": "phone_report"},
+		{"when": ["can_find:c_castellan_morgue"], "node": "morgue_first"},
+		{"when": ["caught"], "node": "after_caught"},
+		{"when": ["after:10", "fact:tod_reported"], "node": "holds_window"},
+		{"when": ["found:c_castellan_morgue"], "node": "morgue_again"}
+	],
+	"nodes": {
+		"phone_report": {
+			"lines": [
+				{"who": "castellan", "text": "Clay. It's Wren. I'm not at your scene; County has me. So you get the van crew's numbers and my voice."},
+				{"who": "clay", "text": "Give me a window."},
+				{"who": "castellan", "text": "Preliminary. Between {time:0220} and {time:0240}. The purge chilled her, so don't hold me to the minute."},
+				{"who": "clay", "text": "Purge?"},
+				{"who": "castellan", "text": "Their word. A lock that flushes itself cold. She's been dead since before you were called and after she was last seen. I can narrow that, but not for free: coffee."},
+				{"who": "note", "text": "Castellan, by phone: time of death {time:0220} to {time:0240}, preliminary. She is working from the van crew's readings, not her own."}
+			],
+			"effects": ["find:c_tod_report"]
+		},
+		"morgue_first": {
+			"lines": [
+				{"who": "castellan", "text": "You found the building. Most detectives phone. So either you want something or you've brought coffee."},
+				{"who": "clay", "text": "When did you get in?"},
+				{"who": "castellan", "text": "{time:0300}. County kept me signing for a transfer until then. Felix has the intake sheet, if you'd like to admire my handwriting."},
+				{"who": "note", "text": "Castellan reached the Row morgue at {time:0300}. She says the county morgue had her until then."}
+			],
+			"effects": ["find:c_castellan_morgue"],
+			"choices": [
+				{"text": "Tell me about Voss.", "goto": "on_voss"},
+				{"text": "The purge chill.", "goto": "on_chill"},
+				{"text": "I'll bring coffee next time.", "effects": ["trust:+1"], "goto": "coffee"},
+				{"text": "That's all, Wren.", "goto": ""}
+			]
+		},
+		"on_voss": {
+			"lines": [
+				{"who": "castellan", "text": "I examined two of her colleagues, years back. Lab accidents. She sent flowers to the families and a correction to my report."},
+				{"who": "clay", "text": "A correction."},
+				{"who": "castellan", "text": "Spelling. She was right, which was the irritating part."}
+			]
+		},
+		"on_chill": {
+			"lines": [
+				{"who": "castellan", "text": "The lock dumps its air cold when it cycles. Cold slows everything I measure. So my window is wide and my confidence is narrow."},
+				{"who": "clay", "text": "How wide?"},
+				{"who": "castellan", "text": "Twenty minutes wide. Go and bother someone with a motive."}
+			]
+		},
+		"coffee": {
+			"lines": [
+				{"who": "castellan", "text": "Black, and from the diner, not the machine. The machine is a matter for my office and I haven't the heart."}
+			]
+		},
+		"morgue_again": {
+			"lines": [
+				{"who": "castellan", "text": "Nothing new on my table. The dead are patient. It's the living who keep phoning."}
+			],
+			"choices": [
+				{"text": "Tell me about Voss.", "goto": "on_voss"},
+				{"text": "The purge chill.", "goto": "on_chill"},
+				{"text": "Later, Wren.", "goto": ""}
+			]
+		},
+		"holds_window": {
+			"lines": [
+				{"who": "clay", "text": "The window, Wren. {time:0220} to {time:0240}. You're sure."},
+				{"who": "castellan", "text": "I'm sure it's what the report says. I wrote the report."},
+				{"who": "clay", "text": "That isn't the same sentence."},
+				{"who": "castellan", "text": "It's the one you're getting tonight. Go home, Clay. You look like one of mine."}
+			]
+		},
+		"probe_note": {
+			"lines": [
+				{"who": "clay", "text": "Felix's carbon. The first reading off the probe, your hand, your initials. It isn't the number in your report."},
+				{"who": "castellan", "text": "That's my handwriting, and that's the first number, before I improved it."},
+				{"who": "castellan", "text": "Earlier, Clay. A good half hour earlier. I moved it and told myself the cold made it honest."},
+				{"who": "clay", "text": "Why?"},
+				{"who": "castellan", "text": "Helix paid for my annex. Forty beds. The price was two lab deaths I signed as accidents, years ago. Tonight they asked for a later hour, and I've had practice not asking why."},
+				{"who": "note", "text": "Castellan moved the time of death. Her own first reading puts it a good half hour before the window she reported. Every alibi I checked against the late window has to be checked again."}
+			],
+			"choices": [
+				{"text": "You lied to me, Wren.", "goto": "lied"},
+				{"text": "It goes in as an error you corrected.", "effects": ["trust:+2"], "goto": "mercy"},
+				{"text": "It goes in as it happened.", "effects": ["trust:-1"], "goto": "as_it_happened"}
+			]
+		},
+		"lied": {
+			"lines": [
+				{"who": "castellan", "text": "I shaded a window for people who keep forty beds open. Then it turned out the window had a murder in it."},
+				{"who": "castellan", "text": "I'd like to say I would have told you. I'd like that very much."}
+			]
+		},
+		"mercy": {
+			"lines": [
+				{"who": "castellan", "text": "That's kinder than it is accurate. I'll take it, and I'll owe you, and I'll resent both."}
+			]
+		},
+		"as_it_happened": {
+			"lines": [
+				{"who": "castellan", "text": "Then spell the annex's name right when you do. Somebody should."}
+			]
+		},
+		"after_caught": {
+			"lines": [
+				{"who": "castellan", "text": "The true window is in the file now. My hand, today's date. Whatever else they take off me, they can have that one right."}
+			],
+			"choices": [
+				{"text": "Who asked you for the later time?", "goto": "who_asked"},
+				{"text": "Will the annex survive this?", "goto": "annex"},
+				{"text": "Get some sleep, Wren.", "goto": ""}
+			]
+		},
+		"who_asked": {
+			"lines": [
+				{"who": "castellan", "text": "A voice from the tower with very good manners. No name. It didn't need one; it knew the annex's budget to the bed."}
+			]
+		},
+		"annex": {
+			"lines": [
+				{"who": "castellan", "text": "The beds will. They don't know whose name is over the door. That's the only comfortable thought I've had all night, so don't examine it."}
+			]
+		},
+		"named": {
+			"lines": [
+				{"who": "castellan", "text": "I have signed four thousand certificates, Clay. Two of them were lies. You'd be amazed what you'll do to keep it at two.", "when": ["guilty"]},
+				{"who": "castellan", "text": "She had the ledger. She was going to make it three, and mine. I've spent my life reading how people end. I knew exactly how quiet it could be.", "when": ["guilty"]},
+				{"who": "castellan", "text": "Oh, Clay. No. I lied about an hour. I'll answer for the hour.", "when": ["innocent"]},
+				{"who": "castellan", "text": "Read the county intake sheet. Then read it again when you've slept. I was signing for a stranger across town while she died.", "when": ["innocent"]}
+			]
+		}
+	},
+	"idle": [
+		{"when": ["caught"], "text": "I've nothing left to hide from you, Clay. It's restful. I don't recommend the route."},
+		{"when": [], "text": "Nothing yet. The dead keep office hours too."}
+	],
+	"interview": {
+		"c_catch_keystone": {
+			"caught": "probe_note",
+			"prompt": "Go on, then. Show the doctor where it hurts.",
+			"deflect": [
+				"That's interesting, Clay, and it isn't mine. My table says what it says.",
+				"You're showing a pathologist something that isn't a body. I'm flattered and unmoved.",
+				"Wrong specimen. Come back when it argues with me and not just with the weather."
+			]
+		},
+		"c_catch_castellan": {
+			"caught": "probe_note",
+			"prompt": "Go on, then. Show the doctor where it hurts.",
+			"deflect": [
+				"That's interesting, Clay, and it isn't mine. My table says what it says.",
+				"You're showing a pathologist something that isn't a body. I'm flattered and unmoved.",
+				"Wrong specimen. Come back when it argues with me and not just with the weather."
+			]
+		}
+	}
+}

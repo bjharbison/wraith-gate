@@ -1,0 +1,54 @@
+{
+	"person": "seo", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_first_sighting", "clue:c_first_sighting:seen:okafor"], "node": "saw_the_fixer"},
+		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210"], "node": "second_shuttle"},
+		{"when": ["found:c_first_sighting", "clue:c_first_sighting:seen:okafor"], "node": "cart"}
+	],
+	"nodes": {
+		"saw_the_fixer": {
+			"lines": [
+				{"who": "seo", "text": "Sit or move, Detective. You're blocking the steam, and the steam is my sign."},
+				{"who": "clay", "text": "The Helix shuttle, the night of the alarm. Who got off at the stop?"},
+				{"who": "seo", "text": "The fixer. Okafor. Collar up, walking fast, carrying something he didn't want rained on."},
+				{"who": "clay", "text": "What time?"},
+				{"who": "seo", "text": "Around two. I don't sell clocks. I was on the second pot, that's all I know."},
+				{"who": "note", "text": "Mama Seo saw Tobi Okafor come off the Helix shuttle at the Shuttle Lane stop, carrying something. 'Around two.' She is not sure of the time."}
+			],
+			"effects": ["find:c_first_sighting"],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "licence"},
+				{"text": "Thanks.", "goto": ""}
+			]
+		},
+		"licence": {
+			"lines": [
+				{"who": "seo", "text": "The Row took it. 'Obstruction.' Thirty years on this corner and now I'm an obstruction."},
+				{"who": "seo", "text": "You carry a badge. Carry a word for me while you're at it."}
+			]
+		},
+		"second_shuttle": {
+			"lines": [
+				{"who": "clay", "text": "The shuttle again. You said around two. I need it closer than that."},
+				{"who": "seo", "text": "The fixer was early. Before the second pot, so half past one, near enough. I said two because police like a round number."},
+				{"who": "seo", "text": "But the last shuttle, the {time:0210}. A woman got off alone. Lab shoes, no umbrella, wet through. Dr. Lin. She buys broth on Fridays and corrects my change."},
+				{"who": "clay", "text": "You didn't mention her."},
+				{"who": "seo", "text": "You asked about the fixer. Ask a small question, Detective, and you get a small bowl."},
+				{"who": "note", "text": "Mama Seo puts Dr. Lin on the {time:0210} shuttle out of Helix, alone. Lin told me she took the {time:0140}."}
+			],
+			"effects": ["find:c_opportunity"]
+		},
+		"cart": {
+			"lines": [
+				{"who": "seo", "text": "Broth is hot. Questions are extra."}
+			],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "licence"},
+				{"text": "Another time.", "goto": ""}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Eat something, Detective. You can't think on rain."}
+	]
+}

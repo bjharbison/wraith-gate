@@ -1,0 +1,89 @@
+{
+	"person": "rhee", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_lie_rhee"], "node": "with_counsel"},
+		{"when": ["after:10", "found:c_lie_rhee"], "node": "called_brandt"},
+		{"when": ["found:c_lie_rhee"], "node": "thursday"}
+	],
+	"nodes": {
+		"with_counsel": {
+			"lines": [
+				{"who": "rhee", "text": "Detective Mercer. Sela Rhee, liaison to the board. The gentleman behind me is counsel. He will be writing down everything you say."},
+				{"who": "clay", "text": "When did you hear?"},
+				{"who": "rhee", "text": "I learned at six, from our news desk, like everyone. I came as soon as counsel was dressed."},
+				{"who": "clay", "text": "And the board?"},
+				{"who": "rhee", "text": "Saddened, cooperative, and represented. I'd be glad to help, Detective. Shall we say Thursday, with our counsel? No? Then we'll say Thursday."},
+				{"who": "note", "text": "Sela Rhee, board liaison: says she learned at six, from the Helix news desk. She brought a lawyer to a conversation I hadn't asked for yet."}
+			],
+			"effects": ["find:c_lie_rhee"],
+			"choices": [
+				{"text": "Why does a liaison need counsel?", "goto": "why_counsel"},
+				{"text": "Who ordered the scene cleared?", "goto": "who_cleared"},
+				{"text": "Thursday, then.", "goto": ""}
+			]
+		},
+		"why_counsel": {
+			"lines": [
+				{"who": "rhee", "text": "For the reason a detective needs a notebook. So that what was said stays what was said."}
+			]
+		},
+		"who_cleared": {
+			"lines": [
+				{"who": "rhee", "text": "Security follows a containment protocol. I don't issue protocols. I read them afterwards, with interest."},
+				{"who": "clay", "text": "Somebody issued this one quickly."},
+				{"who": "rhee", "text": "Helix is an efficient organisation, Detective. It's in the brochure."}
+			]
+		},
+		"thursday": {
+			"lines": [
+				{"who": "rhee", "text": "Nothing has changed since we spoke, Detective, except that it is nearer Thursday."}
+			],
+			"choices": [
+				{"text": "The board wanted Run 41 badly.", "when": ["fact:standing:board_forced_run"], "goto": "board_run"},
+				{"text": "What happens to the chief executive now?", "goto": "the_chair"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"board_run": {
+			"lines": [
+				{"who": "rhee", "text": "The board approved a schedule. Dr. Voss's team met it. If you hold a document that says 'forced', I should like to know who wrote it."},
+				{"who": "clay", "text": "She did."},
+				{"who": "rhee", "text": "Then she cannot be asked what she meant. How unfortunate, for both of us."}
+			]
+		},
+		"the_chair": {
+			"lines": [
+				{"who": "rhee", "text": "The chief executive has the board's full confidence. I drafted that sentence myself, so I know exactly how much it weighs."}
+			]
+		},
+		"called_brandt": {
+			"lines": [
+				{"who": "rhee", "text": "I have spoken with Captain Brandt. A courteous man. He tells me your last case ended on the courthouse steps."},
+				{"who": "clay", "text": "It ended in a courtroom."},
+				{"who": "rhee", "text": "It ended, Detective. That was the word I was reaching for."},
+				{"who": "rhee", "text": "And now the Signal has its headline. Do consider who is served by a frightened city. It is not your precinct.", "when": ["found:c_story_printed"]}
+			],
+			"choices": [
+				{"text": "The board wanted Run 41 badly.", "when": ["fact:standing:board_forced_run"], "goto": "board_run"},
+				{"text": "Is that a warning?", "goto": "warning"},
+				{"text": "Thursday.", "goto": ""}
+			]
+		},
+		"warning": {
+			"lines": [
+				{"who": "rhee", "text": "It's a courtesy. A warning would come from counsel, on paper, and you would have to sign for it."}
+			]
+		},
+		"named": {
+			"lines": [
+				{"who": "rhee", "text": "One woman's scruples against forty thousand jobs. I did the arithmetic. I always do the arithmetic.", "when": ["guilty"]},
+				{"who": "rhee", "text": "You will find it was the correct sum, Detective. You will simply dislike the answer.", "when": ["guilty"]},
+				{"who": "rhee", "text": "You have made an error, Detective, and I intend to be very patient while it is corrected.", "when": ["innocent"]},
+				{"who": "rhee", "text": "I ordered a tidy story. That is an offence and I shall answer for it. It is not this one. Counsel will explain the difference at length.", "when": ["innocent"]}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Thursday, Detective."}
+	]
+}

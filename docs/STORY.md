@@ -147,7 +147,7 @@ to_save() -> {beat, facts, found, accused}      apply_save(case, data)
 | Item | Uses | Adds |
 | --- | --- | --- |
 | M2-5 evidence v2 | `case["clues"]` with source `site` and `record` | world points for them (site index -> cell, landmark -> cell, interior without a layout -> its door), examine view, `Story.to_save` / `apply_save` carrying `CaseState`, the old three pickups retired on generation 2 |
-| M2-4 dialogue | clues with source `talk:<person>` | `story/dialogue/<person>.json`, runtime and UI; a line's effect `find:<clue id>` calls `find_clue`; variants picked by conditions on facts, beat and `guilty` / `innocent`; a template conversation when no authored node covers a clue |
+| M2-4 dialogue | clues with source `talk:<person>`; `Dialogue` and the sixteen files of section 9 (M2-2, on main) | the session, templates, `for_person`, people in the world and the screen; a line's effect `find:<clue id>` calls `find_clue`; a template conversation when the authored file does not give the clue |
 | M2-7 interviews | clues with source `interview:<person>`, their `requires` | "present evidence": presenting a clue that reveals a required fact finds the interview clue; `lie_caught` |
 | M2-6 board | `found`, `deduce`, `viable`, clues with source `board` | the board UI, links, the theory check, `story.board` in the save |
 | M2-11 hints | `deduce`, `available`, `requires` | Story-mode nudges computed from known facts |
@@ -156,7 +156,7 @@ to_save() -> {beat, facts, found, accused}      apply_save(case, data)
 
 Until M2-5 lands, generation 2 still plays the three old street pickups: `StoryDirector.generate` keeps the version 1 roll on the story stream (so enemy placement per seed is what CP1 shipped) and builds the case beside it.
 
-## 8. Rules for anyone changing this
+## 8. Rules for anyone changing the case
 
 1. A new fact id, place or person goes into the bible first, then `CaseData`. The static test fails otherwise.
 2. A new clue goes into `CaseGenerator.build` with a beat, a zone that is open at that beat and, if required and sourced from a side character, a fallback. Run the 300-seed test.
@@ -164,3 +164,45 @@ Until M2-5 lands, generation 2 still plays the three old street pickups: `StoryD
 4. Never put a required clue in the Plaza unless a beat unlock at or before beat 11 needs it. The lazy walk will say so.
 5. Changing what a seed produces is a generation change: bump `CaseData.CASE_VERSION` (it is in the stream name) and say so in the run log. The Canon Case is frozen separately (M2-3).
 6. Slots in fact templates are for ids. Text for the player is never assembled from them (bible section 9, rule 1).
+
+## 9. Dialogue files (M2-2)
+
+`story/dialogue/<person>.json`, one per person, checked by `Dialogue.check` (`story/dialogue.gd`, pure like the case files). The schema, the session and the screen are specified in `docs/specs/M2-4.md`; this section is what a writer needs.
+
+```
+{ "person": "<cast id>", "version": 1,
+  "entries": [ {"when": [cond], "node": "<id>"} ],            # first whose conditions all hold starts the talk
+  "nodes": { "<id>": { "lines": [ {"who", "text", "when"} ],  # shown in order, one per press
+                       "effects": [effect],                    # fire after the last line
+                       "choices": [ {"text", "when", "effects", "goto"} ],   # at most 4
+                       "goto": "<id>" } },                     # followed when no choice is listed
+  "idle": [ {"when": [cond], "text": "..."} ],                # when no entry holds; the last one has no condition
+  "interview": { "<interview clue id>": {"caught": "<node id>", "deflect": [1 to 6 lines], "prompt": "..."} } }
+```
+
+| Condition | Holds when |
+| --- | --- |
+| `fact:<requirement>` | the player knows it (prefix rule). Never `truth:` |
+| `found:<clue id>` / `can_find:<clue id>` | the clue is found / can be found now |
+| `clue:<clue id>:<fact>` | **this case's** clue with that id reveals that fact (prefix rule) |
+| `after:<n>` / `before:<n>` | beat >= n / beat < n |
+| `guilty` / `innocent` | the file's own person is, or is not, the culprit |
+| `caught` | this person's lie has been caught |
+| `trust:<n>` | this person's trust is at least n (-3 to 3) |
+| `accused` | someone has been named |
+
+A leading `!` negates. Effects: `find:<clue id>`, `trust:+n` / `trust:-n` (1 to 3), `quest:<id>`. Text: whole lines of at most 240 characters; the only slots are `{name:<cast id>}` and `{time:<hhmm>}`.
+
+**What is on main.** Sixteen files: the six core characters (`varga`, `kade`, `lin`, `okafor`, `rhee`, `castellan`) across every beat they can be talked to, and the ten side characters who hold a `talk:` clue of the Canon Case (`greaves`, `brandt`, `seo`, `ansah`, `auberon`, `finch`, `moreau`, `marchetti`, `marsh`, `tam`) with that clue, their want and a line for afterwards. All 20 `talk:` clues and both `interview:` clues of the Canon Case are authored. M3-2 grows the side files into full trees and adds the four side characters who have none (`pim`, `dragan`, `amparo`, `ruk`); M3-1 adds what New Cases need.
+
+**Rules the tests hold** (`test_dialogue_files_sound`, `test_canon_case_talked_through`, `test_canon_case_talked_late`, `test_canon_lines_stay_out_of_other_cases`, `test_named_nodes_have_both_variants`):
+
+1. **The clue is on the forced path.** The entry node for `can_find:<clue>` carries `find:<clue>` in its own `effects` (or reaches it by plain `goto` before any choice). `Dialogue.gives(file, ctx, clue_id)` is that test, and `for_person` falls to a template when it is false. Choices are for colour, trust and wants; no clue sits behind one. A person holding two clues gives them in two conversations, the required one first.
+2. **A line written for one casting of a clue says so.** The same clue id reveals different facts in different cases (`c_first_sighting` is Okafor at about two, or a second person after two). The entry carries `clue:<id>:<fact>` for the fact its text states (`seo.json`: `clue:c_first_sighting:seen:okafor`). In a case where the clue says something else no entry holds and the template gives it. A clue whose facts never change (the call, the four standing lies, the reported time of death) needs no guard. Across 60 New Cases the authored files give 84% of the talk clues (1027 of 1219) and never a line whose facts differ.
+3. **Guilt is read only in `named`.** Each suspect's file has a node `named`: what they say when Clay names them, every line tagged `guilty` or `innocent`, no effects, no choices. No other node, entry or choice reads `guilty` / `innocent`, so nothing heard before the accusation depends on who did it, and a second playthrough cannot learn the culprit from a changed line. `named` is not reached from any entry: M2-8's accusation screen plays it (`DialogueSession.play_node`) when the file has one.
+4. **No time of day in the present tense.** Rhee's lie is "I learned at six", so no line says what time it is now.
+5. **Notes state what was said, not what it means.** A `note` line is Clay's notebook: who said what, where the record is. The deduction is the player's.
+6. **Nothing strands.** Every file has an entry or an idle line at every beat (the last idle line has no condition), every node with choices lists at least one without a condition, and every node is reachable.
+7. **Voices do not blur** (bible section 9, rule 2): no line longer than 40 characters is spoken by two people.
+
+**Interviews.** `okafor.json` carries `c_catch_first`; `castellan.json` carries `c_catch_keystone` and `c_catch_castellan` (the same node: her lie breaks on the same note whichever beat it breaks at). The caught node never states the true time of death (it differs by case; the clue's own text carries it) and ends in a choice that moves trust and nothing else.

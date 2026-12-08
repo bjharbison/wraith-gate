@@ -1,0 +1,48 @@
+{
+	"person": "greaves", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_evidence_kit"], "node": "sign_out"},
+		{"when": ["after:11"], "node": "after_the_surge"},
+		{"when": ["found:c_evidence_kit"], "node": "desk"}
+	],
+	"nodes": {
+		"sign_out": {
+			"lines": [
+				{"who": "greaves", "text": "Mercer. Kit seven. Bags, tags, swabs, a lamp that works and a pen that doesn't. Sign."},
+				{"who": "clay", "text": "I always bring it back."},
+				{"who": "greaves", "text": "You bring back the case it came in. I've stopped asking about the rest."},
+				{"who": "note", "text": "Evidence kit signed out to me. Everything I pick up tonight gets a tag and a line in the log. Greaves reads the log."}
+			],
+			"effects": ["find:c_evidence_kit"],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "pension"},
+				{"text": "Thanks.", "goto": ""}
+			]
+		},
+		"pension": {
+			"lines": [
+				{"who": "greaves", "text": "Fourteen months. I have a calendar and a red pen. Don't lose anything of mine before then."}
+			]
+		},
+		"desk": {
+			"lines": [
+				{"who": "greaves", "text": "If it isn't tagged, it didn't happen. If it's tagged wrong, it happened to somebody else."}
+			],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "pension"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"after_the_surge": {
+			"lines": [
+				{"who": "greaves", "text": "Varga came through that door for me when the room came down. I had the keys in my hand and couldn't find the lock."},
+				{"who": "greaves", "text": "They've taken her across the bay. She'll keep the arm, they say. Her desk is as she left it."},
+				{"who": "greaves", "text": "There's a folder on it with the Captain's name on the front. I didn't read it. I'm only telling you it's there.", "when": ["!found:c_varga_report"]},
+				{"who": "greaves", "text": "You read the folder. I can tell by your face. For what it's worth, she never once asked me about you. She only asked where you'd gone.", "when": ["found:c_varga_report"]}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Log's open, Mercer. Bring me something to write in it."}
+	]
+}

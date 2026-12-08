@@ -1,0 +1,129 @@
+{
+	"person": "lin", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_lie_lin"], "node": "on_the_bench"},
+		{"when": ["after:9", "fact:standing:figures_falsified"], "node": "the_figures"},
+		{"when": ["after:8", "found:c_lie_lin"], "node": "the_work"},
+		{"when": ["found:c_lie_lin"], "node": "grieving"}
+	],
+	"nodes": {
+		"on_the_bench": {
+			"lines": [
+				{"who": "lin", "text": "Detective Mercer? Imogen Lin. I worked beside Elara for nine years. Forgive the coat, it belongs to the gate. I came back without mine."},
+				{"who": "clay", "text": "Came back from where?"},
+				{"who": "lin", "text": "Home. I took the {time:0140} shuttle, before any of it. I wish I had stayed. I say that knowing what staying would have meant."},
+				{"who": "clay", "text": "What would it have meant?"},
+				{"who": "lin", "text": "That there would be two of us in that van, or neither. I have been sitting here deciding which."},
+				{"who": "note", "text": "Dr. Lin: left on the {time:0140} shuttle, home before the death, came back when she heard. Helpful. Very composed for a woman in a borrowed coat."}
+			],
+			"effects": ["find:c_lie_lin"],
+			"choices": [
+				{"text": "What was Run 41?", "goto": "run_41"},
+				{"text": "What was she like?", "goto": "what_like"},
+				{"text": "Thank you, Doctor.", "goto": ""}
+			]
+		},
+		"run_41": {
+			"lines": [
+				{"who": "lin", "text": "We opened a very small door for eleven seconds. We have been building toward those eleven seconds for six years."},
+				{"who": "clay", "text": "And then it closed."},
+				{"who": "lin", "text": "It is designed to close. You want the engineering answer, and I would want my notes in front of me to give it correctly."}
+			]
+		},
+		"what_like": {
+			"lines": [
+				{"who": "lin", "text": "Elara had a gift for standing next to things. I say that with love."},
+				{"who": "clay", "text": "Standing next to what?"},
+				{"who": "lin", "text": "The work, when it went well. Tonight she stood next to it when it didn't. That was unlike her, and brave."}
+			]
+		},
+		"grieving": {
+			"lines": [
+				{"who": "lin", "text": "I keep thinking of things to tell her. Small corrections. She hated those."}
+			],
+			"choices": [
+				{"text": "Who found her inconvenient?", "goto": "inconvenient"},
+				{"text": "You said 'we' built it.", "goto": "we_built"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"inconvenient": {
+			"lines": [
+				{"who": "lin", "text": "Inconvenient. That is the right word; most people reach for a larger one. You'd need a second notebook."},
+				{"who": "clay", "text": "Start me off."},
+				{"who": "lin", "text": "The board wanted a demonstration. Security wanted no incidents. I wanted my name on a paper. You see how ordinary we all are."}
+			]
+		},
+		"we_built": {
+			"lines": [
+				{"who": "lin", "text": "I always say 'we' about the work, Detective. It was a great many people's evenings."},
+				{"who": "clay", "text": "And the credit?"},
+				{"who": "lin", "text": "The credit is a different pronoun. You have a good ear. Elara would have found that irritating."}
+			]
+		},
+		"the_work": {
+			"lines": [
+				{"who": "lin", "text": "You're still asking, so the accident report did not satisfy you. Good. It would not have satisfied her either."}
+			],
+			"choices": [
+				{"text": "The lattice patent is in her name alone.", "when": ["fact:standing:patent_voss_only"], "goto": "patent"},
+				{"text": "The 01:38 argument.", "when": ["fact:standing:argument_0138"], "goto": "argument"},
+				{"text": "The thing over the Stacks.", "when": ["fact:gate:the_stacks"], "goto": "the_gate"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"patent": {
+			"lines": [
+				{"who": "lin", "text": "The lattice is the design at the centre of it. We built it. She filed it. Both of those sentences are accurate."},
+				{"who": "clay", "text": "That must have stung."},
+				{"who": "lin", "text": "It was nine years ago and I have had it explained to me as generosity. You may write 'stung'. I would have chosen 'instructive'."}
+			]
+		},
+		"argument": {
+			"lines": [
+				{"who": "lin", "text": "Someone heard raised voices on the console loop? Elara raised her voice at the weather."},
+				{"who": "clay", "text": "She said it hadn't closed."},
+				{"who": "lin", "text": "Then she was frightened, and I am sorry I was not there to tell her what she was looking at. I had left, as I said."}
+			]
+		},
+		"the_gate": {
+			"lines": [
+				{"who": "lin", "text": "I have seen the pictures. Everyone is calling it a tear. It isn't. A tear is an accident."},
+				{"who": "clay", "text": "What is it, then?"},
+				{"who": "lin", "text": "A door left open. Someone ought to be standing at it. I would say that to the board if the board were taking my calls."}
+			]
+		},
+		"the_figures": {
+			"lines": [
+				{"who": "clay", "text": "Her memo says the stability figures for Run 41 were changed so the run would be approved."},
+				{"who": "lin", "text": "Then her memo is careless. Figures are reviewed by a committee, and committees round."},
+				{"who": "clay", "text": "Round which way?"},
+				{"who": "lin", "text": "Toward what everyone in the room already wants. You would be surprised how rarely that requires a villain."}
+			],
+			"choices": [
+				{"text": "Did you change them?", "goto": "did_you"},
+				{"text": "The lattice patent is in her name alone.", "when": ["fact:standing:patent_voss_only"], "goto": "patent"},
+				{"text": "That's all.", "goto": ""}
+			]
+		},
+		"did_you": {
+			"lines": [
+				{"who": "lin", "text": "I prepared them. People ask that as though preparing were a confession. It is a job title."},
+				{"who": "clay", "text": "That isn't a no."},
+				{"who": "lin", "text": "It is a precise answer. I have always found those more useful than a no."}
+			]
+		},
+		"named": {
+			"lines": [
+				{"who": "lin", "text": "She was going to switch it off and walk away. You do not walk away from a door, Detective. Someone has to hold it.", "when": ["guilty"]},
+				{"who": "lin", "text": "For eleven seconds it was exactly right, and it was mine, and she wanted to apologise for it. I could not let her apologise for it.", "when": ["guilty"]},
+				{"who": "lin", "text": "No. Detective, no. I copied my own notes and I lied about a shuttle. That is the whole of it.", "when": ["innocent"]},
+				{"who": "lin", "text": "My terminal session ran the entire time. Check it again. Check it correctly. I will wait; I have nowhere I am allowed to go.", "when": ["innocent"]}
+			]
+		}
+	},
+	"idle": [
+		{"when": ["after:9"], "text": "They have taken my login and left me the bench. I would call that a demotion, but the bench is at least honest."},
+		{"when": [], "text": "I have nothing new, Detective. I would tell you. I would tell you correctly."}
+	]
+}

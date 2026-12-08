@@ -1,0 +1,54 @@
+{
+	"person": "ansah", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_herring_second", "clue:c_herring_second:herring:kade:badge_0205"], "node": "badge_log"},
+		{"when": ["can_find:c_argument"], "node": "the_argument"},
+		{"when": ["found:c_argument"], "node": "dock"}
+	],
+	"nodes": {
+		"the_argument": {
+			"lines": [
+				{"who": "ansah", "text": "I'm not supposed to talk to you. Mr. Kade said statements go through him."},
+				{"who": "clay", "text": "You ran the Run 41 console."},
+				{"who": "ansah", "text": "I ran it. At {time:0138} Dr. Voss came on the loop, shouting. 'It hasn't closed. I'm not signing this. I'm shutting it down.'"},
+				{"who": "clay", "text": "Shouting at whom?"},
+				{"who": "ansah", "text": "Someone on the floor with her. I heard a second voice, not the words. Then she cut the loop. I've thought about that a lot."},
+				{"who": "note", "text": "Theo Ansah, console tech: at {time:0138} Voss was arguing with someone in the sublevel. She said it had not closed and that she was shutting the programme down."}
+			],
+			"effects": ["find:c_argument"],
+			"choices": [
+				{"text": "Why tell me?", "goto": "why"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"why": {
+			"lines": [
+				{"who": "ansah", "text": "My sister's in the Stacks. If they lock the district down, she's on the wrong side of it."},
+				{"who": "ansah", "text": "I thought a detective might know somebody at a gate. That's all. That's the whole reason. I'm sorry it isn't a better one."}
+			]
+		},
+		"badge_log": {
+			"lines": [
+				{"who": "ansah", "text": "I pulled the door records before they locked my login. I shouldn't have. I've got pieces, not the whole log."},
+				{"who": "clay", "text": "Show me the pieces."},
+				{"who": "ansah", "text": "Sublevel Seven, main door. Opened at {time:0205}. Security master badge. That's Mr. Kade's."},
+				{"who": "clay", "text": "He says he was on the plaza gate until {time:0235}."},
+				{"who": "ansah", "text": "Then the door is lying or he is. I only run the console."},
+				{"who": "note", "text": "Badge fragments from Ansah: Kade's security badge opened Sublevel Seven at {time:0205}. He told me he was on the plaza gate until {time:0235}."}
+			],
+			"effects": ["find:c_herring_second"]
+		},
+		"dock": {
+			"lines": [
+				{"who": "ansah", "text": "I've said more than I should. Please don't write down where I was standing."}
+			],
+			"choices": [
+				{"text": "Why did you tell me?", "goto": "why"},
+				{"text": "I won't.", "goto": ""}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "I can't. Not here. They count how long we stand still."}
+	]
+}

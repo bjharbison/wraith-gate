@@ -44,6 +44,10 @@ story/       story_director.gd      (autoload Story; generation 2 on the region 
              beats and clues), case_state.gd (CaseState: beat, known facts, found clues, accusation,
              deduce), case_validator.gd (CaseValidator: the seven mystery rules, by walking
              CaseState). M2-1, design: docs/STORY.md
+             dialogue.gd (Dialogue: loads and checks story/dialogue/<person>.json, judges
+             conditions against the case and the state, gives(); pure, reads guilt in one place),
+             dialogue/*.json (sixteen people; every talk and interview clue of the Canon Case).
+             M2-2, rules: docs/STORY.md section 9
 simulation/  living_city.gd         (autoload City)
 ai/          narrative_provider.gd  (autoload Narrative, offline templates)
 ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)

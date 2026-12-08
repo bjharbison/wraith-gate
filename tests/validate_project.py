@@ -38,7 +38,7 @@ REQUIRED = [
     "engine/interior.gd", "engine/world_spaces.gd", "engine/interior_view.gd",
     "engine/zones/interior_clay_office.gd",
     "story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
-    "story/case_validator.gd", "docs/STORY.md",
+    "story/case_validator.gd", "docs/STORY.md", "story/dialogue.gd", "story/dialogue/varga.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -103,7 +103,7 @@ else:
         name = (re.search(r'^name="([^"]*)"', sec, re.M) or [None, "?"])[1]
         inc = re.search(r'^include_filter="([^"]*)"', sec, re.M)
         exc = re.search(r'^exclude_filter="([^"]*)"', sec, re.M)
-        for data in ("story/data/cast.json", "story/canon_case.json"):
+        for data in ("story/data/cast.json", "story/canon_case.json", "story/dialogue/varga.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -362,7 +362,7 @@ if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
 
 # M2-1: the case code is pure simulation, and every id it rolls from is in the bible first.
 CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
-              "story/case_validator.gd"]
+              "story/case_validator.gd", "story/dialogue.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():
@@ -391,6 +391,38 @@ if case_data.exists() and bible_path.exists():
     for name in sorted(ids):
         if f"`{name}`" not in bible_text:
             errors.append(f"story/case_data.gd: `{name}` is not in docs/story/BIBLE.md (names and facts go into the bible first)")
+
+# M2-2: dialogue files. The schema is checked in Godot (Dialogue.check); here only
+# what must hold before the engine runs: valid JSON, the right person, tabs, no truth.
+dialogue_dir = ROOT / "story/dialogue"
+if dialogue_dir.exists() and cast_path.exists():
+    try:
+        _cast = json.loads(cast_path.read_text(encoding="utf-8"))
+        cast_people = {c["id"] for c in _cast.get("core", []) + _cast.get("side", [])}
+    except (json.JSONDecodeError, KeyError):
+        cast_people = set()
+    for path in sorted(dialogue_dir.glob("*.json")):
+        rel = f"story/dialogue/{path.name}"
+        raw = path.read_text(encoding="utf-8")
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            errors.append(f"{rel}: not valid JSON ({exc})")
+            continue
+        if data.get("person") != path.stem:
+            errors.append(f"{rel}: person must be '{path.stem}'")
+        if cast_people and path.stem not in cast_people:
+            errors.append(f"{rel}: '{path.stem}' is not in story/data/cast.json")
+        if "truth:" in raw:
+            errors.append(f"{rel}: names a truth fact (dialogue never reads or shows the truth)")
+        if re.search(r"^ +\S", raw, re.M):
+            errors.append(f"{rel}: indent with tabs")
+for path in sorted(ROOT.rglob("*.gd")):
+    rel = path.relative_to(ROOT).as_posix()
+    if rel.startswith(".godot/") or rel == "ui/dialogue_screen.gd" or rel == "ai/narrative_provider.gd":
+        continue
+    if re.search(r"\bNarrative\.rephrase\b", path.read_text(encoding="utf-8")):
+        errors.append(f"{rel}: only ui/dialogue_screen.gd may call Narrative.rephrase")
 
 # Backlog and specs: an [O] item marked "spec: yes" must have docs/specs/<id>.md.
 backlog = (ROOT / "docs/BACKLOG.md").read_text(encoding="utf-8") if (ROOT / "docs/BACKLOG.md").exists() else ""

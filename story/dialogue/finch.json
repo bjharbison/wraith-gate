@@ -1,0 +1,37 @@
+{
+	"person": "finch", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_shuttle_camera"], "node": "camera"},
+		{"when": ["found:c_shuttle_camera"], "node": "dock"}
+	],
+	"nodes": {
+		"camera": {
+			"lines": [
+				{"who": "finch", "text": "You're police. You'll say it's the lens. Everybody says it's the lens."},
+				{"who": "clay", "text": "Show me anyway."},
+				{"who": "finch", "text": "Dock camera, {time:0131}. Rain coming straight down. Then for eleven seconds it falls sideways, toward the tower. And there's a shape on the platform where nobody is standing."},
+				{"who": "clay", "text": "A person?"},
+				{"who": "finch", "text": "The outline of one. Like a coat with the man taken out. Then the rain drops straight and it's gone. I've watched it thirty times."},
+				{"who": "note", "text": "Shuttle dock camera, {time:0131}: eleven seconds of rain bending toward the tower, and a figure with nobody in it. Whatever Run 41 opened was not shut when they said."}
+			],
+			"effects": ["find:c_shuttle_camera"],
+			"choices": [
+				{"text": "I believe you.", "effects": ["trust:+1"], "goto": "believed"},
+				{"text": "Keep that recording safe.", "goto": ""}
+			]
+		},
+		"believed": {
+			"lines": [
+				{"who": "finch", "text": "Then you're the first. Write that down, would you? 'Believed.' With the date."}
+			]
+		},
+		"dock": {
+			"lines": [
+				{"who": "finch", "text": "Still got the recording. Still nobody wants it."}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Shuttle's every thirty minutes. The rest I'm told I didn't see."}
+	]
+}

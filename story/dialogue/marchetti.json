@@ -1,0 +1,47 @@
+{
+	"person": "marchetti", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_story_printed"], "node": "printed"},
+		{"when": ["found:c_story_printed"], "node": "after_print"}
+	],
+	"nodes": {
+		"printed": {
+			"lines": [
+				{"who": "marchetti", "text": "Mercer. Ilse Marchetti, Bay Signal. You're in the next edition. Want to check your quotes?"},
+				{"who": "clay", "text": "I didn't give you any."},
+				{"who": "marchetti", "text": "No. So it's 'police declined to comment', under 'HELIX DEATH WAS NO ACCIDENT'. A sealed sublevel, a body moved before the detectives came, a board that wanted its demonstration."},
+				{"who": "clay", "text": "You'll start a panic."},
+				{"who": "marchetti", "text": "The sky over the Stacks started the panic. I'm only giving it a headline."},
+				{"who": "note", "text": "The Bay Signal has printed it: Voss's death was no accident, and Helix tidied the scene. The city knows. So does everyone I still need to talk to."}
+			],
+			"effects": ["find:c_story_printed"],
+			"choices": [
+				{"text": "Who's your source?", "goto": "source"},
+				{"text": "Hold the next one until I'm done.", "goto": "hold"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"source": {
+			"lines": [
+				{"who": "marchetti", "text": "Somebody who would like a certain chair in that tower to be empty. I don't have to like a source to print what's true."}
+			]
+		},
+		"hold": {
+			"lines": [
+				{"who": "marchetti", "text": "Give me a reason with a name in it and I'll think about it. I print what I have, Mercer. So have more than me."}
+			]
+		},
+		"after_print": {
+			"lines": [
+				{"who": "marchetti", "text": "Still no comment? I can print that twice. It gets funnier."}
+			],
+			"choices": [
+				{"text": "Who's your source?", "goto": "source"},
+				{"text": "No comment.", "goto": ""}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Off the record doesn't exist, Mercer. But go on."}
+	]
+}

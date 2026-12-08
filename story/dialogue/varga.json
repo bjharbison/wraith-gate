@@ -1,0 +1,162 @@
+{
+	"person": "varga", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_call"], "node": "the_call"},
+		{"when": ["found:c_call", "before:4"], "node": "walking_out"},
+		{"when": ["after:10", "before:11"], "node": "closing_in"},
+		{"when": ["after:9", "before:11"], "node": "after_the_gate"},
+		{"when": ["after:8", "before:11"], "node": "building_it"},
+		{"when": ["after:6", "before:11"], "node": "the_fixer"},
+		{"when": ["after:4", "before:11"], "node": "working"}
+	],
+	"nodes": {
+		"the_call": {
+			"lines": [
+				{"who": "varga", "text": "Coat, Mercer. Helix Tower. Their chief scientist is dead in a lab that does not officially have a door."},
+				{"who": "clay", "text": "When?"},
+				{"who": "varga", "text": "Found at {time:0236}, they say. Phoned in at {time:0240}. Four minutes to find a telephone in a building full of them."}
+			],
+			"effects": ["find:c_call"],
+			"choices": [
+				{"text": "Who called it in?", "goto": "who_called"},
+				{"text": "Let's go.", "goto": ""}
+			]
+		},
+		"who_called": {
+			"lines": [
+				{"who": "varga", "text": "Their security chief. A man named Kade. He asked for a detective and then asked which one."},
+				{"who": "clay", "text": "And you said?"},
+				{"who": "varga", "text": "I said the one with the paper notebook. He did not sound relieved."}
+			]
+		},
+		"walking_out": {
+			"lines": [
+				{"who": "varga", "text": "Everybody in that tower is hiding something, Mercer. Only one of them is hiding a body. Try to arrest that one.", "when": ["!found:c_evidence_kit"]},
+				{"who": "varga", "text": "Greaves has the kit signed out. Sign the sheet or she will follow us to the car.", "when": ["!found:c_evidence_kit"]},
+				{"who": "varga", "text": "Car pool. I'm driving. You think better when you're annoyed.", "when": ["found:c_evidence_kit"]}
+			]
+		},
+		"working": {
+			"lines": [
+				{"who": "varga", "text": "I've got the board. You've got the shoes. Go and ask somebody something."}
+			],
+			"choices": [
+				{"text": "What did you make of Kade?", "when": ["fact:lie:kade"], "goto": "on_kade"},
+				{"text": "And Dr. Lin?", "when": ["fact:lie:lin"], "goto": "on_lin"},
+				{"text": "Has Brandt asked about me?", "when": ["!fact:secret:varga"], "goto": "brandt"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"on_kade": {
+			"lines": [
+				{"who": "varga", "text": "He answered three questions I hadn't asked and none that I had. That's training, not nerves."},
+				{"who": "clay", "text": "Trained by whom?"},
+				{"who": "varga", "text": "By somebody who expected him to be asked. I've put a pin in him. It's a small pin."}
+			]
+		},
+		"on_lin": {
+			"lines": [
+				{"who": "varga", "text": "She corrected my grammar while crying. I wrote down both."},
+				{"who": "clay", "text": "And?"},
+				{"who": "varga", "text": "And nobody is that helpful before breakfast unless they've rehearsed or they're a saint. I'll check her for a halo."}
+			]
+		},
+		"brandt": {
+			"lines": [
+				{"who": "varga", "text": "Brandt hasn't asked me a thing about you."},
+				{"who": "clay", "text": "That was quick."},
+				{"who": "varga", "text": "It was a short question."}
+			]
+		},
+		"the_fixer": {
+			"lines": [
+				{"who": "varga", "text": "Her calendar says T.O., Lantern, {time:0230}. A dead woman with an appointment in the Arcade.", "when": ["fact:standing:courier_meeting"]},
+				{"who": "varga", "text": "T.O. is Tobi Okafor. Fixer. He keeps a booth at the Paper Lantern and a file here thick enough to sit on.", "when": ["fact:standing:courier_meeting"]},
+				{"who": "varga", "text": "The Arcade's open to us now. Somebody down there saw something. Somebody down there always has.", "when": ["!fact:standing:courier_meeting"]}
+			],
+			"choices": [
+				{"text": "What's in his file?", "when": ["fact:standing:courier_meeting"], "goto": "okafor_file"},
+				{"text": "You've been quiet tonight.", "goto": "almost"},
+				{"text": "Has Brandt asked about me?", "when": ["!fact:secret:varga"], "goto": "brandt"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"okafor_file": {
+			"lines": [
+				{"who": "varga", "text": "Receiving. Brokering. One count of impersonating a notary. Nothing with a body in it."},
+				{"who": "clay", "text": "First time for everything."},
+				{"who": "varga", "text": "You say that like it's a hobby, Mercer. That's the part of you I have to explain to people."}
+			]
+		},
+		"almost": {
+			"lines": [
+				{"who": "varga", "text": "Mercer. If somebody asked you to write down what a colleague did all day. Only what he did. Would that be..."},
+				{"who": "clay", "text": "Would it be what?"},
+				{"who": "varga", "text": "Nothing. A paperwork question. Go and find your fixer."}
+			]
+		},
+		"building_it": {
+			"lines": [
+				{"who": "varga", "text": "The board's filling up. A fixer who never met her, and a noodle vendor who watched him step off her shuttle.", "when": ["fact:seen:okafor", "!fact:herring:okafor"]},
+				{"who": "varga", "text": "Shuttle log, badge records, the bar camera. One of them contradicts him. Find out which.", "when": ["fact:seen:okafor", "!fact:herring:okafor"]},
+				{"who": "varga", "text": "He's sitting on a dead woman's case, Mercer. Put that in front of him and watch what his face does.", "when": ["fact:herring:okafor", "!fact:caught:okafor"]},
+				{"who": "varga", "text": "So he carried for her. That's a lie caught, not a murder solved. I've moved his pin, I haven't taken it out.", "when": ["fact:caught:okafor"]},
+				{"who": "varga", "text": "Keep going. Every one of them told you where they were. Somebody out there can say different.", "when": ["!fact:seen:okafor"]}
+			],
+			"choices": [
+				{"text": "Castellan's window.", "when": ["fact:tod_reported"], "goto": "on_window"},
+				{"text": "Has Brandt asked about me?", "when": ["!fact:secret:varga"], "goto": "brandt"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"on_window": {
+			"lines": [
+				{"who": "varga", "text": "{time:0220} to {time:0240}. Twenty minutes. Wren Castellan doesn't usually give me twenty minutes. She gives me four and a lecture."},
+				{"who": "clay", "text": "The purge chilled the body."},
+				{"who": "varga", "text": "So she said. Twice. I wrote that down as well."}
+			]
+		},
+		"after_the_gate": {
+			"lines": [
+				{"who": "varga", "text": "There is a hole in the sky over the container yard and the desk phones won't stop. Tell me you saw it too."},
+				{"who": "clay", "text": "I was standing under it."},
+				{"who": "varga", "text": "Then it goes on the board. I don't know which column."},
+				{"who": "varga", "text": "And your fixer's clean. The bar camera has him from {time:0135}, losing at cards. So who was in that tower?", "when": ["fact:clears:okafor:lantern_camera"]},
+				{"who": "varga", "text": "Kade's badge opened Sublevel Seven at {time:0205}. He told you the gate until {time:0235}. That's half an hour he owes us.", "when": ["fact:herring:kade:badge_0205"]}
+			],
+			"choices": [
+				{"text": "Has Brandt asked about me?", "when": ["!fact:secret:varga"], "goto": "brandt"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"closing_in": {
+			"lines": [
+				{"who": "varga", "text": "Rhee has phoned Brandt twice. Brandt has phoned me once. Nobody has phoned you, which I'd take as a compliment."},
+				{"who": "varga", "text": "The Bay Signal has the story. Marchetti's in Arcade Court handing it out like bread.", "when": ["!found:c_story_printed"]},
+				{"who": "varga", "text": "It's printed. Whatever we do next, we do it with the whole city reading over our shoulder.", "when": ["found:c_story_printed"]}
+			],
+			"choices": [
+				{"text": "Has Brandt asked about me?", "when": ["!fact:secret:varga"], "goto": "brandt_again"},
+				{"text": "Go home, Varga.", "goto": "go_home"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"brandt_again": {
+			"lines": [
+				{"who": "varga", "text": "Brandt hasn't asked me a thing about you."},
+				{"who": "clay", "text": "You said that before. Same words."},
+				{"who": "varga", "text": "Then it's consistent. You like consistent."}
+			]
+		},
+		"go_home": {
+			"lines": [
+				{"who": "varga", "text": "After this one. One clean case that stands up in court, Mercer. Then I'll sleep for a week."},
+				{"who": "clay", "text": "They don't come clean."},
+				{"who": "varga", "text": "No. But they can come correct. I'll take correct."}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Still here, Mercer. So is the paperwork."}
+	]
+}

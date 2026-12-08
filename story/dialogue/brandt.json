@@ -1,0 +1,68 @@
+{
+	"person": "brandt", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_captain_line"], "node": "accident_line"},
+		{"when": ["after:11"], "node": "suspended"},
+		{"when": ["after:10"], "node": "pressure"},
+		{"when": ["after:5"], "node": "easy_report"},
+		{"when": ["found:c_captain_line"], "node": "waiting"}
+	],
+	"nodes": {
+		"accident_line": {
+			"lines": [
+				{"who": "brandt", "text": "Mercer. Helix says a lab accident. The mayor says a lab accident. I'd like a report that says what they say, by breakfast."},
+				{"who": "clay", "text": "I haven't seen the scene."},
+				{"who": "brandt", "text": "Then you've seen nothing that contradicts it. Keep it that way and we'll all get some sleep."},
+				{"who": "note", "text": "Brandt wants it written up as an accident before anyone has looked at it. Noted. Not agreed."}
+			],
+			"effects": ["find:c_captain_line"],
+			"choices": [
+				{"text": "And if it isn't one?", "goto": "if_not"},
+				{"text": "Understood.", "goto": ""}
+			]
+		},
+		"if_not": {
+			"lines": [
+				{"who": "brandt", "text": "Then you bring me something I can hold up in daylight. Not a feeling. I have been to court with your feelings."}
+			]
+		},
+		"waiting": {
+			"lines": [
+				{"who": "brandt", "text": "You're still in my doorway, Mercer. The accident is across town."}
+			]
+		},
+		"easy_report": {
+			"lines": [
+				{"who": "brandt", "text": "There's a report on your desk. It says accident. All it wants is a signature."},
+				{"who": "clay", "text": "The body says otherwise."},
+				{"who": "brandt", "text": "Bodies don't sign reports. Detectives do. Think about which you'd rather be tonight."}
+			],
+			"choices": [
+				{"text": "I'm not signing it.", "goto": "not_signing"},
+				{"text": "I'll think about it.", "goto": ""}
+			]
+		},
+		"not_signing": {
+			"lines": [
+				{"who": "brandt", "text": "No. I didn't think you would. Then be right, Mercer. Be so right that nobody remembers I asked."}
+			]
+		},
+		"pressure": {
+			"lines": [
+				{"who": "brandt", "text": "Sela Rhee has my private number. I didn't give it to her. That should tell you what kind of week this is."},
+				{"who": "brandt", "text": "And the Signal has it on the front page. Close it, Mercer. Correctly, if you can. But close it.", "when": ["found:c_story_printed"]}
+			]
+		},
+		"suspended": {
+			"lines": [
+				{"who": "brandt", "text": "Your Helix access is pulled. The Plaza is shut at both gates, by their people, not mine. I signed it because the alternative was signing something worse."},
+				{"who": "clay", "text": "And Varga?"},
+				{"who": "brandt", "text": "Was doing her job. All of it. Read what's on her desk before you decide what that means.", "when": ["!found:c_varga_report"]},
+				{"who": "brandt", "text": "I asked her to watch you, and she wrote down a detective. Don't make a liar of her.", "when": ["found:c_varga_report"]}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Unless that's a signed report, Mercer, it can wait."}
+	]
+}
