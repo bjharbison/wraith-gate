@@ -98,6 +98,12 @@ func _init() -> void:
 		"test_dialogue_text_render", "test_dialogue_files_sound", "test_canon_dialogue_covers_every_clue",
 		"test_canon_case_talked_through", "test_canon_case_talked_late", "test_canon_lines_stay_out_of_other_cases",
 		"test_named_nodes_have_both_variants",
+		"test_case_world_places_every_clue", "test_case_world_points_follow_state", "test_case_world_reach",
+		"test_try_find_rules", "test_is_calm", "test_case_text_fallbacks", "test_case_panel_navigation",
+		"test_case_panel_fits_1280x800", "test_story_save_carries_case", "test_story_save_generation_1_unchanged",
+		"test_old_region_save_loads_as_beat_1", "test_generation_2_spawns_unchanged",
+		"test_replay_codec_story_list", "test_bot_walks_the_case", "test_bot_death_keeps_found_clues",
+		"test_interact_prefers_clue_to_door", "test_view_markers_follow_case",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item. tools/run_tests.sh never sets it.
@@ -733,7 +739,10 @@ func test_replay_codec_roundtrip() -> void:
 	var rep := {"replay_version": 1, "seed": "X", "generation_version": 1, "ticks": 8, "deaths": 0,
 		"result": "done", "state_hash": 1234567890, "inputs": ReplayCodec.encode(list)}
 	check(ReplayCodec.save(path, rep), "replay saves")
-	check(ReplayCodec.load(path) == rep, "save then load returns the same dictionary")
+	# M2-5: load() adds the story list ([] when the file has none).
+	var want := rep.duplicate()
+	want["story"] = []
+	check(ReplayCodec.load(path) == want, "save then load returns the same dictionary, plus an empty story list")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
@@ -1514,8 +1523,9 @@ func test_bot_finishes_region() -> void:
 	for i in 10:
 		var seed := "REGION-%d" % i
 		var r := BotRunner.run_headless(seed, {"generation_version": 2})
-		check(r["result"] == "done" and r["collected"] == r["evidence_total"],
-			"bot finishes %s in the region (%s, %d ticks, %d deaths)" % [seed, r["result"], r["ticks"], r["deaths"]])
+		# M2-5: the bot walks the whole case to the open accusation at beat 14.
+		check(r["result"] == "done" and int(r["beat"]) == 14 and int(r["open_clues"]) == 0,
+			"bot finishes %s in the region (%s, %d ticks, %d deaths, beat %d)" % [seed, r["result"], r["ticks"], r["deaths"], r["beat"]])
 		print("  BOT region seed=%s result=%s ticks=%d deaths=%d defeated=%d" % [seed, r["result"], r["ticks"], r["deaths"], r["defeated"]])
 		check(int(r["replay"]["generation_version"]) == 2, "the replay records generation 2")
 	var a := BotRunner.run_headless("REGION-A", {"generation_version": 2})
@@ -3587,7 +3597,7 @@ func test_pack_region_preserves_unknown_keys() -> void:
 	}
 	previous["quests"]["q1"] = {"state": "open"}
 	previous["future_key"] = {"kept": true}
-	previous["story"]["beat"] = 4
+	previous["story"]["flags"] = {"seen_rain": true}  # the beat is Story's since M2-5; flags are not yet
 	previous["player"]["level_choices"] = ["grit"]
 	var w := make_region_world()
 	var c: CombatSystem = w["combat"]
@@ -3600,7 +3610,7 @@ func test_pack_region_preserves_unknown_keys() -> void:
 	check(out["zones"].has("clay_office") and out["zones"]["clay_office"]["defeated"] == ["x"], "an interior's ledger survives")
 	check(out["quests"].get("q1", {}) == {"state": "open"}, "quests survive")
 	check(out.get("future_key", {}) == {"kept": true}, "unknown top-level key survives")
-	check(int(out["story"]["beat"]) == 4, "story keys beyond collected survive")
+	check(out["story"]["flags"] == {"seen_rain": true}, "story keys Story does not write survive")
 	check(out["player"]["level_choices"] == ["grit"] and out["player"]["zone"] == "precinct_row", "player keys survive and zone is set")
 	check(not previous["zones"].has("precinct_row"), "previous not mutated into")
 	w["story"].free()
@@ -3645,6 +3655,13 @@ func test_region_bot_death_keeps_ledger() -> void:
 	var w := make_region_world()
 	var c: CombatSystem = w["combat"]
 	var story: StoryDirector = w["story"]
+	# M2-5: a bound case gives the bot clues to wait for; unbound it would be done at once.
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
 	var bot := BotPlayer.new(c, w["grid"], story)
 	var runner := BotRunner.new()
 	runner.attach(SEED, w["district"], w["grid"], c, story, bot)
@@ -4330,11 +4347,13 @@ func test_sprint_replay_deterministic() -> void:
 func test_no_sprint_changes_nothing() -> void:
 	# Recorded on main 12b3985 before M1-14, re-recorded with M1-15 (to_save()
 	# gained "pickups"; the four runs keep their tick counts: 635, 776, 3164, 2174).
+	# The two region runs re-recorded with M2-5: the bot walks the whole case
+	# now, not three pickups (run log 2026-12-08 Build A). The slice runs did not move.
 	# An item that changes the save shape on purpose re-records them and says so
 	# in the run log.
 	var want := {
 		"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
-		"REGION-0": [2, 1199786616], "REGION-1": [2, 2120777323],
+		"REGION-0": [2, 4130238272], "REGION-1": [2, 1218827195],
 	}
 	for s in want:
 		var gen: int = want[s][0]
@@ -5127,13 +5146,15 @@ func test_replay_codec_interact_bit() -> void:
 	check(ReplayCodec.pack(q)[2] == 8, "interact is bit 8")
 	check(ReplayCodec.unpack(ReplayCodec.pack(q)) == q, "pack/unpack keeps interact")
 	check(ReplayCodec.quantize({})["interact"] == false, "a missing key is false")
-	check(ReplayCodec.REPLAY_VERSION == 2, "replay version 2")
+	check(ReplayCodec.REPLAY_VERSION == 3, "replay version 3 (M2-5: story commands)")
 	var path := "user://test_replay_v1.json"
 	var rep := {"replay_version": 1, "seed": "X", "generation_version": 1, "ticks": 2, "deaths": 0,
 		"result": "done", "state_hash": 5, "inputs": [[2, 0, 0, 1]]}
 	ReplayCodec.save(path, rep)
 	var back := ReplayCodec.load(path)
-	check(back == rep, "a version 1 replay still loads")
+	var want := rep.duplicate()
+	want["story"] = []  # M2-5: load() adds the story list
+	check(back == want, "a version 1 replay still loads")
 	check(ReplayCodec.decode(back["inputs"])[0]["interact"] == false, "and its inputs never interact")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
@@ -6302,3 +6323,502 @@ func test_named_nodes_have_both_variants() -> void:
 		for e in file["entries"]:
 			check(not (e["when"] as Array).has("guilty") and not (e["when"] as Array).has("innocent"), "%s: no entry reads guilt" % person)
 	check(state.beat == 1, "nothing here moved a case")
+
+
+# --- M2-5: evidence system v2 ---------------------------------------------------
+
+func _case_world() -> CaseWorld:
+	var r := Region.downtown()
+	var sp := WorldSpaces.new()
+	sp.setup(r, DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(r, sp.interiors)
+	return cw
+
+
+## A generation 2 director bound to a fresh CaseWorld (what main and the bot build).
+func _bound_story(seed: String = SEED) -> StoryDirector:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(seed, w["district"], 2)
+	return story
+
+
+## Finds every available clue (through find_clue) until the beat reaches `until`.
+func _story_played_to(story: StoryDirector, until: int) -> void:
+	var moved := true
+	while moved and story.state.beat < until:
+		moved = false
+		for c in story.state.available(story.case):
+			if story.state.beat >= until:
+				break
+			if story.find_clue(c["id"]):
+				moved = true
+
+
+func _point_ids(pts: Array) -> Array:
+	var out: Array = []
+	for p in pts:
+		out.append(p["clue"])
+	return out
+
+
+func test_case_world_places_every_clue() -> void:
+	var cw := _case_world()
+	var seeds: Array = [SEED]
+	for i in 30:
+		seeds.append("CW-%d" % i)
+	var all_ok := true
+	var walk_ok := true
+	var share_ok := true
+	var door_ok := true
+	for seed in seeds:
+		var case := _case(seed)
+		var pts := cw.all_points(case)
+		if pts.size() != case["clues"].size():
+			all_ok = false
+			print("  %s: %d of %d clues placed" % [seed, pts.size(), case["clues"].size()])
+		var sites := {}
+		for i in pts.size():
+			var pt: Dictionary = pts[i]
+			var g: WorldGrid = cw.region.grid if pt["space"] == "" else cw.interiors[pt["space"]].grid
+			if not g.is_walkable(pt["cell"]):
+				walk_ok = false
+				print("  %s: %s at %s in '%s' is not walkable" % [seed, pt["clue"], pt["cell"], pt["space"]])
+			var c := _case_clue(case, pt["clue"])
+			if c["zone"] in ["paper_lantern", "sublevel_seven"]:
+				if not (pt["space"] == "" and pt["cell"] == cw.region.door(c["zone"])["cell"]):
+					door_ok = false
+			if pt["source"] == "site":
+				var key := "%s@%s" % [pt["space"], pt["cell"]]
+				if sites.has(key):
+					share_ok = false
+				sites[key] = true
+		if seed == SEED:
+			var call := cw.point(_case_clue(case, "c_call"))
+			check(call["space"] == "clay_office" and call["cell"] == cw.interiors["clay_office"].landmark("office_window")["cell"],
+				"c_call is at the office window in the precinct (%s)" % [call])
+			check(call["source"] == "talk" and call["person"] == "varga", "c_call is Varga's talk point")
+	check(all_ok, "every clue of %d cases has a point" % seeds.size())
+	check(walk_ok, "every point is walkable in its space")
+	check(door_ok, "clues in the Lantern and Sublevel Seven wait at their street doors")
+	check(share_ok, "no two site clues share a cell")
+	check(cw.point({}).is_empty() and cw.point({"id": "x", "zone": "neon_arcade", "place": "nowhere", "source": "record"}).is_empty(),
+		"an unknown landmark has no point")
+	check(cw.point({"id": "x", "zone": "neon_arcade", "place": "", "source": "site", "site": 999}).is_empty(), "a site index out of range has no point")
+	var lantern := cw.place_cell("paper_lantern", "")
+	check(lantern["space"] == "" and lantern["cell"] == cw.region.door("paper_lantern")["cell"], "place_cell: an interior with no layout is its door")
+	var inside := cw.place_cell("clay_office", "")
+	check(inside["space"] == "clay_office" and inside["cell"] == Vector2i(cw.interiors["clay_office"].exits()[0]) + Vector2i(0, -1),
+		"place_cell: an interior with no place is where Clay stands after entering")
+
+
+func test_case_world_points_follow_state() -> void:
+	var story := _bound_story()
+	var cw: CaseWorld = story.world
+	check(story.state.beat == 1 and _point_ids(cw.points(story.case, story.state)) == ["c_call"], "at beat 1 the only point is c_call")
+	check(story.find_clue("c_call"), "c_call is found")
+	var ids := _point_ids(cw.points(story.case, story.state))
+	check(not ids.has("c_call"), "a found clue has no point")
+	var beat2 := false
+	for id in ids:
+		if int(_case_clue(story.case, id)["beat"]) == 2:
+			beat2 = true
+	check(story.state.beat == 2 and beat2, "the beat moved and a beat 2 point appeared (%s)" % [ids])
+	story.free()
+
+
+func test_case_world_reach() -> void:
+	var cw := _case_world()
+	var pt := {"clue": "x", "space": "", "cell": Vector2i(40, 80)}
+	var c := Iso.cell_center(Vector2i(40, 80))
+	check(cw.in_reach(pt, "", c), "in reach at the cell centre")
+	check(cw.in_reach(pt, "", c + Vector2(CaseWorld.REACH - 0.05, 0)), "in reach just inside REACH")
+	check(not cw.in_reach(pt, "", c + Vector2(CaseWorld.REACH + 0.1, 0)), "out of reach at REACH + 0.1")
+	check(not cw.in_reach(pt, "clay_office", c), "out of reach in the wrong space")
+
+
+func test_try_find_rules() -> void:
+	var story := _bound_story()
+	var cw: CaseWorld = story.world
+	var call := cw.point(_case_clue(story.case, "c_call"))
+	var at := Iso.cell_center(call["cell"])
+	var later := {}
+	for c in story.case["clues"]:
+		if int(c["beat"]) > 1 and not cw.point(c).is_empty():
+			later = c
+			break
+	var lp := cw.point(later)
+	check(not cw.try_find(story, later["id"], lp["space"], Iso.cell_center(lp["cell"])), "an unavailable clue in reach is refused")
+	check(not cw.try_find(story, "c_call", "clay_office", at + Vector2(3, 0)), "an available clue out of reach is refused")
+	check(not cw.try_find(story, "c_call", "", at), "the right tile in the wrong space is refused")
+	check(story.state.beat == 1 and story.state.found.is_empty(), "nothing was found by the refusals")
+	check(cw.try_find(story, "c_call", "clay_office", at), "in reach and available: found")
+	check(story.state.beat == 2, "and the beat moved")
+	check(not cw.try_find(story, "c_call", "clay_office", at), "a found clue is refused")
+	var slice := StoryDirector.new()
+	slice.generate(SEED, DistrictData.DOWNTOWN)
+	check(not cw.try_find(slice, "c_call", "clay_office", at), "a director with no case is refused")
+	slice.free()
+	story.free()
+
+
+func test_is_calm() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	check(CaseWorld.is_calm(c), "calm at the spawn")
+	var e: Dictionary = c.enemies[0]
+	e["aggro"] = true
+	check(not CaseWorld.is_calm(c), "not calm while an enemy has aggro")
+	e["alive"] = false
+	check(CaseWorld.is_calm(c), "a dead enemy's aggro does not count")
+	e["alive"] = true
+	e["aggro"] = false
+	c.player["dash_frames"] = 3
+	check(not CaseWorld.is_calm(c), "not calm while dashing")
+	c.player["dash_frames"] = 0
+	c.player["action"] = {"verb": "katana", "frame": 2}
+	check(not CaseWorld.is_calm(c), "not calm while an action runs")
+	c.player["action"] = {}
+	c.player["hp"] = 0.0
+	check(not CaseWorld.is_calm(c), "not calm at 0 hp")
+	c.player["hp"] = c.player["max_hp"]
+	check(CaseWorld.is_calm(c), "calm again")
+	w["story"].free()
+
+
+func test_case_text_fallbacks() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var pairs := {}
+	var ok := true
+	var stable := true
+	for i in 40:
+		var case := _case(SEED if i == 0 else "CT-%d" % i)
+		for c in case["clues"]:
+			pairs["%s/%s" % [CaseData.source_kind(c["source"]), c["kind"]]] = true
+			var t := CaseText.clue(case, c, cast)
+			if String(t["title"]) == "" or String(t["body"]) == "" or String(t["title"]).contains("{") or String(t["body"]).contains("{"):
+				ok = false
+				print("  %s: %s" % [c["id"], t])
+			if t != CaseText.clue(case, c, cast):
+				stable = false
+	check(ok, "every clue in 40 cases has a title and body with nothing left to fill (%d source/kind pairs)" % pairs.size())
+	check(stable, "the choice is stable for an id")
+	for place in CaseData.PLACES:
+		check(CaseText.PLACE_NAMES.has(place), "%s has a name for the text" % place)
+	var seo := CaseText.clue({"mode": "new"}, {"id": "c_x", "source": "talk:seo", "kind": "witness", "reveals": []}, cast)
+	check(String(seo["title"]).contains("Mama Jun Seo") or String(seo["body"]).contains("Mama Jun Seo"), "{name} is the person's name")
+	check(CaseText.person_name(cast, "nobody_here") == "Nobody Here", "an unknown id is capitalised")
+	check(CaseText.place_name("", "sublevel_seven") == "Sublevel Seven" and CaseText.place_name("seo_cart", "neon_arcade") == "Mama Seo's cart",
+		"place names from the bible and the zone names")
+	# Lookup order, with temporary tables.
+	var canon_path := "user://m2_5_canon.json"
+	var clues_path := "user://m2_5_clues.json"
+	var f := FileAccess.open(canon_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"c_x": {"title": "Canon title", "body": "Canon body"}}))
+	f.close()
+	f = FileAccess.open(clues_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"c_x": {"seen:lin:shuttle": {"title": "Variant title", "body": "Variant body"},
+		"default": {"title": "Default title", "body": "Default body"}}}))
+	f.close()
+	CaseText.clear_cache()
+	var cx := {"id": "c_x", "source": "site", "kind": "forensic", "reveals": ["seen:lin:shuttle"]}
+	check(CaseText.clue({"mode": "canon"}, cx, cast, canon_path, clues_path)["title"] == "Canon title", "the canon table wins in the Canon Case")
+	check(CaseText.clue({"mode": "new"}, cx, cast, canon_path, clues_path)["title"] == "Variant title", "a New Case reads the variant for a revealed fact")
+	var plain := cx.duplicate()
+	plain["reveals"] = []
+	check(CaseText.clue({"mode": "new"}, plain, cast, canon_path, clues_path)["title"] == "Default title", "no matching fact: the default")
+	var other := cx.duplicate()
+	other["id"] = "c_y"
+	check(CaseText.clue({"mode": "canon"}, other, cast, canon_path, clues_path) == CaseText.clue({"mode": "canon"}, other, cast, "user://none.json", "user://none2.json"),
+		"an id in neither table falls back")
+	check(CaseText.load_table("user://none.json").is_empty(), "a missing table is {}")
+	_remove(canon_path)
+	_remove(clues_path)
+	CaseText.clear_cache()
+
+
+func test_case_panel_navigation() -> void:
+	var rows: Array = [{"text": "People", "header": true}, "Varga", "Kade", {"text": "Places", "header": true}, "The bay"]
+	check(CasePanel.next_row(rows, 0, 1) == 1 and CasePanel.next_row(rows, 2, 1) == 4, "next_row skips headers going down")
+	check(CasePanel.next_row(rows, 4, 1) == 1, "and wraps past the header at the top")
+	check(CasePanel.next_row(rows, 1, -1) == 4 and CasePanel.next_row(rows, 4, -1) == 2, "and going up")
+	var panel := CasePanel.new()
+	var got := {"moved": [], "accepted": [], "cancelled": 0, "turned": []}
+	panel.moved.connect(func(i): got["moved"].append(i))
+	panel.accepted.connect(func(i): got["accepted"].append(i))
+	panel.cancelled.connect(func(): got["cancelled"] += 1)
+	panel.turned.connect(func(d): got["turned"].append(d))
+	panel.show_panel({"title": "Board", "rows": rows, "hints": [["accept", "Pick"], ["cancel", "Back"]]})
+	check(panel.is_open() and panel.index == 1, "the cursor starts on the first row that is not a header")
+	panel.handle_action("down")
+	check(got["moved"] == [2] and panel.index == 2, "down moves and emits moved")
+	panel.handle_action("accept")
+	check(got["accepted"] == [2], "accept emits the row")
+	panel.handle_action("left")
+	panel.handle_action("right")
+	check(got["turned"] == [-1, 1], "left and right turn pages")
+	panel.handle_action("cancel")
+	check(got["cancelled"] == 1, "cancel emits cancelled")
+	panel.show_panel({"title": "A clue", "body": "Text.", "hints": [["accept", "Close"]]})
+	panel.handle_action("accept")
+	check(got["accepted"] == [2, -1], "accept with no list emits -1")
+	panel.hide_panel()
+	check(not panel.is_open(), "hidden")
+	panel.free()
+
+
+func test_case_panel_fits_1280x800() -> void:
+	var rows: Array = []
+	for i in 9:
+		rows.append("Row %d: a clue with a fairly long name to read" % i)
+	var content := {"tag": "Environmental evidence", "title": "A mark that should not be here",
+		"body": "The rain has had a go at it and lost.\nYou photograph it against the notebook for scale.\nThe third line.\nThe fourth line.",
+		"rows": rows, "hints": [["accept", "Close"], ["cancel", "Back"], ["turn", "Page"], ["move", "Choose"]]}
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	for s in [1.0, 1.5]:
+		for pad in [false, true]:
+			var size := CasePanel.panel_size(content, s, pad)
+			check(size.x <= room.x and size.y <= room.y, "the panel fits 1280x800 at scale %.1f (%s of %s)" % [s, size, room])
+	var long := content.duplicate()
+	long["body"] = "A very long body. ".repeat(200)
+	var big := CasePanel.panel_size(long, 1.5, true)
+	check(big.y <= room.y, "a long body is clipped by its scroll, not the screen (%s)" % big)
+	var font := ThemeDB.fallback_font
+	for pad in [false, true]:
+		var text := CasePanel.hint_text(content["hints"], pad)
+		var fw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.FOOTER_SIZE * 1.5)).x
+		check(fw < CasePanel.panel_width(1.5) - 2.0 * CasePanel.PAD, "the footer fits at 1.5 (pad=%s, %d)" % [pad, fw])
+	check(CasePanel.hint_text([["accept", "Close"]], true) == "A  Close" and CasePanel.hint_text([["accept", "Close"]], false) == "Enter  Close",
+		"pad and keyboard labels")
+
+
+func test_story_save_carries_case() -> void:
+	var story := _bound_story()
+	_story_played_to(story, 9)
+	check(story.state.beat == 9, "the Canon Case played to beat 9 (%d)" % story.state.beat)
+	story.board["links"].append(["c_call", "c_scene_trace"])
+	var saved := story.to_save()
+	var again := _bound_story()
+	again.apply_save(JSON.parse_string(JSON.stringify(saved)))
+	check(again.state.beat == 9, "same beat after apply_save")
+	check(_point_ids(again.world.points(again.case, again.state)) == _point_ids(story.world.points(story.case, story.state)), "same available clues")
+	check(JSON.stringify(again.evidence) == JSON.stringify(story.evidence), "same evidence flags")
+	check(again.board["links"] == [["c_call", "c_scene_trace"]], "the board comes back")
+	var packed := SaveStore.pack_region(SEED, 2, "new", 10, "precinct_row", {}, {}, saved, {}, {})
+	var back: Dictionary = JSON.parse_string(JSON.stringify(packed))
+	var st: Dictionary = back["story"]
+	check(int(st["beat"]) == 9 and st["facts"] == saved["facts"] and st["collected"] == saved["collected"]
+		and st["accused"] == "" and st["board"]["links"] == [["c_call", "c_scene_trace"]], "pack_region keeps beat, facts, collected, accused and board")
+	check(st.has("interviews") and st.has("flags"), "and the other story keys survive")
+	story.free()
+	again.free()
+
+
+func test_story_save_generation_1_unchanged() -> void:
+	var w := make_world()
+	var story: StoryDirector = w["story"]
+	story.collect("ev_1")
+	check(story.to_save() == {"collected": ["ev_1"]}, "generation 1 saves exactly {collected} (%s)" % [story.to_save()])
+	story.free()
+
+
+func test_old_region_save_loads_as_beat_1() -> void:
+	var story := _bound_story()
+	story.apply_save({"collected": ["ev_0"], "beat": 0, "facts": [], "flags": {}, "board": {"links": []}, "interviews": {}, "accused": ""})
+	check(story.state.beat == 1 and story.state.found.is_empty(), "an old region save loads at beat 1 with nothing found")
+	check(story.board.has("theory") and story.board["links"] == [], "the board gets its missing keys")
+	check(_point_ids(story.world.points(story.case, story.state)) == ["c_call"], "and the case starts at the phone call")
+	story.free()
+
+
+func test_generation_2_spawns_unchanged() -> void:
+	var sigs: Array = []
+	var draws: Array = []
+	for bound in [false, true]:
+		var w := Region.world_for(2)
+		var story := StoryDirector.new()
+		if bound:
+			var sp := WorldSpaces.new()
+			sp.setup(w["region"], DowntownRegion.interiors())
+			var cw := CaseWorld.new()
+			cw.setup(w["region"], sp.interiors)
+			story.bind_world(cw)
+		else:
+			story.bind_world(null)
+		story.generate(SEED, w["district"], 2)
+		var combat := CombatSystem.new()
+		combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+		Region.spawn_world(w, combat, story.rng)
+		sigs.append(_roster_signature(combat))
+		draws.append(story.rng.randi())
+		check(story.evidence.size() == (38 if bound else 0), "evidence: %d entries (bound=%s)" % [story.evidence.size(), bound])
+		story.free()
+	check(sigs[0] == sigs[1], "every enemy spawns where it did without a bound world")
+	check(draws[0] == draws[1], "the story stream's next draw is the same")
+
+
+func test_replay_codec_story_list() -> void:
+	var path := "user://m2_5_replay.json"
+	var rep := {"replay_version": ReplayCodec.REPLAY_VERSION, "seed": SEED, "inputs": [[3, 0, 0, 0]],
+		"story": [[1, "grant", "c_call"], [40, "find", "c_tod_report"]]}
+	check(ReplayCodec.REPLAY_VERSION == 3 and ReplayCodec.REPLAY_VERSIONS_READ == [1, 2, 3], "version 3, reads 1 to 3")
+	ReplayCodec.save(path, rep)
+	var back := ReplayCodec.load(path)
+	check(back["story"] == rep["story"], "a version 3 round trip keeps the story list")
+	ReplayCodec.save(path, {"replay_version": 2, "seed": SEED, "inputs": [[3, 0, 0, 0]]})
+	back = ReplayCodec.load(path)
+	check(not back.is_empty() and back["story"] == [], "a version 2 file loads with an empty story list")
+	ReplayCodec.save(path, {"replay_version": 3, "seed": SEED, "inputs": [],
+		"story": [[5, "find", "c_a"], ["x", "find", "c_b"], [6, "find"], [7, 3, "c_c"], "junk", [2, "grant", "c_d"]]})
+	back = ReplayCodec.load(path)
+	check(back["story"] == [[2, "grant", "c_d"], [5, "find", "c_a"]], "malformed rows are dropped and the rest are in tick order (%s)" % [back["story"]])
+	_remove(path)
+
+
+func test_bot_walks_the_case() -> void:
+	var r := BotRunner.run_headless(SEED, {"generation_version": 2})
+	check(r["result"] == "done" and int(r["beat"]) == 14 and int(r["open_clues"]) == 0,
+		"the bot walks the Canon Case to the accusation (%s, beat %d, %d open, %d ticks)" % [r["result"], r["beat"], r["open_clues"], r["ticks"]])
+	print("  BOT canon walk: ticks=%d deaths=%d found=%d/%d hash=%d" % [r["ticks"], r["deaths"], r["collected"], r["evidence_total"], r["state_hash"]])
+	var rows: Array = r["replay"]["story"]
+	var kinds := {}
+	for row in rows:
+		kinds[row[1]] = int(kinds.get(row[1], 0)) + 1
+	check(int(kinds.get("find", 0)) >= 1 and int(kinds.get("grant", 0)) >= 1, "finds and grants were recorded (%s)" % [kinds])
+	# Play the replay back by hand to see where Clay stood on every find tick.
+	var replay: Dictionary = JSON.parse_string(JSON.stringify(r["replay"]))
+	replay = ReplayCodec._ints(replay)
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	var runner := BotRunner.new()
+	runner.attach(SEED, w["district"], w["grid"], combat, story,
+		BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"])), {"replay": replay}, sp)
+	var finds := {}
+	for row in rows:
+		if row[1] == "find":
+			finds[int(row[0])] = row[2]
+	var near := true
+	var res := ""
+	while res == "":
+		res = runner.tick()
+		if finds.has(runner.ticks):
+			var pt := cw.point(_case_clue(story.case, finds[runner.ticks]))
+			if pt["space"] != sp.current or combat.player["pos"].distance_to(Iso.cell_center(pt["cell"])) > CaseWorld.REACH:
+				near = false
+	check(res == "done" and runner.state_hash() == int(r["state_hash"]), "the replay reproduces the run (%s)" % res)
+	check(near, "every find tick has Clay within reach of that point")
+	check(runner._story == rows, "the replay applied the same story commands")
+	story.free()
+
+
+func test_bot_death_keeps_found_clues() -> void:
+	var w := _spaces_world()
+	var story: StoryDirector = w["story"]
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], w["spaces"].interiors)
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	var c: CombatSystem = w["combat"]
+	var bot := BotPlayer.new(c, w["grid"], story)
+	var runner := BotRunner.new()
+	runner.attach(SEED, w["district"], w["grid"], c, story, bot, {}, w["spaces"])
+	for i in 5:
+		runner.tick()
+	check(story.state.beat >= 2 and story.state.found.has("c_call"), "the first clues are found (beat %d)" % story.state.beat)
+	var before := story.to_save()
+	c.player["hp"] = 0.0
+	runner.tick()
+	check(runner.deaths == 1, "one death counted")
+	check(story.to_save() == before, "the found set and beat are the checkpoint's after the retry")
+	check(story.evidence.size() == 38 and story.state != null, "the case was rebuilt by the retry")
+	story.free()
+
+
+func test_interact_prefers_clue_to_door() -> void:
+	var w := _spaces_world()
+	var story: StoryDirector = w["story"]
+	var sp: WorldSpaces = w["spaces"]
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	story.bind_world(cw)
+	# A one-clue case whose record sits at the precinct landmark, which is the
+	# precinct's street door cell.
+	story.case = {"clues": [{"id": "c_door", "beat": 1, "kind": "digital", "source": "record", "zone": "precinct_row",
+		"place": "precinct", "site": -1, "requires": [], "reveals": ["standing:call_logged"]}],
+		"beats": [{"unlock": []}, {"unlock": ["never"]}]}
+	story.state = CaseState.new()
+	var c: CombatSystem = w["combat"]
+	var door: Vector2i = w["region"].door("clay_office")["cell"]
+	c.player["pos"] = Iso.cell_center(door)
+	check(not sp.door_in_reach(c.player["pos"]).is_empty(), "the precinct door is in reach")
+	var input := {"interact": true}
+	var pt := CaseWorld.interact_point(cw, story, c, sp.current, input)
+	check(pt.get("clue", "") == "c_door", "the press opens the clue point")
+	if not pt.is_empty() and cw.try_find(story, pt["clue"], sp.current, c.player["pos"]):
+		input["interact"] = false  # what main does: the same press cannot also take the door
+	check(sp.step(c, input) == WorldSpaces.NO_CHANGE and sp.current == "", "the door was not taken")
+	check(story.state.found.has("c_door"), "the clue was found")
+	var again := {"interact": true}
+	check(CaseWorld.interact_point(cw, story, c, sp.current, again).is_empty(), "the next press has no clue")
+	check(sp.step(c, again) == "clay_office", "and takes the door")
+	story.free()
+
+
+func test_view_markers_follow_case() -> void:
+	var w := _spaces_world()
+	var story: StoryDirector = w["story"]
+	var sp: WorldSpaces = w["spaces"]
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	_story_played_to(story, 3)
+	var c: CombatSystem = w["combat"]
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(w["district"], c, story, rig, w["region"], sp)
+	view.sync(0.016)
+	check(view.evidence_views.size() == story.evidence.size(), "one marker per evidence entry (%d)" % view.evidence_views.size())
+	var ok := true
+	var shown := 0
+	for ev in story.evidence:
+		var want: bool = ev["available"] and not ev["collected"] and ev["space"] == sp.current
+		if view.evidence_views[ev["id"]].visible != want:
+			ok = false
+		shown += 1 if want else 0
+	check(ok and shown > 0, "on the street only available, unfound street points show (%d)" % shown)
+	var talk_ok := true
+	for ev in story.evidence:
+		var is_contact: bool = view.evidence_views[ev["id"]].has_meta("contact")
+		if is_contact != (ev["source"] in ["talk", "interview"]):
+			talk_ok = false
+	check(talk_ok, "talk and interview points are contact markers, the rest evidence markers")
+	sp.enter(c, "clay_office")
+	view.sync(0.016)
+	ok = true
+	shown = 0
+	for ev in story.evidence:
+		var want: bool = ev["available"] and not ev["collected"] and ev["space"] == "clay_office"
+		if view.evidence_views[ev["id"]].visible != want:
+			ok = false
+		shown += 1 if want else 0
+	check(ok, "inside the precinct the set swaps to its points (%d shown)" % shown)
+	view.free()
+	rig.free()
+	story.free()

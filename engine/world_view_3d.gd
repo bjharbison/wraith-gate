@@ -19,6 +19,7 @@ var enemy_views := {}
 var _last_player_pos := Vector2.INF
 var projectile_views := {}  # projectile id -> MeshInstance3D
 var evidence_views := {}  # evidence id -> Node3D
+var _evidence_built := 0  # Story.evidence.size() when the markers were built
 ## Pickups on the ground (M1-15): pickup id -> Node3D. Reconciled with
 ## combat.pickups by polling in sync(); streamed by distance in the region.
 var pickup_views := {}
@@ -152,13 +153,40 @@ func sync(delta: float) -> void:
 				_sync_enemy(v, e, cam_basis, delta)
 
 	_sync_projectiles()
-	for ev in story.evidence:
-		var n: Node3D = evidence_views[ev["id"]]
-		n.visible = not ev["collected"] and not inside  # evidence lies on the street (M2-5 gives it a space)
-		var gem: Node3D = n.get_node("Gem")
-		gem.rotation.y = _time * 1.8
-		gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
+	_sync_evidence(inside)
 	_sync_pickups(p["pos"], cam_basis)
+
+
+## Evidence markers. Generation 1: the three pickups, on the street until
+## collected. Generation 2 (M2-5): one marker per clue point, shown while the
+## clue is available, unfound and in the space Clay is in. The set is rebuilt
+## when Story.evidence changes size (new game, load).
+func _sync_evidence(inside: bool) -> void:
+	if story.evidence.size() != _evidence_built:
+		_rebuild_evidence()
+	var case_mode := story.state != null
+	for ev in story.evidence:
+		var n: Node3D = evidence_views.get(ev["id"])
+		if n == null:
+			continue
+		if case_mode:
+			n.visible = bool(ev.get("available", false)) and not ev["collected"] and String(ev.get("space", "")) == _view_space
+		else:
+			n.visible = not ev["collected"] and not inside
+		var gem: Node3D = n.get_node_or_null("Gem")
+		if gem != null and n.visible:
+			gem.rotation.y = _time * 1.8
+			gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
+
+
+func _rebuild_evidence() -> void:
+	for id in evidence_views:
+		var old: Node3D = evidence_views[id]
+		if is_instance_valid(old):
+			old.queue_free()
+	evidence_views = {}
+	for e in story.evidence:
+		_build_evidence(e)
 
 
 ## Pickups (M1-15): free views whose cell is gone (collected, or replaced by a
@@ -667,10 +695,13 @@ func _build_street_light(cell: Vector2i) -> void:
 
 
 func _build_evidence(e: Dictionary) -> void:
-	var root := AssetTable.spawn("prop.evidence_marker")
+	var talk := String(e.get("source", "")) in ["talk", "interview"]
+	var root := AssetTable.spawn("prop.contact_marker" if talk else "prop.evidence_marker")
 	root.position = Iso.to_world(Iso.cell_center(Vector2i(int(e["cell"][0]), int(e["cell"][1]))))
+	root.visible = false
 	add_child(root)
 	evidence_views[e["id"]] = root
+	_evidence_built = story.evidence.size()
 
 
 # --- kit showcase (fixture only) ----------------------------------------------------

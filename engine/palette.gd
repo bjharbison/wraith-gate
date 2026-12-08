@@ -73,6 +73,11 @@ const RAIN := Color("#8fb4d8")
 const STEAM := Color("#9fb0c8")
 # Pickups (M1-15): the health bar's red, lightened.
 const HEALTH := Color("#ff8fa6")
+# Story panels (M2-5, CasePanel): the pause menu's row colour on a night-blue back.
+const PANEL_BACK := Color("#0a1422")  # drawn at 88% alpha
+const PANEL_EDGE := Color("#2ba2b3")  # CYAN_DIM
+const PANEL_TEXT := Color("#cfe9ff")
+const PANEL_DIM := Color("#7f8aa8")
 
 # Building look pass (M1-16): wall tints multiplied over the kit atlases, the
 # colours of code-built facade clutter, and lit windows.
@@ -121,6 +126,7 @@ const BY_NAME := {
 	"MOOD_OFFICE_AMBIENT": MOOD_OFFICE_AMBIENT, "MOOD_OFFICE_FOG": MOOD_OFFICE_FOG, "MOOD_OFFICE_LAMP": MOOD_OFFICE_LAMP,
 	"OFFICE_WOOD": OFFICE_WOOD,
 	"RAIN": RAIN, "STEAM": STEAM, "HEALTH": HEALTH,
+	"PANEL_BACK": PANEL_BACK, "PANEL_EDGE": PANEL_EDGE, "PANEL_TEXT": PANEL_TEXT, "PANEL_DIM": PANEL_DIM,
 	"WALL_RUST": WALL_RUST, "WALL_OCHRE": WALL_OCHRE, "WALL_SLATE": WALL_SLATE, "WALL_PLUM": WALL_PLUM,
 	"WALL_TEAL": WALL_TEAL, "WALL_OLIVE": WALL_OLIVE, "WALL_HELIX_BLUE": WALL_HELIX_BLUE,
 	"METAL_DARK": METAL_DARK, "METAL_RUST": METAL_RUST, "METAL_PALE": METAL_PALE,

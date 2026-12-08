@@ -48,6 +48,10 @@ story/       story_director.gd      (autoload Story; generation 2 on the region 
              conditions against the case and the state, gives(); pure, reads guilt in one place),
              dialogue/*.json (sixteen people; every talk and interview clue of the Canon Case).
              M2-2, rules: docs/STORY.md section 9
+             case_world.gd (CaseWorld, M2-5: the only place a clue becomes a tile and the only
+             reach rule; point(), points(), try_find(), is_calm(); reads Region and Interior
+             layouts, no autoload, no node), case_text.gd (CaseText: title and body for a clue,
+             canon table -> variants table -> authored fallback lines; pure)
 simulation/  living_city.gd         (autoload City)
 ai/          narrative_provider.gd  (autoload Narrative, offline templates)
 ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)
@@ -100,7 +104,9 @@ Downtown is what a new game plays since M1-8 (`LaunchArgs.NEW_GAME_VERSION`; `--
 
 ## The case (M2-1)
 
-Full design in `docs/STORY.md`. A case is a plain, JSON-safe dictionary: the truth, the 15 beats with their unlock facts, about 38 clues (each with a beat, a zone, a source and the facts it reveals) and what the accusation needs. `CaseGenerator` rolls it from `hash("<seed>::case::v2::<attempt>")`, a stream of its own, so it never moves a spawn. `CaseValidator` then proves it by walking `CaseState`, the same progress rules the game runs: once finding everything, once doing the least each beat allows and coming back after the Plaza has closed. A refused case is rolled again on the next attempt. The Canon Case's truth comes from the `canon` block of `story/data/cast.json`. Beats advance only inside `StoryDirector.find_clue`. Until M2-5, generation 2 still plays the three old pickups from the version 1 roll, with the case built beside it.
+Full design in `docs/STORY.md`. A case is a plain, JSON-safe dictionary: the truth, the 15 beats with their unlock facts, about 38 clues (each with a beat, a zone, a source and the facts it reveals) and what the accusation needs. `CaseGenerator` rolls it from `hash("<seed>::case::v2::<attempt>")`, a stream of its own, so it never moves a spawn. `CaseValidator` then proves it by walking `CaseState`, the same progress rules the game runs: once finding everything, once doing the least each beat allows and coming back after the Plaza has closed. A refused case is rolled again on the next attempt. The Canon Case's truth comes from the `canon` block of `story/data/cast.json`. Beats advance only inside `StoryDirector.find_clue`.
+
+**Clues in the world (M2-5).** Main and `BotRunner.run_headless` build a `CaseWorld` (region and interiors) and `Story.bind_world` it before `generate`. On generation 2 the version 1 roll still draws on the story stream (so spawns do not move) and its three pickups are thrown away; `Story.evidence` lists every placeable clue `{id, kind, cell, space, source, person, available, collected}`. Clay finds one by pressing Interact in reach (1.6 tiles) while calm (up, no action, not dashing, no aggro enemy); a clue point beats a door on the same press. Everything that changes Story's saved state from the UI goes through `main.story_command(command, arg)`; the bot and replays apply the same commands through `BotRunner.story_command`, recorded in the replay's `story` list (replay version 3). `grant` is the bot's temporary stand-in for doors and conversations (M2-9 deletes it). The examine view is a `CasePanel` (`ui/case_panel.gd`), the one framed panel every story screen uses; `main.story_screen` is non-empty while one is open, and the world, playtime and the city hold still.
 
 ## Shaders (M1-5)
 
@@ -133,7 +139,7 @@ Full reference in `docs/FACADES.md`. A kit building gets a wall look (a tint and
 
 `user://wraith_gate_save.json`, `save_version` 2 (M0-6). Written to a `.tmp` file, then renamed into place. Migrations chain one step at a time in `SaveStore.migrate()`; v1 (the slice) becomes v2 through `_migrate_1_to_2`.
 
-v2 shape: `seed`, `generation_version`, `mode` (`canon` or `new`), `playtime_ticks`, `player` (with `zone` and `level_choices`), `zones.<id>` (`visited`, its own `defeated` ledger, live `enemies` snapshot and `pickups` still on the ground, each `{id, kind, pos}` under its enemy's zone; enemy ids are unique per zone), `story` (`collected`, `beat`, `facts`, `flags`, `board`, `interviews`, `accused`), `quests`, `city` (`turn`, `accum`, `districts`, `characters`). Later items add keys with safe defaults instead of bumping the version. `SaveStore.pack()` and `pack_region()` start from the previously loaded payload, so other zones, quests and keys this build does not know survive a save. Generation 1 (the slice) saves one zone through `pack()` and loads through `combat_view()`. Generation 2 (the region, M1-8) writes every zone through `pack_region()` and loads through `region_zones()` and `BotRunner.apply_checkpoint()` (player through `apply_save`, enemies through `CombatSystem.apply_zones`), the same helper the bot's death retry uses.
+v2 shape: `seed`, `generation_version`, `mode` (`canon` or `new`), `playtime_ticks`, `player` (with `zone` and `level_choices`), `zones.<id>` (`visited`, its own `defeated` ledger, live `enemies` snapshot and `pickups` still on the ground, each `{id, kind, pos}` under its enemy's zone; enemy ids are unique per zone), `story` (`collected`, `beat`, `facts`, `flags`, `board`, `interviews`, `accused`; generation 2 writes `collected` as found clue ids plus `beat`, `facts`, `accused`, `board` since M2-5, and an older region save loads at beat 1), `quests`, `city` (`turn`, `accum`, `districts`, `characters`). Later items add keys with safe defaults instead of bumping the version. `SaveStore.pack()` and `pack_region()` start from the previously loaded payload, so other zones, quests and keys this build does not know survive a save. Generation 1 (the slice) saves one zone through `pack()` and loads through `combat_view()`. Generation 2 (the region, M1-8) writes every zone through `pack_region()` and loads through `region_zones()` and `BotRunner.apply_checkpoint()` (player through `apply_save`, enemies through `CombatSystem.apply_zones`), the same helper the bot's death retry uses.
 
 - Reading an older file copies it once to `wraith_gate_save.v<old>.bak.json`; the migrated data reaches disk with the next normal save.
 - A save from a newer build (`save_version` above this build's, or a generation version it does not know) is refused with a toast and the file is never touched.
@@ -149,7 +155,8 @@ Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact voca
 story/       canon_case.json           the Canon Case, frozen                                  M2-3
              data/cast.json            core and side cast roster                               M0-2
              dialogue/*.json           authored dialogue with variant tags                     M2-2
-ui/          dialogue, board, journal                                                          M2
+ui/          case_panel.gd (CasePanel, the examine view and every later story screen)          M2-5
+             dialogue, board, journal                                                          M2
 ```
 
 ### Rules that hold across all of it

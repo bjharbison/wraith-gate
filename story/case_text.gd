@@ -1,0 +1,168 @@
+class_name CaseText
+extends RefCounted
+## Title and body for a clue (M2-5; spec docs/specs/M2-5.md 3.2). Lookup:
+## the Canon table (M2-3) for the Canon Case, then the variants table (M3-1),
+## then the authored fallback lines below. One of the pure case files: no
+## autoload, no Region, no vectors. The variants table is keyed by a fact the
+## clue reveals or a truth fact (so the text agrees with the case); the text
+## never decides anything. Only {name} and {place} are
+## substituted (bible section 9, rule 1). A fallback line is picked by hash()
+## of the clue id: presentation, never an RNG.
+
+const CANON_PATH := "res://story/text/canon_clues.json"  # {clue id: {title, body}}; M2-3 writes it
+const CLUES_PATH := "res://story/text/clues.json"        # {clue id: {"<fact>": {title, body}, "default": {...}}}; M3-1
+const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
+	"environmental": "Environmental", "dimensional": "Dimensional"}
+
+## Every CaseData.PLACES key as the text calls it (bible section 7). A test
+## keeps the two in step.
+const PLACE_NAMES := {
+	"office_window": "the office window", "clay_desk": "Clay's desk", "varga_desk": "Varga's desk",
+	"greaves_desk": "Greaves's desk", "evidence_room": "the evidence room", "captain_office": "the Captain's office",
+	"precinct": "the precinct", "car_pool": "the car pool", "morgue": "the city morgue",
+	"row_corner": "the Row at Gantry Street",
+	"helix_tower": "Helix Tower", "sealed_lift": "the sealed lift", "plaza_gate": "the plaza gate",
+	"shuttle_dock": "the shuttle dock", "examiners_bay": "the examiner's bay",
+	"paper_lantern": "the Paper Lantern", "seo_cart": "Mama Seo's cart", "shuttle_stop": "the shuttle stop",
+	"feed_booth": "Nine's feed booth", "arcade_court": "Arcade Court",
+	"cutter_shop": "Ruk's cutter shop", "container_yard": "the container yard", "stacks_shelter": "the Stacks shelter",
+	"tower_outflow": "the tower outflow", "mission": "Sister Amparo's mission", "ferry_stage": "Tam's ferry stage",
+	"west_bridge": "the west bridge", "east_bridge": "the east bridge",
+}
+
+## Zones and interiors, for a clue with no landmark (a seeded site, or an
+## interior with no layout yet).
+const ZONE_NAMES := {
+	"precinct_row": "Precinct Row", "helix_plaza": "Helix Plaza", "neon_arcade": "Neon Arcade",
+	"the_stacks": "the Stacks", "canal_edge": "Canal Edge",
+	"clay_office": "the precinct", "paper_lantern": "the Paper Lantern", "sublevel_seven": "Sublevel Seven",
+}
+
+const FALLBACK := {
+	"talk": {
+		"witness": [
+			{"title": "{name}, on the record", "body": "{name} talks. Not much of it is for you, but one part of it you write down."},
+			{"title": "What {name} said", "body": "It takes a while to get there. {name} gets there. You keep the part that has a time in it."},
+		],
+		"digital": [{"title": "From {name}'s screen", "body": "{name} turns the screen so you can read it, then turns it back before you can read the rest."}],
+		"forensic": [{"title": "What {name} handed over", "body": "{name} slides it across without looking at it. People do that with things they have looked at too long."}],
+		"dimensional": [{"title": "What {name} saw", "body": "{name} describes it twice and it is not the same twice. The parts that match go in the notebook."}],
+		"any": [{"title": "A word with {name}", "body": "{name} gives you one thing worth the walk. You take it."}],
+	},
+	"interview": {
+		"any": [
+			{"title": "{name} changes the story", "body": "You put it on the table. {name} looks at it for a long time, and then the story is a different story."},
+			{"title": "{name}, second version", "body": "Nobody enjoys being shown their own lie. {name} takes it better than most, and tells you what it was covering."},
+		],
+	},
+	"site": {
+		"forensic": [{"title": "Bagged and tagged", "body": "Small, wet, and not where it belongs. It goes in a bag with the time and {place} written on it."}],
+		"environmental": [{"title": "A mark that should not be here", "body": "The rain has had a go at it and lost. You photograph it against the notebook for scale."}],
+		"dimensional": [{"title": "Residue", "body": "The air over it is colder than the air beside it, and the reader will not hold a number. You log it anyway."}],
+		"any": [{"title": "Something left behind", "body": "Somebody left in a hurry, or wanted it to look that way. Either one is worth a line."}],
+	},
+	"record": {
+		"digital": [
+			{"title": "On the log", "body": "The log at {place} has a line for it. Logs do not remember faces, only times, and the time is the part you needed."},
+			{"title": "A record at {place}", "body": "Somebody kept a record. Somebody always does. This one says what you hoped nobody had written down."},
+		],
+		"forensic": [{"title": "Held at {place}", "body": "It has been sitting at {place} the whole time, labelled and waiting for someone to ask the right question."}],
+		"environmental": [{"title": "The scene, such as it is", "body": "Helix tidied. They missed this, at {place}, because you have to know what clean is supposed to look like."}],
+		"witness": [{"title": "A statement on file", "body": "Signed, dated, filed at {place}. Whoever gave it is not here to change it."}],
+		"dimensional": [{"title": "A reading at {place}", "body": "The instruments at {place} recorded something they have no column for. Somebody wrote it in the margin."}],
+		"any": [{"title": "On file at {place}", "body": "It was at {place} all along. Most things are somewhere all along."}],
+	},
+	"board": {
+		"any": [{"title": "It does not fit", "body": "Everything on the board agrees with everything else, except one thing. You look at the one thing."}],
+	},
+}
+
+static var _tables := {}  # path -> parsed table
+
+
+## {"title": String, "body": String}. Never empty. canon_path and clues_path
+## are for tests (temporary tables under user://).
+static func clue(case: Dictionary, c: Dictionary, cast: Dictionary = {},
+		canon_path: String = CANON_PATH, clues_path: String = CLUES_PATH) -> Dictionary:
+	var id := String(c.get("id", ""))
+	var entry := {}
+	if String(case.get("mode", "")) == "canon":
+		entry = _entry(load_table(canon_path).get(id, null))
+	if entry.is_empty():
+		var variants = load_table(clues_path).get(id, null)
+		if variants is Dictionary:
+			var keys: Array = c.get("reveals", []).duplicate()
+			keys.append_array(case.get("truth_facts", []))
+			for k in variants.keys():
+				if keys.has(k):
+					entry = _entry(variants[k])
+					if not entry.is_empty():
+						break
+			if entry.is_empty():
+				entry = _entry(variants.get("default", null))
+	if entry.is_empty():
+		entry = fallback(c)
+	return _fill(entry, c, cast)
+
+
+## The authored fallback line for a clue: FALLBACK[source][kind], else
+## FALLBACK[source]["any"], picked by hash() of the id.
+static func fallback(c: Dictionary) -> Dictionary:
+	var source := CaseData.source_kind(String(c.get("source", "")))
+	var group: Dictionary = FALLBACK.get(source, FALLBACK["site"])
+	var lines: Array = group.get(String(c.get("kind", "")), group["any"])
+	return lines[posmod(hash(String(c.get("id", ""))), lines.size())]
+
+
+## "Mama Jun Seo"; the id capitalised if unknown.
+static func person_name(cast: Dictionary, id: String) -> String:
+	for group in ["core", "side"]:
+		for p in cast.get(group, []):
+			if p is Dictionary and String(p.get("id", "")) == id:
+				return String(p.get("name", id.capitalize()))
+	for single in ["player", "victim"]:
+		var p = cast.get(single, null)
+		if p is Dictionary and String(p.get("id", "")) == id:
+			return String(p.get("name", id.capitalize()))
+	return id.capitalize()
+
+
+## CaseData.PLACES key -> "Clay's desk"; for place "" the zone or interior's name.
+static func place_name(place: String, zone: String) -> String:
+	if place != "" and PLACE_NAMES.has(place):
+		return PLACE_NAMES[place]
+	return String(ZONE_NAMES.get(zone, zone.capitalize()))
+
+
+## {} if missing or not a dictionary; cached per path.
+static func load_table(path: String) -> Dictionary:
+	if _tables.has(path):
+		return _tables[path]
+	var out := {}
+	if FileAccess.file_exists(path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary:
+			out = parsed
+	_tables[path] = out
+	return out
+
+
+## Tests write temporary tables; this drops the cache.
+static func clear_cache() -> void:
+	_tables.clear()
+
+
+static func _entry(v) -> Dictionary:
+	if v is Dictionary and String(v.get("title", "")) != "" and String(v.get("body", "")) != "":
+		return {"title": String(v["title"]), "body": String(v["body"])}
+	return {}
+
+
+static func _fill(entry: Dictionary, c: Dictionary, cast: Dictionary) -> Dictionary:
+	var person := CaseData.source_person(String(c.get("source", "")))
+	var who := person_name(cast, person) if person != "" else "Someone"
+	var where := place_name(String(c.get("place", "")), String(c.get("zone", "")))
+	var out := {}
+	for k in ["title", "body"]:
+		out[k] = String(entry[k]).replace("{name}", who).replace("{place}", where)
+	return out

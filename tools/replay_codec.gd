@@ -6,8 +6,12 @@ extends RefCounted
 ## stepped with quantize(input), when recording and when playing back, which
 ## is what makes playback exact.
 
-const REPLAY_VERSION := 2  # 2 (M1-9): bit 8 is interact. Version 1 files load (their bits never set 8).
-const REPLAY_VERSIONS_READ := [1, 2]
+## 2 (M1-9): bit 8 is interact. Version 1 files load (their bits never set 8).
+## 3 (M2-5): a "story" list of [tick, command, arg] rows, the story commands
+## the run applied (find, grant; M2-6 adds link and theory, M2-8 accuse).
+## Replays carry story commands, never UI input. Older files load with [].
+const REPLAY_VERSION := 3
+const REPLAY_VERSIONS_READ := [1, 2, 3]
 const MOVE_STEPS := 127  # move components are stored as ints in [-127, 127]
 
 
@@ -95,7 +99,24 @@ static func load(path: String) -> Dictionary:
 		return {}
 	if not REPLAY_VERSIONS_READ.has(int(parsed.get("replay_version", 0))) or typeof(parsed.get("inputs")) != TYPE_ARRAY:
 		return {}
-	return _ints(parsed)
+	var out: Dictionary = _ints(parsed)
+	out["story"] = story_rows(out.get("story", []))
+	return out
+
+
+## Keeps the rows that are [int, String, String], in tick order.
+static func story_rows(v) -> Array:
+	var out: Array = []
+	if typeof(v) != TYPE_ARRAY:
+		return out
+	for row in v:
+		if typeof(row) != TYPE_ARRAY or row.size() != 3:
+			continue
+		if typeof(row[0]) != TYPE_INT or typeof(row[1]) != TYPE_STRING or typeof(row[2]) != TYPE_STRING:
+			continue
+		out.append([row[0], row[1], row[2]])
+	out.sort_custom(func(a, b): return a[0] < b[0])
+	return out
 
 
 static func _ints(v):

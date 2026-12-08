@@ -39,6 +39,7 @@ REQUIRED = [
     "engine/zones/interior_clay_office.gd",
     "story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
     "story/case_validator.gd", "docs/STORY.md", "story/dialogue.gd", "story/dialogue/varga.json",
+    "story/case_world.gd", "story/case_text.gd", "ui/case_panel.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -51,10 +52,14 @@ for rel in REQUIRED:
 sources = list(ROOT.rglob("*.gd")) + list(ROOT.rglob("*.tscn")) + [ROOT / "project.godot"]
 sources = [p for p in sources if ".godot" not in p.parts]
 
+# Data files a later backlog item writes; code reads them with a fallback until then.
+PENDING_FILES = {"res://story/text/canon_clues.json": "M2-3", "res://story/text/clues.json": "M3-1"}
 class_names = {}
 for p in sources:
     text = p.read_text(encoding="utf-8")
     for ref in re.findall(r'res://[\w/.\-]+', text):
+        if ref in PENDING_FILES:
+            continue
         if not (ROOT / ref[len("res://"):]).exists():
             errors.append(f"{p.relative_to(ROOT)}: unresolved {ref}")
     if p.suffix == ".gd":
@@ -103,7 +108,8 @@ else:
         name = (re.search(r'^name="([^"]*)"', sec, re.M) or [None, "?"])[1]
         inc = re.search(r'^include_filter="([^"]*)"', sec, re.M)
         exc = re.search(r'^exclude_filter="([^"]*)"', sec, re.M)
-        for data in ("story/data/cast.json", "story/canon_case.json", "story/dialogue/varga.json"):
+        for data in ("story/data/cast.json", "story/canon_case.json", "story/dialogue/varga.json",
+                     "story/text/canon_clues.json", "story/text/clues.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -362,7 +368,7 @@ if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
 
 # M2-1: the case code is pure simulation, and every id it rolls from is in the bible first.
 CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
-              "story/case_validator.gd", "story/dialogue.gd"]
+              "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():
@@ -373,6 +379,14 @@ for rel in CASE_FILES:
                         (r"\b(Region|WorldGrid|CombatSystem)\b", "reaches into the world (take data as arguments)")):
         if re.search(banned, code):
             errors.append(f"{rel}: {why}")
+# M2-5: CaseWorld may read Region and layouts, but no autoload and no node.
+case_world = ROOT / "story/case_world.gd"
+if case_world.exists():
+    code = "\n".join(line.split("#")[0] for line in case_world.read_text().splitlines())
+    if re.search(r"\b(Story|City|Narrative|SaveSystem|Settings)\.", code):
+        errors.append("story/case_world.gd: reads an autoload")
+    if re.search(r"\b(Node|Node2D|Node3D|Control|MeshInstance3D|Label|CanvasLayer|get_tree)\b", code):
+        errors.append("story/case_world.gd: names a node class (simulation only)")
 case_data = ROOT / "story/case_data.gd"
 if case_data.exists() and bible_path.exists():
     cd_text = case_data.read_text()

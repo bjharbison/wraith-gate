@@ -38,6 +38,7 @@ var combat: CombatSystem
 var story: StoryDirector
 var source
 var spaces: WorldSpaces = null  # region only (M1-9): doors and interiors
+var world: CaseWorld = null  # region only (M2-5): where the case's clues are
 var clear_all := false
 var max_ticks := MAX_TICKS
 var record := true
@@ -46,6 +47,8 @@ var replay_expect := {}
 var ticks := 0
 var deaths := 0
 var _inputs: Array = []
+var _story: Array = []  # recorded story commands [tick, command, arg] (M2-5)
+var _story_rows: Array = []  # a replay's story commands still to apply
 var _checkpoint := {}
 var _cp_counts := [0, 0, 0]  # collected, defeated, pickups on the ground at the last checkpoint
 var _progress: Array = []
@@ -68,7 +71,15 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	var world := Region.world_for(gen)
 	var district: Dictionary = world["district"]
 	var grid: WorldGrid = world["grid"]
+	var spaces: WorldSpaces = null
+	var case_world: CaseWorld = null
+	if world.get("region") != null:
+		spaces = WorldSpaces.new()
+		spaces.setup(world["region"], DowntownRegion.interiors())
+		case_world = CaseWorld.new()
+		case_world.setup(world["region"], spaces.interiors)
 	var story := StoryDirector.new()
+	story.bind_world(case_world)  # before generate: the case's clues become evidence (M2-5)
 	story.generate(seed, district, gen)
 	var combat := CombatSystem.new()
 	# Tuning is an input: the replay's header, else the options, else normal / 0. Never Settings.
@@ -76,10 +87,6 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	combat.set_tuning(String(tune.get("difficulty", CombatData.DIFFICULTY_DEFAULT)), int(tune.get("health_steps", 0)))
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
 	Region.spawn_world(world, combat, story.rng)
-	var spaces: WorldSpaces = null
-	if world.get("region") != null:
-		spaces = WorldSpaces.new()
-		spaces.setup(world["region"], DowntownRegion.interiors())
 	var src
 	if replay.is_empty():
 		src = BotPlayer.new(combat, grid, story, o)
@@ -108,9 +115,17 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	max_ticks = int(opts.get("max_ticks", MAX_TICKS))
 	record = bool(opts.get("record", true))
 	replay_expect = opts.get("replay", {})
+	world = null
+	if spaces != null:
+		world = story.world
+		if world == null:
+			world = CaseWorld.new()
+			world.setup(spaces.region, spaces.interiors)
 	ticks = 0
 	deaths = 0
 	_inputs = []
+	_story = []
+	_story_rows = ReplayCodec.story_rows(replay_expect.get("story", [])) if source is ReplaySource else []
 	_final = ""
 	_take_checkpoint()
 	_progress = _progress_now()
@@ -143,7 +158,10 @@ func tick() -> String:
 	if spaces != null:
 		spaces.step(combat, input)
 	ticks += 1
-	collect_nearby(combat, story)
+	if story.state == null:
+		collect_nearby(combat, story)  # generation 1: walk over a pickup
+	else:
+		_story_tick()  # generation 2: the case's clues (M2-5)
 
 	if story.collected_count() > _cp_counts[0] or combat.defeated.size() > _cp_counts[1] \
 			or combat.pickups.size() != _cp_counts[2]:
@@ -180,6 +198,54 @@ func tick() -> String:
 	return ""
 
 
+## Generation 2, once per tick after the spaces step. A replay applies its
+## story rows for this tick; the bot, only while Clay is calm, takes every
+## available clue that is off the street, then finds at most one street clue
+## in reach. Both end in story_command, the same door the UI uses.
+func _story_tick() -> void:
+	if world == null:
+		return
+	if source is ReplaySource:
+		while not _story_rows.is_empty() and int(_story_rows[0][0]) <= ticks:
+			var row: Array = _story_rows.pop_front()
+			if int(row[0]) == ticks:
+				story_command(String(row[1]), String(row[2]))
+		return
+	if not CaseWorld.is_calm(combat):
+		return
+	for pt in world.points(story.case, story.state):
+		if pt["space"] != "":
+			# Stand-in for doors and conversations the bot cannot do yet: M2-9
+			# deletes "grant" and the bot walks in and talks.
+			story_command("grant", pt["clue"])
+	var space := spaces.current if spaces != null else ""
+	var near := world.point_in_reach(story.case, story.state, space, combat.player["pos"])
+	if not near.is_empty():
+		story_command("find", near["clue"])
+
+
+## Applies one story command now and records it when it took effect. The UI
+## (through main.story_command) and the bot both end here.
+##   find <clue id>: CaseWorld.try_find, reach and availability checked.
+##   grant <clue id>: bot only, temporary (M2-9 deletes it): find_clue with no reach check.
+func story_command(command: String, arg: String) -> bool:
+	var ok := false
+	match command:
+		"find":
+			if world != null:
+				ok = world.try_find(story, arg, spaces.current if spaces != null else "", combat.player["pos"])
+		"grant":
+			ok = story.find_clue(arg)
+	if ok and record:
+		_story.append([ticks, command, arg])
+	return ok
+
+
+## Clues available and not yet found (generation 2).
+func open_clues() -> int:
+	return story.state.available(story.case).size() if story.state != null else 0
+
+
 func result() -> Dictionary:
 	var h := _hash if _final != "" else state_hash()
 	return {
@@ -196,6 +262,8 @@ func result() -> Dictionary:
 		"state_hash": h,
 		"difficulty": combat.difficulty,
 		"health_steps": combat.health_steps,
+		"beat": story.state.beat if story.state != null else 0,
+		"open_clues": open_clues(),
 		"replay": {
 			"replay_version": ReplayCodec.REPLAY_VERSION,
 			"seed": seed_text,
@@ -207,6 +275,7 @@ func result() -> Dictionary:
 			"difficulty": combat.difficulty,
 			"health_steps": combat.health_steps,
 			"inputs": ReplayCodec.encode(_inputs),
+			"story": _story.duplicate(true),
 		},
 	}
 

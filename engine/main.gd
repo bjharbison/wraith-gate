@@ -21,6 +21,9 @@ extends Node3D
 ##                        | pickups (slice street: Clay hurt beside a small, a large and a far health cell)
 ##                        | in:<interior id>[:<landmark>] (region: Clay inside that interior at its
 ##                        spawn, or at one of its landmarks, M1-9)
+##                        | clue:<clue id> (region, M2-5: the case played forward until that clue
+##                        is available, Clay one tile south of its point, enemies parked)
+##                        | examine:<clue id> (the same, with the examine view open)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --perf=PATH          region (M1-10): freeze the sim, stand Clay at each PerfProbe.SPOTS
@@ -58,6 +61,10 @@ const HIDDEN_FIXTURE_CLAY := Vector2(86.5, 72.5)
 const HIDDEN_FIXTURE_BRUISER := Vector2(80.5, 66.5)
 var hud: Hud
 var pause_menu: PauseMenu
+var case_world: CaseWorld  # region only (M2-5): where the case's clues are; null on the slice
+var case_panel: CasePanel  # every story screen's panel (M2-5)
+var story_screen := ""  # "" or "examine" (later: "dialogue", "interview", "board", "accuse")
+var _swallow_interact := false  # the press that closed a panel does not also reach the world
 var seed_text := DEFAULT_SEED
 var paused := false
 var downed := false
@@ -90,6 +97,7 @@ func _ready() -> void:
 	_setup_pause_menu()
 	Story.evidence_collected.connect(_on_evidence)
 	Story.case_file_complete.connect(_on_case_complete)
+	Story.beat_changed.connect(_on_beat_changed)
 	City.city_event.connect(func(text): hud.toast(text))
 	new_game(seed_text, LaunchArgs.version_for(_args))
 	if _args.has("load"):
@@ -135,9 +143,14 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	zone_id = region.zone_at(district["player_spawn"]) if region != null else ""
 	spaces = null
 	_space_seen = ""
+	case_world = null
+	_close_story_screen()
 	if region != null:
 		spaces = WorldSpaces.new()
 		spaces.setup(region, DowntownRegion.interiors())
+		case_world = CaseWorld.new()
+		case_world.setup(region, spaces.interiors)
+	Story.bind_world(case_world)  # before generate: the case's clues become points (M2-5)
 	Story.generate(seed, district, version)
 	if region != null:
 		var zone_names := {}
@@ -203,6 +216,7 @@ func load_game() -> void:
 		hud.toast("Save is from a newer build.")
 		return
 	# Seeded world first, then the save overlays it (ledger, snapshot, story).
+	_close_story_screen()
 	new_game(String(data.get("seed", DEFAULT_SEED)), gen)
 	if region != null:
 		# Same helper as the bot's death retry, so the two cannot drift.
@@ -240,6 +254,8 @@ func _physics_process(_delta: float) -> void:
 			_bot = null
 			paused = true
 		return
+	if story_screen != "":
+		return  # a story screen holds the world still (M2-5)
 	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	playtime_ticks += 1
 	var input := {
@@ -248,8 +264,18 @@ func _physics_process(_delta: float) -> void:
 		"dash": Input.is_action_just_pressed("dash"),
 		"swap": Input.is_action_just_pressed("swap_weapon"),
 		"sprint": Input.is_action_pressed("sprint"),  # held, not just-pressed (M1-14)
-		"interact": Input.is_action_just_pressed("interact"),  # doors (M1-9)
+		"interact": Input.is_action_just_pressed("interact"),  # doors (M1-9), clues (M2-5)
 	}
+	if _swallow_interact:
+		input["interact"] = false
+		_swallow_interact = false
+	# A clue point beats a door: the press that opens a point cannot also take one.
+	var pt := CaseWorld.interact_point(case_world, Story, combat, spaces.current if spaces != null else "", input)
+	if not pt.is_empty():
+		input["interact"] = false
+		_open_point(pt)
+		if story_screen != "":
+			return
 	combat.step(input)
 	if spaces != null:
 		spaces.step(combat, input)  # the only door logic; the bot runner calls the same
@@ -359,6 +385,8 @@ static func _bot_line(r: Dictionary) -> String:
 		line += " pickups=%d" % int(r["pickups"])
 	if int(r.get("drops", 0)) != 0:
 		line += " drops=%d" % int(r["drops"])
+	if int(r.get("beat", 0)) > 0:
+		line += " beat=%d open=%d" % [int(r["beat"]), int(r.get("open_clues", 0))]
 	return line
 
 
@@ -368,9 +396,9 @@ func _process(delta: float) -> void:
 		return
 	if view:
 		view.sync(delta)
-	# Door prompt (M1-9): a read-only query, set per rendered frame so frozen
-	# screenshot runs show it too.
-	hud.set_prompt(spaces.prompt(combat.player["pos"]) if spaces != null and not downed and _bot == null else "")
+	# Door and clue prompt (M1-9, M2-5): a read-only query, set per rendered
+	# frame so frozen screenshot runs show it too.
+	hud.set_prompt(_prompt())
 	if _perf_path != "":
 		_perf_step()
 		return
@@ -438,6 +466,8 @@ func _capture_step() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if story_screen != "":
+		return  # the panel owns input while a story screen is open (pause refused)
 	if event.is_action_pressed("pause") and not downed:
 		_set_paused(not paused)
 	elif event.is_action_pressed("zoom_in"):
@@ -470,6 +500,10 @@ func _setup_pause_menu() -> void:
 	add_child(layer)
 	pause_menu = PauseMenu.new()
 	layer.add_child(pause_menu)
+	case_panel = CasePanel.new()
+	layer.add_child(case_panel)
+	case_panel.accepted.connect(func(_i: int) -> void: _on_panel_done())
+	case_panel.cancelled.connect(_on_panel_done)
 	pause_menu.resume_requested.connect(func(): _set_paused(false))
 	pause_menu.load_requested.connect(_on_menu_load)
 	pause_menu.quit_requested.connect(func(): get_tree().quit())
@@ -563,10 +597,77 @@ func _on_menu_load() -> void:
 
 
 func _check_evidence() -> void:
-	BotRunner.collect_nearby(combat, Story)
+	if Story.state == null:
+		BotRunner.collect_nearby(combat, Story)  # generation 1: walk over a pickup
+
+
+# --- the case in the world (M2-5) ------------------------------------------------------
+
+## The one door for everything that changes Story's saved state from the UI.
+## M2-5 knows "find" (arg: clue id). With a bot attached the command goes
+## through the runner so it is recorded; human play is not recorded.
+func story_command(command: String, arg: String) -> bool:
+	if _bot != null:
+		return _bot.story_command(command, arg)
+	match command:
+		"find":
+			if case_world == null:
+				return false
+			return case_world.try_find(Story, arg, spaces.current if spaces != null else "", combat.player["pos"])
+	return false
+
+
+## Interact on a clue point. Every source opens the examine view until its own
+## item lands (M2-4 talk, M2-7 interview, M2-6 board replace their arms). The
+## clue is found when the view opens.
+func _open_point(pt: Dictionary) -> void:
+	match String(pt["source"]):
+		_:
+			if not story_command("find", String(pt["clue"])):
+				return
+			var c := CaseState.clue(Story.case, String(pt["clue"]))
+			var text := CaseText.clue(Story.case, c, StoryDirector.load_cast())
+			story_screen = "examine"
+			case_panel.show_panel({"tag": "%s evidence" % CaseText.KIND_LABEL.get(String(c["kind"]), "Case"),
+				"title": text["title"], "body": text["body"], "rows": [], "hints": [["accept", "Close"]]},
+				float(Settings.get_value("text_scale")))
+
+
+func _on_panel_done() -> void:
+	_close_story_screen()
+	_swallow_interact = true
+
+
+func _close_story_screen() -> void:
+	story_screen = ""
+	if case_panel != null:
+		case_panel.hide_panel()
+
+
+## What Interact would do here, for the HUD: a clue point first, then a door.
+func _prompt() -> String:
+	if spaces == null or downed or _bot != null or story_screen != "":
+		return ""
+	if case_world != null and Story.state != null and CaseWorld.is_calm(combat):
+		var pt := case_world.point_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"])
+		if not pt.is_empty():
+			if String(pt["source"]) in ["talk", "interview"]:
+				return "talk to " + CaseText.person_name(StoryDirector.load_cast(), String(pt["person"]))
+			return "examine"
+	return spaces.prompt(combat.player["pos"])
+
+
+func _on_beat_changed(beat: int) -> void:
+	# M2-8 replaces this with the beat card.
+	hud.toast(String(BeatSheet.beat(beat).get("name", "")))
 
 
 func _on_evidence(evidence_id: String) -> void:
+	if Story.state != null:
+		var c := CaseState.clue(Story.case, evidence_id)
+		if not c.is_empty():
+			hud.toast("Logged: %s" % CaseText.clue(Story.case, c, StoryDirector.load_cast())["title"])
+		return
 	for e in Story.evidence:
 		if e["id"] == evidence_id:
 			var text := Narrative.describe_evidence(e["kind"], Story.suspect_name(e["points_to"]), e["id"])
@@ -609,6 +710,9 @@ func _apply_fixture(name: String) -> void:
 		rig.target = cast
 		view.sync(0.0)
 		rig.snap_to_target()
+		return
+	if name.begins_with("clue:") or name.begins_with("examine:"):
+		_apply_clue_fixture(name.get_slice(":", 1), name.begins_with("examine:"))
 		return
 	if name.begins_with("in:"):
 		# Region fixture (M1-9): Clay inside an interior, at its spawn.
@@ -720,6 +824,57 @@ func _apply_fixture(name: String) -> void:
 	if name != "":
 		view.sync(0.0)
 		rig.snap_to_target()
+
+
+## M2-5: --fixture=clue:<id> / examine:<id>. Plays the case forward with
+## find_clue on every available clue until <id> is available (or beat 14),
+## parks every enemy, and stands Clay one walkable tile from its point
+## (south first), entering its interior if it has one.
+func _apply_clue_fixture(clue_id: String, examine: bool) -> void:
+	if region == null or Story.state == null or case_world == null:
+		push_warning("Wraith Gate: --fixture=clue: needs --gen=2.")
+		return
+	var target := CaseState.clue(Story.case, clue_id)
+	if target.is_empty():
+		push_warning("Wraith Gate: no clue '%s' in this case." % clue_id)
+		return
+	var moved := true
+	while moved and not Story.state.is_available(Story.case, target) and not Story.state.found.has(clue_id):
+		moved = false
+		for c in Story.state.available(Story.case):
+			if c["id"] == clue_id:
+				continue
+			if Story.find_clue(c["id"]):
+				moved = true
+				if Story.state.is_available(Story.case, target):
+					break
+	for e in combat.enemies:
+		e["alive"] = false
+		e["aggro"] = false
+		e["pos"] = e["home"]
+	var pt := case_world.point(target)
+	if pt.is_empty():
+		push_warning("Wraith Gate: clue '%s' has no point." % clue_id)
+		return
+	if String(pt["space"]) != "":
+		spaces.enter(combat, String(pt["space"]))
+	var g := spaces.grid()
+	var cell: Vector2i = pt["cell"]
+	var stand := Iso.cell_center(cell)
+	for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1)]:
+		if g.is_walkable(cell + d):
+			stand = Iso.cell_center(cell + d)
+			break
+	combat.player["pos"] = stand
+	combat.player["facing"] = (Iso.cell_center(cell) - stand).normalized() if stand != Iso.cell_center(cell) else Vector2(0, 1)
+	_space_changed(false)
+	_enter_zone(false)
+	if spaces.current == "":
+		view.snap_streaming()
+	view.sync(0.0)
+	rig.snap_to_target()
+	if examine and Story.state.is_available(Story.case, target):
+		_open_point(pt)
 
 
 ## M1-7: Clay with the katana on the open south street (14.5, 22.5; nothing

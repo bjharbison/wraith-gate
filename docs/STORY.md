@@ -154,7 +154,7 @@ to_save() -> {beat, facts, found, accused}      apply_save(case, data)
 | M2-8 accusation and gating | `beat_changed`, `BeatSheet` (`opens`, `closes`, `loses`, `city`), `can_accuse`, `accuse` | `Region.apply_beat` on every beat, beat card, city effect, the accusation screen and both outcomes |
 | M2-9 bot v2 | `available`, `find_clue`, `can_accuse` | a planner that plays the whole case; the Canon Case end-to-end test |
 
-Until M2-5 lands, generation 2 still plays the three old street pickups: `StoryDirector.generate` keeps the version 1 roll on the story stream (so enemy placement per seed is what CP1 shipped) and builds the case beside it.
+**M2-5 is done (2026-12-08).** The three old street pickups are gone on generation 2: `StoryDirector.generate` still draws the version 1 roll on the story stream (so enemy placement per seed is what CP1 shipped) and throws its entries away. The shared pieces the rest of M2 builds on: `CaseWorld` (`story/case_world.gd`: `point`, `place_cell`, `points`, `try_find`, `is_calm`, `interact_point`), `CaseText` (`story/case_text.gd`), `CasePanel` (`ui/case_panel.gd`), `main.story_screen`, `main.story_command`, `BotRunner.story_command` and the replay's `story` list (version 3), and `Story.to_save` / `apply_save` carrying `CaseState` and `Story.board`. Every source is an examine point until its own item replaces its arm of `main._open_point`; the bot grants clues that are off the street until M2-9.
 
 ## 8. Rules for anyone changing the case
 

@@ -29,13 +29,25 @@ var generation_version := GENERATION_VERSION_STABLE
 var rng := RandomNumberGenerator.new()
 var murderer := ""
 var motive := ""
-var evidence: Array = []  # [{id, kind, cell:[x,y], points_to, collected}]
+## Generation 1: the three street pickups [{id, kind, cell:[x,y], points_to, collected}].
+## Generation 2 with a case (M2-5): one entry per clue the bound CaseWorld can
+## place, in case order: {id (the clue id), kind, cell, space, source, person,
+## points_to "", available, collected}. The view and the bot filter it.
+var evidence: Array = []
 ## Generation 2 on the region (M2-1): the validated case and the player's
-## progress through it. {} and null on the slice. Not saved yet and nothing
-## advances it yet: M2-5 turns its clues into the evidence above and M2-8
-## drives the beats (docs/STORY.md).
+## progress through it. {} and null on the slice. M2-8 drives the beats'
+## gates (docs/STORY.md).
 var case := {}
 var state: CaseState = null
+## Set by bind_world (M2-5); null on the slice and in pure tests.
+var world: CaseWorld = null
+## The Investigation Board (M2-6 fills it; M2-5 only carries it in the save).
+var board := {"links": [], "theory": {}}
+
+
+## Call before generate(). null unbinds.
+func bind_world(p_world: CaseWorld) -> void:
+	world = p_world
 
 
 static func is_known_version(version: int) -> bool:
@@ -54,9 +66,10 @@ func generate(seed: String, district: Dictionary, version: int = GENERATION_VERS
 	rng.seed = hash("%s::story::v%d" % [seed, version])
 	case = {}
 	state = null
-	# The three street pickups still come from the version 1 roll on this
-	# stream until M2-5 replaces them with the case's clues; spawn_roster and
-	# spawn_region read the same stream after it, so the draw order must not move.
+	board = {"links": [], "theory": {}}
+	# The version 1 roll always draws on this stream: spawn_roster and
+	# spawn_region read the same stream after it, so the draw order must not
+	# move. On generation 2 with a case its three pickups are thrown away (M2-5).
 	_roll_v1(district)
 	if version == GENERATION_VERSION_NEXT and district.has("site_counts"):
 		# The case rolls on its own streams (seed::case::v2::attempt), so it
@@ -67,6 +80,33 @@ func generate(seed: String, district: Dictionary, version: int = GENERATION_VERS
 		state.beat_changed.connect(func(b: int) -> void: beat_changed.emit(b))
 		if not bool(case.get("ok", false)):
 			push_error("StoryDirector: no valid case for seed '%s': %s" % [seed, case.get("errors", [])])
+		_build_evidence()
+		_refresh_evidence()
+
+
+## Generation 2: one evidence entry per placeable clue, in case order.
+func _build_evidence() -> void:
+	evidence = []
+	if world == null:
+		return
+	for c in case.get("clues", []):
+		var pt := world.point(c)
+		if pt.is_empty():
+			continue
+		var cell: Vector2i = pt["cell"]
+		evidence.append({"id": String(c["id"]), "kind": String(c["kind"]), "cell": [cell.x, cell.y],
+			"space": String(pt["space"]), "source": String(pt["source"]), "person": String(pt["person"]),
+			"points_to": "", "available": false, "collected": false})
+
+
+## Generation 2: available and collected follow the case state.
+func _refresh_evidence() -> void:
+	if state == null:
+		return
+	for e in evidence:
+		var c := CaseState.clue(case, e["id"])
+		e["available"] = not c.is_empty() and state.is_available(case, c)
+		e["collected"] = state.found.has(e["id"])
 
 
 ## The cast roster (story/data/cast.json) parsed; {} if the file is missing or broken.
@@ -106,10 +146,16 @@ func find_clue(clue_id: String) -> bool:
 	clue_found.emit(clue_id)
 	while state.advance(case):
 		pass
+	_refresh_evidence()
+	evidence_collected.emit(clue_id)  # existing listeners (main's toast) keep working
 	return true
 
 
+## Generation 1 only: the walk-over pickup. On generation 2 a clue is found
+## through find_clue (CaseWorld.try_find) and this returns false.
 func collect(evidence_id: String) -> bool:
+	if state != null:
+		return false
 	for e in evidence:
 		if e["id"] == evidence_id and not e["collected"]:
 			e["collected"] = true
@@ -142,7 +188,14 @@ func suspect_name(id: String) -> String:
 	return "Unknown"
 
 
+## Generation 1 (or no case): {"collected": ids}, unchanged, so slice hashes
+## do not move. Generation 2 with a case (M2-5): found clue ids as collected,
+## plus beat, facts, accused and board.
 func to_save() -> Dictionary:
+	if state != null:
+		var s := state.to_save()
+		return {"collected": s["found"], "beat": s["beat"], "facts": s["facts"],
+			"accused": s["accused"], "board": board.duplicate(true)}
 	var ids: Array = []
 	for e in evidence:
 		if e["collected"]:
@@ -150,7 +203,24 @@ func to_save() -> Dictionary:
 	return {"collected": ids}
 
 
+## Generation 2: a save written before M2-5 has beat 0 and ev_ ids; it loads at
+## beat 1 with nothing found (CaseState.apply_save drops unknown ids).
 func apply_save(data: Dictionary) -> void:
+	if state != null:
+		state.apply_save(case, {"beat": maxi(1, int(data.get("beat", 1))), "facts": data.get("facts", []),
+			"found": data.get("collected", []), "accused": data.get("accused", "")})
+		var b = data.get("board", {})
+		board = {"links": [], "theory": {}}
+		if b is Dictionary:
+			if b.get("links") is Array:
+				board["links"] = b["links"].duplicate(true)
+			if b.get("theory") is Dictionary:
+				board["theory"] = b["theory"].duplicate(true)
+			for k in b.keys():
+				if not board.has(k):
+					board[k] = b[k] if typeof(b[k]) not in [TYPE_ARRAY, TYPE_DICTIONARY] else b[k].duplicate(true)
+		_refresh_evidence()
+		return
 	var ids: Array = data.get("collected", [])
 	for e in evidence:
 		e["collected"] = ids.has(e["id"])

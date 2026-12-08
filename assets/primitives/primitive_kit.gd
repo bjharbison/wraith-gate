@@ -13,7 +13,7 @@ extends RefCounted
 ## Props return a root Node3D placed at the origin; the caller sets position.
 
 const ROLES := ["char.clay", "char.bruiser", "char.sniper", "char.swarm", "char.drifter",
-	"prop.street_light", "prop.evidence_marker", "prop.pickup_health_small", "prop.pickup_health_large"]
+	"prop.street_light", "prop.evidence_marker", "prop.contact_marker", "prop.pickup_health_small", "prop.pickup_health_large"]
 
 const ROLE_COLORS := {
 	"bruiser": Palette.RED, "sniper": Palette.YELLOW,
@@ -32,6 +32,8 @@ static func build(role: String) -> Node3D:
 			return _street_light()
 		"prop.evidence_marker":
 			return _evidence_marker()
+		"prop.contact_marker":
+			return _contact_marker()
 		"prop.pickup_health_small":
 			return _pickup_health(false)
 		"prop.pickup_health_large":
@@ -190,6 +192,27 @@ static func _evidence_marker() -> Node3D:
 	light.omni_range = 2.5
 	light.position.y = 0.8
 	root.add_child(light)
+	return root
+
+
+## Where Clay talks to someone (M2-5): a cyan ground ring and a faint
+## standing capsule, the size of a person, at 35% alpha. No light, no
+## collider, no "Gem". Meta "contact" marks it for the view. M2-4 replaces it
+## with the person.
+static func _contact_marker() -> Node3D:
+	var root := Node3D.new()
+	root.set_meta("contact", true)
+	ring(root, Palette.CYAN, 0.55)
+	var body := MeshInstance3D.new()
+	body.name = "Outline"
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.28
+	cap.height = 1.9
+	body.mesh = cap
+	body.material_override = MaterialLibrary.alpha(Palette.CYAN, 0.35)
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.position.y = 0.95
+	root.add_child(body)
 	return root
 
 

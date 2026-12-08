@@ -240,6 +240,12 @@ static func _pack_common(seed: String, generation_version: int, mode: String, pl
 			player[k] = prev_player[k]
 	out["player"] = player
 	out["story"]["collected"] = story_save.get("collected", []).duplicate()
+	# Generation 2 (M2-5): the case's progress. interviews, flags and anything
+	# else already in the story section survive untouched.
+	for k in ["beat", "facts", "accused", "board"]:
+		if story_save.has(k):
+			var v = story_save[k]
+			out["story"][k] = v.duplicate(true) if typeof(v) in [TYPE_ARRAY, TYPE_DICTIONARY] else v
 	for k in ["turn", "accum", "districts"]:
 		if city_save.has(k):
 			out["city"][k] = city_save[k] if typeof(city_save[k]) != TYPE_DICTIONARY else city_save[k].duplicate(true)

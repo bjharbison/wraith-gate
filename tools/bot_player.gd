@@ -65,7 +65,7 @@ func is_done() -> bool:
 	return goal()["kind"] == "done"
 
 
-## {"kind": "survive|fight|heal|collect|clear|done|blocked", "target": Vector2, "id": String}
+## {"kind": "survive|fight|heal|collect|wait|clear|done|blocked", "target": Vector2, "id": String}
 ## Evaluated once per simulation frame; later calls in the same frame reuse it.
 func goal() -> Dictionary:
 	if _goal_frame == combat.frame and not _goal.is_empty():
@@ -106,6 +106,10 @@ func _choose() -> Dictionary:
 		if not ev.is_empty():
 			var c := Vector2i(int(ev["cell"][0]), int(ev["cell"][1]))
 			return {"kind": "collect", "target": Iso.cell_center(c), "id": ev["id"]}
+		if story.state != null:
+			# Generation 2: only off-street clues are open; the runner takes
+			# them on its next calm tick (M2-5's grant). Stand still meanwhile.
+			return {"kind": "wait", "target": p["pos"], "id": ""}
 
 	if clear_all:
 		var h = _nearest_hostile(INF)
@@ -249,14 +253,14 @@ func _fight_target():
 func _collect_target() -> Dictionary:
 	var current := _evidence(_collect_id)
 	_collect_refresh -= 1
-	if not current.is_empty() and not current["collected"] and _collect_refresh > 0:
+	if not current.is_empty() and _wanted(current) and _collect_refresh > 0:
 		return current
 	_collect_refresh = TARGET_REFRESH
 	var p: Dictionary = combat.player
 	var best := {}
 	var best_len := INF
 	for ev in story.evidence:
-		if ev["collected"]:
+		if not _wanted(ev):
 			continue
 		var c := Vector2i(int(ev["cell"][0]), int(ev["cell"][1]))
 		var n := 0.0
@@ -310,8 +314,26 @@ func _heal_target() -> Dictionary:
 	return {}
 
 
+## Generation 1: every pickup collected. Generation 2 (M2-5): no available
+## street clue is left to walk to and no off-street clue is available (the
+## runner grants those); at beat 14 that is the case open for the accusation.
 func _all_collected() -> bool:
-	return story.collected_count() >= story.evidence.size()
+	if story.state == null:
+		return story.collected_count() >= story.evidence.size()
+	for ev in story.evidence:
+		if ev["available"] and not ev["collected"]:
+			return false
+	return true
+
+
+## An evidence entry worth walking to: generation 1 any uncollected pickup;
+## generation 2 an available, unfound clue on the street.
+func _wanted(ev: Dictionary) -> bool:
+	if ev["collected"]:
+		return false
+	if story.state == null:
+		return true
+	return bool(ev.get("available", false)) and String(ev.get("space", "")) == ""
 
 
 func _nearest_aggro(radius: float):

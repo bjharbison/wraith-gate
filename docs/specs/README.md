@@ -61,6 +61,7 @@ M2-5 evidence v2 ──┬─> M2-4 dialogue ──> M2-7 interviews ──┐
                    └─> M2-8 accusation and beat gating ────┴──> M2-9 bot v2 (needs all of them)
 ```
 
+- **M2-5 is on main (2026-12-08, Build A).** What it actually built, where it differs from its spec, is in the "As built" section at the end of `docs/specs/M2-5.md`.
 - **M2-5 builds what the others share**: `story/case_world.gd` (where a clue is and whether Clay can reach it), `story/case_text.gd` (a title and body for any clue, authored fallbacks), `ui/case_panel.gd` (the one framed panel), `main.story_screen`, `main.story_command(command, arg)` and the replay's `story` list (replay version 3). After M2-5 alone the Canon Case can be walked to the open accusation with placeholder text: every clue is an examine point until the item that owns its source lands.
 - **Story commands** are the only thing a replay or the bot knows about story screens: `find` (M2-5), `trust` and `quest` (M2-4), `present` (M2-7), `link` and `theory` (M2-6), `accuse` (M2-8). `grant` is M2-5's bot-only stand-in and M2-9 deletes it.
 - **Save keys** under `story`: `beat`, `facts`, `collected`, `accused` (M2-5), `interviews` and `flags.quests_started` (M2-4, M2-7), `board` = `{links, theory, failed}` (M2-6; M2-11 adds the resets of `failed`), the rest of `flags` (M2-8).
