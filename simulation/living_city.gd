@@ -5,6 +5,7 @@ extends Node
 ## Autoload name: City.
 
 const TURN_SECONDS := 30.0
+const PANIC_FLOOR_MAX := 60.0  # M2-8
 const RATES := {"stability": -1.5, "threat": 1.2, "panic": 0.8, "hope": -0.4}
 
 signal city_event(text: String)
@@ -12,6 +13,7 @@ signal city_event(text: String)
 var rng := RandomNumberGenerator.new()
 var turn := 0
 var districts := {}
+var panic_floor := 0.0  # M2-8: a wrong accusation raises it for good; saved
 var names := {}  # record id -> the name a toast uses (the region's zone names, M1-18)
 var _accum := 0.0
 
@@ -26,6 +28,7 @@ func setup(seed: String, zone_ids: Array = ["downtown"], p_names: Dictionary = {
 	rng.seed = hash("%s::city" % seed)
 	turn = 0
 	_accum = 0.0
+	panic_floor = 0.0
 	districts = {}
 	for id in zone_ids:
 		districts[String(id)] = {"stability": 80.0, "threat": 20.0, "panic": 25.0, "hope": 60.0, "failed": false}
@@ -53,7 +56,7 @@ func _turn() -> void:
 		if d["failed"]:
 			continue
 		for k in RATES.keys():
-			d[k] = clampf(float(d[k]) + RATES[k], 0.0, 100.0)
+			d[k] = clampf(float(d[k]) + RATES[k], panic_floor if k == "panic" else 0.0, 100.0)
 		var rank := 0
 		if d["stability"] <= 0.0:
 			d["failed"] = true
@@ -81,13 +84,36 @@ func on_enemy_cleared(district_id: String) -> void:
 		d["hope"] = clampf(float(d["hope"]) + 1.0, 0.0, 100.0)
 
 
+## A beat's "city" dictionary (M2-8): adds effect.stability (default 0) to the
+## records listed in effect.zones, or to all records when there is no list.
+## Unknown zone ids are skipped. Clamped to [0, 100]. No toast.
+func apply_beat_effect(effect: Dictionary) -> void:
+	var delta := float(effect.get("stability", 0.0))
+	if delta == 0.0:
+		return
+	var ids: Array = effect["zones"] if effect.get("zones") is Array else districts.keys()
+	for id in ids:
+		if districts.has(String(id)):
+			var d: Dictionary = districts[String(id)]
+			d["stability"] = clampf(float(d["stability"]) + delta, 0.0, 100.0)
+
+
+## Raises the floor (clamped to [0, PANIC_FLOOR_MAX]) and lifts every record's panic to it.
+func raise_panic_floor(step: float) -> void:
+	panic_floor = clampf(panic_floor + step, 0.0, PANIC_FLOOR_MAX)
+	for id in districts:
+		var d: Dictionary = districts[id]
+		d["panic"] = clampf(maxf(float(d["panic"]), panic_floor), 0.0, 100.0)
+
+
 func to_save() -> Dictionary:
-	return {"turn": turn, "accum": _accum, "districts": districts.duplicate(true)}
+	return {"turn": turn, "accum": _accum, "districts": districts.duplicate(true), "panic_floor": panic_floor}
 
 
 func apply_save(data: Dictionary) -> void:
 	turn = int(data.get("turn", 0))
 	_accum = float(data.get("accum", 0.0))
+	panic_floor = clampf(float(data.get("panic_floor", 0.0)), 0.0, PANIC_FLOOR_MAX)
 	var saved: Dictionary = data.get("districts", {})
 	for id in saved.keys():
 		districts[id] = saved[id]

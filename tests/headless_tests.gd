@@ -122,12 +122,19 @@ func _init() -> void:
 		"test_board_save_roundtrip", "test_does_not_fit_needs_the_desk", "test_replay_carries_board_commands",
 		"test_board_screen_flow", "test_board_opens_only_when_calm", "test_board_action_registered",
 		"test_pause_menu_board_row",
+		"test_case_flow_offerable", "test_case_flow_link_holds", "test_case_flow_outcomes",
+		"test_pack_accusation_roundtrip", "test_director_accuse", "test_director_flags_save",
+		"test_city_beat_effect", "test_city_panic_floor", "test_beat_gate_region_beat",
+		"test_beat_gate_follows_the_case", "test_beat_gate_eject", "test_pending_beats_run_once",
+		"test_old_save_stays_ungated", "test_gating_keeps_rosters", "test_accuse_command_replays",
+		"test_accusation_screen_flow", "test_launch_args_story_gated", "test_named_answer_plays",
+		"test_hud_objective_follows_the_beat", "test_beat_card",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
-	# loop while writing an item. tools/run_tests.sh never sets it.
+	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
 	var only := OS.get_environment("WG_TEST_FILTER")
 	for t in tests:
-		if only != "" and not String(t).contains(only):
+		if only != "" and not Array(only.split("|")).any(func(o: String) -> bool: return String(t).contains(o)):
 			continue
 		_current = t
 		call(t)
@@ -8688,3 +8695,555 @@ func test_pause_menu_board_row() -> void:
 	m.handle_action("accept")
 	check(got.is_empty(), "with no case the row does nothing (%s)" % [got])
 	m.free()
+
+
+# --- M2-8: accusation flow, beat gating -----------------------------------------
+
+## The director at the Finale with every clue up to beat 14 found (so the
+## accusation is open).
+func _story_at_finale(story: StoryDirector) -> void:
+	var moved := true
+	while moved:
+		moved = false
+		for c in story.state.available(story.case):
+			if int(c["beat"]) <= CaseData.BEAT_FINALE and story.find_clue(c["id"]):
+				moved = true
+				break
+
+
+func test_case_flow_offerable() -> void:
+	var case := _case()
+	var state := _case_played_to(case, 14)
+	check(state.beat == 14, "the Canon Case at beat 14 (%d)" % state.beat)
+	var motive := CaseFlow.offerable(case, state, "motive")
+	for id in ["c_courier_case", "c_motive_first", "c_motive_second"]:
+		check(motive.has(id), "motive offers %s (%s)" % [id, motive])
+	var opp := CaseFlow.offerable(case, state, "opportunity")
+	var about := {}
+	for id in opp:
+		for f in _case_clue(case, id)["reveals"]:
+			if String(f).begins_with("alibi_true:"):
+				about[String(f).split(":")[1]] = true
+	check(about.has("okafor") and about.has("kade") and about.has("lin"), "opportunity offers clues about Okafor, Kade and Lin (%s)" % [about.keys()])
+	var means := CaseFlow.offerable(case, state, "means")
+	check(means.has("c_access") and means.has("c_access_second"), "means offers both access records (%s)" % [means])
+	for pillar in CaseFlow.PILLARS:
+		for id in CaseFlow.offerable(case, state, pillar):
+			check(state.found.has(id), "%s offers only found clues (%s)" % [pillar, id])
+	var early := _case_played_to(case, 4)
+	check(CaseFlow.offerable(case, early, "motive").is_empty(), "nothing to offer for motive at beat 4")
+	check(CaseFlow.offerable(case, state, "nonsense").is_empty(), "an unknown pillar offers nothing")
+
+
+func test_case_flow_link_holds() -> void:
+	var case := _case()
+	var state := _case_played_to(case, 14)
+	check(CaseFlow.link_holds(case, state, "lin", "means", "c_access"), "c_access holds for means against Lin")
+	check(not CaseFlow.link_holds(case, state, "kade", "means", "c_access"), "c_access does not hold against Kade")
+	check(CaseFlow.link_holds(case, state, "lin", "opportunity", "c_opportunity"), "c_opportunity holds for Lin")
+	check(state.knows("clears:kade") and not CaseFlow.link_holds(case, state, "kade", "opportunity", "c_herring_second"),
+		"Kade's record does not hold once he is cleared")
+	check(CaseFlow.link_holds(case, state, "lin", "motive", "c_courier_case"), "the courier case holds for Lin's motive")
+	check(not CaseFlow.link_holds(case, state, "lin", "motive", "c_motive_first"), "Okafor's ledger is not Lin's motive")
+	check(not CaseFlow.link_holds(case, state, "lin", "means", "c_courier_case"), "a clue of the wrong kind never holds")
+	check(not CaseFlow.link_holds(case, state, "lin", "means", ""), "an empty link never holds")
+	var mid := _case_played_to(case, 10)
+	check(not mid.knows("tod_true"), "beat 10: the true time is not known")
+	var offered := CaseFlow.offerable(case, mid, "opportunity")
+	check(not offered.is_empty(), "beat 10 offers opportunity clues (%s)" % [offered])
+	for id in offered:
+		for s in CaseData.SUSPECTS:
+			check(not CaseFlow.link_holds(case, mid, s, "opportunity", id), "before tod_true no opportunity link holds (%s, %s)" % [s, id])
+	var unfound := CaseState.new()
+	check(not CaseFlow.link_holds(case, unfound, "lin", "means", "c_access"), "an unfound clue never holds")
+
+
+func test_case_flow_outcomes() -> void:
+	var case := _case()
+	var state := _case_played_to(case, 14)
+	var best := CaseFlow.best_links(case, state, "lin")
+	check(best["means"] != "" and best["opportunity"] != "" and best["motive"] != "", "best_links finds all three for Lin (%s)" % [best])
+	check(CaseFlow.outcome(case, state, "lin", best) == "proven", "Lin with best_links is proven")
+	var thin: Dictionary = best.duplicate()
+	thin["motive"] = ""
+	check(CaseFlow.outcome(case, state, "lin", thin) == "unproven", "Lin with an empty motive is unproven")
+	check(CaseFlow.outcome(case, state, "kade", CaseFlow.best_links(case, state, "kade")) == "wrong", "Kade with anything is wrong")
+	check(CaseFlow.outcome(case, state, "kade", best) == "wrong", "Kade with Lin's links is wrong")
+	var proven := 0
+	for i in 30:
+		var c := _case("WG-ACCUSE-%d" % i)
+		if not bool(c["ok"]):
+			continue
+		var st := _case_played_to(c, 14)
+		var v := st.viable(c)
+		if v.is_empty():
+			check(false, "seed %d: someone is viable at the Finale" % i)
+			continue
+		if CaseFlow.outcome(c, st, String(v[0]), CaseFlow.best_links(c, st, String(v[0]))) == "proven":
+			proven += 1
+		else:
+			check(false, "seed %d: best_links(viable()[0]) is proven" % i)
+	check(proven == 30, "30 seeds: the supported name with best_links is proven (%d)" % proven)
+
+
+func test_pack_accusation_roundtrip() -> void:
+	var links := {"means": "c_access", "opportunity": "c_opportunity", "motive": "c_courier_case"}
+	var arg := CaseFlow.pack_accusation("lin", links)
+	check(arg == "lin|c_access|c_opportunity|c_courier_case", "packed (%s)" % arg)
+	var back := CaseFlow.unpack_accusation(arg)
+	check(back["suspect"] == "lin" and back["links"] == links, "unpacked (%s)" % [back])
+	var empty := CaseFlow.unpack_accusation(CaseFlow.pack_accusation("kade", {}))
+	check(empty["suspect"] == "kade" and empty["links"] == {"means": "", "opportunity": "", "motive": ""}, "empty links survive (%s)" % [empty])
+	var part := CaseFlow.unpack_accusation(CaseFlow.pack_accusation("rhee", {"opportunity": "c_x"}))
+	check(part["links"]["means"] == "" and part["links"]["opportunity"] == "c_x" and part["links"]["motive"] == "", "a gap keeps its place (%s)" % [part])
+	check(CaseFlow.unpack_accusation("")["suspect"] == "", "an empty arg names nobody")
+
+
+func test_director_accuse() -> void:
+	var story := _bound_story()
+	_story_played_to(story, 10)
+	check(story.accuse("kade", {}).is_empty() and story.flags.is_empty(), "refused before the Finale")
+	check(not story.is_gone("varga"), "Varga is still here at beat 10")
+	_story_at_finale(story)
+	check(story.state.beat == 14 and story.state.can_accuse(story.case), "the accusation is open at beat 14")
+	check(story.is_gone("varga"), "Varga is gone from beat 11")
+	check(not story.is_case_closed(), "not closed before the accusation")
+	var got: Array = []
+	story.accusation_made.connect(func(r: Dictionary) -> void: got.append(r))
+	check(story.accuse("nobody", {}).is_empty(), "an unknown name is refused")
+	var r := story.accuse("kade", {"means": "c_access_second", "motive": "c_not_a_clue"})
+	check(r["suspect"] == "kade" and r["outcome"] == "wrong" and not bool(r["correct"]), "accusing Kade is wrong (%s)" % [r])
+	check(r["links"] == {"means": "c_access_second", "opportunity": "", "motive": ""}, "a link that is not offerable is dropped (%s)" % [r["links"]])
+	check(story.flags.get("accusation", {}) == r, "the result is in flags")
+	check(story.state.beat == 15 and story.state.accused == "kade", "beat 15, Kade named")
+	check(got.size() == 1, "accusation_made once (%d)" % got.size())
+	check(story.accuse("lin", {}).is_empty() and got.size() == 1 and story.state.accused == "kade", "cannot be repeated")
+	check(story.is_gone("kade") and story.is_gone("lin"), "the wrong name and the culprit are both gone")
+	check(not story.is_gone("okafor") and not story.is_gone("rhee"), "the others are not")
+	check(story.is_case_closed(), "the case is closed")
+	story.free()
+	var right := _bound_story()
+	_story_at_finale(right)
+	var ok := right.accuse("lin", CaseFlow.best_links(right.case, right.state, "lin"))
+	check(ok["outcome"] == "proven" and bool(ok["correct"]) and bool(ok["supported"]), "Lin with her links is proven (%s)" % [ok])
+	check(not right.is_gone("lin") and not right.is_gone("kade"), "a right name takes nobody away")
+	right.free()
+
+
+func test_director_flags_save() -> void:
+	var story := _bound_story()
+	_story_played_to(story, 3)
+	story.flags = {"beats_applied": 3, "gates": ["gate:x:open"], "varga_out": false}
+	story.apply_command("quest", "q_one")
+	var saved := story.to_save()
+	check(saved["flags"]["beats_applied"] == 3 and saved["flags"]["quests_started"] == ["q_one"], "flags and quests share the key (%s)" % [saved["flags"]])
+	var back := _bound_story()
+	back.apply_save(JSON.parse_string(JSON.stringify(saved)))
+	check(int(back.flags["beats_applied"]) == 3 and back.flags["gates"] == ["gate:x:open"] and not back.flags.has("quests_started"),
+		"flags come back (%s)" % [back.flags])
+	check(back.quests_started == ["q_one"], "quests come back")
+	var old := _bound_story()
+	old.apply_save({"beat": 2, "collected": [], "facts": []})
+	check(old.flags.is_empty(), "an old save without flags gives {}")
+	var fresh := _bound_story()
+	check(not fresh.to_save().has("flags"), "a fresh director writes no flags (hashes unchanged)")
+	story.free()
+	back.free()
+	old.free()
+	fresh.free()
+
+
+func _city() -> LivingCity:
+	var city := LivingCity.new()
+	city.setup(SEED, Region.downtown().zone_ids())
+	return city
+
+
+func test_city_beat_effect() -> void:
+	var city := _city()
+	var events: Array = []
+	city.city_event.connect(func(t: String) -> void: events.append(t))
+	var def := BeatSheet.beat(9)
+	city.apply_beat_effect(def["city"])
+	check(is_equal_approx(float(city.districts["the_stacks"]["stability"]), 80.0 + float(def["city"]["stability"])), "the Stacks drop by the sheet's number")
+	check(is_equal_approx(float(city.districts["precinct_row"]["stability"]), 80.0), "other zones keep theirs")
+	city.apply_beat_effect({"stability": -500.0, "zones": ["the_stacks"]})
+	check(float(city.districts["the_stacks"]["stability"]) == 0.0, "clamped at 0")
+	city.apply_beat_effect({"stability": -5.0, "zones": ["nowhere"]})
+	check(city.districts.size() == 5 and not city.districts.has("nowhere"), "an unknown zone is skipped")
+	city.apply_beat_effect(BeatSheet.beat(3)["city"])
+	check(is_equal_approx(float(city.districts["precinct_row"]["stability"]), 78.0), "no zone list: every record")
+	city.apply_beat_effect({})
+	check(events.is_empty(), "no city_event (%s)" % [events])
+	city.free()
+
+
+func test_city_panic_floor() -> void:
+	var city := _city()
+	for id in city.districts:
+		city.districts[id]["panic"] = 5.0
+	city.raise_panic_floor(CaseFlow.WRONG_PANIC_STEP)
+	check(city.panic_floor == 15.0, "the floor is 15")
+	for id in city.districts:
+		check(float(city.districts[id]["panic"]) == 15.0, "%s panic lifted to the floor" % id)
+		city.districts[id]["panic"] = 0.0
+	city.advance(LivingCity.TURN_SECONDS)
+	for id in city.districts:
+		check(float(city.districts[id]["panic"]) >= 15.0, "%s never under the floor after a turn" % id)
+	var saved := city.to_save()
+	var back := _city()
+	back.apply_save(JSON.parse_string(JSON.stringify(saved)))
+	check(back.panic_floor == 15.0, "the floor survives a save")
+	back.raise_panic_floor(100.0)
+	check(back.panic_floor == LivingCity.PANIC_FLOOR_MAX and back.panic_floor == 60.0, "clamped at 60")
+	var old := _city()
+	old.apply_save({"turn": 3, "districts": {}})
+	check(old.panic_floor == 0.0, "an old save has no floor")
+	city.free()
+	back.free()
+	old.free()
+
+
+func _region_zones_at(region: Region, beat: int) -> Array:
+	var out: Array = []
+	for z in BeatSheet.open_at(beat):
+		if region.has_zone(String(z)):
+			out.append(String(z))
+	return out
+
+
+func test_beat_gate_region_beat() -> void:
+	var story := _bound_story()
+	check(BeatGate.region_beat(story, false) == Region.OPEN_ALL, "not gated: OPEN_ALL")
+	check(BeatGate.region_beat(story, true) == 1, "gated: the beat")
+	story.flags["ungated"] = true
+	check(BeatGate.region_beat(story, true) == Region.OPEN_ALL, "ungated: OPEN_ALL")
+	story.flags.erase("ungated")
+	var slice := StoryDirector.new()
+	slice.generate(SEED, DistrictData.DOWNTOWN, 1)
+	check(BeatGate.region_beat(slice, true) == Region.OPEN_ALL and BeatGate.region_beat(null, true) == Region.OPEN_ALL, "no case: OPEN_ALL")
+	var region: Region = story.world.region
+	check(region.open_zones().size() == 5, "built open")
+	var changed := BeatGate.sync(region, story, true)
+	check(region.open_zones() == ["precinct_row"], "beat 1: only the Row (%s)" % [region.open_zones()])
+	check(not changed.is_empty() and BeatGate.sync(region, story, true).is_empty(), "sync reports the change once")
+	BeatGate.sync(region, story, false)
+	check(region.open_zones().size() == 5, "ungated again: all open")
+	check(BeatGate.sync(null, story, true).is_empty(), "no region: nothing")
+	story.free()
+	slice.free()
+
+
+func test_beat_gate_follows_the_case() -> void:
+	var story := _bound_story()
+	var region: Region = story.world.region
+	BeatGate.sync(region, story, true)
+	var seen := {1: region.open_zones() == _region_zones_at(region, 1)}
+	story.beat_changed.connect(func(b: int) -> void:
+		BeatGate.sync(region, story, true)
+		seen[b] = region.open_zones() == _region_zones_at(region, b))
+	_story_at_finale(story)
+	var acc := story.accuse(String(story.state.viable(story.case)[0]), {})
+	check(not acc.is_empty() and story.state.beat == 15, "the case reaches beat 15")
+	for b in range(1, 16):
+		check(bool(seen.get(b, false)), "beat %d: the open zones are the sheet's" % b)
+	story.free()
+
+
+func test_beat_gate_eject() -> void:
+	var region := Region.downtown(11)
+	var open := region.open_zones()
+	check(not open.has("helix_plaza"), "beat 11: the Plaza is shut")
+	var plaza := region.zone_rect("helix_plaza")
+	var inside := Vector2.ZERO
+	for y in range(plaza.position.y + plaza.size.y / 2, plaza.end.y):
+		var c := Vector2i(plaza.position.x + plaza.size.x / 2, y)
+		if region.grid.is_walkable(c):
+			inside = Iso.cell_center(c)
+			break
+	var out := BeatGate.eject(region, inside)
+	check(region.grid.is_walkable(Iso.cell_of(out)) and open.has(region.zone_at(Iso.cell_of(out))), "out of the Plaza onto an open walkable cell (%s)" % [out])
+	var g: Rect2i = region.gate("row_plaza")["cells"]
+	var gate_pos := Iso.cell_center(g.position)
+	check(not region.grid.is_walkable(g.position), "the closed gate cell is blocked")
+	out = BeatGate.eject(region, gate_pos)
+	check(out != gate_pos and region.grid.is_walkable(Iso.cell_of(out)) and open.has(region.zone_at(Iso.cell_of(out))), "off the shut gate (%s)" % [out])
+	check(out.distance_to(gate_pos) < 4.0, "to a near cell (%.1f)" % out.distance_to(gate_pos))
+	var spawn := Iso.cell_center(region.player_spawn())
+	check(BeatGate.eject(region, spawn + Vector2(0.2, -0.1)) == spawn + Vector2(0.2, -0.1), "already fine: unchanged")
+	var size := region.size()
+	for i in 20:
+		var p := Vector2(float(posmod(hash("x%d" % i), size.x)) + 0.5, float(posmod(hash("y%d" % i), size.y)) + 0.5)
+		var q := BeatGate.eject(region, p)
+		check(region.grid.is_walkable(Iso.cell_of(q)), "sample %d never ends inside a wall (%s -> %s)" % [i, p, q])
+
+
+func test_pending_beats_run_once() -> void:
+	check(CaseFlow.pending_beats({}, 3) == [1, 2, 3] and CaseFlow.pending_beats({"beats_applied": 3}, 3).is_empty(), "pending_beats")
+	var story := _bound_story()
+	_story_played_to(story, 9)
+	var beat := story.state.beat
+	check(beat >= 9, "at beat 9 or past (%d)" % beat)
+	var city := _city()
+	var ran := BeatGate.run_pending(story, city)
+	check(ran == range(1, beat + 1), "runs 1 to %d in order (%s)" % [beat, ran])
+	check(int(story.flags["beats_applied"]) == beat, "beats_applied")
+	check(story.flags["gates"] == ["gate:the_stacks:open"], "the Stacks gate fact is stored (%s)" % [story.flags.get("gates")])
+	var want := 80.0
+	for n in ran:
+		var eff: Dictionary = BeatSheet.beat(int(n))["city"]
+		if not eff.has("zones") or (eff["zones"] as Array).has("the_stacks"):
+			want += float(eff.get("stability", 0.0))
+	check(want < 80.0 - 12.0 and is_equal_approx(float(city.districts["the_stacks"]["stability"]), want), "each beat hit the Stacks once (%.1f)" % want)
+	check(BeatGate.run_pending(story, city).is_empty(), "a second call runs none")
+	check(not bool(story.flags.get("varga_out", false)), "Varga is not out yet")
+	var back := _bound_story()
+	back.apply_save(JSON.parse_string(JSON.stringify(story.to_save())))
+	BeatGate.after_load(back, story.to_save())
+	check(BeatGate.run_pending(back, null).is_empty(), "after a save and load: none")
+	_story_played_to(story, 11)
+	BeatGate.run_pending(story, null)
+	check(bool(story.flags.get("varga_out", false)), "beat 11 takes Varga out")
+	story.free()
+	back.free()
+	city.free()
+
+
+func test_old_save_stays_ungated() -> void:
+	var story := _bound_story()
+	var region: Region = story.world.region
+	var old := {"beat": 0, "collected": ["ev_0"]}
+	story.apply_save(old)
+	BeatGate.after_load(story, old)
+	check(bool(story.flags.get("ungated", false)), "a beat-0 save is ungated")
+	BeatGate.sync(region, story, true)
+	check(region.open_zones().size() == 5, "every gate open")
+	var again := _bound_story()
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(story.to_save()))
+	again.apply_save(saved)
+	BeatGate.after_load(again, saved)
+	BeatGate.sync(again.world.region, again, true)
+	check(again.world.region.open_zones().size() == 5, "saved and loaded again: still open")
+	var newer := _bound_story()
+	var gated_save := {"beat": 1, "collected": [], "facts": []}
+	newer.apply_save(gated_save)
+	BeatGate.after_load(newer, gated_save)
+	BeatGate.sync(newer.world.region, newer, true)
+	check(newer.world.region.open_zones() == ["precinct_row"], "a save with a real beat stays gated")
+	story.free()
+	again.free()
+	newer.free()
+
+
+func test_gating_keeps_rosters() -> void:
+	var a := make_region_world(SEED, 1)
+	var b := make_region_world(SEED)
+	var sig := func(c: CombatSystem) -> String:
+		var out: Array = []
+		for e in c.enemies:
+			out.append([e["id"], e["pos"].x, e["pos"].y, e["home"].x, e["home"].y])
+		return JSON.stringify(out)
+	check(sig.call(a["combat"]) == sig.call(b["combat"]), "beat 1 and OPEN_ALL give the same enemies")
+	a["story"].free()
+	b["story"].free()
+
+
+func _accuse_run(replay: Dictionary = {}) -> Dictionary:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	_story_at_finale(story)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	var inputs: Array = []
+	for i in 30:
+		inputs.append({"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false})
+	var src = BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"])) if not replay.is_empty() else BotRunner.ReplaySource.new(inputs)
+	var opts := {"replay": replay} if not replay.is_empty() else {"record": true, "gated": true}
+	var runner := BotRunner.new()
+	runner.attach(SEED, w["district"], w["grid"], combat, story, src, opts, sp)
+	var open_at_start: Array = w["region"].open_zones()
+	var res := ""
+	var t := 0
+	while res == "" and t < 40:
+		res = runner.tick()
+		t += 1
+		if t == 5 and replay.is_empty():
+			check(runner.story_command("accuse", CaseFlow.pack_accusation("lin", CaseFlow.best_links(story.case, story.state, "lin"))), "the accusation is applied")
+	var out := {"hash": runner.state_hash(), "flags": story.flags.duplicate(true), "replay": runner.result()["replay"],
+		"open_at_start": open_at_start, "open": w["region"].open_zones(), "beat": story.state.beat, "gated": runner.gated}
+	story.free()
+	return out
+
+
+func test_accuse_command_replays() -> void:
+	var a := _accuse_run()
+	check(a["gated"] and a["open_at_start"] == _region_zones_at(Region.downtown(), 14), "the gated runner put the gates at beat 14 (%s)" % [a["open_at_start"]])
+	check(a["beat"] == 15 and a["flags"]["accusation"]["outcome"] == "proven", "the result carries the outcome (%s)" % [a["flags"].get("accusation")])
+	check(int(a["flags"]["beats_applied"]) == 15, "beat 15's effect ran (%s)" % [a["flags"]])
+	var rows: Array = a["replay"]["story"]
+	check(rows.size() == 1 and rows[0][1] == "accuse", "the command was recorded (%s)" % [rows])
+	check(bool(a["replay"].get("gated", false)), "the replay says it was gated")
+	var replay: Dictionary = ReplayCodec._ints(JSON.parse_string(JSON.stringify(a["replay"])))
+	var b := _accuse_run(replay)
+	check(b["gated"] and b["hash"] == a["hash"] and b["flags"] == a["flags"], "played back: same hash and flags")
+	var plain := BotRunner.new()
+	check(not plain.gated, "gating defaults to off")
+
+
+func test_accusation_screen_flow() -> void:
+	var story := _bound_story()
+	_story_at_finale(story)
+	var cast := _cast()
+	var names := {}
+	for id in CaseData.SUSPECTS:
+		names[id] = CaseText.person_name(cast, id)
+	var screen := AccusationScreen.new()
+	var got: Array = []
+	var closed := [0]
+	screen.confirmed.connect(func(s: String, l: Dictionary) -> void: got.append([s, l]))
+	screen.cancelled.connect(func() -> void: closed[0] += 1)
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var fits := func() -> bool:
+		var size := CasePanel.panel_size(screen.content(), SettingsStore.TEXT_SCALE_MAX, true)
+		return size.x <= room.x and size.y <= room.y
+	screen.open(story.case, story.state, names, 1.0)
+	check(screen.is_open() and screen.step == 0 and screen.index == 0, "opens on who, cursor on the first row")
+	var rows: Array = screen.content()["rows"]
+	check(rows.size() == 5 and rows[0] == names["kade"] and rows[1] == names["lin"], "suspects in CaseData order (%s)" % [rows])
+	check(fits.call(), "step 0 fits at the largest text size")
+	screen.handle_action("ui_down")
+	screen.handle_action("ui_accept")
+	check(screen.step == 1 and screen.suspect == "lin", "Lin picked")
+	var best := CaseFlow.best_links(story.case, story.state, "lin")
+	for i in 3:
+		var pillar := String(CaseFlow.PILLARS[i])
+		var offers := CaseFlow.offerable(story.case, story.state, pillar)
+		check(screen.content()["rows"].size() == offers.size() + 1 and screen.content()["rows"].back() == AccusationScreen.LEAVE_EMPTY,
+			"%s: the offer list and Leave it empty" % pillar)
+		check(fits.call(), "%s step fits" % pillar)
+		screen.select_row(offers.find(best[pillar]))
+		screen.handle_action("ui_accept")
+	check(screen.step == 4 and screen.content()["rows"] == [AccusationScreen.SAY_IT, AccusationScreen.NOT_YET], "the confirm")
+	check(String(screen.content()["body"]).begins_with(AccusationScreen.CONFIRM_BODY) and fits.call(), "the warning shows and fits")
+	screen.handle_action("ui_cancel")
+	check(screen.step == 3 and screen.index == CaseFlow.offerable(story.case, story.state, "motive").find(best["motive"]), "cancel steps back to the row it left")
+	screen.handle_action("ui_accept")
+	screen.handle_action("ui_accept")
+	check(got.size() == 1 and got[0][0] == "lin" and got[0][1] == best, "confirmed once with those ids (%s)" % [got])
+	check(not screen.is_open(), "the screen closes")
+	screen.open(story.case, story.state, names, 1.0)
+	screen.handle_action("ui_accept")
+	screen.handle_action("ui_cancel")
+	check(screen.step == 0 and closed[0] == 0, "back to who")
+	screen.handle_action("ui_cancel")
+	check(closed[0] == 1 and not screen.is_open(), "cancel at step 0 closes")
+	# An empty list says so.
+	var early := _bound_story()
+	_story_played_to(early, 4)
+	screen.open(early.case, early.state, names, 1.0)
+	screen.handle_action("ui_accept")
+	screen.handle_action("ui_accept")
+	screen.handle_action("ui_accept")
+	check(screen.step == 3 and String(screen.content()["body"]).contains(AccusationScreen.EMPTY_LIST)
+		and screen.content()["rows"] == [AccusationScreen.LEAVE_EMPTY], "nothing to offer: the line and one row (%s)" % [screen.content()])
+	screen.free()
+	story.free()
+	early.free()
+
+
+func test_launch_args_story_gated() -> void:
+	check(LaunchArgs.story_gated({}), "a plain run is gated")
+	check(LaunchArgs.story_gated({"seed": "X", "load": true}), "seed and load stay gated")
+	check(not LaunchArgs.story_gated({"fixture": "at:plaza_gate"}), "a fixture is not")
+	check(not LaunchArgs.story_gated({"beat": "9"}), "--beat is not")
+	check(not LaunchArgs.story_gated({"bot": true}), "--bot is not")
+	check(LaunchArgs.story_gated({"bot": true, "bot-case": true}), "--bot --bot-case is")
+	check(not LaunchArgs.story_gated({"replay": "x.json"}), "--replay leaves it to the replay header")
+	check(LaunchArgs.beat_arg({"beat": "9"}) == 9 and LaunchArgs.beat_arg({"beat": "all"}) == Region.OPEN_ALL
+		and LaunchArgs.beat_arg({"beat": true}) == Region.OPEN_ALL, "--beat=N and --beat=all")
+
+
+func test_named_answer_plays() -> void:
+	var lines := {}
+	for who in ["lin", "kade"]:
+		var g := PresentGame.new()
+		g.story = _bound_story()
+		_story_at_finale(g.story)
+		check(not g.story.accuse(who, {}).is_empty(), "%s named" % who)
+		var screen := DialogueScreen.new()
+		var closed := [0]
+		screen.closed.connect(func() -> void: closed[0] += 1)
+		check(screen.open_node(who, g, "named") and screen.is_open(), "%s answers" % who)
+		lines[who] = String(screen.shown()["body"])
+		var guard := 0
+		while screen.is_open() and guard < 10:
+			screen.handle_action("ui_accept")
+			guard += 1
+		check(closed[0] == 1 and not screen.is_open(), "%s: the answer ends and closes" % who)
+		var none := DialogueScreen.new()
+		none.dir = NO_DIALOGUE
+		check(not none.open_node(who, g, "named"), "%s: with no file there is no answer (the epilogue opens directly)" % who)
+		check(not screen.open_node(who, g, "no_such_node"), "%s: a missing node is no answer" % who)
+		screen.free()
+		none.free()
+		g.story.free()
+	var file := Dialogue.load_file("lin")
+	var first_guilty := ""
+	for l in file["nodes"]["named"]["lines"]:
+		if Array(l.get("when", [])).has("guilty"):
+			first_guilty = Dialogue.render(String(l["text"]), _cast())
+			break
+	check(lines["lin"] == first_guilty, "Lin's first guilty line (%s)" % lines["lin"])
+	var kade := Dialogue.load_file("kade")
+	var first_innocent := ""
+	for l in kade["nodes"]["named"]["lines"]:
+		if Array(l.get("when", [])).has("innocent"):
+			first_innocent = Dialogue.render(String(l["text"]), _cast())
+			break
+	check(lines["kade"] == first_innocent, "Kade's first innocent line (%s)" % lines["kade"])
+
+
+func test_hud_objective_follows_the_beat() -> void:
+	var story := _bound_story()
+	check(Hud.objective_text(story).begins_with(CaseText.beat("opening_image")["objective"]), "beat 1's objective (%s)" % Hud.objective_text(story))
+	_story_played_to(story, 9)
+	var id := String(BeatSheet.beat(story.state.beat)["id"])
+	check(Hud.objective_text(story).begins_with(CaseText.beat(id)["objective"]) and Hud.objective_text(story).contains("Evidence"), "the beat's objective and the count")
+	_story_at_finale(story)
+	story.accuse("kade", {})
+	check(Hud.objective_text(story) == "Case closed.", "closed")
+	var slice := StoryDirector.new()
+	slice.generate(SEED, DistrictData.DOWNTOWN, 1)
+	check(Hud.objective_text(slice).begins_with("Case: the murder of Dr. Elara Voss"), "the slice keeps its line")
+	story.free()
+	slice.free()
+
+
+func test_beat_card() -> void:
+	var card := BeatCard.new()
+	var text := CaseText.beat(String(BeatSheet.beat(9)["id"]))
+	card.show_beat(text["title"], text["card"])
+	check(card.is_open() and text["title"] == "The Seam", "the card shows the beat's title")
+	check(is_equal_approx(card.time_left(), BeatCard.SHOW_SECONDS), "for five seconds")
+	card._process(2.0)
+	check(card.is_open() and card.modulate.a == 1.0, "whole until the last second")
+	card._process(2.5)
+	check(card.is_open() and card.modulate.a < 1.0, "then it fades")
+	card._process(1.0)
+	check(not card.is_open(), "gone after five seconds")
+	card.reduced_motion = true
+	card.show_beat("x", "y")
+	card._process(4.5)
+	check(card.is_open() and card.modulate.a == 1.0, "reduced motion: no fade")
+	card.handle_action("ui_accept")
+	check(not card.is_open(), "accept dismisses it")
+	var size := CasePanel.panel_size({"title": text["title"], "body": text["card"], "rows": [], "hints": []}, SettingsStore.TEXT_SCALE_MAX, true)
+	check(size.y + BeatCard.TOP < 800.0 - 64.0, "fits above the prompt at the largest text size")
+	card.free()

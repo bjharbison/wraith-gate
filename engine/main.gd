@@ -9,8 +9,10 @@ extends Node3D
 ##   --gen=N              generation version for a new game: 2 (default since M1-8) is
 ##                        the Downtown region (five streamed zones), 1 the slice street.
 ##                        Slice fixtures and --capture default to 1 (LaunchArgs).
-##   --beat=N             region only: open and close zone gates as at story beat N
-##                        (default: every gate open, until M2-8 drives beats)
+##   --beat=N|all         region only: open and close zone gates as at story beat N, story
+##                        untouched (debug and screenshots). Since M2-8 a plain launch follows
+##                        the story's beat instead; --beat, --fixture, --replay, --perf and
+##                        --bot turn that off (LaunchArgs.story_gated)
 ##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion | demo
 ##                        (slice street) | at:<landmark> or at:X,Y (region: stand there,
 ##                        enemies where the seed put them)
@@ -31,6 +33,10 @@ extends Node3D
 ##                        | board[:<beat>[:<page>[:checked]]] (region, M2-6: the case played to
 ##                        <beat> (default 10), Clay at his desk, the Investigation Board open on
 ##                        <page> (default theory, suspect set); checked runs the theory check)
+##                        | beatcard:<beat> (M2-8: the case played to <beat>, its card shown)
+##                        | accuse[:links|:confirm] (M2-8: Canon Case at the Finale, Clay at the
+##                        outflow door, the accusation screen open on step 0, 2 or the confirm)
+##                        | epilogue:proven|unproven|wrong (M2-8: accused, the epilogue open)
 ##   --text-scale=S       text size for this run only (not saved), like --quality
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
@@ -72,9 +78,14 @@ var pause_menu: PauseMenu
 var case_world: CaseWorld  # region only (M2-5): where the case's clues are; null on the slice
 var case_panel: CasePanel  # every story screen's panel (M2-5)
 var dialogue_screen: DialogueScreen  # conversations (M2-4), the same panel look
-var story_screen := ""  # "", "examine", "dialogue" or "board" (later: "accuse")
+var story_screen := ""  # "", "examine", "dialogue", "board", "accuse" or "epilogue" (M2-8)
 var board_panel: CasePanel  # the Investigation Board's own panel (M2-6)
 var board_screen: BoardScreen
+var accusation_screen: AccusationScreen  # M2-8
+var beat_card: BeatCard  # M2-8: not a story screen; the game keeps running under it
+## M2-8: the story's beat runs the region's gates (BeatGate) in plain play only.
+var gated := false
+var _named_after := ""  # M2-8: the suspect whose named answer is showing; the epilogue follows
 var _swallow_interact := false  # the press that closed a panel does not also reach the world
 var seed_text := DEFAULT_SEED
 var paused := false
@@ -109,6 +120,7 @@ func _ready() -> void:
 	Story.evidence_collected.connect(_on_evidence)
 	Story.case_file_complete.connect(_on_case_complete)
 	Story.beat_changed.connect(_on_beat_changed)
+	Story.accusation_made.connect(_on_accusation_made)
 	City.city_event.connect(func(text): hud.toast(text))
 	new_game(seed_text, LaunchArgs.version_for(_args))
 	if _args.has("load"):
@@ -150,7 +162,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	grid = world["grid"]
 	region = world["region"]
 	if region != null and _args.has("beat"):
-		region.apply_beat(int(_args["beat"]))
+		region.apply_beat(LaunchArgs.beat_arg(_args))
 	zone_id = region.zone_at(district["player_spawn"]) if region != null else ""
 	spaces = null
 	_space_seen = ""
@@ -170,6 +182,11 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 		City.setup(seed, region.zone_ids(), zone_names)
 	else:
 		City.setup(seed)
+	# M2-8: gates follow the beat in plain play; --beat (applied above) wins
+	# because it turns gating off. The beat-1 effect runs here (it is empty).
+	gated = region != null and version == 2 and bool(Story.case.get("ok", false)) and LaunchArgs.story_gated(_args)
+	_sync_gates()
+	BeatGate.run_pending(Story, City)
 	combat = CombatSystem.new()
 	combat.set_tuning(active_difficulty(), active_health_steps())  # before setup: Clay starts at the tuned max
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
@@ -194,8 +211,13 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	downed = false
 	_set_paused(false)
 	hud.show_center("")
+	_apply_accusation_state()
+	if beat_card != null:
+		beat_card.dismiss()
 	if region != null:
 		hud.toast("Precinct Row, 02:40. The phone, then the rain.")
+		if gated:
+			_show_beat_card(Story.state.beat)
 	else:
 		hud.toast("Downtown, 02:40. Dr. Elara Voss is dead. Three leads glow green in the rain.")
 
@@ -238,6 +260,16 @@ func load_game() -> void:
 		combat.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
 	Story.apply_save(data.get("story", {}))
 	City.apply_save(data.get("city", {}))
+	# M2-8: a save from before gating stays open for good; beat effects are not
+	# re-run (flags.beats_applied came with the save). Then the gates, the
+	# accusation's consequences, and Clay out of any zone that is shut.
+	BeatGate.after_load(Story, data.get("story", {}))
+	_sync_gates()
+	_apply_accusation_state()
+	if beat_card != null:
+		beat_card.dismiss()
+	if region != null and spaces != null and spaces.current == "":
+		combat.player["pos"] = BeatGate.eject(region, combat.player["pos"])
 	playtime_ticks = int(data.get("playtime_ticks", 0))
 	_last_save = data
 	_enter_zone(false)
@@ -284,6 +316,13 @@ func _physics_process(_delta: float) -> void:
 	# opens one cannot also take the next (M2-5, M2-4). Talk clues are found by
 	# talking, so the examine branch leaves them out.
 	var here := spaces.current if spaces != null else ""
+	if bool(input["interact"]) and CaseWorld.accuse_open(case_world, Story, combat, here, combat.player["pos"]):
+		input["interact"] = false
+		_open_accusation()
+		return
+	if story_screen == "" and _bot == null and Story.is_case_closed() and not bool(Story.flags.get("epilogue_seen", false)):
+		_open_epilogue()
+		return
 	var pt := CaseWorld.interact_point(case_world, Story, combat, here, input, CaseWorld.EXAMINE_SOURCES)
 	if not pt.is_empty():
 		input["interact"] = false
@@ -535,6 +574,12 @@ func _setup_pause_menu() -> void:
 	board_screen.setup(board_panel)
 	board_screen.closed.connect(_on_panel_done)
 	board_screen.command.connect(_on_board_command)
+	accusation_screen = AccusationScreen.new()
+	layer.add_child(accusation_screen)
+	accusation_screen.confirmed.connect(_on_accusation_confirmed)
+	accusation_screen.cancelled.connect(_on_panel_done)
+	beat_card = BeatCard.new()
+	hud.add_child(beat_card)  # under the pause menu and the story screens
 	pause_menu.resume_requested.connect(func(): _set_paused(false))
 	pause_menu.board_requested.connect(_on_menu_board)
 	pause_menu.load_requested.connect(_on_menu_load)
@@ -658,6 +703,11 @@ func story_command(command: String, arg: String) -> bool:
 				combat.player["pos"])["changed"])
 		"link", "theory":
 			return Story.board_command(command, arg)  # M2-6; BotRunner applies replays the same way
+		"accuse":
+			# M2-8: CaseFlow.pack_accusation(...). The consequences follow from
+			# Story.accusation_made (_on_accusation_made), once.
+			var a := CaseFlow.unpack_accusation(arg)
+			return not Story.accuse(String(a["suspect"]), a["links"]).is_empty()
 	return false
 
 
@@ -704,8 +754,14 @@ func _open_point(pt: Dictionary) -> void:
 
 
 func _on_panel_done() -> void:
+	if story_screen == "epilogue":
+		Story.flags["epilogue_seen"] = true  # once per save (M2-8)
+	var named := _named_after
+	_named_after = ""
 	_close_story_screen()
 	_swallow_interact = true
+	if named != "" and Story.is_case_closed():
+		_open_epilogue()  # the named suspect has answered (M2-8)
 
 
 func _close_story_screen() -> void:
@@ -717,6 +773,8 @@ func _close_story_screen() -> void:
 		dialogue_screen.session = null
 	if board_panel != null:
 		board_panel.hide_panel()
+	if accusation_screen != null:
+		accusation_screen.hide_panel()
 
 
 ## What Interact would do here, for the HUD: a clue point first, then a door.
@@ -724,6 +782,8 @@ func _prompt() -> String:
 	if spaces == null or downed or _bot != null or story_screen != "":
 		return ""
 	if case_world != null and Story.state != null and CaseWorld.is_calm(combat):
+		if CaseWorld.accuse_open(case_world, Story, combat, spaces.current, combat.player["pos"]):
+			return "name the killer"
 		var pt := case_world.point_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"], CaseWorld.EXAMINE_SOURCES)
 		if not pt.is_empty():
 			return "review the case" if String(pt["source"]) == "board" else "examine"
@@ -782,9 +842,103 @@ func _first_name(person: String) -> String:
 	return words[0] if not words.is_empty() else person
 
 
+# --- beats and the accusation (M2-8) ----------------------------------------------
+
+## Gates as the story's beat says (BeatGate), unless --beat pinned them.
+func _sync_gates() -> Array:
+	if region == null or _args.has("beat"):
+		return []
+	return BeatGate.sync(region, Story, gated)
+
+
+## A new beat: the gates, the effects not run yet (once each, remembered in the
+## save), Clay and any enemy out of a cell that just shut, and the card.
 func _on_beat_changed(beat: int) -> void:
-	# M2-8 replaces this with the beat card.
-	hud.toast(String(BeatSheet.beat(beat).get("name", "")))
+	var changed := _sync_gates()
+	for n in BeatGate.run_pending(Story, City):
+		_start_quests(BeatSheet.beat(int(n))["quests"])
+	if region != null and not changed.is_empty():
+		if spaces != null and spaces.current == "":
+			combat.player["pos"] = BeatGate.eject(region, combat.player["pos"])
+		for e in combat.enemies:
+			if e["alive"] and not region.grid.is_walkable_point(e["pos"], CombatData.ENEMY_RADIUS):
+				# Same fallback as a saved position inside a wall: the seeded spot.
+				if region.grid.is_walkable_point(e["home"], CombatData.ENEMY_RADIUS):
+					e["pos"] = e["home"]
+				e["aggro"] = false
+	_show_beat_card(beat)
+
+
+## M3-5 starts the beat's quests here; until then it does nothing.
+func _start_quests(_quests: Array) -> void:
+	pass
+
+
+func _show_beat_card(beat: int) -> void:
+	if beat_card == null or Story.state == null:
+		return
+	var def := BeatSheet.beat(beat)
+	var text := CaseText.beat(String(def["id"]))
+	var title := String(text["title"]) if String(text["title"]) != "" else String(def["name"])
+	beat_card.reduced_motion = bool(Settings.get_value("reduced_motion"))
+	beat_card.show_beat(title, String(text["card"]), text_scale())
+
+
+func _open_accusation() -> void:
+	if Story.state == null:
+		return
+	var cast := StoryDirector.load_cast()
+	var names := {}
+	for id in CaseData.SUSPECTS:
+		names[id] = CaseText.person_name(cast, id)
+	story_screen = "accuse"
+	accusation_screen.open(Story.case, Story.state, names, text_scale())
+
+
+func _on_accusation_confirmed(suspect: String, links: Dictionary) -> void:
+	_close_story_screen()
+	_swallow_interact = true
+	if not story_command("accuse", CaseFlow.pack_accusation(suspect, links)):
+		return
+	# The named suspect answers from their file's `named` node, then the epilogue.
+	story_screen = "dialogue"
+	_named_after = suspect
+	if not dialogue_screen.open_node(suspect, self, "named"):
+		_named_after = ""
+		story_screen = ""
+		_open_epilogue()
+	elif not dialogue_screen.is_open():
+		_on_panel_done()
+
+
+## Once, after a successful accusation (main or a watched bot): a wrong name
+## lifts the panic floor for good, then the standing consequences.
+func _on_accusation_made(result: Dictionary) -> void:
+	if String(result.get("outcome", "")) == "wrong":
+		City.raise_panic_floor(CaseFlow.WRONG_PANIC_STEP)
+	_apply_accusation_state()
+
+
+## New game, load and after accusing: a wrong accusation shields the Warden's
+## pylons (M3-9's hook; skipped until it exists).
+func _apply_accusation_state() -> void:
+	var acc = Story.flags.get("accusation", {})
+	if not (acc is Dictionary) or String(acc.get("outcome", "")) != "wrong":
+		return
+	if combat != null and combat.has_method("set_boss_shields"):
+		var boss: Dictionary = (CombatData as Script).get_script_constant_map().get("BOSS", {})
+		combat.call("set_boss_shields", boss.get("wrong_accusation_shields", 0))
+
+
+## The epilogue page the accusation earned (CaseText picks it).
+func _open_epilogue() -> void:
+	var acc = Story.flags.get("accusation", {})
+	if not (acc is Dictionary) or acc.is_empty():
+		return
+	var page := CaseText.epilogue(String(acc["outcome"]), Story.case, String(acc["suspect"]))
+	story_screen = "epilogue"
+	case_panel.show_panel({"tag": "Epilogue", "title": page["title"], "body": page["body"], "rows": [],
+		"hints": [["accept", "Close"]]}, text_scale())
 
 
 func _on_evidence(evidence_id: String) -> void:
@@ -849,6 +1003,15 @@ func _apply_fixture(name: String) -> void:
 		return
 	if name == "board" or name.begins_with("board:"):
 		_apply_board_fixture(name.split(":").slice(1))
+		return
+	if name.begins_with("beatcard:"):
+		_apply_beat_card_fixture(int(name.get_slice(":", 1)))
+		return
+	if name == "accuse" or name.begins_with("accuse:"):
+		_apply_accuse_fixture(name.get_slice(":", 1) if name.contains(":") else "")
+		return
+	if name.begins_with("epilogue:"):
+		_apply_epilogue_fixture(name.get_slice(":", 1))
 		return
 	if name.begins_with("in:"):
 		# Region fixture (M1-9): Clay inside an interior, at its spawn.
@@ -1084,6 +1247,94 @@ func _apply_board_fixture(parts: Array) -> void:
 		if BoardLogic.PILLARS.has(g2["group"]) and String(theory[g2["group"]]) == "":
 			theory[g2["group"]] = String(g2["clues"][0]["id"])
 	board_screen.run_check(theory)
+
+
+## M2-8 fixtures: the case played forward eagerly with find_clue until beat
+## `until` (all of it for the Finale: every clue up to beat 14), enemies parked.
+func _play_case_to(until: int, stop_on_beat: bool = false) -> void:
+	var moved := true
+	while moved and not (stop_on_beat and Story.state.beat >= until):
+		moved = false
+		for c in Story.state.available(Story.case):
+			if int(c["beat"]) <= until and Story.find_clue(c["id"]):
+				moved = true
+				break
+	for e in combat.enemies:
+		e["alive"] = false
+		e["aggro"] = false
+		e["pos"] = e["home"]
+
+
+## Clay on the nearest walkable street cell to `cell`, camera and streaming snapped.
+func _stand_near(cell: Vector2i) -> void:
+	combat.player["pos"] = BeatGate.eject(region, Iso.cell_center(cell))
+	combat.player["facing"] = (Iso.cell_center(cell) - combat.player["pos"]).normalized() \
+		if Iso.cell_center(cell) != combat.player["pos"] else Vector2(0, -1)
+	_space_changed(false)
+	_enter_zone(false)
+	view.snap_streaming()
+	view.sync(0.0)
+	rig.snap_to_target()
+
+
+## --fixture=beatcard:<beat>: the case played to that beat, Clay in the zone
+## the beat opens (or where he is), the beat's card on screen.
+func _apply_beat_card_fixture(beat: int) -> void:
+	if region == null or Story.state == null:
+		push_warning("Wraith Gate: --fixture=beatcard needs --gen=2.")
+		return
+	_play_case_to(clampi(beat, 1, CaseData.BEAT_FINALE), true)
+	for z in BeatSheet.beat(beat)["opens"]:
+		if region.has_zone(String(z)):
+			var r := region.zone_rect(String(z))
+			_stand_near(r.position + r.size / 2)
+			break
+	_show_beat_card(beat)
+	beat_card.hold = true  # the frozen screenshot keeps it whole
+
+
+## Finale state for the accusation fixtures: every clue up to beat 14 found,
+## Clay one step from the accusation point.
+func _finale_fixture() -> bool:
+	if region == null or Story.state == null or case_world == null:
+		push_warning("Wraith Gate: the accusation fixtures need --gen=2.")
+		return false
+	_play_case_to(CaseData.BEAT_FINALE)
+	var pt := case_world.accusation_point(Story.case)
+	if pt.is_empty() or not Story.state.can_accuse(Story.case):
+		push_warning("Wraith Gate: the accusation is not open (beat %d)." % Story.state.beat)
+		return false
+	_stand_near(Vector2i(pt["cell"]) + Vector2i(0, 1))
+	return true
+
+
+## --fixture=accuse[:links|:confirm]: step 0, step 2 (opportunity) or the
+## confirm, always taking the first row so no suspect is singled out.
+func _apply_accuse_fixture(step: String) -> void:
+	if not _finale_fixture():
+		return
+	_open_accusation()
+	var presses: int = {"links": 2, "confirm": 4}.get(step, 0)
+	for i in presses:
+		accusation_screen.handle_action("ui_accept")
+
+
+## --fixture=epilogue:<outcome>: accused straight from the Finale state, the
+## epilogue open (no named answer). proven and unproven name the suspect the
+## known facts support (with and without links); wrong, the first other.
+func _apply_epilogue_fixture(outcome: String) -> void:
+	if not _finale_fixture():
+		return
+	var viable := Story.state.viable(Story.case)
+	var who := String(viable[0]) if not viable.is_empty() else String(CaseData.SUSPECTS[0])
+	var links := CaseFlow.best_links(Story.case, Story.state, who) if outcome == "proven" else {}
+	if outcome == "wrong":
+		for id in CaseData.SUSPECTS:
+			if not viable.has(id):
+				who = String(id)
+				break
+	if story_command("accuse", CaseFlow.pack_accusation(who, links)):
+		_open_epilogue()
 
 
 func _apply_talk_fixture(person: String, beat: int, step: String, interview: bool = false) -> void:

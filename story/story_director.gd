@@ -25,6 +25,7 @@ signal fact_revealed(fact: String)
 signal beat_changed(beat: int)
 signal lie_caught(person: String, clue_id: String)  # M2-7: emitted only by find_clue
 signal theory_checked(result: Dictionary)  # M2-6: after every board check
+signal accusation_made(result: Dictionary)  # M2-8: once, after a successful accuse
 
 var seed_text := ""
 var generation_version := GENERATION_VERSION_STABLE
@@ -55,6 +56,12 @@ var last_check := {}
 var interviews := {}
 ## Quest ids a dialogue started (M2-4 stores them; M3-5 acts on them).
 var quests_started: Array = []
+## What the beats and the accusation did (M2-8), saved as story.flags. Keys, all
+## optional: "ungated" (a save from before M2-8: every gate open, for good),
+## "beats_applied" (highest beat whose city effect has run), "varga_out",
+## "gates" (gate: facts from beat city effects, for M3), "accusation"
+## ({suspect, correct, supported, outcome, links}), "epilogue_seen".
+var flags := {}
 
 
 ## Call before generate(). null unbinds.
@@ -82,6 +89,7 @@ func generate(seed: String, district: Dictionary, version: int = GENERATION_VERS
 	last_check = {}
 	interviews = {}
 	quests_started = []
+	flags = {}
 	# The version 1 roll always draws on this stream: spawn_roster and
 	# spawn_region read the same stream after it, so the draw order must not
 	# move. On generation 2 with a case its three pickups are thrown away (M2-5).
@@ -224,8 +232,13 @@ func to_save() -> Dictionary:
 		# writes nothing here.
 		if _interviews_hold_choices():
 			out["interviews"] = interviews.duplicate(true)
+		# M2-8: flags join the same key, and only once something is in them, so
+		# an ungated bot run that never accuses keeps its hash.
+		var f: Dictionary = flags.duplicate(true)
 		if not quests_started.is_empty():
-			out["flags"] = {"quests_started": quests_started.duplicate()}
+			f["quests_started"] = quests_started.duplicate()
+		if not f.is_empty():
+			out["flags"] = f
 		return out
 	var ids: Array = []
 	for e in evidence:
@@ -268,11 +281,15 @@ func apply_save(data: Dictionary) -> void:
 			if source.begins_with("interview:") and state.found.has(c["id"]):
 				_row(source.substr(10))["caught"] = true
 		quests_started = []
-		var flags = data.get("flags", {})
-		if flags is Dictionary and flags.get("quests_started") is Array:
-			for q in flags["quests_started"]:
-				if not quests_started.has(String(q)):
-					quests_started.append(String(q))
+		flags = {}
+		var saved_flags = data.get("flags", {})
+		if saved_flags is Dictionary:
+			flags = saved_flags.duplicate(true)
+			flags.erase("quests_started")
+			if saved_flags.get("quests_started") is Array:
+				for q in saved_flags["quests_started"]:
+					if not quests_started.has(String(q)):
+						quests_started.append(String(q))
 		_refresh_evidence()
 		return
 	var ids: Array = data.get("collected", [])
@@ -387,6 +404,52 @@ func board_command(command: String, arg: String) -> bool:
 				theory_checked.emit(last_check.duplicate(true))
 			return true
 	return false
+
+
+## Names a suspect with one found clue per pillar (M2-8). CaseFlow.outcome
+## judges the links first, then CaseState.accuse makes it permanent, the result
+## goes in flags["accusation"] and the beat moves on (15). {} when the
+## accusation is not open or the id is not a suspect; nothing changes then.
+## A link that is not an offerable clue for its pillar is stored as "".
+func accuse(suspect: String, links: Dictionary) -> Dictionary:
+	if state == null or not state.can_accuse(case) or not CaseData.SUSPECTS.has(suspect):
+		return {}
+	var kept := {}
+	for pillar in CaseFlow.PILLARS:
+		var id := String(links.get(pillar, ""))
+		kept[pillar] = id if CaseFlow.offerable(case, state, pillar).has(id) else ""
+	var outcome := CaseFlow.outcome(case, state, suspect, kept)
+	var r := state.accuse(case, suspect)
+	if r.is_empty():
+		return {}
+	var acc := {"suspect": suspect, "correct": bool(r["correct"]), "supported": bool(r["supported"]),
+		"outcome": outcome, "links": kept}
+	flags["accusation"] = acc
+	while state.advance(case):
+		pass
+	_refresh_evidence()
+	accusation_made.emit(acc.duplicate(true))
+	return acc.duplicate(true)
+
+
+## True when this person can no longer be met: an ally a beat took (Varga from
+## beat 11), the person wrongly accused, and the culprit after a wrong accusation.
+func is_gone(person: String) -> bool:
+	if state == null or person == "":
+		return false
+	for n in range(1, state.beat + 1):
+		if String(BeatSheet.beat(n)["loses"].get("ally", "")) == person:
+			return true
+	var acc = flags.get("accusation", {})
+	if acc is Dictionary and String(acc.get("outcome", "")) == "wrong":
+		# A consequence, not a conclusion: nothing the player is shown is decided here.
+		if person == String(acc.get("suspect", "")) or person == String(case["truth"]["culprit"]):
+			return true
+	return false
+
+
+func is_case_closed() -> bool:
+	return state != null and state.accused != "" and state.beat == BeatSheet.COUNT
 
 
 func _other_suspect() -> String:

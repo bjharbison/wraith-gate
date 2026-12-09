@@ -32,7 +32,7 @@ var _cast := {}
 var _ctx := {}
 var _dry := {}  # person -> true: a conversation ended with their clue still held (this play session only)
 var _shown := {}
-var _mode := "talk"      # "talk", "evidence", "deflect", "caught"
+var _mode := "talk"      # "talk", "evidence", "deflect", "caught", "named" (M2-8)
 var _closing := false    # talk mode: the session ended and the closing list shows
 var _holdings: Array = []  # evidence mode: clue ids, rows in this order
 var _evidence_at := 0    # cursor in the evidence list, kept across a deflection
@@ -74,6 +74,32 @@ func open(p_person: String, game) -> bool:
 	_ctx = Dialogue.context(_story.case, _story.state, person, trust)
 	session = DialogueSession.new()
 	if not session.start(file, _ctx):
+		session = null
+		return false
+	_send(session.opening_effects)
+	_step_done()
+	return true
+
+
+## Plays one node of the person's own file and closes after it (M2-8: the
+## named suspect answers the accusation from their `named` node). No evidence
+## list and no closing list. False when the file or the node is missing.
+func open_node(p_person: String, game, node_id: String) -> bool:
+	_game = game
+	_story = game.get_story()
+	if _story == null or _story.state == null:
+		return false
+	person = p_person
+	_mode = "named"
+	_closing = false
+	_caught_clue = ""
+	_cast = StoryDirector.load_cast()
+	var file := Dialogue.load_file(person, dir)
+	if file.is_empty():
+		return false
+	_ctx = Dialogue.context(_story.case, _story.state, person, _story.trust_of(person))
+	session = DialogueSession.new()
+	if not session.play_node(file, _ctx, node_id):
 		session = null
 		return false
 	_send(session.opening_effects)

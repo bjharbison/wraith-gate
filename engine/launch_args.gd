@@ -37,3 +37,21 @@ static func version_for(args: Dictionary) -> int:
 	if args.has("gen") and String(args["gen"]).is_valid_int():
 		return String(args["gen"]).to_int()
 	return default_version(args)
+
+
+## A run follows the story's gates unless it asks for the whole map (M2-8): any
+## --fixture, --beat=N, --replay (BotRunner reads "gated" from the replay's own
+## header), --perf, or --bot without --bot-case turn gating off.
+static func story_gated(args: Dictionary) -> bool:
+	for key in ["fixture", "beat", "replay", "perf"]:
+		if args.has(key):
+			return false
+	if args.has("bot") and not args.has("bot-case"):
+		return false
+	return true
+
+
+## --beat=N as a Region beat: "all" (or anything not a number) is Region.OPEN_ALL.
+static func beat_arg(args: Dictionary) -> int:
+	var v := String(args.get("beat", "all")) if typeof(args.get("beat", "all")) == TYPE_STRING else "all"
+	return v.to_int() if v.is_valid_int() else Region.OPEN_ALL

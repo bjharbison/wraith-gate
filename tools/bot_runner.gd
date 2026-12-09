@@ -43,6 +43,10 @@ var clear_all := false
 var max_ticks := MAX_TICKS
 var record := true
 var replay_expect := {}
+## M2-8: the story's beat runs the region's gates (BeatGate). Off by default, so
+## every existing bot run and replay keeps the whole map; a replay recorded
+## gated says so in its header ("gated": true) and plays back gated.
+var gated := false
 
 var ticks := 0
 var deaths := 0
@@ -115,6 +119,7 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	max_ticks = int(opts.get("max_ticks", MAX_TICKS))
 	record = bool(opts.get("record", true))
 	replay_expect = opts.get("replay", {})
+	gated = bool(replay_expect.get("gated", false)) if not replay_expect.is_empty() else bool(opts.get("gated", false))
 	world = null
 	if spaces != null:
 		world = story.world
@@ -127,6 +132,7 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	_story = []
 	_story_rows = ReplayCodec.story_rows(replay_expect.get("story", [])) if source is ReplaySource else []
 	_final = ""
+	_follow_beat()
 	_take_checkpoint()
 	_progress = _progress_now()
 	_stall_clock = 0
@@ -232,6 +238,7 @@ func _story_tick() -> void:
 ##   present <person|clue id> (M2-7): StoryDirector.present with Clay's space and position.
 ##   link <clue a|clue b>, theory <suspect|means|opportunity|motive> (M2-6):
 ##     StoryDirector.board_command. The bot issues neither until M2-9.
+##   accuse CaseFlow.pack_accusation(...) (M2-8): StoryDirector.accuse.
 func story_command(command: String, arg: String) -> bool:
 	var ok := false
 	match command:
@@ -249,9 +256,26 @@ func story_command(command: String, arg: String) -> bool:
 					combat.player["pos"])["changed"])
 		"link", "theory":
 			ok = story.board_command(command, arg)
+		"accuse":
+			var a := CaseFlow.unpack_accusation(arg)
+			ok = not story.accuse(String(a["suspect"]), a["links"]).is_empty()
 	if ok and record:
 		_story.append([ticks, command, arg])
+	if ok:
+		_follow_beat()
 	return ok
+
+
+## Gated runs only (M2-8): the gates follow the beat, the beat effects not run
+## yet are run (no city in a bot world), and Clay is moved out of a zone that
+## closed on him. main.gd does the same through BeatGate.
+func _follow_beat() -> void:
+	if not gated or combat == null or combat.region == null:
+		return
+	BeatGate.sync(combat.region, story, true)
+	BeatGate.run_pending(story, null)
+	if combat.space == "":
+		combat.player["pos"] = BeatGate.eject(combat.region, combat.player["pos"])
 
 
 ## Clues available and not yet found (generation 2).
@@ -261,7 +285,7 @@ func open_clues() -> int:
 
 func result() -> Dictionary:
 	var h := _hash if _final != "" else state_hash()
-	return {
+	var out := {
 		"ok": _final == "done",
 		"result": _final,
 		"seed": seed_text,
@@ -291,6 +315,9 @@ func result() -> Dictionary:
 			"story": _story.duplicate(true),
 		},
 	}
+	if gated:
+		out["replay"]["gated"] = true  # M2-8: only gated runs carry it, so old replays are unchanged
+	return out
 
 
 ## Cells the ledger's kills dropped (M1-15): a pure function of the salt and
@@ -340,6 +367,8 @@ func _restore() -> void:
 	if spaces != null:
 		apply_spaces(spaces, combat, _checkpoint["combat"].get("player", {}))
 	story.apply_save(_checkpoint["story"])
+	if gated:
+		BeatGate.sync(combat.region, story, true)
 	combat.player["hp"] = combat.player["max_hp"]
 	if source.has_method("reset"):
 		source.reset()

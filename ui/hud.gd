@@ -143,11 +143,24 @@ func _process(delta: float) -> void:
 		"PULSE GUN" if p["weapon"] == "pulse" else "PLASMA KATANA",
 		p["level"], p["xp"], p["credits"], game.seed_text]
 	var st = game.get_story()
-	_objective.text = "Case: the murder of Dr. Elara Voss   Evidence %d/%d" % [st.collected_count(), st.evidence.size()]
+	_objective.text = objective_text(st)
 	_toast_time = maxf(0.0, _toast_time - delta)
 	_toast.modulate.a = clampf(_toast_time, 0.0, 1.0)
 	_hurt_time = maxf(0.0, _hurt_time - delta)
 	_vignette.color.a = 0.35 * (_hurt_time / 0.35)
+
+
+## The case line (M2-8): the beat's objective (CaseText) and the evidence
+## count; "Case closed." once the accusation is made. The slice keeps its line.
+static func objective_text(st) -> String:
+	if st == null:
+		return ""
+	if st.state == null:
+		return "Case: the murder of Dr. Elara Voss   Evidence %d/%d" % [st.collected_count(), st.evidence.size()]
+	if st.is_case_closed():
+		return "Case closed."
+	var goal := String(CaseText.beat(String(BeatSheet.beat(st.state.beat)["id"]))["objective"])
+	return "%s   Evidence %d/%d" % [goal, st.collected_count(), st.evidence.size()]
 
 
 func _bar(root: Control, pos: Vector2, col: Color) -> ColorRect:

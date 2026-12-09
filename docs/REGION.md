@@ -93,10 +93,10 @@ Editing a layout by hand is expected. Run the tests; they say exactly which rule
 
 - `Region.gate_open_at(gate, beat)` is the whole rule: `beat >= open_from and (closed_from == 0 or beat < closed_from)`.
 - `Region.apply_beat(beat)` sets every gate from the beat alone and updates the grid. A save therefore needs only the beat number (`story.beat`, already in save v2); there is no gate state to store and no history to replay.
-- `Region.OPEN_ALL` (-1) opens everything. It is the default until M2-8 drives beats, so CP1 is fully walkable. `--beat=N` on the command line applies a beat for testing.
+- `Region.OPEN_ALL` (-1) opens everything. Since M2-8 a plain launch follows the story: `BeatGate.sync(region, story, gated)` applies the case's beat on new game, on load and on every `beat_changed`. `--beat=N` (or `all`), any `--fixture`, `--replay` (unless its header says `"gated": true`), `--perf` and `--bot` keep the whole map (`LaunchArgs.story_gated`), so no recorded hash or fixture moved. A save from before M2-8 (`story.beat` 0) is `flags.ungated` and stays open for good.
 - A closed gate is a wall: it blocks paths, sight and shots. An enemy cannot see or chase through one.
 - The matching table for the story is the "Opens" column of the bible's beat sheet. Zones reachable by beat: 1 the Row; 4 plus the Plaza; 6 plus the Arcade; 9 plus the Stacks; 11 the Plaza is sealed for good; 13 plus the canal. The Finale enters Sublevel Seven through the outflow door on the canal's north bank, which is why the Plaza can stay sealed.
-- **For M2-8:** before a beat that closes a zone is applied, if Clay stands in that zone move him to the cell just outside the closing gate on the open side. Beat 11 is triggered on the Row, so in the Canon Case this never fires; it exists so a New Case cannot trap him.
+- **M2-8 as built:** after a beat changes a gate (and on load), if Clay stands on the street in a zone that is not open, or on a cell that is now blocked, `BeatGate.eject` moves him to the nearest walkable cell of an open zone (ring search, 40 rings, else the player spawn). Living enemies on a cell that closed go back to their spawn. Beat 11 is triggered on the Row, so in the Canon Case this never fires; it exists so a New Case cannot trap him. Rosters never depend on the beat: enemies behind a shut gate wait there.
 
 ## 5. Streaming (the view)
 

@@ -237,3 +237,26 @@ static func run_theory(command: Callable, story: StoryDirector, arg: String) -> 
 		if bool(command.call("find", String(c["id"]))):
 			return {"ok": true, "found": String(c["id"])}
 	return {"ok": true, "found": ""}
+
+
+## Where the accusation is made (M2-8): the point of the clue that reveals a
+## fact the accusation opens on (the decisive trace). Until M3-9 builds
+## Sublevel Seven that is the tower outflow door. {} if the case has none.
+func accusation_point(case: Dictionary) -> Dictionary:
+	var opens: Array = case.get("accusation", {}).get("opens_on", [])
+	for c in case.get("clues", []):
+		for f in c["reveals"]:
+			if opens.has(String(f)):
+				return point(c)
+	return {}
+
+
+## Interact here opens the accusation (M2-8): the accusation is open
+## (CaseState.can_accuse), Clay is calm (no enemy aggro: contract rule 4) and
+## in reach of the accusation point.
+static func accuse_open(world: CaseWorld, story: StoryDirector, combat: CombatSystem, space: String, pos: Vector2) -> bool:
+	if world == null or story == null or story.state == null or not story.state.can_accuse(story.case):
+		return false
+	if not is_calm(combat):
+		return false
+	return world.in_reach(world.accusation_point(story.case), space, pos)

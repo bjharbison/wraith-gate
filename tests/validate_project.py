@@ -46,6 +46,8 @@ REQUIRED = [
     "story/canon_case.json", "story/text/canon_clues.json", "story/text/beats.json",
     "story/text/epilogues.json", "story/text/hints.json", "story/text/journal.json", "tools/freeze_canon.gd",
     "story/board_logic.gd", "ui/board_screen.gd",
+    "story/case_flow.gd", "engine/beat_gate.gd", "ui/accusation_screen.gd", "ui/beat_card.gd",
+    "docs/specs/M2-8.md", "story/text/epilogues.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -377,7 +379,8 @@ if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
 CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
               "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd",
               "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
-              "story/interview.gd", "story/interview_templates.gd", "story/board_logic.gd"]
+              "story/interview.gd", "story/interview_templates.gd", "story/board_logic.gd",
+              "story/case_flow.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():
@@ -388,6 +391,26 @@ for rel in CASE_FILES:
                         (r"\b(Region|WorldGrid|CombatSystem)\b", "reaches into the world (take data as arguments)")):
         if re.search(banned, code):
             errors.append(f"{rel}: {why}")
+# M2-8 (test_case_flow_never_reads_truth): in case_flow.gd only `func outcome`
+# reads the truth; the offer lists and the link rule use known facts alone. The
+# accusation screen shows CaseFlow's lists and never reads it either.
+case_flow = ROOT / "story/case_flow.gd"
+if case_flow.exists():
+    func = ""
+    for line in case_flow.read_text().splitlines():
+        m = re.match(r"(static\s+)?func\s+(\w+)", line)
+        if m:
+            func = m.group(2)
+        elif line and not line[0].isspace():
+            func = ""
+        if '["truth"]' in line.split("#")[0] and func != "outcome":
+            errors.append(f"story/case_flow.gd: reads the truth outside func outcome ({func or 'top level'})")
+accusation_screen = ROOT / "ui/accusation_screen.gd"
+if accusation_screen.exists():
+    code = "\n".join(line.split("#")[0] for line in accusation_screen.read_text().splitlines())
+    for banned in ("deduce(", "viable(", '["truth"]', "truth_facts"):
+        if banned in code:
+            errors.append(f"ui/accusation_screen.gd: contains {banned} (it offers CaseFlow's lists only)")
 # M2-6: the board screen shows what BoardLogic returns; it never deduces or reads the truth.
 board_screen = ROOT / "ui/board_screen.gd"
 if board_screen.exists():
