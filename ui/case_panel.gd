@@ -125,6 +125,30 @@ func set_rows(rows: Array, keep_index: bool = true) -> void:
 	_layout()
 
 
+## Puts the cursor on row i (a header moves it to the next row) and redraws
+## (M2-6: the board returns to the row it left).
+func select_row(i: int) -> void:
+	if _rows.is_empty():
+		return
+	index = clampi(i, 0, _rows.size() - 1)
+	if bool(_rows[index]["header"]):
+		index = next_row(_rows, index, 1)
+	_keep_in_view()
+	_footer.text = footer_text()
+	_refresh_rows()
+
+
+## A one-off line in front of the footer's hints until the next redraw or cursor
+## move (M2-6: "Pinned as means against Marcus Kade").
+func set_note(text: String) -> void:
+	_footer.text = footer_text() if text == "" else "%s      %s" % [text, footer_text()]
+
+
+## What the footer shows now (tests).
+func footer_shown() -> String:
+	return _footer.text
+
+
 ## "up", "down", "left", "right", "accept", "cancel"; the input handler and the tests call this.
 func handle_action(action: String) -> void:
 	match action:

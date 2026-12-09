@@ -117,6 +117,11 @@ func _init() -> void:
 		"test_find_also_catches", "test_interviews_save_roundtrip", "test_present_command_replay",
 		"test_interview_templates_complete", "test_every_lie_can_be_caught_by_presenting",
 		"test_screen_present_row", "test_screen_caught_and_deflect", "test_evidence_list_fits_1280x800",
+		"test_board_subjects_and_groups", "test_board_page_only_shows_found", "test_board_links",
+		"test_theory_follows_known_facts", "test_theory_never_reads_truth", "test_board_command_and_failed_count",
+		"test_board_save_roundtrip", "test_does_not_fit_needs_the_desk", "test_replay_carries_board_commands",
+		"test_board_screen_flow", "test_board_opens_only_when_calm", "test_board_action_registered",
+		"test_pause_menu_board_row",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item. tools/run_tests.sh never sets it.
@@ -1144,7 +1149,7 @@ func test_settings_roundtrip() -> void:
 func test_pause_menu_navigation() -> void:
 	check(PauseMenu.next_index(0, -1, 7) == 6, "up from the top wraps")
 	check(PauseMenu.next_index(6, 1, 7) == 0, "down from the bottom wraps")
-	check(PauseMenu.ITEMS.size() == 7, "seven rows (difficulty and health above quality)")
+	check(PauseMenu.ITEMS.size() == 8, "eight rows (the board under Resume, difficulty and health above quality)")
 	check(PauseMenu.item_label("quality", {"quality": "pc"}).contains("PC"), "quality label names PC")
 	var auto_label: String = QualityPresets.LABELS[QualityPresets.detect_default()]
 	check(PauseMenu.item_label("quality", {"quality": ""}).contains(auto_label), "auto shows the detected preset")
@@ -1155,7 +1160,7 @@ func test_pause_menu_navigation() -> void:
 	m.setting_changed.connect(func(k, v): got.append([k, v]))
 	m.resume_requested.connect(func(): got.append(["resume"]))
 	m.open({"quality": "deck", "reduced_motion": false})
-	for i in 3:
+	for i in 4:  # board (M2-6), difficulty, health, quality
 		m.handle_action("down")
 	m.handle_action("right")
 	check(got.size() == 1 and got[0] == ["quality", "pc"], "right on quality asks for the next preset")
@@ -2835,6 +2840,7 @@ func test_pause_menu_difficulty_rows() -> void:
 	var got := []
 	m.setting_changed.connect(func(k, v): got.append([k, v]))
 	m.open({"difficulty": "normal", "health_steps": 0, "quality": "deck", "reduced_motion": false})
+	m.handle_action("down")  # the board row (M2-6)
 	m.handle_action("down")
 	m.handle_action("right")
 	check(got.size() == 1 and got[0] == ["difficulty", "hard"], "right on difficulty asks for hard (%s)" % [got])
@@ -2846,8 +2852,8 @@ func test_pause_menu_difficulty_rows() -> void:
 	var got2 := []
 	m2.setting_changed.connect(func(k, v): got2.append([k, v]))
 	m2.open({"difficulty": "normal", "health_steps": 0})
-	m2.handle_action("down")
-	m2.handle_action("down")
+	for i in 3:  # board (M2-6), difficulty, health
+		m2.handle_action("down")
 	m2.handle_action("left")
 	check(got2.size() == 1 and got2[0] == ["health_steps", 4], "left from Standard wraps to +200%% (%s)" % [got2])
 	m2.free()
@@ -4365,11 +4371,13 @@ func test_no_sprint_changes_nothing() -> void:
 	# gained "pickups"; the four runs keep their tick counts: 635, 776, 3164, 2174).
 	# The two region runs re-recorded with M2-5: the bot walks the whole case
 	# now, not three pickups (run log 2026-12-08 Build A). The slice runs did not move.
+	# Re-recorded again with M2-6: the saved board gained "failed" and a full theory
+	# (ticks unchanged: 11708 and 11481; run log 2026-12-09 Build A).
 	# An item that changes the save shape on purpose re-records them and says so
 	# in the run log.
 	var want := {
 		"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
-		"REGION-0": [2, 4130238272], "REGION-1": [2, 1218827195],
+		"REGION-0": [2, 3610922839], "REGION-1": [2, 3270006514],
 	}
 	for s in want:
 		var gen: int = want[s][0]
@@ -8245,3 +8253,438 @@ func test_canon_text_fits_the_panel() -> void:
 			var size := CasePanel.panel_size(pages[name], s, true)
 			check(CasePanel.body_fits(pages[name], s) and size.x <= room.x and size.y <= room.y, "%s shows whole at %.1f (%s)" % [name, s, size])
 	CaseText.clear_cache()
+
+
+# --- M2-6 Investigation Board -------------------------------------------------------
+
+func _ids_of(clues: Array) -> Array:
+	var out: Array = []
+	for c in clues:
+		out.append(String(c["id"]))
+	return out
+
+
+## Every page id the clue shows on (BoardLogic.page with all clues found).
+func _pages_of(case: Dictionary, state: CaseState, id: String) -> Array:
+	var out: Array = []
+	for p in BoardLogic.pages():
+		for g in BoardLogic.page(case, state, p):
+			if _ids_of(g["clues"]).has(id) and not out.has(p):
+				out.append(p)
+	return out
+
+
+func test_board_subjects_and_groups() -> void:
+	var case := _case()
+	var cl := func(id: String) -> Dictionary: return CaseState.clue(case, id)
+	check(BoardLogic.bears_on(cl.call("c_courier_case"), "lin").has("motive"), "c_courier_case: motive against Lin")
+	for s in ["lin", "kade", "rhee", "castellan"]:
+		check(BoardLogic.bears_on(cl.call("c_scene_trace"), s).has("means"), "c_scene_trace: means for %s" % s)
+	check(BoardLogic.bears_on(cl.call("c_scene_trace"), "okafor").is_empty(), "c_scene_trace: nothing on Okafor")
+	check(BoardLogic.bears_on(cl.call("c_clear_first"), "okafor").has("clears"), "c_clear_first clears Okafor")
+	for s in CaseData.SUSPECTS:
+		check(BoardLogic.bears_on(cl.call("c_catch_keystone"), s).has("opportunity"), "c_catch_keystone (tod_true): opportunity for %s" % s)
+	check(BoardLogic.subjects(cl.call("c_scene_trace")) == ["purge_lock"], "a trace's subject is its method")
+	check(BoardLogic.subjects(cl.call("c_courier_case")) == ["lin"], "a motive document's subject is its third part")
+	check(BoardLogic.subjects(cl.call("c_catch_keystone")) == ["castellan", "tod"], "caught, secret and tod (%s)" % [BoardLogic.subjects(cl.call("c_catch_keystone"))])
+	check(BoardLogic.subjects(cl.call("c_call")).is_empty(), "c_call is about nobody")
+	var all := _case_played_to(case, 15)
+	check(_pages_of(case, all, "c_call") == ["case"], "c_call is on the case page only (%s)" % [_pages_of(case, all, "c_call")])
+	check(BoardLogic.pages() == ["case", "kade", "lin", "okafor", "rhee", "castellan", "theory"], "seven pages in order")
+	var missing: Array = []
+	for i in 30:
+		var k := _case("BOARD-%d" % i)
+		var st := _case_played_to(k, 15)
+		for c in BoardLogic.found_clues(k, st):
+			if _pages_of(k, st, String(c["id"])).is_empty():
+				missing.append("%s/%s" % [k["seed"], c["id"]])
+	check(missing.is_empty(), "over 30 seeds every found clue is on some page (%s)" % [missing])
+
+
+func test_board_page_only_shows_found() -> void:
+	var case := _case()
+	var st := _case_played_to(case, 4)
+	var late := {}
+	for c in case["clues"]:
+		if int(c["beat"]) >= 9:
+			late[c["id"]] = true
+	var leak := false
+	var order_ok := true
+	var empty_group := false
+	for p in BoardLogic.pages():
+		var last := -1
+		for g in BoardLogic.page(case, st, p):
+			var at := BoardLogic.GROUPS.find(g["group"])
+			if at <= last:
+				order_ok = false
+			last = at
+			if (g["clues"] as Array).is_empty():
+				empty_group = true
+			for c in g["clues"]:
+				if late.has(c["id"]) or not st.found.has(c["id"]):
+					leak = true
+	check(not leak, "at beat 4 no page lists an unfound or beat 9 clue")
+	check(order_ok, "groups come in GROUPS order")
+	check(not empty_group, "empty groups are left out")
+	check(BoardLogic.page(case, st, "theory").is_empty(), "the theory page holds no clues")
+	check(BoardLogic.page(case, CaseState.new(), "kade").is_empty(), "nothing found: an empty page")
+
+
+func test_board_links() -> void:
+	var case := _case()
+	var st := _case_played_to(case, 14)
+	var board := BoardLogic.empty_board()
+	check(BoardLogic.toggle_link(case, st, board, "c_opportunity", "c_courier_case"), "a link is made")
+	check(board["links"] == [["c_courier_case", "c_opportunity"]], "the pair is sorted (%s)" % [board["links"]])
+	check(BoardLogic.has_link(board, "c_opportunity", "c_courier_case") and BoardLogic.link_count(board, "c_opportunity") == 1, "has_link either way; counted")
+	check(BoardLogic.toggle_link(case, st, board, "c_courier_case", "c_opportunity") and board["links"].is_empty(), "toggling again removes it")
+	check(not BoardLogic.toggle_link(case, st, board, "c_call", "c_call"), "a clue with itself is refused")
+	check(not BoardLogic.toggle_link(case, st, board, "c_call", "c_routing_code"), "an unfound clue is refused")
+	check(not BoardLogic.toggle_link(case, st, board, "c_call", "c_nowhere"), "an unknown clue is refused")
+	check(board["links"].is_empty(), "refusals change nothing")
+	check(BoardLogic.link_holds(case, "c_courier_case", "c_opportunity"), "c_courier_case + c_opportunity hold (both Lin)")
+	check(not BoardLogic.link_holds(case, "c_call", "c_courier_case"), "c_call + c_courier_case do not")
+	var before := BoardLogic.linkable_pairs(case, st, board)
+	check(before.has(["c_courier_case", "c_opportunity"]), "the holding pair is linkable")
+	BoardLogic.toggle_link(case, st, board, "c_courier_case", "c_opportunity")
+	var after := BoardLogic.linkable_pairs(case, st, board)
+	check(after.size() == before.size() - 1 and not after.has(["c_courier_case", "c_opportunity"]), "linkable_pairs shrinks by one (%d -> %d)" % [before.size(), after.size()])
+	BoardLogic.toggle_link(case, st, board, "c_call", "c_courier_case")
+	check(BoardLogic.weak_links(case, board) == [["c_call", "c_courier_case"]], "weak_links lists the one that does not hold (%s)" % [BoardLogic.weak_links(case, board)])
+	check(board["links"] == [["c_call", "c_courier_case"], ["c_courier_case", "c_opportunity"]], "links stay sorted (%s)" % [board["links"]])
+
+
+func _theory(case: Dictionary, beat: int, suspect: String, means: String, opp: String, motive: String) -> Dictionary:
+	var st := _case_played_to(case, beat)
+	var board := BoardLogic.empty_board()
+	var ok := BoardLogic.set_theory(case, st, board, {"suspect": suspect, "means": means, "opportunity": opp, "motive": motive})
+	if not ok:
+		return {"refused": true}
+	return BoardLogic.check_theory(case, st, board)
+
+
+func test_theory_follows_known_facts() -> void:
+	var case := _case()
+	var r := _theory(case, 8, "okafor", "", "c_herring_first", "c_motive_first")
+	check(r.get("pillars", {}) == {"means": "empty", "opportunity": "holds", "motive": "holds"} and not r["holds"], "beat 8, Okafor: opportunity and motive hold, means empty (%s)" % [r])
+	r = _theory(case, 8, "okafor", "c_scene_trace", "c_herring_first", "c_motive_first")
+	check(r["pillars"]["means"] == "unsupported" and not r["holds"], "beat 8, Okafor: no means is supported (%s)" % [r])
+	r = _theory(case, 10, "kade", "c_access_second", "c_herring_second", "c_motive_second")
+	check(r["holds"] and not r["cleared"], "beat 10: the theory on Kade holds (%s)" % [r])
+	r = _theory(case, 13, "kade", "c_access_second", "c_herring_second", "c_motive_second")
+	check(r["cleared"] and not r["holds"], "beat 13: Kade is cleared (%s)" % [r])
+	r = _theory(case, 14, "lin", "c_access", "c_opportunity", "c_courier_case")
+	check(r["holds"], "beat 14: Lin holds (%s)" % [r])
+	r = _theory(case, 14, "lin", "c_access", "c_opportunity", "c_call")
+	check(r["pillars"]["motive"] == "wrong_clue" and not r["holds"], "c_call offered for motive: wrong_clue (%s)" % [r])
+	check(_theory(case, 14, "", "", "", "").is_empty(), "no suspect: no check")
+	check(_theory(case, 4, "lin", "c_access", "", "").get("refused", false), "an unfound clue is refused")
+	check(_theory(case, 14, "voss", "", "", "").get("refused", false), "an unknown suspect is refused")
+
+
+func test_theory_never_reads_truth() -> void:
+	var bad: Array = []
+	for i in 30:
+		var case := _case("THEORY-%d" % i)
+		var st := _case_played_to(case, 14)
+		var culprit := String(case["truth"]["culprit"])
+		var links: Dictionary = case["accusation"]["links"]
+		var board := BoardLogic.empty_board()
+		var set_ok := BoardLogic.set_theory(case, st, board, {"suspect": culprit, "means": links["means"],
+			"opportunity": links["opportunity"], "motive": links["motive"]})
+		var r := BoardLogic.check_theory(case, st, board)
+		if not set_ok or not bool(r.get("holds", false)):
+			bad.append("%s: %s" % [case["seed"], r])
+			continue
+		var lie: Dictionary = case.duplicate(true)
+		var other := String(CaseData.SUSPECTS[(CaseData.SUSPECTS.find(culprit) + 1) % CaseData.SUSPECTS.size()])
+		lie["truth"]["culprit"] = other
+		lie["truth_facts"] = ["truth:culprit:%s" % other]
+		if BoardLogic.check_theory(lie, st, board) != r:
+			bad.append("%s changed with the truth" % case["seed"])
+	check(bad.is_empty(), "30 seeds: the culprit with the accusation's clues holds, whatever the truth says (%s)" % [bad])
+
+
+func test_board_command_and_failed_count() -> void:
+	var story := _bound_story()
+	_story_played_to(story, 11)  # every beat 10 clue found
+	var got: Array = []
+	story.theory_checked.connect(func(r: Dictionary) -> void: got.append(r))
+	var holds := BoardLogic.encode_theory({"suspect": "kade", "means": "c_access_second", "opportunity": "c_herring_second", "motive": "c_motive_second"})
+	check(holds == "kade|c_access_second|c_herring_second|c_motive_second", "encode_theory (%s)" % holds)
+	check(BoardLogic.decode_theory(holds) == {"suspect": "kade", "means": "c_access_second", "opportunity": "c_herring_second", "motive": "c_motive_second"}, "decode_theory round trip")
+	check(BoardLogic.decode_theory("kade|x").is_empty(), "a short arg decodes to {}")
+	check(story.board_command("theory", holds) and bool(story.last_check["holds"]), "the theory holds")
+	check(int(story.board["failed"]) == 0 and got.size() == 1, "a check that holds counts no failure; theory_checked emitted")
+	check(story.board_command("theory", "okafor|||"), "a theory on Okafor with nothing offered")
+	check(not bool(story.last_check["holds"]) and int(story.board["failed"]) == 1 and got.size() == 2, "it does not hold: failed 1")
+	check(story.board_command("theory", "|||") and story.last_check.is_empty(), "no suspect: the selection is set, no check runs")
+	check(int(story.board["failed"]) == 1 and got.size() == 2 and story.board["theory"]["suspect"] == "", "and nothing is counted")
+	var before: Dictionary = story.board.duplicate(true)
+	check(not story.board_command("theory", "kade|c_routing_code||"), "an unfound clue is refused")
+	check(not story.board_command("theory", "nonsense"), "a malformed arg is refused")
+	check(not story.board_command("link", "c_call"), "a malformed link is refused")
+	check(not story.board_command("shout", "x"), "an unknown command is refused")
+	check(story.board == before, "refusals change nothing")
+	check(story.board_command("link", "c_call|c_scene_trace") and story.board["links"] == [["c_call", "c_scene_trace"]], "link toggles a pair on")
+	story.free()
+	var slice := StoryDirector.new()
+	slice.generate(SEED, DistrictData.DOWNTOWN)
+	check(not slice.board_command("theory", "kade|||"), "no case: refused")
+	slice.free()
+
+
+func test_board_save_roundtrip() -> void:
+	var story := _bound_story()
+	_story_played_to(story, 11)  # every beat 10 clue found
+	story.board_command("link", "c_call|c_scene_trace")
+	story.board_command("theory", "okafor|||")
+	story.board_command("theory", "kade|c_access_second|c_herring_second|")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(story.to_save()))
+	check(saved["board"]["failed"] == 2 and saved["board"]["links"] == [["c_call", "c_scene_trace"]], "the save carries links and failed (%s)" % [saved["board"]])
+	var back := _bound_story()
+	back.apply_save(saved)
+	check(back.board == story.board, "links, theory and failed survive to_save -> JSON -> apply_save (%s / %s)" % [back.board, story.board])
+	check(typeof(back.board["failed"]) == TYPE_INT, "failed comes back a whole number")
+	var case: Dictionary = story.case
+	var dirty := {"links": [["c_call", "c_scene_trace"], ["c_call", "c_routing_code"], ["c_call"], "x", ["c_scene_trace", "c_call"]],
+		"theory": {"suspect": "voss", "means": "c_from_another_build", "opportunity": "c_herring_second", "motive": ""},
+		"failed": -4, "note": "kept"}
+	var clean := BoardLogic.clean(case, story.state, dirty)
+	check(clean["links"] == [["c_call", "c_scene_trace"]], "clean drops a link to an unfound clue, malformed pairs and duplicates (%s)" % [clean["links"]])
+	check(clean["theory"] == {"suspect": "", "means": "", "opportunity": "c_herring_second", "motive": ""}, "clean drops an unknown suspect and a clue from another build (%s)" % [clean["theory"]])
+	check(clean["failed"] == 0 and clean["note"] == "kept", "failed clamped at 0; unknown keys kept")
+	var old := _bound_story()
+	old.apply_save({"beat": 3, "collected": [], "facts": [], "board": {"links": [], "theory": {}}})
+	check(old.board == BoardLogic.empty_board(), "an M2-5 board loads with the full shape (%s)" % [old.board])
+	story.free()
+	back.free()
+	old.free()
+
+
+## A bound world with spaces and a recording runner; Clay inside his office at
+## the desk (or on the street) after the case is played to `beat`.
+func _board_world(beat: int, at_desk: bool, replay: Dictionary = {}) -> Dictionary:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	_story_played_to(story, beat)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	if at_desk:
+		var at := cw.place_cell("clay_office", "clay_desk")
+		sp.enter(combat, "clay_office")
+		combat.player["pos"] = Iso.cell_center(at["cell"]) + Vector2(0, 1)
+	var runner := BotRunner.new()
+	var inputs: Array = []
+	for i in 30:
+		inputs.append({"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false})
+	var src = BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"])) if not replay.is_empty() else BotRunner.ReplaySource.new(inputs)
+	var opts := {"replay": replay} if not replay.is_empty() else {"record": true}
+	runner.attach(SEED, w["district"], w["grid"], combat, story, src, opts, sp)
+	return {"story": story, "runner": runner, "combat": combat, "spaces": sp, "world": cw}
+
+
+func test_does_not_fit_needs_the_desk() -> void:
+	var a := _board_world(12, false)
+	var story: StoryDirector = a["story"]
+	check(story.state.beat == 12 and story.state.found.has("c_varga_report"), "beat 12, Varga's report read")
+	var r := CaseWorld.run_theory(a["runner"].story_command, story, "lin|||")
+	check(r["ok"] and r["found"] == "" and not story.state.found.has("c_does_not_fit"), "a check on the street finds nothing (%s)" % [r])
+	story.free()
+	var b := _board_world(12, true)
+	story = b["story"]
+	check(b["spaces"].current == "clay_office", "Clay is in his office")
+	r = CaseWorld.run_theory(b["runner"].story_command, story, "|||")
+	check(r["found"] == "" and not story.state.found.has("c_does_not_fit"), "a theory with no suspect runs no check and finds nothing")
+	r = CaseWorld.run_theory(b["runner"].story_command, story, "okafor|||")
+	check(r["found"] == "c_does_not_fit" and story.state.found.has("c_does_not_fit") and story.state.beat == 13, "an empty theory with a suspect at the desk: found, beat 13 (%s, beat %d)" % [r, story.state.beat])
+	story.free()
+	var c := _board_world(11, true)
+	story = c["story"]
+	check(story.state.beat == 11, "beat 11")
+	r = CaseWorld.run_theory(c["runner"].story_command, story, "lin|||")
+	check(r["found"] == "" and not story.state.found.has("c_does_not_fit"), "at beat 11 the desk gives nothing")
+	story.free()
+
+
+func _board_replay_run(replay: Dictionary = {}) -> Dictionary:
+	var w := _board_world(11, false, replay)
+	var runner: BotRunner = w["runner"]
+	var story: StoryDirector = w["story"]
+	var res := ""
+	var t := 0
+	while res == "" and t < 30:
+		res = runner.tick()
+		t += 1
+		if t == 5 and replay.is_empty():
+			check(runner.story_command("link", "c_call|c_scene_trace"), "the link is applied")
+			check(runner.story_command("theory", "kade|c_access_second||"), "the theory is applied")
+	var out := {"hash": runner.state_hash(), "board": story.board.duplicate(true), "replay": runner.result()["replay"]}
+	story.free()
+	return out
+
+
+func test_replay_carries_board_commands() -> void:
+	var a := _board_replay_run()
+	var rows: Array = a["replay"]["story"]
+	check(rows.size() == 2 and rows[0][1] == "link" and rows[1][1] == "theory" and rows[1][2] == "kade|c_access_second||", "both commands were recorded (%s)" % [rows])
+	check(a["board"]["failed"] == 1 and a["board"]["links"].size() == 1, "the run changed the board (%s)" % [a["board"]])
+	var replay: Dictionary = ReplayCodec._ints(JSON.parse_string(JSON.stringify(a["replay"])))
+	var b := _board_replay_run(replay)
+	check(b["hash"] == a["hash"] and b["board"] == a["board"], "played back: same hash and board (%s / %s)" % [a["board"], b["board"]])
+
+
+func test_board_screen_flow() -> void:
+	var story := _bound_story()
+	_story_played_to(story, 11)
+	var panel := CasePanel.new()
+	var screen := BoardScreen.new()
+	screen.setup(panel)
+	var sent: Array = []
+	var closed := [false]
+	screen.closed.connect(func() -> void: closed[0] = true)
+	screen.command.connect(func(n: String, arg: String) -> void:
+		sent.append([n, arg])
+		story.board_command(n, arg)
+		screen.refresh(story.board, story.last_check))
+	var cast := _cast()
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var sane := func() -> bool:
+		var rows := screen.rows()
+		for r in rows:
+			if String(r["text"]).strip_edges() == "":
+				return false
+		var size := CasePanel.panel_size({"tag": BoardScreen.TAG, "title": "x", "rows": rows, "hints": [["accept", "x"]]}, 1.5, true)
+		return size.x <= room.x and size.y <= room.y
+	screen.open(story.case, story.state, story.board, cast, 1.0, "kade")
+	check(panel.is_open() and screen.mode == "page" and screen.page_id() == "kade", "opens on Kade's page")
+	var rows := screen.rows()
+	check(not rows.is_empty() and bool(rows[0]["header"]) and rows[0]["text"] == "Means", "the page starts with a group header (%s)" % [rows])
+	check(sane.call(), "page rows are not empty and fit")
+	check(panel.index == 1, "the cursor skips the header")
+	panel.handle_action("accept")
+	check(screen.mode == "clue" and screen.rows()[0]["text"] == BoardScreen.LINK_ROW and screen.rows().size() == 5, "a clue: link, three uses, back (%s)" % [screen.rows()])
+	panel.handle_action("accept")
+	check(screen.mode == "pick_link" and sane.call(), "picking a clue to link")
+	panel.handle_action("accept")
+	check(sent.size() == 1 and sent[0][0] == "link" and story.board["links"].size() == 1, "one link command, one link (%s)" % [sent])
+	check(screen.mode == "clue", "back on the clue")
+	panel.handle_action("cancel")
+	check(screen.mode == "page" and String(screen.rows()[panel.index]["text"]).ends_with("(1 link)"), "back on the page; the clue shows its link (%s)" % [screen.rows()[panel.index]])
+	# Pin a clue as means from the page.
+	panel.handle_action("accept")
+	panel.select_row(1)
+	panel.handle_action("accept")
+	check(screen.mode == "page" and screen.selection()["suspect"] == "kade" and screen.selection()["means"] != "", "Use for means pins it against Kade (%s)" % [screen.selection()])
+	check(panel.footer_shown().begins_with("Pinned as means against Marcus Kade"), "the footer says so (%s)" % panel.footer_shown())
+	check(sent.size() == 1, "pinning sends nothing")
+	# Turn to the theory page (Left from the case page wraps).
+	screen.open(story.case, story.state, story.board, cast, 1.0, "case")
+	check(screen.rows().size() > 0 and screen.rows()[0]["text"] == "Other", "the case page holds one group, Other")
+	panel.handle_action("left")
+	check(screen.mode == "theory" and screen.page_id() == "theory", "Left from the case page wraps to the theory")
+	check(screen.rows().size() == 5 and screen.rows()[4]["text"] == BoardScreen.RUN_ROW, "theory rows (%s)" % [screen.rows()])
+	panel.handle_action("accept")  # suspect row: cycle
+	check(screen.selection()["suspect"] != "", "accept on the suspect row cycles (%s)" % screen.selection()["suspect"])
+	while screen.selection()["suspect"] != "kade":
+		panel.handle_action("accept")
+	panel.select_row(2)
+	panel.handle_action("accept")
+	check(screen.mode == "pick_pillar" and screen.rows()[0]["text"] == BoardScreen.NOTHING_ROW and sane.call(), "picking an opportunity clue")
+	panel.select_row(1)
+	panel.handle_action("accept")
+	check(screen.mode == "theory" and screen.selection()["opportunity"] != "" and panel.index == 2, "pinned, back on the same row")
+	panel.select_row(4)
+	panel.handle_action("accept")
+	check(sent.size() == 2 and sent[1][0] == "theory" and sent[1][1].begins_with("kade|"), "one theory command (%s)" % [sent])
+	check(screen.mode == "result" and screen.rows().size() == 3, "the result: three verdict rows (%s)" % [screen.rows()])
+	var verdict_ok := true
+	for r in screen.rows():
+		var after := String(r["text"]).get_slice(": ", 1)
+		if not BoardScreen.VERDICTS.values().has(after):
+			verdict_ok = false
+	check(verdict_ok, "each row reads a verdict")
+	panel.handle_action("accept")
+	check(screen.mode == "theory", "accept goes back to the theory")
+	panel.handle_action("right")
+	check(screen.mode == "page" and screen.page_id() == "case", "Right from the theory wraps to the case page")
+	check(screen.selection()["suspect"] == "kade", "the selection survives a page turn")
+	panel.handle_action("cancel")
+	check(closed[0] and not panel.is_open(), "cancel closes and emits closed")
+	# A check with no suspect: back to the theory with a note.
+	screen.open(story.case, story.state, story.board, cast, 1.0, "theory")
+	while screen.selection()["suspect"] != "":
+		panel.handle_action("accept")
+	panel.select_row(4)
+	panel.handle_action("accept")
+	check(screen.mode == "theory" and panel.footer_shown().begins_with(BoardScreen.NO_SUSPECT), "nobody chosen: no result, a note (%s)" % panel.footer_shown())
+	# The desk rule's page.
+	screen.show_found("c_does_not_fit")
+	check(screen.mode == "found" and screen.rows().size() == 1 and screen.rows()[0]["text"] == "Back", "the found clue shows with one row")
+	panel.handle_action("accept")
+	check(screen.mode == "theory", "Back returns to the theory")
+	story.free()
+	panel.free()
+
+
+func test_board_opens_only_when_calm() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var story := _bound_story()
+	check(CaseWorld.can_open_board(story, c, false, false, false, ""), "calm, a case, nothing open: the board opens")
+	c.enemies[0]["aggro"] = true
+	check(not CaseWorld.can_open_board(story, c, false, false, false, ""), "not with an aggro enemy")
+	c.enemies[0]["aggro"] = false
+	check(not CaseWorld.can_open_board(story, c, true, false, false, ""), "not while paused")
+	check(not CaseWorld.can_open_board(story, c, false, true, false, ""), "not while downed")
+	check(not CaseWorld.can_open_board(story, c, false, false, true, ""), "not with a bot at the wheel")
+	check(not CaseWorld.can_open_board(story, c, false, false, false, "dialogue"), "not over another story screen")
+	var slice := StoryDirector.new()
+	slice.generate(SEED, DistrictData.DOWNTOWN)
+	check(not CaseWorld.can_open_board(slice, c, false, false, false, ""), "not on generation 1 (no case)")
+	slice.free()
+	story.free()
+	w["story"].free()
+
+
+func test_board_action_registered() -> void:
+	InputSetup.register()
+	check(InputSetup.ACTIONS.has("board"), "board is an action")
+	var key := false
+	for ev in InputMap.action_get_events("board"):
+		if ev is InputEventKey and ev.physical_keycode == KEY_TAB:
+			key = true
+	check(key, "Tab opens the board")
+	check(_has_pad_button("board", JOY_BUTTON_RIGHT_STICK), "R3 opens the board")
+	var shared: Array = []
+	for action in InputSetup.ACTIONS:
+		if action != "board" and _has_pad_button(action, JOY_BUTTON_RIGHT_STICK):
+			shared.append(action)
+	check(shared.is_empty(), "R3 is on no other action (%s)" % [shared])
+	check(Hud.hint_text(true).contains("Board R3") and Hud.hint_text(false).contains("Board Tab"), "the hint line names the board button")
+
+
+func test_pause_menu_board_row() -> void:
+	check(PauseMenu.ITEMS.has("board") and PauseMenu.ITEMS.find("board") == PauseMenu.ITEMS.find("resume") + 1, "board sits under Resume")
+	check(PauseMenu.item_label("board", {}) == "Investigation Board", "its label")
+	var m := PauseMenu.new()
+	var got := []
+	m.board_requested.connect(func(): got.append("board"))
+	m.setting_changed.connect(func(k, v): got.append("setting:" + String(k)))
+	m.open({"has_case": true})
+	m.handle_action("down")
+	m.handle_action("accept")
+	check(got == ["board"], "accept on the row asks for the board (%s)" % [got])
+	got.clear()
+	m.open({"has_case": false})
+	m.select(1)
+	m.handle_action("accept")
+	check(got.is_empty(), "with no case the row does nothing (%s)" % [got])
+	m.free()

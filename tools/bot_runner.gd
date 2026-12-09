@@ -230,6 +230,8 @@ func _story_tick() -> void:
 ##   grant <clue id>: bot only, temporary (M2-9 deletes it): find_clue with no reach check.
 ##   trust <person|signed int>, quest <id> (M2-4): StoryDirector.apply_command.
 ##   present <person|clue id> (M2-7): StoryDirector.present with Clay's space and position.
+##   link <clue a|clue b>, theory <suspect|means|opportunity|motive> (M2-6):
+##     StoryDirector.board_command. The bot issues neither until M2-9.
 func story_command(command: String, arg: String) -> bool:
 	var ok := false
 	match command:
@@ -245,6 +247,8 @@ func story_command(command: String, arg: String) -> bool:
 			if parts.size() == 2:
 				ok = bool(story.present(parts[0], parts[1], spaces.current if spaces != null else "",
 					combat.player["pos"])["changed"])
+		"link", "theory":
+			ok = story.board_command(command, arg)
 	if ok and record:
 		_story.append([ticks, command, arg])
 	return ok

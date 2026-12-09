@@ -59,8 +59,8 @@ static func prompt_text(action: String, pad: bool) -> String:
 ## Control hints for the bottom line: controller names when a pad is connected.
 static func hint_text(pad: bool) -> String:
 	if pad:
-		return "Move L-stick / D-pad   Sprint LT   Attack X / RT   Dash A   Swap Y   Interact B   Zoom LB / RB   Pause Start   Save Back"
-	return "Move WASD   Sprint Ctrl   Attack J / click   Dash Space   Swap Q   Interact E   Zoom wheel   Save F5   Load F9   Pause Esc"
+		return "Move L-stick / D-pad   Sprint LT   Attack X / RT   Dash A   Swap Y   Interact B   Zoom LB / RB   Board R3   Pause Start   Save Back"
+	return "Move WASD   Sprint Ctrl   Attack J / click   Dash Space   Swap Q   Interact E   Zoom wheel   Board Tab   Save F5   Load F9   Pause Esc"
 
 
 func setup(orchestrator) -> void:

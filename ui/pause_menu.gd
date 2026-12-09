@@ -4,8 +4,10 @@ extends Control
 ## rows, no nesting. Driven by Godot's built-in ui_* actions (D-pad, left stick,
 ## A, B by default). Holds no settings itself: it emits setting_changed and the
 ## orchestrator stores and applies the value. M4-2 extends this menu.
+## M2-6: "Investigation Board" under Resume; dim and inert with no case
+## (settings["has_case"] false), so ITEMS never changes shape.
 
-const ITEMS := ["resume", "difficulty", "health", "quality", "reduced_motion", "load", "quit"]
+const ITEMS := ["resume", "board", "difficulty", "health", "quality", "reduced_motion", "load", "quit"]
 const VALUE_ITEMS := ["difficulty", "health", "quality", "reduced_motion"]
 const NOTE := "Difficulty and health change the fight, never the case."
 
@@ -17,8 +19,10 @@ const FOOTER_SIZE := 15
 const ROW_GAP := 8.0
 const SECTION_GAP := 24.0
 const ROW_COLOR := Color("#cfe9ff")
+const DIM_COLOR := Color("#5a6478")  # a row that does nothing now (the board with no case)
 
 signal resume_requested
+signal board_requested  # M2-6
 signal load_requested
 signal quit_requested
 signal setting_changed(key: String, value)
@@ -44,6 +48,8 @@ static func item_label(item: String, settings: Dictionary) -> String:
 	match item:
 		"resume":
 			return "Resume"
+		"board":
+			return "Investigation Board"
 		"difficulty":
 			var d := String(settings.get("difficulty", CombatData.DIFFICULTY_DEFAULT))
 			if not CombatData.is_difficulty(d):
@@ -143,6 +149,9 @@ func handle_action(action: String) -> void:
 			match item:
 				"resume":
 					resume_requested.emit()
+				"board":
+					if bool(_settings.get("has_case", false)):
+						board_requested.emit()
 				"load":
 					load_requested.emit()
 				"quit":
@@ -191,7 +200,10 @@ func _refresh() -> void:
 		var selected := i == index
 		_markers[i].modulate.a = 1.0 if selected else 0.0
 		_rows[i].text = item_label(ITEMS[i], _settings)
-		_rows[i].add_theme_color_override("font_color", Palette.CYAN if selected else ROW_COLOR)
+		var col := Palette.CYAN if selected else ROW_COLOR
+		if ITEMS[i] == "board" and not bool(_settings.get("has_case", false)):
+			col = DIM_COLOR
+		_rows[i].add_theme_color_override("font_color", col)
 	_footer.text = footer_text(_pad)
 
 

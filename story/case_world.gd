@@ -9,7 +9,8 @@ extends RefCounted
 const REACH := 1.6  # tiles from a point's cell centre
 ## Sources whose points open the examine view (M2-4: talk clues are found by
 ## talking to the person; M2-7: interview clues by presenting evidence to
-## them; board keeps the stand-in until M2-6).
+## them). M2-6: a board point (Clay's desk) is still asked here, but main opens
+## the Investigation Board on it; its clue is found by a check run there.
 const EXAMINE_SOURCES := ["site", "record", "board"]
 
 var region: Region
@@ -208,3 +209,31 @@ static func talk_row(world: CaseWorld, story: StoryDirector, combat: CombatSyste
 	if not is_calm(combat):
 		return {}
 	return world.person_in_reach(story.case, story.state, space, combat.player["pos"])
+
+
+## The Investigation Board may open (M2-6): a case, not paused, not downed, no
+## bot at the wheel, no other story screen, and calm (an aggro enemy refuses it).
+static func can_open_board(story: StoryDirector, combat: CombatSystem, paused: bool, downed: bool,
+		has_bot: bool, story_screen: String) -> bool:
+	if story == null or story.state == null or paused or downed or has_bot or story_screen != "":
+		return false
+	return is_calm(combat)
+
+
+## One "theory" command and the desk rule (M2-6), shared by main and the tests.
+## command is main.story_command or BotRunner.story_command (so both are
+## recorded when a bot records). When the command ran a check, whatever its
+## verdict, every unfound board clue is asked for with "find": CaseWorld.try_find
+## refuses it unless it is available and Clay is in reach of its point (his desk).
+## {"ok": the theory command took, "found": the board clue found, or ""}.
+static func run_theory(command: Callable, story: StoryDirector, arg: String) -> Dictionary:
+	if story == null or story.state == null or not bool(command.call("theory", arg)):
+		return {"ok": false, "found": ""}
+	if story.last_check.is_empty():
+		return {"ok": true, "found": ""}
+	for c in story.case.get("clues", []):
+		if CaseData.source_kind(String(c["source"])) != "board" or story.state.found.has(c["id"]):
+			continue
+		if bool(command.call("find", String(c["id"]))):
+			return {"ok": true, "found": String(c["id"])}
+	return {"ok": true, "found": ""}

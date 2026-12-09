@@ -24,6 +24,7 @@ signal clue_found(clue_id: String)  # generation 2 (M2-1)
 signal fact_revealed(fact: String)
 signal beat_changed(beat: int)
 signal lie_caught(person: String, clue_id: String)  # M2-7: emitted only by find_clue
+signal theory_checked(result: Dictionary)  # M2-6: after every board check
 
 var seed_text := ""
 var generation_version := GENERATION_VERSION_STABLE
@@ -42,8 +43,12 @@ var case := {}
 var state: CaseState = null
 ## Set by bind_world (M2-5); null on the slice and in pure tests.
 var world: CaseWorld = null
-## The Investigation Board (M2-6 fills it; M2-5 only carries it in the save).
-var board := {"links": [], "theory": {}}
+## The Investigation Board (M2-6): {"links": [[a, b], ...], "theory": {"suspect",
+## "means", "opportunity", "motive"}, "failed": int}. board_command is its one
+## writer; BoardLogic decides everything about it.
+var board := BoardLogic.empty_board()
+## The result of the latest "theory" command (BoardLogic.check_theory); not saved.
+var last_check := {}
 ## Per person (M2-4, M2-7): {"trust": int, "presented": [clue ids shown that
 ## did not break a lie, in order, no repeats], "caught": bool (an interview
 ## clue of theirs is found)}. Trust is -3..3 and gates optional lines only.
@@ -73,7 +78,8 @@ func generate(seed: String, district: Dictionary, version: int = GENERATION_VERS
 	rng.seed = hash("%s::story::v%d" % [seed, version])
 	case = {}
 	state = null
-	board = {"links": [], "theory": {}}
+	board = BoardLogic.empty_board()
+	last_check = {}
 	interviews = {}
 	quests_started = []
 	# The version 1 roll always draws on this stream: spawn_roster and
@@ -235,15 +241,10 @@ func apply_save(data: Dictionary) -> void:
 		state.apply_save(case, {"beat": maxi(1, int(data.get("beat", 1))), "facts": data.get("facts", []),
 			"found": data.get("collected", []), "accused": data.get("accused", "")})
 		var b = data.get("board", {})
-		board = {"links": [], "theory": {}}
-		if b is Dictionary:
-			if b.get("links") is Array:
-				board["links"] = b["links"].duplicate(true)
-			if b.get("theory") is Dictionary:
-				board["theory"] = b["theory"].duplicate(true)
-			for k in b.keys():
-				if not board.has(k):
-					board[k] = b[k] if typeof(b[k]) not in [TYPE_ARRAY, TYPE_DICTIONARY] else b[k].duplicate(true)
+		# M2-6: unknown or unfound clue ids, unknown suspects and malformed pairs
+		# are dropped; keys the board does not know are kept.
+		board = BoardLogic.clean(case, state, b if b is Dictionary else {})
+		last_check = {}
 		interviews = {}
 		var iv = data.get("interviews", {})
 		if iv is Dictionary:
@@ -356,6 +357,34 @@ func apply_command(command: String, arg: String) -> bool:
 			if arg == "" or quests_started.has(arg):
 				return false
 			quests_started.append(arg)
+			return true
+	return false
+
+
+## The board's one writer (M2-6).
+##   link "<clue a>|<clue b>": toggles the link (BoardLogic.toggle_link).
+##   theory BoardLogic.encode_theory(...): sets the theory, runs the check (none
+##     when no suspect is chosen), counts a check that did not hold in
+##     board["failed"], emits theory_checked, and returns true.
+## False when there is no case or the arg is refused (nothing changes then).
+func board_command(command: String, arg: String) -> bool:
+	if state == null:
+		return false
+	match command:
+		"link":
+			var parts := arg.split("|")
+			if parts.size() != 2:
+				return false
+			return BoardLogic.toggle_link(case, state, board, parts[0], parts[1])
+		"theory":
+			var theory := BoardLogic.decode_theory(arg)
+			if theory.is_empty() or not BoardLogic.set_theory(case, state, board, theory):
+				return false
+			last_check = BoardLogic.check_theory(case, state, board)
+			if not last_check.is_empty():
+				if not bool(last_check["holds"]):
+					board["failed"] = int(board.get("failed", 0)) + 1
+				theory_checked.emit(last_check.duplicate(true))
 			return true
 	return false
 

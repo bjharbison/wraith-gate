@@ -47,6 +47,7 @@ The game is laid out for the Deck's 1280x800 screen and scales up on larger disp
 | Sprint (drains stamina) | LT (hold) | Ctrl (hold) |
 | Swap Pulse Gun / Plasma Katana | Y | Q |
 | Interact (doors: enter, leave) | B | E |
+| Investigation Board | R3 (press the right stick) | Tab |
 | Zoom | LB / RB | Mouse wheel |
 | Pause | Start | Esc |
 | Save | Back (during play) | F5 |

@@ -8,7 +8,8 @@ extends RefCounted
 
 ## 2 (M1-9): bit 8 is interact. Version 1 files load (their bits never set 8).
 ## 3 (M2-5): a "story" list of [tick, command, arg] rows, the story commands
-## the run applied (find, grant; M2-6 adds link and theory, M2-8 accuse).
+## the run applied (find, grant; trust, quest (M2-4); present (M2-7); link
+## "a|b" and theory "suspect|means|opportunity|motive" (M2-6); M2-8 accuse).
 ## Replays carry story commands, never UI input. Older files load with [].
 const REPLAY_VERSION := 3
 const REPLAY_VERSIONS_READ := [1, 2, 3]

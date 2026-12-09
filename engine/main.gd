@@ -28,6 +28,10 @@ extends Node3D
 ##                        --fixture-step=choices|template|closed)
 ##                        | interview:<person>[:<beat>] (region, M2-7: as talk, interview clues
 ##                        left unfound, the evidence list open; --fixture-step=deflect|caught)
+##                        | board[:<beat>[:<page>[:checked]]] (region, M2-6: the case played to
+##                        <beat> (default 10), Clay at his desk, the Investigation Board open on
+##                        <page> (default theory, suspect set); checked runs the theory check)
+##   --text-scale=S       text size for this run only (not saved), like --quality
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --perf=PATH          region (M1-10): freeze the sim, stand Clay at each PerfProbe.SPOTS
@@ -68,7 +72,9 @@ var pause_menu: PauseMenu
 var case_world: CaseWorld  # region only (M2-5): where the case's clues are; null on the slice
 var case_panel: CasePanel  # every story screen's panel (M2-5)
 var dialogue_screen: DialogueScreen  # conversations (M2-4), the same panel look
-var story_screen := ""  # "" , "examine" or "dialogue" (later: "interview", "board", "accuse")
+var story_screen := ""  # "", "examine", "dialogue" or "board" (later: "accuse")
+var board_panel: CasePanel  # the Investigation Board's own panel (M2-6)
+var board_screen: BoardScreen
 var _swallow_interact := false  # the press that closed a panel does not also reach the world
 var seed_text := DEFAULT_SEED
 var paused := false
@@ -484,6 +490,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return  # the panel owns input while a story screen is open (pause refused)
 	if event.is_action_pressed("pause") and not downed:
 		_set_paused(not paused)
+	elif event.is_action_pressed("board"):
+		_try_open_board()
 	elif event.is_action_pressed("zoom_in"):
 		rig.zoom_by(-1.5)
 	elif event.is_action_pressed("zoom_out"):
@@ -521,7 +529,14 @@ func _setup_pause_menu() -> void:
 	dialogue_screen = DialogueScreen.new()
 	layer.add_child(dialogue_screen)
 	dialogue_screen.closed.connect(_on_panel_done)
+	board_panel = CasePanel.new()
+	layer.add_child(board_panel)
+	board_screen = BoardScreen.new()
+	board_screen.setup(board_panel)
+	board_screen.closed.connect(_on_panel_done)
+	board_screen.command.connect(_on_board_command)
 	pause_menu.resume_requested.connect(func(): _set_paused(false))
+	pause_menu.board_requested.connect(_on_menu_board)
 	pause_menu.load_requested.connect(_on_menu_load)
 	pause_menu.quit_requested.connect(func(): get_tree().quit())
 	pause_menu.setting_changed.connect(_on_setting_changed)
@@ -545,6 +560,7 @@ func _menu_settings() -> Dictionary:
 		shown["quality"] = active_quality()
 	shown["difficulty"] = active_difficulty()
 	shown["health_steps"] = active_health_steps()
+	shown["has_case"] = Story.state != null  # the board row (M2-6)
 	return shown
 
 
@@ -640,6 +656,8 @@ func story_command(command: String, arg: String) -> bool:
 				return false
 			return bool(Story.present(parts[0], parts[1], spaces.current if spaces != null else "",
 				combat.player["pos"])["changed"])
+		"link", "theory":
+			return Story.board_command(command, arg)  # M2-6; BotRunner applies replays the same way
 	return false
 
 
@@ -648,8 +666,12 @@ func toast(text: String) -> void:
 	hud.toast(text)
 
 
-## The orchestrator as DialogueScreen's game (M2-4).
+## The orchestrator as DialogueScreen's game (M2-4). --text-scale=S overrides
+## it for one run (M2-6 screenshots), like --quality.
 func text_scale() -> float:
+	var forced := String(_args.get("text-scale", ""))
+	if forced.is_valid_float():
+		return clampf(forced.to_float(), SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
 	return float(Settings.get_value("text_scale"))
 
 
@@ -662,11 +684,14 @@ func _open_dialogue(person: String) -> void:
 		_on_panel_done()  # the whole conversation fired on open (no line held)
 
 
-## Interact on a clue point. Every source opens the examine view until its own
-## item lands (M2-4 talk, M2-7 interview, M2-6 board replace their arms). The
-## clue is found when the view opens.
+## Interact on a clue point: the examine view, where the clue is found when the
+## view opens; a board point (M2-6) opens the Investigation Board instead. Talk
+## and interview clues are not examine points (M2-4, M2-7).
 func _open_point(pt: Dictionary) -> void:
 	match String(pt["source"]):
+		"board":
+			# M2-6: the point at Clay's desk opens the board; a check run there finds it.
+			_open_board()
 		_:
 			if not story_command("find", String(pt["clue"])):
 				return
@@ -675,7 +700,7 @@ func _open_point(pt: Dictionary) -> void:
 			story_screen = "examine"
 			case_panel.show_panel({"tag": "%s evidence" % CaseText.KIND_LABEL.get(String(c["kind"]), "Case"),
 				"title": text["title"], "body": text["body"], "rows": [], "hints": [["accept", "Close"]]},
-				float(Settings.get_value("text_scale")))
+				text_scale())
 
 
 func _on_panel_done() -> void:
@@ -690,6 +715,8 @@ func _close_story_screen() -> void:
 	if dialogue_screen != null:
 		dialogue_screen.hide_panel()
 		dialogue_screen.session = null
+	if board_panel != null:
+		board_panel.hide_panel()
 
 
 ## What Interact would do here, for the HUD: a clue point first, then a door.
@@ -699,11 +726,49 @@ func _prompt() -> String:
 	if case_world != null and Story.state != null and CaseWorld.is_calm(combat):
 		var pt := case_world.point_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"], CaseWorld.EXAMINE_SOURCES)
 		if not pt.is_empty():
-			return "examine"
+			return "review the case" if String(pt["source"]) == "board" else "examine"
 		var row := case_world.person_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"])
 		if not row.is_empty():
 			return "answer the phone" if bool(row["phone"]) else "talk to " + _first_name(String(row["person"]))
 	return spaces.prompt(combat.player["pos"])
+
+
+# --- the Investigation Board (M2-6) --------------------------------------------------
+
+## Tab / R3: the board, when CaseWorld.can_open_board allows it; with a case
+## but not calm, a toast and nothing else.
+func _try_open_board() -> void:
+	if CaseWorld.can_open_board(Story, combat, paused, downed, _bot != null, story_screen):
+		_open_board()
+	elif Story.state != null and not paused and not downed and _bot == null and story_screen == "":
+		hud.toast("Not now.")
+
+
+## The pause menu row: close the menu, then open the board (refused like Tab).
+func _on_menu_board() -> void:
+	_set_paused(false)
+	_try_open_board()
+
+
+func _open_board(page_id: String = "") -> void:
+	if Story.state == null:
+		return
+	story_screen = "board"
+	board_screen.open(Story.case, Story.state, Story.board, StoryDirector.load_cast(), text_scale(), page_id)
+
+
+## A command from the board. A theory runs the desk rule (CaseWorld.run_theory):
+## at Clay's desk at beat 12 the check finds the board clue, whose text then
+## replaces the result.
+func _on_board_command(command: String, arg: String) -> void:
+	if command == "theory":
+		var r := CaseWorld.run_theory(story_command, Story, arg)
+		if String(r["found"]) != "":
+			board_screen.show_found(String(r["found"]))
+			return
+	else:
+		story_command(command, arg)
+	board_screen.refresh(Story.board, Story.last_check)
 
 
 ## "Marcus" for "Marcus Kade"; titles kept off ("Detective Ines Varga" -> "Ines",
@@ -781,6 +846,9 @@ func _apply_fixture(name: String) -> void:
 		return
 	if name.begins_with("clue:") or name.begins_with("examine:"):
 		_apply_clue_fixture(name.get_slice(":", 1), name.begins_with("examine:"))
+		return
+	if name == "board" or name.begins_with("board:"):
+		_apply_board_fixture(name.split(":").slice(1))
 		return
 	if name.begins_with("in:"):
 		# Region fixture (M1-9): Clay inside an interior, at its spawn.
@@ -888,7 +956,7 @@ func _apply_fixture(name: String) -> void:
 			_apply_pickups_fixture()
 		"pause":
 			_set_paused(true)
-			pause_menu.select(1)
+			pause_menu.select(2)  # difficulty (the board row is 1 since M2-6)
 	if name != "":
 		view.sync(0.0)
 		rig.snap_to_target()
@@ -953,6 +1021,69 @@ func _apply_clue_fixture(clue_id: String, examine: bool) -> void:
 ## the choices show; "template" opens with a directory that has no files and
 ## steps to the giving line.
 const TALK_FIXTURE_NO_FILES := "res://tests/fixtures/no_dialogue/"
+
+
+## M2-6: --fixture=board[:<beat>][:<page>][:checked], parts in any order. The
+## case played forward with find_clue (every clue up to <beat>, default 10, but
+## a board clue of that beat), Clay at his desk, enemies parked, the board open on <page>
+## (default theory, with the first suspect whose page has clues); checked runs
+## a check of that suspect with the first clue of each pillar's group.
+func _apply_board_fixture(parts: Array) -> void:
+	if region == null or Story.state == null or case_world == null:
+		push_warning("Wraith Gate: --fixture=board needs --gen=2.")
+		return
+	var beat := 10
+	var page := BoardLogic.THEORY_PAGE
+	var checked := false
+	for p in parts:
+		if String(p).is_valid_int():
+			beat = int(p)
+		elif p == "checked":
+			checked = true
+		elif BoardLogic.pages().has(p):
+			page = String(p)
+	var moved := true
+	while moved:
+		moved = false
+		for c in Story.state.available(Story.case):
+			# A board clue of this beat stays for the check at the desk; earlier ones are found.
+			var desk_now := CaseData.source_kind(String(c["source"])) == "board" and int(c["beat"]) >= beat
+			if int(c["beat"]) <= beat and not desk_now and Story.find_clue(c["id"]):
+				moved = true
+				break
+	for e in combat.enemies:
+		e["alive"] = false
+		e["aggro"] = false
+		e["pos"] = e["home"]
+	var at := case_world.place_cell("clay_office", "clay_desk")
+	spaces.enter(combat, "clay_office")
+	var g := spaces.grid()
+	var cell: Vector2i = at["cell"]
+	var stand := Iso.cell_center(cell + Vector2i(0, 1))
+	for d in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
+		if g.is_walkable(cell + d):
+			stand = Iso.cell_center(cell + d)
+			break
+	combat.player["pos"] = stand
+	combat.player["facing"] = (Iso.cell_center(cell) - stand).normalized()
+	_space_changed(false)
+	view.sync(0.0)
+	rig.snap_to_target()
+	_open_board(page)
+	if page != BoardLogic.THEORY_PAGE:
+		return
+	for i in CaseData.SUSPECTS.size():
+		board_panel.handle_action("accept")  # the suspect row cycles
+		var who := String(board_screen.selection()["suspect"])
+		if not BoardLogic.page_clues(Story.case, Story.state, who).is_empty():
+			break
+	if not checked:
+		return
+	var theory := board_screen.selection()
+	for g2 in BoardLogic.page(Story.case, Story.state, String(theory["suspect"])):
+		if BoardLogic.PILLARS.has(g2["group"]) and String(theory[g2["group"]]) == "":
+			theory[g2["group"]] = String(g2["clues"][0]["id"])
+	board_screen.run_check(theory)
 
 
 func _apply_talk_fixture(person: String, beat: int, step: String, interview: bool = false) -> void:

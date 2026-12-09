@@ -45,6 +45,7 @@ REQUIRED = [
     "story/interview.gd", "story/interview_templates.gd",
     "story/canon_case.json", "story/text/canon_clues.json", "story/text/beats.json",
     "story/text/epilogues.json", "story/text/hints.json", "story/text/journal.json", "tools/freeze_canon.gd",
+    "story/board_logic.gd", "ui/board_screen.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -376,7 +377,7 @@ if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
 CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
               "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd",
               "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
-              "story/interview.gd", "story/interview_templates.gd"]
+              "story/interview.gd", "story/interview_templates.gd", "story/board_logic.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():
@@ -387,6 +388,13 @@ for rel in CASE_FILES:
                         (r"\b(Region|WorldGrid|CombatSystem)\b", "reaches into the world (take data as arguments)")):
         if re.search(banned, code):
             errors.append(f"{rel}: {why}")
+# M2-6: the board screen shows what BoardLogic returns; it never deduces or reads the truth.
+board_screen = ROOT / "ui/board_screen.gd"
+if board_screen.exists():
+    code = "\n".join(line.split("#")[0] for line in board_screen.read_text().splitlines())
+    for banned in ("deduce(", '["truth"]', "truth_facts"):
+        if banned in code:
+            errors.append(f"ui/board_screen.gd: contains {banned} (the board shows what BoardLogic returns)")
 # M2-7: a lie is caught only by finding its clue; only the director says so.
 for path in ROOT.rglob("*.gd"):
     rel = path.relative_to(ROOT).as_posix()

@@ -10,6 +10,7 @@ const TRIGGER_DEADZONE := 0.5  # LT counts as held past half travel (sprint, M1-
 const ACTIONS := [
 	"move_left", "move_right", "move_up", "move_down", "attack", "dash", "sprint",
 	"swap_weapon", "interact", "pause", "zoom_in", "zoom_out", "quick_save", "quick_load", "restart",
+	"board",
 ]
 ## Actions with no pad binding of their own, and the controller path instead.
 const KEYBOARD_ONLY := {
@@ -36,6 +37,9 @@ static func register() -> void:
 	_action("quick_save", [_key(KEY_F5), _joy(JOY_BUTTON_BACK)])
 	_action("quick_load", [_key(KEY_F9)])
 	_action("restart", [_key(KEY_R), _joy(JOY_BUTTON_BACK)])
+	# The Investigation Board (M2-6): R3 is the one button nothing else uses, and it
+	# stays free when M3-7 moves zoom to the right stick's axis.
+	_action("board", [_key(KEY_TAB), _joy(JOY_BUTTON_RIGHT_STICK)])
 
 
 ## Routes a save/load/restart press to a command: "save", "load" or "" (ignored).
