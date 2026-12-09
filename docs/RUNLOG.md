@@ -490,3 +490,23 @@ One entry per scheduled run, appended at the bottom. Format:
 - Screenshots (looked at, `docs/screenshots/m2-4-*.png`): Varga's first line and her two choices in the office, Kade's authored first line and his template lie on the plaza, Kade, Rhee and Clay at the gate with "E: talk to Marcus" (Lin by the tower), the handset by the car pool with "E: answer the phone", the Deck preset. People read as people, not enemies (no coloured ring, no bar); the plaza is dark in the cloud renderer.
 - For Brian's playtest (CP2): whether the panel at the bottom reads well on the Deck; whether people are easy to find in the dark plaza (they have no light of their own); whether Interact advancing lines feels right.
 - Next: Build runs take M2-7 (interviews: "Present evidence" on this screen), then M2-6 and M2-8. Next Design run: M2-3 (Canon text files). 32 of 58 backlog items done.
+
+
+## 2026-12-08 Build B
+- Item: M2-7 (interviews), the top specced `[O]` item; M2-4 landed earlier today. Main green at start (21573 checks). No unmerged `run/*` branch needs work (only the old ones from before main was re-rooted on 2026-12-03, content on main; left alone; today's three are merged). Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access, as in earlier runs.
+- Done: on main at ab3f0d4 (branch `run/20261208-buildB-M2-7`, fast-forward).
+  - `Interview` (pure: `open_clues`, `holdings`, `contradicting`, `judge`, `can_present`), `InterviewTemplates` (the spec's lines exactly; `caught_file`, `deflect`, `prompt`), `DialogueSession.play_node`.
+  - `StoryDirector`: `lie_caught` emitted only from `find_clue` (static check), `present` (catch through `CaseWorld.try_find`; a wrong clue costs one trust the first time), full `interviews` rows, `apply_save` drops unknown presented ids and recomputes `caught` from the found clues.
+  - Command `present` in `main.story_command` and `BotRunner.story_command`; `main.toast`; fixture `--fixture=interview:<person>[:<beat>]` with `--fixture-step=deflect|caught`.
+  - `DialogueScreen`: "Present evidence..." on every choice list while a lie is open, a closing list "Present evidence..." / "Leave" when a conversation would end without choices, the evidence list (eight rows, scroll mark "1-8 of 20", presented rows dim, cursor kept after a deflection), the caught node (authored, else template), toast "Lie caught: <name>". Interview clues left `CaseWorld.EXAMINE_SOURCES`.
+- Decisions (also in the spec's new "As built" section):
+  - **Hashes kept**: a row that only says `caught` is derived from the found clues and not written, so the bot (which still finds interview clues through `find`) keeps every state hash: canon walk 3478866223, slice 635 / 3228797212, date seeds unchanged.
+  - **Bug fixed in `ReplayCodec.story_rows`**: its sort was not stable, so several story commands on one tick could replay out of order. Now stable by tick. Test 9 found it.
+  - Test 13 checks the closing list at beat 8 (Okafor has only his idle line then); test 11 already existed from M2-2.
+  - Probe before building: across the Canon Case and 30 New Cases the person always stands at the interview clue's place while it is open, so the spec's reach rule is the same as being beside them.
+  - Order of work: `Interview` and the director were written before their tests ran; the screen tests were written before the screen ran and caught two screen bugs (the closing list choosing Leave, the caught flow falling back to the list). Not strict red-first for the first two steps.
+- Tests: 21653 passed, 0 failed (was 21573). New: spec tests 1 to 10 and 12 to 15 (`test_interview_open_and_holdings` ... `test_evidence_list_fits_1280x800`); static: `lie_caught.emit` only in the director, two new required and pure files.
+- Bot sweep (main, after merge): HELIX-ALPHA-2049 done 9556 ticks hash 3478866223; WG-20261208-1 done 11415; -2 done 11950; -3 done 10825; all beat 14, 0 open, 0 deaths. Slice `--gen=1` 635 ticks, hash 3228797212. Canon walk in the suite unchanged. A recorded run plays back done (exit 0). No stall or dead end.
+- Screenshots (looked at, `docs/screenshots/m2-7-*.png`): the evidence list in front of the Paper Lantern (Okafor's authored prompt, cursor row cyan, "1-8 of 20"), a deflection, Clay's first caught line, Castellan's catch on the Deck preset at the morgue. Titles fit; clue titles are placeholders until M2-3.
+- For Brian's playtest (CP2): whether "Present evidence..." on the closing list reads naturally; whether eight rows is enough before scrolling.
+- Next: Build runs take M2-6 (Investigation Board), then M2-8. Next Design run: M2-3 (Canon text files). 33 of 58 backlog items done.
