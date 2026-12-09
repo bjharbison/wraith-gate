@@ -93,7 +93,8 @@ func _init() -> void:
 
 
 ## content: {"tag", "title", "body", "rows": [String] or [{"text", "header", "dim"}],
-##  "hints": [[action, label], ...]} with action "accept", "cancel", "turn" or "move".
+##  "hints": [[action, label], ...]} with action "accept", "cancel", "turn" or "move",
+##  and optionally "max_rows" (rows visible at once, default MAX_ROWS; M2-7).
 func show_panel(content: Dictionary, text_scale: float = 1.0) -> void:
 	_content = content.duplicate(true)
 	_scale = clampf(text_scale, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
@@ -133,6 +134,7 @@ func handle_action(action: String) -> void:
 				index = to
 				_keep_in_view()
 				_refresh_rows()
+				_footer.text = footer_text()
 			moved.emit(index)
 		"left":
 			turned.emit(-1)
@@ -144,9 +146,24 @@ func handle_action(action: String) -> void:
 			cancelled.emit()
 
 
-## What the footer shows now.
+## What the footer shows now: the scroll mark (when the list scrolls), then the hints.
 func footer_text() -> String:
-	return hint_text(_content.get("hints", []), _pad)
+	var mark := scroll_mark()
+	var hints := hint_text(_content.get("hints", []), _pad)
+	return hints if mark == "" else "%s      %s" % [mark, hints]
+
+
+## "1-8 of 20" while the list holds more rows than it shows, else "" (M2-7).
+func scroll_mark() -> String:
+	var shown := visible_rows(_content)
+	if _rows.size() <= shown:
+		return ""
+	return "%d-%d of %d" % [_top + 1, mini(_rows.size(), _top + shown), _rows.size()]
+
+
+## Rows visible at once for this content.
+static func visible_rows(content: Dictionary) -> int:
+	return clampi(int(content.get("max_rows", MAX_ROWS)), 1, MAX_ROWS)
 
 
 static func hint_text(hints: Array, pad: bool) -> String:
@@ -215,7 +232,7 @@ static func _fixed_height(content: Dictionary, s: float) -> float:
 	h += font.get_height(roundi(TITLE_SIZE * s))
 	var rows: Array = content.get("rows", [])
 	if not rows.is_empty():
-		var shown := mini(rows.size(), MAX_ROWS)
+		var shown := mini(rows.size(), visible_rows(content))
 		h += GAP + shown * font.get_height(roundi(ROW_SIZE * s)) + (shown - 1) * ROW_GAP
 	h += GAP + font.get_height(roundi(FOOTER_SIZE * s))
 	return h
@@ -258,8 +275,8 @@ func _layout() -> void:
 		else ScrollContainer.SCROLL_MODE_AUTO
 	_body_scroll.custom_minimum_size = Vector2(inner, box_h)
 	_body_scroll.scroll_vertical = 0
-	_footer.text = footer_text()
 	_keep_in_view()
+	_footer.text = footer_text()
 	_refresh_rows()
 
 
@@ -268,7 +285,7 @@ func _refresh_rows() -> void:
 		_list.remove_child(c)
 		c.queue_free()
 	_list.visible = not _rows.is_empty()
-	var end := mini(_rows.size(), _top + MAX_ROWS)
+	var end := mini(_rows.size(), _top + visible_rows(_content))
 	for i in range(_top, end):
 		var r: Dictionary = _rows[i]
 		var col := Palette.PANEL_TEXT
@@ -285,9 +302,9 @@ func _refresh_rows() -> void:
 func _keep_in_view() -> void:
 	if index < _top:
 		_top = index
-	elif index >= _top + MAX_ROWS:
-		_top = index - MAX_ROWS + 1
-	_top = clampi(_top, 0, maxi(0, _rows.size() - MAX_ROWS))
+	elif index >= _top + visible_rows(_content):
+		_top = index - visible_rows(_content) + 1
+	_top = clampi(_top, 0, maxi(0, _rows.size() - visible_rows(_content)))
 
 
 func _on_joy(_device: int, _connected: bool) -> void:

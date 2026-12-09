@@ -229,6 +229,7 @@ func _story_tick() -> void:
 ##   find <clue id>: CaseWorld.try_find, reach and availability checked.
 ##   grant <clue id>: bot only, temporary (M2-9 deletes it): find_clue with no reach check.
 ##   trust <person|signed int>, quest <id> (M2-4): StoryDirector.apply_command.
+##   present <person|clue id> (M2-7): StoryDirector.present with Clay's space and position.
 func story_command(command: String, arg: String) -> bool:
 	var ok := false
 	match command:
@@ -239,6 +240,11 @@ func story_command(command: String, arg: String) -> bool:
 			ok = story.find_clue(arg)
 		"trust", "quest":
 			ok = story.apply_command(command, arg)  # M2-4: the same function main uses
+		"present":
+			var parts := arg.split("|")
+			if parts.size() == 2:
+				ok = bool(story.present(parts[0], parts[1], spaces.current if spaces != null else "",
+					combat.player["pos"])["changed"])
 	if ok and record:
 		_story.append([ticks, command, arg])
 	return ok

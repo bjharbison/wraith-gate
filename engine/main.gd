@@ -26,6 +26,8 @@ extends Node3D
 ##                        | examine:<clue id> (the same, with the examine view open)
 ##                        | talk:<person>[:<beat>] (region, M2-4: the conversation open;
 ##                        --fixture-step=choices|template|closed)
+##                        | interview:<person>[:<beat>] (region, M2-7: as talk, interview clues
+##                        left unfound, the evidence list open; --fixture-step=deflect|caught)
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --perf=PATH          region (M1-10): freeze the sim, stand Clay at each PerfProbe.SPOTS
@@ -631,7 +633,19 @@ func story_command(command: String, arg: String) -> bool:
 			return case_world.try_find(Story, arg, spaces.current if spaces != null else "", combat.player["pos"])
 		"trust", "quest":
 			return Story.apply_command(command, arg)  # M2-4; BotRunner applies replays the same way
+		"present":
+			# M2-7: "<person>|<clue id>", with Clay's space and position.
+			var parts := arg.split("|")
+			if parts.size() != 2:
+				return false
+			return bool(Story.present(parts[0], parts[1], spaces.current if spaces != null else "",
+				combat.player["pos"])["changed"])
 	return false
+
+
+## The orchestrator as DialogueScreen's game: "Lie caught: <name>" (M2-7).
+func toast(text: String) -> void:
+	hud.toast(text)
 
 
 ## The orchestrator as DialogueScreen's game (M2-4).
@@ -685,8 +699,6 @@ func _prompt() -> String:
 	if case_world != null and Story.state != null and CaseWorld.is_calm(combat):
 		var pt := case_world.point_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"], CaseWorld.EXAMINE_SOURCES)
 		if not pt.is_empty():
-			if String(pt["source"]) == "interview":
-				return "talk to " + _first_name(String(pt["person"]))
 			return "examine"
 		var row := case_world.person_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"])
 		if not row.is_empty():
@@ -761,6 +773,10 @@ func _apply_fixture(name: String) -> void:
 		return
 	if name.begins_with("talk:"):
 		_apply_talk_fixture(name.get_slice(":", 1), int(name.get_slice(":", 2)) if name.get_slice(":", 2).is_valid_int() else 1,
+			String(_args.get("fixture-step", "")))
+		return
+	if name.begins_with("interview:"):
+		_apply_interview_fixture(name.get_slice(":", 1), int(name.get_slice(":", 2)) if name.get_slice(":", 2).is_valid_int() else 8,
 			String(_args.get("fixture-step", "")))
 		return
 	if name.begins_with("clue:") or name.begins_with("examine:"):
@@ -939,15 +955,21 @@ func _apply_clue_fixture(clue_id: String, examine: bool) -> void:
 const TALK_FIXTURE_NO_FILES := "res://tests/fixtures/no_dialogue/"
 
 
-func _apply_talk_fixture(person: String, beat: int, step: String) -> void:
+func _apply_talk_fixture(person: String, beat: int, step: String, interview: bool = false) -> void:
 	if region == null or Story.state == null or case_world == null:
 		push_warning("Wraith Gate: --fixture=talk: needs --gen=2.")
 		return
 	var moved := true
-	while moved and Story.state.beat < beat:
+	while moved and (Story.state.beat < beat or interview):
 		moved = false
 		for c in Story.state.available(Story.case):
-			if int(c["beat"]) < beat and Story.find_clue(c["id"]):
+			if interview:
+				# M2-7: every clue up to the beat but the interviews of that beat or later.
+				var later_lie := String(c["source"]).begins_with("interview:") and int(c["beat"]) >= beat
+				if int(c["beat"]) <= beat and not later_lie and Story.find_clue(c["id"]):
+					moved = true
+					break
+			elif int(c["beat"]) < beat and Story.find_clue(c["id"]):
 				moved = true
 				break
 	for e in combat.enemies:
@@ -980,6 +1002,8 @@ func _apply_talk_fixture(person: String, beat: int, step: String) -> void:
 	rig.snap_to_target()
 	if step == "closed":
 		return
+	if interview:
+		return
 	if step == "template":
 		dialogue_screen.dir = TALK_FIXTURE_NO_FILES
 	_open_dialogue(person)
@@ -990,6 +1014,39 @@ func _apply_talk_fixture(person: String, beat: int, step: String) -> void:
 		while story_screen == "dialogue" and dialogue_screen.shown()["choices"].is_empty() and guard < 20:
 			dialogue_screen.handle_action("ui_accept")
 			guard += 1
+
+
+## M2-7: --fixture=interview:<person>[:<beat>] [--fixture-step=deflect|caught].
+## The case played to that beat finding every clue but the interviews of that
+## beat or later, Clay
+## beside the person, the conversation open on the evidence list. "deflect"
+## presents the oldest held clue that does not contradict; "caught" presents
+## Interview.contradicting(...)[0].
+func _apply_interview_fixture(person: String, beat: int, step: String) -> void:
+	_apply_talk_fixture(person, beat, "", true)
+	if Story.state == null:
+		return
+	_open_dialogue(person)
+	if story_screen != "dialogue":
+		push_warning("Wraith Gate: %s has nothing to say at beat %d." % [person, Story.state.beat])
+		return
+	dialogue_screen.open_evidence()
+	var held := Interview.holdings(Story.case, Story.state)
+	var pick := ""
+	if step == "caught":
+		var good := Interview.contradicting(Story.case, Story.state, person)
+		pick = String(good[0]) if not good.is_empty() else ""
+	elif step == "deflect":
+		for i in range(held.size() - 1, -1, -1):
+			if Interview.judge(Story.case, Story.state, person, String(held[i]))["result"] == "deflect":
+				pick = String(held[i])
+				break
+	if pick == "":
+		if step != "":
+			push_warning("Wraith Gate: no clue for the %s step." % step)
+		return
+	dialogue_screen.index = held.find(pick)
+	dialogue_screen.handle_action("ui_accept")
 
 
 ## M1-7: Clay with the katana on the open south street (14.5, 22.5; nothing

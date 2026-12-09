@@ -42,6 +42,7 @@ REQUIRED = [
     "story/case_world.gd", "story/case_text.gd", "ui/case_panel.gd",
     "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
     "ui/dialogue_screen.gd", "engine/people_view.gd",
+    "story/interview.gd", "story/interview_templates.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -371,7 +372,8 @@ if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
 # M2-1: the case code is pure simulation, and every id it rolls from is in the bible first.
 CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
               "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd",
-              "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd"]
+              "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
+              "story/interview.gd", "story/interview_templates.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():
@@ -382,6 +384,13 @@ for rel in CASE_FILES:
                         (r"\b(Region|WorldGrid|CombatSystem)\b", "reaches into the world (take data as arguments)")):
         if re.search(banned, code):
             errors.append(f"{rel}: {why}")
+# M2-7: a lie is caught only by finding its clue; only the director says so.
+for path in ROOT.rglob("*.gd"):
+    rel = path.relative_to(ROOT).as_posix()
+    if rel.startswith(".godot/") or rel == "story/story_director.gd":
+        continue
+    if "lie_caught.emit" in path.read_text(encoding="utf-8"):
+        errors.append(f"{rel}: emits lie_caught (only StoryDirector.find_clue may)")
 # M2-5: CaseWorld may read Region and layouts, but no autoload and no node.
 case_world = ROOT / "story/case_world.gd"
 if case_world.exists():

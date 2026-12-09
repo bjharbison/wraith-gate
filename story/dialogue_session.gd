@@ -54,6 +54,24 @@ func start(file: Dictionary, ctx: Dictionary) -> bool:
 	return false
 
 
+## Starts a session at a given node (M2-7: an interview's `caught` node).
+## False when the node does not exist. Effects the node fires on entry are in
+## opening_effects, as with start().
+func play_node(file: Dictionary, ctx: Dictionary, node_id: String) -> bool:
+	_file = file
+	_ctx = ctx
+	found_any = false
+	opening_effects = []
+	_done = false
+	_idle = false
+	_depth = 0
+	if _node(node_id).is_empty():
+		_done = true
+		return false
+	opening_effects = _enter(node_id)
+	return true
+
+
 ## {"who", "text" (raw), "choices": [String], "done", "node", "line"}.
 ## "choices" is non-empty only when the current node's lines are finished.
 func view() -> Dictionary:

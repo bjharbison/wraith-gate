@@ -23,6 +23,7 @@ signal case_file_complete
 signal clue_found(clue_id: String)  # generation 2 (M2-1)
 signal fact_revealed(fact: String)
 signal beat_changed(beat: int)
+signal lie_caught(person: String, clue_id: String)  # M2-7: emitted only by find_clue
 
 var seed_text := ""
 var generation_version := GENERATION_VERSION_STABLE
@@ -43,8 +44,9 @@ var state: CaseState = null
 var world: CaseWorld = null
 ## The Investigation Board (M2-6 fills it; M2-5 only carries it in the save).
 var board := {"links": [], "theory": {}}
-## Per person (M2-4): {"trust": int, "presented": [], "caught": false}. M2-7
-## fills the last two. Trust is -3..3 and gates optional lines only.
+## Per person (M2-4, M2-7): {"trust": int, "presented": [clue ids shown that
+## did not break a lie, in order, no repeats], "caught": bool (an interview
+## clue of theirs is found)}. Trust is -3..3 and gates optional lines only.
 var interviews := {}
 ## Quest ids a dialogue started (M2-4 stores them; M3-5 acts on them).
 var quests_started: Array = []
@@ -151,6 +153,12 @@ func find_clue(clue_id: String) -> bool:
 	if state == null or not state.find(case, clue_id):
 		return false
 	clue_found.emit(clue_id)
+	var c := CaseState.clue(case, clue_id)
+	var source := String(c.get("source", ""))
+	if source.begins_with("interview:"):
+		var person := source.substr(10)
+		_row(person)["caught"] = true
+		lie_caught.emit(person, clue_id)
 	while state.advance(case):
 		pass
 	_refresh_evidence()
@@ -205,7 +213,10 @@ func to_save() -> Dictionary:
 			"accused": s["accused"], "board": board.duplicate(true)}
 		# M2-4: written only once something is in them, so a run that never
 		# talks keeps the state hash it had before (bot and replay hashes).
-		if not interviews.is_empty():
+		# M2-7: a row that only says "caught" is derived from the found clues
+		# (apply_save rebuilds it), so a run that never talks or presents still
+		# writes nothing here.
+		if _interviews_hold_choices():
 			out["interviews"] = interviews.duplicate(true)
 		if not quests_started.is_empty():
 			out["flags"] = {"quests_started": quests_started.duplicate()}
@@ -240,7 +251,21 @@ func apply_save(data: Dictionary) -> void:
 				if iv[person] is Dictionary:
 					var row: Dictionary = iv[person].duplicate(true)
 					row["trust"] = clampi(int(row.get("trust", 0)), Dialogue.TRUST_MIN, Dialogue.TRUST_MAX)
+					# M2-7: only clues of this case, no repeats; caught is
+					# recomputed below from the found clues, never trusted.
+					var shown: Array = []
+					var given = row.get("presented", [])
+					if given is Array:
+						for id in given:
+							if not CaseState.clue(case, String(id)).is_empty() and not shown.has(String(id)):
+								shown.append(String(id))
+					row["presented"] = shown
+					row["caught"] = false
 					interviews[String(person)] = row
+		for c in case.get("clues", []):
+			var source := String(c["source"])
+			if source.begins_with("interview:") and state.found.has(c["id"]):
+				_row(source.substr(10))["caught"] = true
 		quests_started = []
 		var flags = data.get("flags", {})
 		if flags is Dictionary and flags.get("quests_started") is Array:
@@ -254,15 +279,61 @@ func apply_save(data: Dictionary) -> void:
 		e["collected"] = ids.has(e["id"])
 
 
+## The full interview record of a person, created on first use (M2-7).
+func _row(person: String) -> Dictionary:
+	if not interviews.has(person):
+		interviews[person] = {"trust": 0, "presented": [], "caught": false}
+	var row: Dictionary = interviews[person]
+	if not row.has("presented"):
+		row["presented"] = []
+	if not row.has("caught"):
+		row["caught"] = false
+	return row
+
+
+## True when some row carries something the found clues do not: trust or a
+## presentation.
+func _interviews_hold_choices() -> bool:
+	for person in interviews:
+		var row: Dictionary = interviews[person]
+		if int(row.get("trust", 0)) != 0 or not (row.get("presented", []) as Array).is_empty():
+			return true
+	return false
+
+
+## Applies a presentation (M2-7). caught: finds the interview clue through
+## CaseWorld.try_find (the reach-checked path of any find). deflect: the first
+## time this clue is shown to this person, trust drops by one (clamped) and the
+## clue id is appended to presented; shown again, nothing changes. nothing: no
+## change. Returns Interview.judge's dictionary plus "changed".
+func present(person: String, clue_id: String, space: String, pos: Vector2) -> Dictionary:
+	var none := {"result": "nothing", "interview": "", "changed": false}
+	if state == null:
+		return none
+	var verdict := Interview.judge(case, state, person, clue_id)
+	match String(verdict["result"]):
+		"caught":
+			if world == null or not world.try_find(self, String(verdict["interview"]), space, pos):
+				return none
+			return {"result": "caught", "interview": String(verdict["interview"]), "changed": true}
+		"deflect":
+			var row := _row(person)
+			if (row["presented"] as Array).has(clue_id):
+				return {"result": "deflect", "interview": "", "changed": false}
+			row["presented"].append(clue_id)
+			row["trust"] = clampi(int(row["trust"]) + Interview.WRONG_TRUST, Dialogue.TRUST_MIN, Dialogue.TRUST_MAX)
+			return {"result": "deflect", "interview": "", "changed": true}
+	return none
+
+
 func trust_of(person: String) -> int:
 	return int(interviews.get(person, {}).get("trust", 0))
 
 
 ## Clamped to Dialogue.TRUST_MIN..TRUST_MAX; returns the new value.
 func add_trust(person: String, delta: int) -> int:
-	var row: Dictionary = interviews.get(person, {"trust": 0, "presented": [], "caught": false})
+	var row := _row(person)
 	row["trust"] = clampi(int(row.get("trust", 0)) + delta, Dialogue.TRUST_MIN, Dialogue.TRUST_MAX)
-	interviews[person] = row
 	return int(row["trust"])
 
 

@@ -109,6 +109,11 @@ func _init() -> void:
 		"test_people_where", "test_trust_clamped_and_saved", "test_dialogue_commands_replay",
 		"test_dialogue_screen_shows_session", "test_dialogue_screen_fits_1280x800", "test_talk_needs_idle_and_reach",
 		"test_people_view_streams", "test_npc_roles_meet_actor_contract",
+		"test_interview_open_and_holdings", "test_interview_contradicting", "test_interview_judge",
+		"test_present_catches_the_lie", "test_present_wrong_costs_trust_once", "test_present_needs_reach",
+		"test_find_also_catches", "test_interviews_save_roundtrip", "test_present_command_replay",
+		"test_interview_templates_complete", "test_every_lie_can_be_caught_by_presenting",
+		"test_screen_present_row", "test_screen_caught_and_deflect", "test_evidence_list_fits_1280x800",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item. tools/run_tests.sh never sets it.
@@ -7385,3 +7390,495 @@ func test_npc_roles_meet_actor_contract() -> void:
 		var role := PeopleView.role_for(id)
 		check(AssetTable.CHARACTERS.has(role), "%s -> %s" % [id, role])
 	check(PeopleView.role_for("kade") == "char.npc_uniform" and PeopleView.role_for("lin") == "char.npc_suit" and PeopleView.role_for("someone") == "char.npc_coat", "the role map")
+
+
+# --- M2-7 interviews -----------------------------------------------------------------
+
+## Plays a case eagerly up to beat `until`, leaving unfound every interview clue
+## of that beat or later and every id in `skip`.
+func _interview_state(case: Dictionary, until: int, skip: Array = []) -> CaseState:
+	var state := CaseState.new()
+	var moved := true
+	while moved:
+		moved = false
+		for c in state.available(case):
+			if skip.has(c["id"]) or int(c["beat"]) > until:
+				continue
+			if String(c["source"]).begins_with("interview:") and int(c["beat"]) >= until:
+				continue
+			if state.find(case, c["id"]):
+				moved = true
+		if state.beat < until and state.advance(case):
+			moved = true
+	return state
+
+
+## The same on a bound director, through find_clue (which advances on its own).
+func _story_interview_state(story: StoryDirector, until: int) -> void:
+	var moved := true
+	while moved:
+		moved = false
+		for c in story.state.available(story.case):
+			if int(c["beat"]) > until:
+				continue
+			if String(c["source"]).begins_with("interview:") and int(c["beat"]) >= until:
+				continue
+			if story.find_clue(c["id"]):
+				moved = true
+				break
+
+
+## Where Clay stands to press this interview clue: {"space", "pos"}.
+func _interview_spot(story: StoryDirector, clue_id: String) -> Dictionary:
+	var pt := story.world.point(CaseState.clue(story.case, clue_id))
+	return {"space": String(pt["space"]), "pos": Iso.cell_center(pt["cell"])}
+
+
+func test_interview_open_and_holdings() -> void:
+	var case := _case()
+	var st := _interview_state(case, 8)
+	check(st.beat == 8, "the Canon Case waits at beat 8 with the interviews unfound (%d)" % st.beat)
+	check(Interview.open_clues(case, st, "okafor") == ["c_catch_first"], "Okafor's lie is open (%s)" % [Interview.open_clues(case, st, "okafor")])
+	check(Interview.open_clues(case, st, "kade").is_empty(), "Kade has none open")
+	var held := Interview.holdings(case, st)
+	var ok := not held.is_empty()
+	var last_beat := 99
+	for id in held:
+		var c := CaseState.clue(case, String(id))
+		ok = ok and st.found.has(id) and Interview.HOLD_SOURCES.has(CaseData.source_kind(String(c["source"])))
+		ok = ok and int(c["beat"]) <= last_beat
+		last_beat = int(c["beat"])
+	check(ok, "holdings: found site, record and talk clues, newest beat first (%s)" % [held])
+	var every := 0
+	for c in case["clues"]:
+		if st.found.has(c["id"]) and Interview.HOLD_SOURCES.has(CaseData.source_kind(String(c["source"]))):
+			every += 1
+	check(every == held.size(), "and all of them (%d / %d)" % [held.size(), every])
+	var can: Array = []
+	for p in CasePeople.everyone(case):
+		if Interview.can_present(case, st, p):
+			can.append(p)
+	check(can == ["okafor"], "only Okafor can be shown evidence (%s)" % [can])
+
+
+func test_interview_contradicting() -> void:
+	var case := _case()
+	var st := _interview_state(case, 8)
+	check(Interview.contradicting(case, st, "okafor") == ["c_herring_first"], "the courier case contradicts Okafor (%s)" % [Interview.contradicting(case, st, "okafor")])
+	var before := _interview_state(case, 8, ["c_herring_first"])
+	check(Interview.contradicting(case, before, "okafor").is_empty(), "before it is found, nothing does")
+	var st13 := _interview_state(case, 13)
+	check(st13.beat == 13 and st13.found.has("c_keystone_doc"), "beat 13 with the keystone document (%d)" % st13.beat)
+	check(Interview.contradicting(case, st13, "castellan") == ["c_keystone_doc"], "the keystone document contradicts Castellan (%s)" % [Interview.contradicting(case, st13, "castellan")])
+
+
+func test_interview_judge() -> void:
+	var case := _case()
+	var st := _interview_state(case, 8)
+	check(Interview.judge(case, st, "okafor", "c_herring_first") == {"result": "caught", "interview": "c_catch_first"}, "the right clue catches")
+	var other := ""
+	for id in Interview.holdings(case, st):
+		if id != "c_herring_first":
+			other = id
+			break
+	check(Interview.judge(case, st, "okafor", other)["result"] == "deflect", "another held clue deflects (%s)" % other)
+	var unheld := ""
+	for c in case["clues"]:
+		if not st.found.has(c["id"]):
+			unheld = c["id"]
+			break
+	check(Interview.judge(case, st, "okafor", unheld)["result"] == "nothing", "a clue not held: nothing")
+	check(Interview.judge(case, st, "kade", "c_herring_first")["result"] == "nothing", "no open lie: nothing")
+	var two: Dictionary = case.duplicate(true)
+	for c in two["clues"]:
+		if c["id"] == "c_catch_first":
+			c["requires"].append("secret:nobody")
+	check(Interview.judge(two, st, "okafor", "c_herring_first")["result"] == "deflect", "half the evidence deflects")
+	check(Interview.contradicting(two, st, "okafor").is_empty(), "and nothing contradicts yet")
+	var before := JSON.stringify(st.to_save())
+	Interview.judge(case, st, "okafor", "c_herring_first")
+	check(JSON.stringify(st.to_save()) == before, "judge changes nothing")
+
+
+func test_present_catches_the_lie() -> void:
+	var story := _bound_story()
+	_story_interview_state(story, 8)
+	check(story.state.beat == 8, "beat 8 (%d)" % story.state.beat)
+	var heard: Array = []
+	story.lie_caught.connect(func(p: String, id: String) -> void: heard.append([p, id]))
+	var at := _interview_spot(story, "c_catch_first")
+	var r := story.present("okafor", "c_herring_first", at["space"], at["pos"])
+	check(r["result"] == "caught" and r["interview"] == "c_catch_first" and bool(r["changed"]), "caught (%s)" % [r])
+	check(story.state.found.has("c_catch_first"), "the interview clue is found")
+	check(story.state.knows("caught:okafor") and story.state.knows("secret:okafor"), "caught and secret known")
+	check(heard == [["okafor", "c_catch_first"]], "lie_caught heard once (%s)" % [heard])
+	check(bool(story.interviews["okafor"]["caught"]), "the record says caught")
+	check(story.state.beat == 9, "the beat moves to 9 (%d)" % story.state.beat)
+	story.free()
+
+
+## Held clues that deflect for this person now.
+func _wrong_clues(story: StoryDirector, person: String) -> Array:
+	var out: Array = []
+	for id in Interview.holdings(story.case, story.state):
+		if Interview.judge(story.case, story.state, person, id)["result"] == "deflect":
+			out.append(id)
+	return out
+
+
+func test_present_wrong_costs_trust_once() -> void:
+	var story := _bound_story()
+	_story_interview_state(story, 8)
+	var at := _interview_spot(story, "c_catch_first")
+	var wrong := _wrong_clues(story, "okafor")
+	check(wrong.size() >= 4, "at least four wrong clues (%d)" % wrong.size())
+	var r := story.present("okafor", wrong[0], at["space"], at["pos"])
+	check(r["result"] == "deflect" and bool(r["changed"]) and story.trust_of("okafor") == -1, "a wrong clue: trust -1 (%s)" % [r])
+	check(story.interviews["okafor"]["presented"] == [wrong[0]], "presented has it")
+	r = story.present("okafor", wrong[0], at["space"], at["pos"])
+	check(r["result"] == "deflect" and not bool(r["changed"]) and story.trust_of("okafor") == -1, "the same again: nothing moves")
+	for i in range(1, 4):
+		story.present("okafor", wrong[i], at["space"], at["pos"])
+	check(story.trust_of("okafor") == -3 and story.interviews["okafor"]["presented"].size() == 4, "trust stops at -3 (%d)" % story.trust_of("okafor"))
+	r = story.present("okafor", "c_herring_first", at["space"], at["pos"])
+	check(r["result"] == "caught", "the right clue still catches at -3")
+	story.free()
+
+
+func test_present_needs_reach() -> void:
+	var story := _bound_story()
+	_story_interview_state(story, 8)
+	var at := _interview_spot(story, "c_catch_first")
+	var before := JSON.stringify(story.to_save())
+	var far := story.present("okafor", "c_herring_first", at["space"], at["pos"] + Vector2(5, 0))
+	var wrong_space := story.present("okafor", "c_herring_first", "nowhere" if at["space"] == "" else "", at["pos"])
+	check(far == {"result": "nothing", "interview": "", "changed": false}, "out of reach: nothing (%s)" % [far])
+	check(wrong_space["result"] == "nothing" and not bool(wrong_space["changed"]), "wrong space: nothing")
+	check(JSON.stringify(story.to_save()) == before and not story.state.found.has("c_catch_first"), "nothing changed")
+	story.free()
+
+
+func test_find_also_catches() -> void:
+	var story := _bound_story()
+	_story_interview_state(story, 8)
+	var heard: Array = []
+	story.lie_caught.connect(func(p: String, id: String) -> void: heard.append([p, id]))
+	check(story.find_clue("c_catch_first"), "find_clue finds it")
+	check(heard == [["okafor", "c_catch_first"]] and bool(story.interviews["okafor"]["caught"]), "lie_caught and caught, no present (%s)" % [heard])
+	story.free()
+
+
+func test_interviews_save_roundtrip() -> void:
+	var story := _bound_story()
+	_story_interview_state(story, 8)
+	var at := _interview_spot(story, "c_catch_first")
+	var wrong := _wrong_clues(story, "okafor")
+	story.present("okafor", wrong[0], at["space"], at["pos"])
+	story.present("okafor", wrong[1], at["space"], at["pos"])
+	var half: Dictionary = JSON.parse_string(JSON.stringify(story.to_save()))
+	story.present("okafor", "c_herring_first", at["space"], at["pos"])
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(story.to_save()))
+	var other := _bound_story()
+	other.apply_save(saved)
+	check(other.interviews == story.interviews, "trust, presented and caught survive (%s / %s)" % [other.interviews, story.interviews])
+	check(other.trust_of("okafor") == -2 and bool(other.interviews["okafor"]["caught"]), "the values")
+	half["interviews"]["okafor"]["caught"] = true
+	half["interviews"]["okafor"]["presented"].append("c_nope")
+	var third := _bound_story()
+	third.apply_save(half)
+	check(not bool(third.interviews["okafor"]["caught"]), "caught without the clue loads as not caught")
+	check(third.interviews["okafor"]["presented"] == [wrong[0], wrong[1]], "unknown presented ids are dropped (%s)" % [third.interviews["okafor"]["presented"]])
+	# A run that found the interview clue but never chose anything writes no row (hashes stand).
+	var quiet := _bound_story()
+	_story_interview_state(quiet, 8)
+	quiet.find_clue("c_catch_first")
+	check(not quiet.to_save().has("interviews"), "a caught-only record is derived, not written")
+	var back := _bound_story()
+	back.apply_save(JSON.parse_string(JSON.stringify(quiet.to_save())))
+	check(bool(back.interviews.get("okafor", {}).get("caught", false)), "and comes back from the found clues")
+	for s in [story, other, third, quiet, back]:
+		s.free()
+
+
+func _present_run(replay: Dictionary = {}) -> Dictionary:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	var runner := BotRunner.new()
+	var inputs: Array = []
+	for i in 30:
+		inputs.append({"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false})
+	var src = BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"])) if not replay.is_empty() else BotRunner.ReplaySource.new(inputs)
+	var opts := {"replay": replay} if not replay.is_empty() else {"record": true}
+	runner.attach(SEED, w["district"], w["grid"], combat, story, src, opts, sp)
+	var at := _interview_spot(story, "c_catch_first")
+	if at["space"] != "":
+		sp.enter(combat, at["space"])
+	combat.player["pos"] = at["pos"]
+	var res := ""
+	var t := 0
+	while res == "" and t < 30:
+		res = runner.tick()
+		t += 1
+		if t == 5 and replay.is_empty():
+			# Bring the case to beat 8 through recorded commands, then press.
+			var moved := true
+			while moved:
+				moved = false
+				for c in story.state.available(story.case):
+					if int(c["beat"]) <= 8 and not String(c["source"]).begins_with("interview:") and runner.story_command("grant", c["id"]):
+						moved = true
+						break
+			var wrong := _wrong_clues(story, "okafor")
+			check(runner.story_command("present", "okafor|%s" % wrong[0]), "the wrong presentation is applied")
+			check(runner.story_command("present", "okafor|c_herring_first"), "the right one is applied")
+	var out := {"hash": runner.state_hash(), "interviews": story.interviews.duplicate(true),
+		"replay": runner.result()["replay"], "found": story.state.found.has("c_catch_first")}
+	story.free()
+	return out
+
+
+func test_present_command_replay() -> void:
+	var a := _present_run()
+	check(a["found"] and a["interviews"].get("okafor", {}).get("trust", 0) == -1, "the run caught Okafor after one wrong try (%s)" % [a["interviews"]])
+	var rows: Array = a["replay"]["story"]
+	var presents := 0
+	for r in rows:
+		presents += 1 if r[1] == "present" else 0
+	check(presents == 2, "both presentations were recorded (%d)" % presents)
+	var replay: Dictionary = ReplayCodec._ints(JSON.parse_string(JSON.stringify(a["replay"])))
+	var b := _present_run(replay)
+	check(b["hash"] == a["hash"] and b["interviews"] == a["interviews"] and b["found"], "played back: same state hash and interviews (%s / %s)" % [a["interviews"], b["interviews"]])
+
+
+func test_interview_templates_complete() -> void:
+	var suspects := ["kade", "lin", "okafor", "rhee", "castellan"]
+	var ids := Dialogue.cast_ids(_cast())
+	var errors: Array = []
+	var seen := {}
+	var shared := false
+	for p in suspects:
+		check(InterviewTemplates.PROMPT.has(p) and InterviewTemplates.CAUGHT.get(p, []).size() == 2 and InterviewTemplates.DEFLECT.get(p, []).size() == 3, "rows for %s" % p)
+		var texts: Array = [InterviewTemplates.PROMPT[p]]
+		texts.append_array(InterviewTemplates.CAUGHT[p])
+		texts.append_array(InterviewTemplates.DEFLECT[p])
+		for t in texts:
+			Dialogue._check_text(t, p, ids, errors)
+			if seen.has(t) and seen[t] != p:
+				shared = true
+			seen[t] = p
+		check(InterviewTemplates.deflect(p, "c_x", 0) == InterviewTemplates.DEFLECT[p][0] and InterviewTemplates.deflect(p, "c_x", 1) == InterviewTemplates.DEFLECT[p][1] and InterviewTemplates.deflect(p, "c_x", 3) == InterviewTemplates.DEFLECT[p][0], "%s's deflections cycle" % p)
+	check(errors.is_empty(), "every text passes the text rules (%s)" % [errors])
+	check(not shared, "no two suspects share a line")
+	var case := _case()
+	var file := InterviewTemplates.caught_file(case, CaseState.clue(case, "c_catch_first"), "okafor", _cast())
+	var lines: Array = file["nodes"][InterviewTemplates.NODE]["lines"]
+	check(lines.size() == 2 and InterviewTemplates.CAUGHT["okafor"].has(lines[0]["text"]) and lines[1]["who"] == "note", "caught_file: his line, then the notebook")
+	var s := DialogueSession.new()
+	check(s.play_node(file, Dialogue.context(case, CaseState.new(), "okafor", 0), InterviewTemplates.NODE) and s.view()["text"] == lines[0]["text"], "play_node starts at the node")
+	check(not DialogueSession.new().play_node(file, {}, "nowhere"), "a missing node does not start")
+
+
+func test_every_lie_can_be_caught_by_presenting() -> void:
+	var cases: Array = [["canon", _case()]]
+	for i in 30:
+		cases.append(["seed %d" % i, _case("WG-PRESENT-%d" % i, {"mode": "new"})])
+	var bad: Array = []
+	for pair in cases:
+		var case: Dictionary = pair[1]
+		var state := CaseState.new()
+		var guard := 0
+		var moved := true
+		while moved and guard < 500:
+			guard += 1
+			moved = false
+			for p in CasePeople.everyone(case):
+				for id in Interview.open_clues(case, state, p):
+					if state.knows_all(CaseState.clue(case, id)["requires"]) and Interview.contradicting(case, state, p).is_empty():
+						bad.append("%s: %s at beat %d has nothing to present against" % [pair[0], id, state.beat])
+			for c in state.available(case):
+				var source := String(c["source"])
+				if source.begins_with("interview:"):
+					var person := source.substr(10)
+					var con := Interview.contradicting(case, state, person)
+					if con.is_empty():
+						bad.append("%s: %s open with nothing to present" % [pair[0], c["id"]])
+						continue
+					var v := Interview.judge(case, state, person, con[0])
+					if v["result"] != "caught":
+						bad.append("%s: presenting %s to %s gave %s" % [pair[0], con[0], person, v])
+						continue
+					moved = _find_and_advance(case, state, String(v["interview"]))
+				else:
+					moved = _find_and_advance(case, state, String(c["id"]))
+				if moved:
+					break
+			if not moved and state.can_accuse(case):
+				state.accuse(case, String(case["truth"]["culprit"]))
+				while state.advance(case):
+					pass
+				moved = true
+		var caught_all := true
+		for c in case["clues"]:
+			if String(c["source"]).begins_with("interview:") and not state.found.has(c["id"]):
+				caught_all = false
+		if state.beat != 15 or not caught_all:
+			bad.append("%s: ended at beat %d, every lie caught: %s" % [pair[0], state.beat, caught_all])
+	check(bad.is_empty(), "every lie in %d cases is caught by presenting (%s)" % [cases.size(), bad.slice(0, 5)])
+
+
+class PresentGame:
+	extends RefCounted
+	var story: StoryDirector
+	var space := ""
+	var pos := Vector2.ZERO
+	var toasts: Array = []
+	func get_story() -> StoryDirector:
+		return story
+	func text_scale() -> float:
+		return 1.0
+	func toast(text: String) -> void:
+		toasts.append(text)
+	func story_command(command: String, arg: String) -> bool:
+		match command:
+			"find":
+				return story.find_clue(arg)
+			"present":
+				var parts := arg.split("|")
+				return bool(story.present(parts[0], parts[1], space, pos)["changed"])
+		return story.apply_command(command, arg)
+
+
+func _present_game() -> PresentGame:
+	var g := PresentGame.new()
+	g.story = _bound_story()
+	_story_interview_state(g.story, 8)
+	var at := _interview_spot(g.story, "c_catch_first")
+	g.space = at["space"]
+	g.pos = at["pos"]
+	return g
+
+
+## Accepts through lines until a choice list shows (or the screen closes).
+func _to_choices(screen: DialogueScreen) -> void:
+	var guard := 0
+	while screen.session != null and screen.shown()["choices"].is_empty() and guard < 40:
+		screen.handle_action("ui_accept")
+		guard += 1
+
+
+func test_screen_present_row() -> void:
+	var g := _present_game()
+	var screen := DialogueScreen.new()
+	check(screen.open("okafor", g), "Okafor opens")
+	_to_choices(screen)
+	var ch: Array = screen.shown()["choices"]
+	# At beat 8 Okafor has only his idle line, so the conversation ends on the
+	# closing list: "Present evidence...", "Leave".
+	check(ch == [DialogueScreen.PRESENT_ROW, DialogueScreen.LEAVE_ROW] and screen.shown()["mode"] == "talk", "the closing list offers Present evidence (%s)" % [ch])
+	screen.index = ch.find(DialogueScreen.PRESENT_ROW)
+	screen.handle_action("ui_accept")
+	var titles: Array = []
+	for id in Interview.holdings(g.story.case, g.story.state):
+		titles.append(CaseText.clue(g.story.case, CaseState.clue(g.story.case, id), _cast())["title"])
+	check(screen.shown()["mode"] == "evidence" and screen.shown()["choices"] == titles, "the evidence list by title (%s)" % [screen.shown()])
+	screen.handle_action("ui_cancel")
+	check(screen.shown()["mode"] == "talk" and screen.shown()["choices"] == ch, "cancel returns to the choices")
+	var v := DialogueScreen.new()
+	if v.open("varga", g):
+		_to_choices(v)
+		var vc: Array = v.shown().get("choices", [])
+		check(vc.is_empty() or vc[-1] != DialogueScreen.PRESENT_ROW, "Varga's list has no Present row (%s)" % [vc])
+	g.story.free()
+	screen.free()
+	v.free()
+
+
+func _caught_flow(dir: String) -> Dictionary:
+	var g := _present_game()
+	var screen := DialogueScreen.new()
+	screen.dir = dir
+	screen.open("okafor", g)
+	_to_choices(screen)
+	screen.index = screen.shown()["choices"].find(DialogueScreen.PRESENT_ROW)
+	screen.handle_action("ui_accept")
+	var held := Interview.holdings(g.story.case, g.story.state)
+	var wrong := _wrong_clues(g.story, "okafor")
+	var out := {}
+	screen.index = held.find(wrong[0])
+	screen.handle_action("ui_accept")
+	out["deflect"] = screen.shown()
+	screen.handle_action("ui_accept")
+	out["back"] = screen.shown()
+	out["wrong_row"] = held.find(wrong[0])
+	screen.index = held.find("c_herring_first")
+	screen.handle_action("ui_accept")
+	out["caught"] = screen.shown()
+	var bodies: Array = [screen.shown()["body"]]
+	var guard := 0
+	while screen.session != null and screen.shown()["choices"].is_empty() and guard < 20:
+		screen.handle_action("ui_accept")
+		guard += 1
+		if screen.session != null:
+			bodies.append(screen.shown()["body"])
+	out["bodies"] = bodies
+	out["choices"] = screen.shown()["choices"] if screen.session != null else []
+	if screen.session != null and not out["choices"].is_empty():
+		screen.index = out["choices"].size() - 1
+		screen.handle_action("ui_accept")
+		guard = 0
+		while screen.session != null and guard < 20:
+			screen.handle_action("ui_accept")
+			guard += 1
+	out["closed"] = screen.session == null and not screen.is_open()
+	out["toasts"] = g.toasts.duplicate()
+	out["found"] = g.story.state.found.has("c_catch_first")
+	g.story.free()
+	screen.free()
+	return out
+
+
+func test_screen_caught_and_deflect() -> void:
+	var cast := _cast()
+	var file := Dialogue.load_file("okafor")
+	var block: Dictionary = file["interview"]["c_catch_first"]
+	var a := _caught_flow(Dialogue.DIR)
+	check(a["deflect"]["mode"] == "deflect" and block["deflect"].has(a["deflect"]["body"]), "a wrong row: one of his deflect lines (%s)" % [a["deflect"]])
+	check(a["back"]["mode"] == "evidence" and a["back"]["cursor"] == a["wrong_row"] and a["back"]["dim"].has(a["wrong_row"]), "back to the list, cursor kept, the row dim (%s)" % [a["back"]])
+	var first := Dialogue.render(String(file["nodes"][block["caught"]]["lines"][0]["text"]), cast)
+	check(a["caught"]["mode"] == "caught" and a["caught"]["body"] == first and a["caught"]["title"] == "Clay Mercer", "the right row: Clay's first line of caught_courier (%s)" % [a["caught"]])
+	var note := Dialogue.render(String(file["nodes"][block["caught"]]["lines"][-1]["text"]), cast)
+	check(a["bodies"].has(note), "the node plays to its note line")
+	check(a["choices"].size() == 3 and not a["choices"].has(DialogueScreen.PRESENT_ROW), "its three choices, no Present row (%s)" % [a["choices"]])
+	check(a["closed"] and a["found"] and a["toasts"] == ["Lie caught: Tobi Okafor"], "closes after the branch, with the toast (%s)" % [a["toasts"]])
+	var b := _caught_flow(NO_DIALOGUE)
+	check(InterviewTemplates.DEFLECT["okafor"].has(b["deflect"]["body"]), "no file: a template deflection (%s)" % b["deflect"]["body"])
+	check(b["caught"]["mode"] == "caught" and InterviewTemplates.CAUGHT["okafor"].has(b["caught"]["body"]), "no file: one of his CAUGHT lines (%s)" % b["caught"]["body"])
+	check(b["bodies"].size() == 2 and b["choices"].is_empty() and b["closed"] and b["toasts"].size() == 1, "and it closes after the note line (%s)" % [b["bodies"]])
+
+
+func test_evidence_list_fits_1280x800() -> void:
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var rows: Array = []
+	for i in 20:
+		rows.append({"text": "A found clue with a title about as long as titles get, %d" % i, "dim": i % 3 == 0})
+	var content := {"tag": "Present evidence", "title": "Mr Tobi Okafor", "body": InterviewTemplates.PROMPT["rhee"],
+		"rows": rows, "hints": [["move", "Pick"], ["accept", "Present"], ["cancel", "Back"]], "max_rows": DialogueScreen.EVIDENCE_ROWS}
+	var size := CasePanel.panel_size(content, SettingsStore.TEXT_SCALE_MAX, true)
+	check(size.x <= room.x and size.y <= room.y, "fits at the largest text size: %s" % size)
+	var panel := CasePanel.new()
+	panel.show_panel(content, SettingsStore.TEXT_SCALE_MAX)
+	check(panel._list.get_child_count() == 8, "eight rows shown (%d)" % panel._list.get_child_count())
+	check(panel.scroll_mark() == "1-8 of 20", "a scroll mark (%s)" % panel.scroll_mark())
+	for i in 10:
+		panel.handle_action("down")
+	check(panel.scroll_mark() == "4-11 of 20" and panel.footer_text().begins_with("4-11 of 20"), "it follows the cursor (%s)" % panel.footer_text())
+	panel.free()

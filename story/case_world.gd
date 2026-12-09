@@ -8,9 +8,9 @@ extends RefCounted
 
 const REACH := 1.6  # tiles from a point's cell centre
 ## Sources whose points open the examine view (M2-4: talk clues are found by
-## talking to the person instead; interview and board keep the stand-in until
-## M2-7 and M2-6).
-const EXAMINE_SOURCES := ["site", "record", "board", "interview"]
+## talking to the person; M2-7: interview clues by presenting evidence to
+## them; board keeps the stand-in until M2-6).
+const EXAMINE_SOURCES := ["site", "record", "board"]
 
 var region: Region
 var interiors := {}  # id -> Interior (pass WorldSpaces.interiors)

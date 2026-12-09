@@ -178,4 +178,4 @@ ui/          board, journal, accusation screens (on CasePanel)                  
 
 ### Planned signals (simulation to presentation)
 
-`clue_found`, `fact_revealed` and `beat_changed` exist on `Story` since M2-1 (nothing listens yet). Still to come: `lie_caught` (M2-7); `quest_changed`, `character_changed` (M3).
+`clue_found`, `fact_revealed` and `beat_changed` exist on `Story` since M2-1 (nothing listens yet); `lie_caught(person, clue_id)` since M2-7, emitted only by `find_clue`. Still to come: `quest_changed`, `character_changed` (M3).

@@ -114,8 +114,13 @@ static func story_rows(v) -> Array:
 			continue
 		if typeof(row[0]) != TYPE_INT or typeof(row[1]) != TYPE_STRING or typeof(row[2]) != TYPE_STRING:
 			continue
-		out.append([row[0], row[1], row[2]])
-	out.sort_custom(func(a, b): return a[0] < b[0])
+		out.append([row[0], row[1], row[2], out.size()])
+	# Stable by tick (M2-7): rows of one tick keep the order they were recorded
+	# in, since a later command can depend on an earlier one (sort_custom is
+	# not stable).
+	out.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[3] < b[3])
+	for row in out:
+		row.resize(3)
 	return out
 
 

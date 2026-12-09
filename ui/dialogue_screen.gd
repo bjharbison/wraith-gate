@@ -8,8 +8,19 @@ extends CasePanel
 ## `game` is duck-typed like Hud.game: get_story(), story_command(cmd, arg),
 ## text_scale(). Every shown line passes through the narrative provider's
 ## rephrase (offline: unchanged); the result is shown, never stored.
+##
+## M2-7: while the person has an open lie (Interview.can_present), every
+## choice list ends with "Present evidence...", and a conversation that would
+## end with no choices ends on "Present evidence..." / "Leave" instead. The
+## evidence list sends the `present` command; what it shows comes from
+## Interview.judge (asked first) and the state after the command.
 
 signal closed
+
+const PRESENT_ROW := "Present evidence..."
+const LEAVE_ROW := "Leave"
+const EMPTY_HOLDINGS := "Nothing to show them yet."
+const EVIDENCE_ROWS := 8
 
 var person := ""
 var dir := Dialogue.DIR  # the fixture's template shot points this at a directory with no files
@@ -21,6 +32,13 @@ var _cast := {}
 var _ctx := {}
 var _dry := {}  # person -> true: a conversation ended with their clue still held (this play session only)
 var _shown := {}
+var _mode := "talk"      # "talk", "evidence", "deflect", "caught"
+var _closing := false    # talk mode: the session ended and the closing list shows
+var _holdings: Array = []  # evidence mode: clue ids, rows in this order
+var _evidence_at := 0    # cursor in the evidence list, kept across a deflection
+var _wrong := {}         # person -> wrong presentations seen this play session (deflect lines cycle)
+var _caught_clue := ""   # caught mode: the interview clue just found
+var _last_body := ""     # the last talk line, kept above the closing list
 
 
 ## The conversation sits at the foot of the screen, so the panel never
@@ -47,6 +65,9 @@ func open(p_person: String, game) -> bool:
 	if _story == null or _story.state == null:
 		return false
 	person = p_person
+	_mode = "talk"
+	_closing = false
+	_caught_clue = ""
 	_cast = StoryDirector.load_cast()
 	var trust := _story.trust_of(person)
 	var file := Dialogue.for_person(_story.case, _story.state, person, _cast, _dry.has(person), dir, trust)
@@ -56,10 +77,7 @@ func open(p_person: String, game) -> bool:
 		session = null
 		return false
 	_send(session.opening_effects)
-	if session.is_done():
-		_close()
-		return true
-	_show()
+	_step_done()
 	return true
 
 
@@ -70,22 +88,51 @@ func handle_action(action: String) -> void:
 	var a := action.trim_prefix("ui_")
 	match a:
 		"up", "down":
+			if _mode == "deflect":
+				return
 			super.handle_action(a)
 			_shown["cursor"] = index
+			if _mode == "evidence":
+				_evidence_at = index
 		"accept":
+			match _mode:
+				"evidence":
+					if not _holdings.is_empty():
+						_present(String(_holdings[clampi(index, 0, _holdings.size() - 1)]))
+					return
+				"deflect":
+					_show_evidence()
+					return
+			if _closing:
+				if index == 0:
+					_show_evidence()
+				else:
+					_close()
+				return
 			var choices: Array = session.view()["choices"]
+			if not choices.is_empty() and _present_row() and index == choices.size():
+				_show_evidence()
+				return
 			if choices.is_empty():
 				_send(session.advance())
 			else:
 				_send(session.choose(clampi(index, 0, choices.size() - 1)))
 			_step_done()
 		"cancel":
+			match _mode:
+				"evidence", "deflect":
+					_mode = "talk"
+					_show()
+					return
+			if _closing:
+				_close()
+				return
 			# Backing out cannot lose a clue: the node's pending effects fire first.
 			_send(session.finish())
-			_step_done()
+			_step_done(true)
 
 
-## {"title", "body", "choices", "cursor"} as shown now (tests).
+## {"title", "body", "choices", "cursor", "mode"} as shown now (tests).
 func shown() -> Dictionary:
 	return _shown.duplicate(true)
 
@@ -98,14 +145,41 @@ static func content_for(title: String, body: String, choices: Array, _pad: bool 
 	return {"tag": "", "title": title, "body": body, "rows": choices.duplicate(), "hints": hints}
 
 
-func _step_done() -> void:
+## After a step: close, offer the closing list (an open lie), or show the line.
+## `leaving` (cancel) closes even when a lie is open.
+func _step_done(leaving: bool = false) -> void:
 	if session.is_done():
-		_close()
+		if _mode == "caught":
+			_end_caught()
+		elif not leaving and _present_row():
+			_closing = true
+			_show()
+		else:
+			_close()
 	else:
 		_show()
 
 
+## True while this person has an open lie (the "Present evidence..." row shows).
+func _present_row() -> bool:
+	return _story != null and _story.state != null and _mode == "talk" \
+		and Interview.can_present(_story.case, _story.state, person)
+
+
+func _text_scale() -> float:
+	if _game != null and _game.has_method("text_scale"):
+		return float(_game.text_scale())
+	return 1.0
+
+
 func _show() -> void:
+	if _mode == "talk" and _closing:
+		var title := Dialogue.person_name(_cast, person)
+		var rows: Array = [PRESENT_ROW, LEAVE_ROW]
+		var body := _last_body
+		show_panel(content_for(title, body, rows), _text_scale())
+		_shown = {"title": title, "body": body, "choices": rows, "cursor": index, "mode": "talk"}
+		return
 	var v := session.view()
 	var who := String(v["who"])
 	var title := "Notebook" if who == "note" else Dialogue.person_name(_cast, who)
@@ -114,11 +188,134 @@ func _show() -> void:
 	var choices: Array = []
 	for c in v["choices"]:
 		choices.append(Dialogue.render(String(c), _cast))
-	var scale := 1.0
-	if _game != null and _game.has_method("text_scale"):
-		scale = float(_game.text_scale())
-	show_panel(content_for(title, body, choices), scale)
-	_shown = {"title": title, "body": body, "choices": choices, "cursor": index}
+	if not choices.is_empty() and _present_row():
+		choices.append(PRESENT_ROW)
+	show_panel(content_for(title, body, choices), _text_scale())
+	_shown = {"title": title, "body": body, "choices": choices, "cursor": index, "mode": _mode}
+	if _mode == "talk":
+		_last_body = body
+
+
+# --- presenting evidence (M2-7) -------------------------------------------------
+
+## Straight to the evidence list (the interview fixture). Only while a lie is open.
+func open_evidence() -> void:
+	if session != null and _present_row():
+		_show_evidence()
+
+
+## The person's interview block for an open lie, authored; {} when none.
+func _interview_block(clue_id: String) -> Dictionary:
+	var file := Dialogue.load_file(person, dir)
+	if file.is_empty() or not Dialogue.check(file, _cast).is_empty():
+		return {}
+	var block = file.get("interview", {}).get(clue_id, {})
+	if not (block is Dictionary) or block.is_empty():
+		return {}
+	var out: Dictionary = block.duplicate(true)
+	out["file"] = file
+	return out
+
+
+## The evidence list: the person's prompt, then what Clay holds by title.
+func _show_evidence() -> void:
+	_mode = "evidence"
+	_holdings = Interview.holdings(_story.case, _story.state)
+	var open := Interview.open_clues(_story.case, _story.state, person)
+	var prompt := InterviewTemplates.prompt(person)
+	if not open.is_empty():
+		var block := _interview_block(String(open[0]))
+		if String(block.get("prompt", "")) != "":
+			prompt = String(block["prompt"])
+	var title := Dialogue.person_name(_cast, person)
+	var body := _rephrase("%s/interview/prompt" % person, Dialogue.render(prompt, _cast))
+	var rows: Array = []
+	var texts: Array = []
+	var presented: Array = _story.interviews.get(person, {}).get("presented", [])
+	for id in _holdings:
+		var t := String(CaseText.clue(_story.case, CaseState.clue(_story.case, String(id)), _cast)["title"])
+		rows.append({"text": t, "dim": presented.has(id)})
+		texts.append(t)
+	var hints: Array = [["cancel", "Back"]]
+	if _holdings.is_empty():
+		body = EMPTY_HOLDINGS
+	else:
+		hints = [["move", "Pick"], ["accept", "Present"], ["cancel", "Back"]]
+	show_panel({"tag": "Present evidence", "title": title, "body": body, "rows": rows, "hints": hints,
+		"max_rows": EVIDENCE_ROWS}, _text_scale())
+	if not _holdings.is_empty():
+		index = clampi(_evidence_at, 0, _holdings.size() - 1)
+		_keep_in_view()
+		_footer.text = footer_text()
+		_refresh_rows()
+	_shown = {"title": title, "body": body, "choices": texts, "cursor": index, "mode": "evidence",
+		"dim": _dim_rows(rows)}
+
+
+static func _dim_rows(rows: Array) -> Array:
+	var out: Array = []
+	for i in rows.size():
+		if bool(rows[i]["dim"]):
+			out.append(i)
+	return out
+
+
+## Judge first (what to show), then the command applies it.
+func _present(clue_id: String) -> void:
+	var verdict := Interview.judge(_story.case, _story.state, person, clue_id)
+	_game.story_command("present", "%s|%s" % [person, clue_id])
+	var interview := String(verdict["interview"])
+	if String(verdict["result"]) == "caught" and _story.state.found.has(interview):
+		_play_caught(interview)
+		return
+	var open := Interview.open_clues(_story.case, _story.state, person)
+	var n := int(_wrong.get(person, 0))
+	_wrong[person] = n + 1
+	var line := InterviewTemplates.deflect(person, clue_id, n)
+	if not open.is_empty():
+		var block := _interview_block(String(open[0]))
+		var authored: Array = block.get("deflect", [])
+		if not authored.is_empty():
+			line = String(authored[n % authored.size()])
+	_mode = "deflect"
+	var title := Dialogue.person_name(_cast, person)
+	var body := _rephrase("%s/interview/deflect/%d" % [person, n], Dialogue.render(line, _cast))
+	show_panel({"tag": "", "title": title, "body": body, "rows": [], "hints": [["accept", "Back"]]}, _text_scale())
+	_shown = {"title": title, "body": body, "choices": [], "cursor": 0, "mode": "deflect"}
+
+
+## The lie is caught: the authored caught node, else the template's.
+func _play_caught(clue_id: String) -> void:
+	_mode = "caught"
+	_closing = false
+	_caught_clue = clue_id
+	var block := _interview_block(clue_id)
+	var file: Dictionary = block.get("file", {})
+	var node := String(block.get("caught", ""))
+	if file.is_empty() or node == "":
+		file = InterviewTemplates.caught_file(_story.case, CaseState.clue(_story.case, clue_id), person, _cast)
+		node = InterviewTemplates.NODE
+	_ctx = Dialogue.context(_story.case, _story.state, person, _story.trust_of(person))
+	session = DialogueSession.new()
+	session.found_any = true
+	if not session.play_node(file, _ctx, node):
+		_end_caught()
+		return
+	_send(session.opening_effects)
+	if session.is_done():
+		_end_caught()
+	else:
+		_show()
+
+
+func _end_caught() -> void:
+	var text := "Lie caught: %s" % Dialogue.person_name(_cast, person)
+	if _game != null and _game.has_method("toast"):
+		_game.toast(text)
+	_shown["toast"] = text
+	var keep := _shown.duplicate(true)
+	_close()
+	_shown = keep
 
 
 ## Effects are commands: find, trust and quest go through the orchestrator.
@@ -148,6 +345,8 @@ func _close() -> void:
 				_dry[person] = true
 				break
 	session = null
+	_mode = "talk"
+	_closing = false
 	hide_panel()
 	closed.emit()
 
