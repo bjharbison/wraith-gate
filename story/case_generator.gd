@@ -11,6 +11,7 @@ extends RefCounted
 ## and an index into that zone's evidence sites, and the caller resolves it.
 
 const STREAM := "%s::case::v%d::%d"  # seed, CASE_VERSION, attempt
+const CANON_PATH := "res://story/canon_case.json"  # the Canon Case, frozen (M2-3)
 
 
 ## cast: story/data/cast.json parsed. site_counts: zone or interior id -> how
@@ -18,11 +19,23 @@ const STREAM := "%s::case::v%d::%d"  # seed, CASE_VERSION, attempt
 ## canon truth; default: canon when the seed is the canon seed, else "new"),
 ## "truth" (a full truth to build as given, for tests), "check" (a Callable
 ## case -> {"ok", "errors"} used instead of CaseValidator.validate).
+## "fresh" (true: build the Canon Case from the tables even though it is
+## frozen; the freeze tool and the drift test use it), "canon_path" (tests).
 ## Returns the case, with "ok" false and "errors" filled if no attempt passed.
+##
+## The Canon Case (the canon seed in canon mode) is not built here in play: it
+## is read from story/canon_case.json (frozen(); M2-3), so a later change to the
+## tables or to build() cannot move the case its text was written for.
 static func generate(seed: String, cast: Dictionary, site_counts: Dictionary, opts: Dictionary = {}) -> Dictionary:
+	var canon_seed := String(cast.get("canon", {}).get("seed", ""))
 	var mode := String(opts.get("mode", ""))
 	if mode == "":
-		mode = "canon" if seed == String(cast.get("canon", {}).get("seed", "")) else "new"
+		mode = "canon" if seed == canon_seed else "new"
+	if mode == "canon" and seed == canon_seed and not opts.has("truth") and not opts.has("check") \
+			and not bool(opts.get("fresh", false)):
+		var kept := frozen(cast, site_counts, String(opts.get("canon_path", CANON_PATH)))
+		if not kept.is_empty():
+			return kept
 	var check: Callable = opts.get("check", Callable())
 	var last := {}
 	for attempt in CaseData.MAX_ATTEMPTS:
@@ -45,6 +58,59 @@ static func generate(seed: String, cast: Dictionary, site_counts: Dictionary, op
 		if opts.has("truth"):
 			break  # a given truth cannot be re-rolled
 	return last
+
+
+## The frozen Canon Case, or {} when it cannot be used: the file is missing or
+## broken, it was frozen for another seed, CASE_VERSION or truth than the cast
+## file's canon block, it names an evidence site the layout no longer has, or
+## it no longer passes the validator. The caller then generates, and
+## test_canon_case_frozen fails, so a stale file is seen and never played.
+static func frozen(cast: Dictionary, site_counts: Dictionary, path: String = CANON_PATH) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var reader := JSON.new()  # parse() reports by its return value; parse_string would log an engine error
+	if reader.parse(FileAccess.get_file_as_string(path)) != OK or not (reader.data is Dictionary) or not cast.has("canon"):
+		return {}
+	var case: Dictionary = thaw(reader.data)
+	if String(case.get("seed", "")) != String(cast["canon"].get("seed", "")) or String(case.get("mode", "")) != "canon":
+		return {}
+	if not (case.get("version") is int) or case["version"] != CaseData.CASE_VERSION:
+		return {}
+	if not (case.get("truth") is Dictionary) or case["truth"] != canon_truth(cast):
+		return {}
+	if not (case.get("clues") is Array):
+		return {}
+	for c in case["clues"]:
+		if not (c is Dictionary):
+			return {}
+		if String(c.get("source", "")) == "site":
+			var site = c.get("site", -1)
+			if not (site is int) or site < 0 or site >= int(site_counts.get(String(c.get("zone", "")), 0)):
+				return {}
+	if not bool(CaseValidator.validate(case, cast).get("ok", false)):
+		return {}
+	case["ok"] = true
+	case["errors"] = []
+	return case
+
+
+## JSON gives every number back as a float; a case holds only whole numbers.
+## Returns a deep copy with each whole float as an int, so a frozen case is
+## the same dictionary the generator made.
+static func thaw(value):
+	if value is float and value == floorf(value):
+		return int(value)
+	if value is Array:
+		var out_a: Array = []
+		for v in value:
+			out_a.append(thaw(v))
+		return out_a
+	if value is Dictionary:
+		var out_d := {}
+		for k in value:
+			out_d[k] = thaw(value[k])
+		return out_d
+	return value
 
 
 ## The Canon Case's truth, from the cast file's "canon" block.

@@ -1,0 +1,154 @@
+{
+	"c_call": {
+		"title": "The call, 02:40",
+		"body": "Helix Tower. Their chief scientist, Dr. Elara Voss, is dead in a sublevel lab that is not on the plans. Found at 02:36, Helix says; phoned in to the precinct at 02:40. Four minutes to find a telephone in a building full of them. Varga took the call with her coat already on."
+	},
+	"c_evidence_kit": {
+		"title": "Kit seven, signed out",
+		"body": "Bags, tags, swabs, a lamp that works and a pen that doesn't. Signed out at Greaves's desk under your name. From here on everything you pick up gets a tag and a line in the log, and Sergeant Greaves reads the log."
+	},
+	"c_captain_line": {
+		"title": "The Captain's line",
+		"body": "Captain Brandt wants the Helix death written up as a lab accident, by breakfast. Helix says accident. The mayor says accident. Nobody who says it has looked at the scene. Neither have you, yet."
+	},
+	"c_tod_report": {
+		"title": "Time of death, as reported",
+		"body": "Dr. Wren Castellan, by phone from County: death between 02:20 and 02:40, preliminary. She was not at the scene and is working from the van crew's readings. The purge chilled the body, she says, so don't hold her to the minute."
+	},
+	"c_lie_kade": {
+		"title": "Kade: the gate until 02:35",
+		"body": "Marcus Kade, Helix security chief: he was on the plaza gate until the alarm at 02:35. Sublevel Seven is sealed for 'containment' and stays sealed. His people carried Dr. Voss up to the examiner's van before any detective arrived."
+	},
+	"c_lie_lin": {
+		"title": "Lin: the 01:40 shuttle",
+		"body": "Dr. Imogen Lin, Voss's research partner for nine years: she left on the 01:40 shuttle, before any of it, and came back when she heard. She is on a bench under the tower in a coat borrowed from the gate. Helpful, and very composed."
+	},
+	"c_lie_rhee": {
+		"title": "Rhee: learned at six",
+		"body": "Sela Rhee, liaison to the Helix board: she learned of the death at six, from the company news desk, like everyone. She came with counsel, who writes down what you say, and she has offered Thursday."
+	},
+	"c_scene_trace": {
+		"title": "Frost burn on the stretcher rail",
+		"body": "The examiner's van, in the bay. Helix tidied everything it carried up except the stretcher. Along one rail the metal is frost-burned in a clean band, the mark deep cold leaves where something has lain against it. A fall on a lab floor does not do that. Wherever Dr. Voss died, it was very cold."
+	},
+	"c_calendar": {
+		"title": "Voss's calendar",
+		"body": "Her handheld is in the property bag in the van, tagged. The calendar's last entry is written with the stylus, in her own hand, for the night she died: 'T.O. / Lantern / 02:30'. Nobody at Helix has mentioned that she had somewhere to be."
+	},
+	"c_first_sighting": {
+		"title": "Seo: the fixer off the shuttle",
+		"body": "Mama Seo, at her cart on Lantern Street: she saw Tobi Okafor come off the Helix shuttle at the Shuttle Lane stop, collar up, carrying something he didn't want rained on. Around 02:00, she says. She does not sell clocks."
+	},
+	"c_lie_okafor": {
+		"title": "Okafor: never met her",
+		"body": "Tobi Okafor, in his booth at the Paper Lantern: he never met Dr. Voss, and he was at the Lantern all night, ask anyone. The initials in her calendar, he suggests, belong to somebody else. He said it before you had finished the question."
+	},
+	"c_argument": {
+		"title": "The 01:38 argument",
+		"body": "Theo Ansah ran the Run 41 console. At 01:38 Dr. Voss came on the loop shouting: it had not closed, she would not sign, she was shutting it down. There was a second voice on the floor with her. He did not catch the words, and then she cut the loop."
+	},
+	"c_castellan_morgue": {
+		"title": "Castellan, in at 03:00",
+		"body": "Dr. Castellan reached the city morgue on the Row at 03:00. County kept her signing for a transfer until then, she says, and her assistant has the intake sheet."
+	},
+	"c_catch_first": {
+		"title": "Okafor was her courier",
+		"body": "Shown the dock tag, Okafor changes his story. He was Dr. Voss's courier: paid in advance, one sealed case, one crossing, to be handed back at the Lantern at 02:30. She never came. He kept the case and kept quiet, because a dead client's property in his hands looks like exactly what you took it for."
+	},
+	"c_clear_castellan": {
+		"title": "The county intake sheet",
+		"body": "Felix Auberon, her assistant, and the county morgue's intake sheet: Dr. Castellan was across town until 03:00, signing for a transfer. The examiner's van was already out on a river call with the night crew, which is how it reached the tower so fast. She was never on it."
+	},
+	"c_clear_rhee": {
+		"title": "Two calls to a landline",
+		"body": "The phone company's trace, waiting at the precinct. Two calls from Helix Tower to Sela Rhee on the night of Run 41, at 00:50 and 02:08. Both were answered on the landline of her apartment across the bay. Whatever she was told, and whenever, she was a long way from the tower when she heard it."
+	},
+	"c_herring_first": {
+		"title": "A dock tag with his name on it",
+		"body": "Trodden into the wet in the Arcade: half a Helix dock tag. 'Sealed case, one. Consignor: Dr. E. Voss. Released at the shuttle dock, 01:15. Collected by: T. Okafor.' A man who never met her signed for her property the night she died, and has not handed it in."
+	},
+	"c_mid_trace": {
+		"title": "The van's cold log",
+		"body": "The examiner's van, back on the Row. Its cargo log took the stretcher's temperature when Dr. Voss was loaded at the bay: far colder than the night, the building or any fall accounts for. The crew wrote 'purge?' beside the number and initialled the question mark."
+	},
+	"c_motive_first": {
+		"title": "Okafor priced a ledger",
+		"body": "Nine keeps books on what people ask. Three days before the death, Tobi Okafor paid for a price check: what would a private record of Helix's off-book payments fetch, and from whom. Nine's answer is on the slip. 'More kept than sold.'"
+	},
+	"c_shuttle_camera": {
+		"title": "Eleven seconds at the dock",
+		"body": "Barrow Finch's dock camera, 01:31. Rain falling straight, and then for eleven seconds falling sideways, toward the tower. On the platform, the outline of a person with nobody in it. Then the rain drops straight again. Whatever Run 41 opened was not shut when Helix says it was."
+	},
+	"c_wiped_camera": {
+		"title": "An hour bought off Shuttle Lane",
+		"body": "Dex Moreau carried an envelope of cash to Nine's feed booth on the night of the death, with one line: Shuttle Lane camera, lose an hour. It was not signed and he did not ask. The hour is gone from the feed."
+	},
+	"c_clear_first": {
+		"title": "The Lantern's bar camera",
+		"body": "Handed over in the container yard. Okafor kept a copy; in his line you do. The Paper Lantern's bar camera has him in his booth from 01:35 to 02:50, losing at cards, with no gap. He came off the shuttle with her case before she died and never went back. He was her courier, and that is all the dock tag ever said."
+	},
+	"c_courier_case": {
+		"title": "Voss's sealed case",
+		"body": "Opened in the container yard, her seal whole until now. A ledger in her hand of Helix's off-book payments. The lattice patent, filed in her name alone. A board minute requiring Run 41 in time for the investor demonstration. And her memo: the stability figures the board approved are not the figures the lattice produced. The submitted set was prepared by Dr. I. Lin, reviewed by committee and approved."
+	},
+	"c_gate_residue": {
+		"title": "Under the seam",
+		"body": "In the Stacks, beneath the seam in the sky. The air over the spot is colder than the air beside it and the reader will not hold a number. Rain bends toward it on the way down. This is what Helix says closed at 01:30. It is open over a container yard."
+	},
+	"c_herring_second": {
+		"title": "Kade's badge, 02:05",
+		"body": "Door records Theo Ansah pulled before his login was locked, in pieces. Sublevel Seven, main door: opened at 02:05 with the security master badge. That badge is Marcus Kade's. Kade says he was on the plaza gate until 02:35."
+	},
+	"c_access_second": {
+		"title": "One master badge",
+		"body": "From the Helix mail Nine has been selling by the page since the sky opened: the tower's door schedule. The security master badge overrides every lock in the building, the containment lock in Sublevel Seven included. One is issued. It is signed to the chief of security, M. Kade."
+	},
+	"c_motive_second": {
+		"title": "Eleven waivers",
+		"body": "More Helix mail, bought at Nine's booth. Safety waivers for the containment lock's interlock, eleven of them, the last for Run 41: 'fault noted, operation approved'. Each is signed M. Kade. Dr. Voss's memo lists all eleven as exhibits. Had she walked out with it, his name was on every page."
+	},
+	"c_story_printed": {
+		"title": "The Bay Signal prints it",
+		"body": "Ilse Marchetti's edition is on the street: 'HELIX DEATH WAS NO ACCIDENT'. A sealed sublevel, a body moved before detectives came, a board that wanted its demonstration. Police declined to comment. Everyone you still need to talk to has now read it."
+	},
+	"c_varga_report": {
+		"title": "Varga's report on you",
+		"body": "On Varga's desk, typed, addressed to Captain Brandt: a daily account of Detective C. Mercer, as ordered after his last case. She told you Brandt hadn't asked her a thing. Read to the end, it is the fairest thing anyone has written about you. One entry: 'Detective Mercer pursued a line of inquiry.' You were kicking a vending machine."
+	},
+	"c_does_not_fit": {
+		"title": "It does not fit",
+		"body": "Everything on the board agrees with everything else, except two things side by side: a lock that runs that cold, and a death at 02:20 to 02:40. Cold takes the heat out of a body fast. A probe should read her as longer gone, not shorter. A late window out of a cold lock runs the wrong way. Somebody's number is off, and every alibi you have is measured against it."
+	},
+	"c_catch_keystone": {
+		"title": "Castellan's first number",
+		"body": "Shown the carbon, Dr. Castellan gives up her window. Her own first reading puts the death between 01:50 and 02:00. She moved it late because Helix asked, and Helix paid for her annex after she signed two earlier lab deaths as accidents. Every alibi measured against 02:20 has to be measured again."
+	},
+	"c_clear_second": {
+		"title": "Marsh: Kade was on the gate",
+		"body": "Corporal Ysolde Marsh, and the plaza gate recorder with every minute on it: Kade was on the gate with her from the run until a door alarm came up from the sublevel, a few minutes after two. Then he went down. That covers him for the true time of death. His badge on that door is a man finding her, and lying about what he did next."
+	},
+	"c_keystone_doc": {
+		"title": "The probe note, in carbon",
+		"body": "Felix Auberon kept the carbon. The van crew radioed the probe temperature; he wrote it down, and Dr. Castellan worked her first window from it, in her hand, with her initials. It puts the death well before the 02:20 to 02:40 in her report. He checked the tables three times, hoping to be wrong."
+	},
+	"c_opportunity": {
+		"title": "Seo: Lin on the 02:10",
+		"body": "Mama Seo, asked a larger question: the fixer came off early, nearer half past one. But a woman got off the last shuttle, the 02:10, alone and wet through, in lab shoes. Dr. Lin, who buys broth on Fridays and corrects the change. Lin told you she took the 01:40."
+	},
+	"c_outflow_route": {
+		"title": "Tam: the way under",
+		"body": "Old Tam Whitlock, at his ferry stage: Outflow Seven, at the west end of the canal's north bank, where the warm water comes out. There is a grating a man can lift, and past it the underside of Helix Tower. He will put you across. The long way round is the west bridge."
+	},
+	"c_access": {
+		"title": "Two lattice keys",
+		"body": "Beside the console, the key register for the lock. Two lattice keys were cut for the programme. One was issued to Dr. Voss; it was on her lanyard when she was carried up and is listed with her property. The other was issued to Dr. I. Lin. Its hook is empty."
+	},
+	"c_decisive_trace": {
+		"title": "The override record",
+		"body": "The lock console in Sublevel Seven was never wiped; nobody upstairs knew how. It holds one manual entry after Run 41: purge cycle started on override, inner door dogged from the control side. Somebody stood at this desk and ran the lock with her inside it. The entry is signed with a lattice key."
+	},
+	"c_routing_code": {
+		"title": "A code that is not hers",
+		"body": "The office window, first light. The last page of Voss's memo, the one nobody read twice. Under the changed figures there is a routing code: the instruction to change them came down from somewhere and was passed along. The code is not Dr. Lin's, who prepared them. Somebody above her told her to."
+	}
+}

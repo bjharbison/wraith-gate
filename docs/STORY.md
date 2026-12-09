@@ -22,7 +22,7 @@ seed ──> CaseGenerator.roll_truth ──> CaseGenerator.build ──> CaseVa
 | `story/case_validator.gd` | `CaseValidator` | The seven mystery rules and the shape checks, by walking `CaseState`. |
 | `story/story_director.gd` | `StoryDirector` (autoload `Story`) | Holds `case` and `state` for generation 2 on the region; `find_clue(id)` is the only way a clue is found in play. |
 
-All five story files are pure simulation: no autoload, no `Region`, no `WorldGrid`, no vectors (a static test enforces it). A case is JSON-safe, so the Canon Case can be frozen as `story/canon_case.json` (M2-3) and read back; numbers read back as floats, and every reader casts with `int()`.
+All five story files are pure simulation: no autoload, no `Region`, no `WorldGrid`, no vectors (a static test enforces it). A case is JSON-safe, and the Canon Case is frozen as `story/canon_case.json` (M2-3, section 10) and read back; `CaseGenerator.thaw` turns the floats JSON hands back into whole numbers again, and readers still cast with `int()`.
 
 ## 2. The case dictionary
 
@@ -74,7 +74,7 @@ In this order, each from a list already filtered to what the tables allow, so a 
 
 Streams: `hash("<seed>::case::v2::<attempt>")`, one per attempt, used for the truth and then the evidence sites. The case never draws from the story stream (`<seed>::story::v2`), so it cannot move an enemy or a pickup.
 
-**Canon** is not searched for: `mode == "canon"` (or the canon seed) takes the truth from the `canon` block of `story/data/cast.json`. Only its evidence sites come from the stream.
+**Canon** is not searched for: `mode == "canon"` (or the canon seed) takes the truth from the `canon` block of `story/data/cast.json`. Only its evidence sites come from the stream. In play the Canon Case is not built at all: it is read from the frozen file (section 10).
 
 **Re-roll.** A case the validator refuses is rolled again on attempt + 1, up to `CaseData.MAX_ATTEMPTS` (32). The result carries `attempt`. After the last attempt `ok` is false and `errors` says why; the director logs an error and the caller must not start the case.
 
@@ -170,7 +170,7 @@ A lie breaks when every fact its interview clue `requires` is known and the clue
 2. A new clue goes into `CaseGenerator.build` with a beat, a zone that is open at that beat and, if required and sourced from a side character, a fallback. Run the 300-seed test.
 3. Never make the accusation's opening or a beat unlock depend on something only an optional clue reveals.
 4. Never put a required clue in the Plaza unless a beat unlock at or before beat 11 needs it. The lazy walk will say so.
-5. Changing what a seed produces is a generation change: bump `CaseData.CASE_VERSION` (it is in the stream name) and say so in the run log. The Canon Case is frozen separately (M2-3).
+5. Changing what a seed produces is a generation change: bump `CaseData.CASE_VERSION` (it is in the stream name) and say so in the run log. The Canon Case is frozen separately (section 10): a change to the tables or to `build` does not move it, and a `CASE_VERSION` bump makes the frozen file stale until it is frozen again on purpose.
 6. Slots in fact templates are for ids. Text for the player is never assembled from them (bible section 9, rule 1).
 
 ## 9. Dialogue files (M2-2)
@@ -214,3 +214,40 @@ A leading `!` negates. Effects: `find:<clue id>`, `trust:+n` / `trust:-n` (1 to 
 7. **Voices do not blur** (bible section 9, rule 2): no line longer than 40 characters is spoken by two people.
 
 **Interviews.** `okafor.json` carries `c_catch_first`; `castellan.json` carries `c_catch_keystone` and `c_catch_castellan` (the same node: her lie breaks on the same note whichever beat it breaks at). The caught node never states the true time of death (it differs by case; the clue's own text carries it) and ends in a choice that moves trust and nothing else.
+
+## 10. The frozen Canon Case and the authored text (M2-3)
+
+### The freeze
+
+`story/canon_case.json` is the case dictionary `CaseGenerator.generate` built for the canon seed on 2026-12-09, written by `tools/freeze_canon.gd`. From then on `generate` does not build the Canon Case: for the canon seed in canon mode it returns `CaseGenerator.frozen(cast, site_counts)`. So the 38 clue ids the Canon text and dialogue were written against cannot move when M3-1 widens the tables for New Cases.
+
+`frozen` returns `{}`, and `generate` then builds the case from the tables as before, when the file is missing or not JSON, is not the canon seed's or not `mode: canon`, carries another `version` than `CaseData.CASE_VERSION`, carries a truth other than the cast file's `canon` block, names an evidence site index a zone's layout no longer has, or no longer passes `CaseValidator.validate`. That fallback keeps the game playable; `test_canon_case_frozen` fails in the same situation, so a stale file is seen by the next run and never ships.
+
+- `opts["fresh"] = true` builds the Canon Case from the tables even though it is frozen (the freeze tool; the drift note in the test). `opts["truth"]`, `opts["check"]` and any other seed are never answered from the file.
+- **Re-freezing is deliberate.** Run `"$GODOT_BIN" --headless --path . --script tools/freeze_canon.gd`, read the diff of the JSON, and say why in the run log. If a clue id appears or disappears, the Canon text (`canon_clues.json`), the dialogue files and the journal change in the same commit; the tests name what is missing.
+- When the generator drifts from the frozen file the suite prints a `NOTE` and stays green: that is the freeze working.
+- Only `CaseGenerator` and the freeze tool name the file (static check). Everything else gets the case from `Story.case`.
+
+### The text tables
+
+All under `story/text/`, all read through `CaseText` (pure; cached per path; every reader takes an optional path for tests). Text is chosen by the case's mode, a clue id, a beat id or the player's own accusation. No reader looks at the truth block.
+
+| File | Reader | Shape | Used by |
+| --- | --- | --- | --- |
+| `canon_clues.json` | `CaseText.clue(case, c, cast)` | `{clue id: {title, body}}`, one per clue of the Canon Case | examine view, evidence list, board, accusation rows |
+| `clues.json` (M3-1) | the same, for New Cases | `{clue id: {"<fact>": {title, body}, "default": {...}}}` | the same |
+| `beats.json` | `CaseText.beat(beat_id)` | `{beat id: {title, card, objective}}`, every case | beat card and HUD objective (M2-8) |
+| `epilogues.json` | `CaseText.epilogue(outcome, case, accused)` | `{proven, unproven, wrong}` for any case; `canon: {proven, unproven, wrong, "wrong:<suspect>"}` | the epilogue panel (M2-8) |
+| `hints.json` | `CaseText.hint(key)` | `{key: line}`, seven lines | Story-mode hints (M2-11) |
+| `journal.json` | `CaseText.journal(case, beat_id)` | `{canon: {beat id: {title, body}}}`; another case gets the beat card's title and line | the journal screen (M3-5) |
+
+### Rules for this text (the tests hold them)
+
+1. **Who is speaking.** The game narrates in the second person (clue text, beat cards, epilogues: "you photograph it"). Clay's own hand is the first person: `note` lines in dialogue and every journal page. A clue body never says "I"; a journal page never says "you".
+2. **A clue's text states what the clue reveals and nothing it does not.** Every clock time in the clue's facts is in its text (`alibi_true:lin:shuttle_0210` -> "02:10"), everyone its facts are about is named, and a talk clue names who said it. The true time of death is in `c_catch_keystone`'s text because the caught dialogue node never says it.
+3. **It agrees with the conversation.** A clock time in a talk or interview clue's text is one that person's dialogue file says, or one of the clue's own facts.
+4. **A journal page knows only what the walk to that beat must have found.** Its clock times are in the text of required clues of earlier beats, and it names a suspect only once Clay has met them or the file names them. So a page can be shown the moment its beat starts, whatever optional clues the player skipped.
+5. **Beat cards are the same in every case**, so they name no suspect (Okafor's booth is a standing fact and is the one exception). Titles are chapter names of our own; the sheet's terms are never shown.
+6. **Canon epilogues name the Canon culprit**, and a `wrong:<suspect>` page may say Clay already held what cleared that suspect, because the Finale cannot open without that clue. There is no `wrong:` page for the culprit. General epilogues name nobody.
+7. **Everything shows whole.** Every authored page fits the panel without scrolling at the largest text size (`test_canon_text_fits_the_panel`): a clue body is at most 480 characters and a title at most 40; a journal page or epilogue at most 520.
+8. Hints are whole fixed lines; nothing is ever substituted into one (M2-11).

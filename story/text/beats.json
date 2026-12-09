@@ -1,0 +1,77 @@
+{
+	"opening_image": {
+		"title": "The Call",
+		"card": "02:40. The rain has been at the window longer than you have.",
+		"objective": "Answer the phone."
+	},
+	"theme_stated": {
+		"title": "Kit Seven",
+		"card": "Varga has her coat on. She had it on before it rang.",
+		"objective": "Sign out the evidence kit at the front desk."
+	},
+	"set_up": {
+		"title": "An Accident by Breakfast",
+		"card": "The Captain wants an accident. He wants it by breakfast.",
+		"objective": "Hear the Captain out. Take the examiner's call."
+	},
+	"catalyst": {
+		"title": "Clean Glass",
+		"card": "Helix Plaza. Clean glass, clean stories, and a body already in the van.",
+		"objective": "Look at what they did not tidy. Talk to the three who stayed."
+	},
+	"debate": {
+		"title": "The Easy Report",
+		"card": "An accident does not leave a mark like that one.",
+		"objective": "Find the thread that leads out of the tower."
+	},
+	"break_into_two": {
+		"title": "South of the Line",
+		"card": "South of the Line nobody has counsel. They have opinions.",
+		"objective": "Ask on Lantern Street what the night shift saw."
+	},
+	"b_story": {
+		"title": "The Paper Lantern",
+		"card": "The Paper Lantern. Somebody in here is having a better night than you.",
+		"objective": "Find Okafor's booth."
+	},
+	"fun_and_games": {
+		"title": "Everybody's Story",
+		"card": "Everybody has a story. Start checking them against each other.",
+		"objective": "Build the case against your best name. Catch a lie with it."
+	},
+	"midpoint": {
+		"title": "The Seam",
+		"card": "The Stacks. The sky over the container yard has a seam in it.",
+		"objective": "Corner your suspect in the yard."
+	},
+	"bad_guys_close_in": {
+		"title": "Late Edition",
+		"card": "The theory is dead. The city is not waiting for the next one.",
+		"objective": "Follow what is left. Mind who is following you."
+	},
+	"all_is_lost": {
+		"title": "The Row Takes a Hit",
+		"card": "The Row took a hit. So did the only person you trusted with the board.",
+		"objective": "Go back to the squad room."
+	},
+	"dark_night": {
+		"title": "One Fact Standing",
+		"card": "An empty office and one fact that will not sit down.",
+		"objective": "Sit at your desk. Put the case up again."
+	},
+	"break_into_three": {
+		"title": "The Lie Underneath",
+		"card": "One lie was holding all the others up.",
+		"objective": "Find the record that breaks it, then take it to whoever told it."
+	},
+	"finale": {
+		"title": "Outflow Seven",
+		"card": "Under the tower. The door is still open, and somebody is holding it.",
+		"objective": "Find how it was done. Then say the name."
+	},
+	"final_image": {
+		"title": "Rain Going Up",
+		"card": "Dawn on the Row. Over the canal the rain is going the other way.",
+		"objective": "Case closed."
+	}
+}

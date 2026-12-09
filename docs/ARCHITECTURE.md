@@ -160,7 +160,8 @@ Load order: regenerate the seeded world, then overlay the save. The defeated led
 Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact vocabulary are in `docs/story/BIBLE.md`; the cast roster as data is `story/data/cast.json`.
 
 ```
-story/       canon_case.json           the Canon Case, frozen                                  M2-3
+story/       canon_case.json           the Canon Case, frozen (CaseGenerator.frozen; done)     M2-3
+             text/*.json               clue text, beat cards, epilogues, hints, journal (done) M2-3
              data/cast.json            core and side cast roster                               M0-2
 ui/          board, journal, accusation screens (on CasePanel)                                 M2
 ```

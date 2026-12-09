@@ -1,0 +1,64 @@
+{
+	"canon": {
+		"opening_image": {
+			"title": "02:40",
+			"body": "Rain on the office window. The phone is ringing, and Varga already has her coat on, which means she knows something I am about to."
+		},
+		"theme_stated": {
+			"title": "Helix Tower",
+			"body": "Their chief scientist, Dr. Elara Voss, dead in a sublevel that is not on the plans. Found 02:36, phoned in 02:40. Four minutes to find a telephone. Varga has a line about the place already; she can keep it. Sign out the kit. Greaves is watching the sheet."
+		},
+		"set_up": {
+			"title": "Before I leave the building",
+			"body": "Kit seven is signed out. Greaves reads the log, so the log gets written. The Captain will want a word before I go, and Wren Castellan will have a first window on the time. Get both. Then go and look at what Helix has left me."
+		},
+		"catalyst": {
+			"title": "An accident, by breakfast",
+			"body": "Brandt wants an accident. Wren gives me 02:20 to 02:40 off somebody else's readings and says not to hold her to the minute. I have not seen a scene yet. Gantry Street, under the Line, to the Plaza. See what they did not tidy, and who stayed to be seen."
+		},
+		"debate": {
+			"title": "Three stories",
+			"body": "A frost burn on the stretcher rail. Lab falls do not leave those, so it is not an accident, whatever breakfast wants. Kade says the gate until 02:35. Lin says the 01:40 shuttle. Rhee says six o'clock, and Thursday. Every one of them has a time in it. I need a thread that does not start inside that tower. Her property is in the van. Look there."
+		},
+		"break_into_two": {
+			"title": "T.O.",
+			"body": "'T.O. / Lantern / 02:30.' A dead woman with an appointment south of the Line. Varga will have a name for the initials. Lantern Street first: somebody down there watched the Helix shuttle come in."
+		},
+		"b_story": {
+			"title": "The fixer",
+			"body": "Mama Seo saw Tobi Okafor come off the Helix shuttle around 02:00, carrying something. T.O. He keeps a booth at the Paper Lantern. Go and hear what he has decided to say."
+		},
+		"fun_and_games": {
+			"title": "Checking stories",
+			"body": "Okafor never met her and was at the Lantern all night. He said so before I had finished asking. Four stories now, and a time of death. Shuttle logs, door records, cameras, the morgue. Somewhere there is a thing that contradicts one of them. Find it, put it in front of whoever it belongs to, and watch."
+		},
+		"midpoint": {
+			"title": "A lie caught",
+			"body": "Okafor was her courier. He signed for her sealed case at 01:15 and has sat on it since. That is a lie caught, not a murder solved, and he still has the case. Both of them are in the Stacks. The gate at Signal Street is open."
+		},
+		"bad_guys_close_in": {
+			"title": "The only one down there",
+			"body": "The sky opened over the container yard. It goes in the notebook because I do not know where else it goes. Okafor is clear: the bar camera has him from 01:35 to 02:50. Her case held a ledger, a patent, a board minute, and a memo that says Run 41's figures were changed. And Kade's badge opened Sublevel Seven at 02:05, when he says he was on the gate. By Wren's window he is the only one down there."
+		},
+		"all_is_lost": {
+			"title": "Varga",
+			"body": "A surge on the Row while I was in the Arcade reading a headline. Varga got Greaves out of the evidence room and did not get herself clear. She is in a hospital bed and out of the case. Brandt has pulled my Helix access; Kade has shut both gates to the Plaza. There is something on her desk with the Captain's name on it."
+		},
+		"dark_night": {
+			"title": "What she wrote",
+			"body": "Varga was reporting on me to Brandt. Every day since the last case. I read all of it. It is fair. It is fairer than I would have been. She lied to me and it was not a betrayal, and tonight I have to learn the difference, because this whole case is made of it. My desk. The board. Put it up again and find what will not sit."
+		},
+		"break_into_three": {
+			"title": "The wrong way round",
+			"body": "A lock that cold, and a death that late. Cold makes a body read longer gone, not shorter. Wren's window runs the wrong way, and every alibi I have is measured against it. She worked from a radioed reading. Somebody at the morgue wrote that reading down. Find the paper. Then take it to her, and do not enjoy it."
+		},
+		"finale": {
+			"title": "Under the tower",
+			"body": "True time of death, 01:50 to 02:00. Kade was on the gate; Marsh and the recorder say so. Dr. Lin, who told me the 01:40 shuttle, came off the 02:10. The Plaza is shut, so it is the canal: Outflow Seven, north bank, under the tower. Whatever was done was done at that lock. Go and read how. Then say a name, once."
+		},
+		"final_image": {
+			"title": "Said",
+			"body": "It is said, and it is in the report under my name. Dawn on the Row, and the rain has stopped. Over the canal it is falling upward. I should go home. There is one page of her memo I have not finished."
+		}
+	}
+}

@@ -1,0 +1,1101 @@
+{
+	"accusation": {
+		"clears": {
+			"castellan": "clears:castellan:morgue_intake",
+			"kade": "clears:kade:gate_camera",
+			"okafor": "clears:okafor:lantern_camera",
+			"rhee": "clears:rhee:landline"
+		},
+		"links": {
+			"means": "c_access",
+			"motive": "c_courier_case",
+			"opportunity": "c_opportunity"
+		},
+		"opens_on": [
+			"trace:purge_lock:console_override"
+		],
+		"pillars": {
+			"means": [
+				"trace:purge_lock:console_override",
+				"access:lin:lattice_key"
+			],
+			"motive": [
+				"motive_doc:buried_test_data:lin"
+			],
+			"opportunity": [
+				"tod_true:0150_0200",
+				"alibi_true:lin:shuttle_0210"
+			]
+		}
+	},
+	"attempt": 0,
+	"beats": [
+		{
+			"city": {
+
+			},
+			"closes": [],
+			"id": "opening_image",
+			"loses": {
+
+			},
+			"meets": [
+				"varga"
+			],
+			"n": 1,
+			"name": "Opening Image",
+			"opens": [
+				"precinct_row",
+				"clay_office"
+			],
+			"quests": [],
+			"unlock": []
+		},
+		{
+			"city": {
+
+			},
+			"closes": [],
+			"id": "theme_stated",
+			"loses": {
+
+			},
+			"meets": [
+				"greaves"
+			],
+			"n": 2,
+			"name": "Theme Stated",
+			"opens": [],
+			"quests": [],
+			"unlock": [
+				"standing:call_logged"
+			]
+		},
+		{
+			"city": {
+				"stability": -2
+			},
+			"closes": [],
+			"id": "set_up",
+			"loses": {
+
+			},
+			"meets": [
+				"brandt",
+				"castellan"
+			],
+			"n": 3,
+			"name": "Set-Up",
+			"opens": [],
+			"quests": [],
+			"unlock": [
+				"standing:kit_signed"
+			]
+		},
+		{
+			"city": {
+				"stability": -2,
+				"zones": [
+					"helix_plaza"
+				]
+			},
+			"closes": [],
+			"id": "catalyst",
+			"loses": {
+
+			},
+			"meets": [
+				"kade",
+				"lin",
+				"rhee"
+			],
+			"n": 4,
+			"name": "Catalyst",
+			"opens": [
+				"helix_plaza"
+			],
+			"quests": [],
+			"unlock": [
+				"tod_reported:0220_0240",
+				"standing:accident_line"
+			]
+		},
+		{
+			"city": {
+
+			},
+			"closes": [],
+			"id": "debate",
+			"loses": {
+
+			},
+			"meets": [],
+			"n": 5,
+			"name": "Debate",
+			"opens": [],
+			"quests": [],
+			"unlock": [
+				"trace:purge_lock:frost_burn",
+				"lie:kade",
+				"lie:lin",
+				"lie:rhee"
+			]
+		},
+		{
+			"city": {
+				"stability": -3,
+				"zones": [
+					"neon_arcade"
+				]
+			},
+			"closes": [],
+			"id": "break_into_two",
+			"loses": {
+
+			},
+			"meets": [
+				"seo"
+			],
+			"n": 6,
+			"name": "Break into Two",
+			"opens": [
+				"neon_arcade",
+				"paper_lantern"
+			],
+			"quests": [],
+			"unlock": [
+				"standing:courier_meeting"
+			]
+		},
+		{
+			"city": {
+
+			},
+			"closes": [],
+			"id": "b_story",
+			"loses": {
+
+			},
+			"meets": [
+				"okafor",
+				"pim",
+				"dragan"
+			],
+			"n": 7,
+			"name": "B Story",
+			"opens": [],
+			"quests": [],
+			"unlock": [
+				"seen:okafor:shuttle_stop:around_0200"
+			]
+		},
+		{
+			"city": {
+				"stability": -3
+			},
+			"closes": [],
+			"id": "fun_and_games",
+			"loses": {
+
+			},
+			"meets": [
+				"finch",
+				"ansah",
+				"moreau",
+				"marsh",
+				"auberon",
+				"marchetti"
+			],
+			"n": 8,
+			"name": "Fun and Games",
+			"opens": [],
+			"quests": [],
+			"unlock": [
+				"lie:okafor"
+			]
+		},
+		{
+			"city": {
+				"gate": "gate:the_stacks:open",
+				"stability": -12,
+				"zones": [
+					"the_stacks"
+				]
+			},
+			"closes": [],
+			"id": "midpoint",
+			"loses": {
+
+			},
+			"meets": [
+				"ruk"
+			],
+			"n": 9,
+			"name": "Midpoint",
+			"opens": [
+				"the_stacks"
+			],
+			"quests": [],
+			"unlock": [
+				"herring:okafor:courier_case",
+				"caught:okafor"
+			]
+		},
+		{
+			"city": {
+				"stability": -6,
+				"zones": [
+					"neon_arcade"
+				]
+			},
+			"closes": [],
+			"id": "bad_guys_close_in",
+			"loses": {
+
+			},
+			"meets": [],
+			"n": 10,
+			"name": "Bad Guys Close In",
+			"opens": [],
+			"quests": [],
+			"unlock": [
+				"clears:okafor",
+				"motive_doc:buried_test_data:lin",
+				"herring:kade:badge_0205"
+			]
+		},
+		{
+			"city": {
+				"stability": -10,
+				"zones": [
+					"precinct_row"
+				]
+			},
+			"closes": [
+				"helix_plaza"
+			],
+			"id": "all_is_lost",
+			"loses": {
+				"ally": "varga",
+				"zone": "helix_plaza"
+			},
+			"meets": [],
+			"n": 11,
+			"name": "All Is Lost",
+			"opens": [],
+			"quests": [],
+			"unlock": [
+				"standing:story_printed"
+			]
+		},
+		{
+			"city": {
+
+			},
+			"closes": [],
+			"id": "dark_night",
+			"loses": {
+
+			},
+			"meets": [],
+			"n": 12,
+			"name": "Dark Night",
+			"opens": [],
+			"quests": [],
+			"unlock": [
+				"secret:varga"
+			]
+		},
+		{
+			"city": {
+				"stability": 4
+			},
+			"closes": [],
+			"id": "break_into_three",
+			"loses": {
+
+			},
+			"meets": [
+				"tam",
+				"amparo"
+			],
+			"n": 13,
+			"name": "Break into Three",
+			"opens": [
+				"canal_edge"
+			],
+			"quests": [],
+			"unlock": [
+				"standing:does_not_fit"
+			]
+		},
+		{
+			"city": {
+				"gate": "gate:helix_plaza:open"
+			},
+			"closes": [],
+			"id": "finale",
+			"loses": {
+
+			},
+			"meets": [],
+			"n": 14,
+			"name": "Finale",
+			"opens": [
+				"sublevel_seven"
+			],
+			"quests": [],
+			"unlock": [
+				"caught:castellan",
+				"tod_true:0150_0200",
+				"alibi_true:lin:shuttle_0210",
+				"clears:kade"
+			]
+		},
+		{
+			"city": {
+				"gate": "gate:canal_edge:marked"
+			},
+			"closes": [],
+			"id": "final_image",
+			"loses": {
+
+			},
+			"meets": [],
+			"n": 15,
+			"name": "Final Image",
+			"opens": [],
+			"quests": [],
+			"unlock": [
+				"standing:accusation_made"
+			]
+		}
+	],
+	"clues": [
+		{
+			"beat": 1,
+			"fallback": "",
+			"id": "c_call",
+			"kind": "witness",
+			"place": "office_window",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"standing:call_logged"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:varga",
+			"zone": "clay_office"
+		},
+		{
+			"beat": 2,
+			"fallback": "greaves_desk",
+			"id": "c_evidence_kit",
+			"kind": "witness",
+			"place": "greaves_desk",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"standing:kit_signed"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:greaves",
+			"zone": "clay_office"
+		},
+		{
+			"beat": 3,
+			"fallback": "captain_office",
+			"id": "c_captain_line",
+			"kind": "witness",
+			"place": "captain_office",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"standing:accident_line"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:brandt",
+			"zone": "clay_office"
+		},
+		{
+			"beat": 3,
+			"fallback": "",
+			"id": "c_tod_report",
+			"kind": "witness",
+			"place": "car_pool",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"tod_reported:0220_0240",
+				"lie:castellan",
+				"alibi_claim:castellan:tod_0220_0240"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:castellan",
+			"zone": "precinct_row"
+		},
+		{
+			"beat": 4,
+			"fallback": "",
+			"id": "c_lie_kade",
+			"kind": "witness",
+			"place": "plaza_gate",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"lie:kade",
+				"alibi_claim:kade:gate_until_0235"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:kade",
+			"zone": "helix_plaza"
+		},
+		{
+			"beat": 4,
+			"fallback": "",
+			"id": "c_lie_lin",
+			"kind": "witness",
+			"place": "helix_tower",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"lie:lin",
+				"alibi_claim:lin:shuttle_0140"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:lin",
+			"zone": "helix_plaza"
+		},
+		{
+			"beat": 4,
+			"fallback": "",
+			"id": "c_lie_rhee",
+			"kind": "witness",
+			"place": "plaza_gate",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"lie:rhee",
+				"alibi_claim:rhee:learned_at_six"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:rhee",
+			"zone": "helix_plaza"
+		},
+		{
+			"beat": 4,
+			"fallback": "",
+			"id": "c_scene_trace",
+			"kind": "environmental",
+			"place": "examiners_bay",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"trace:purge_lock:frost_burn"
+			],
+			"role": "means",
+			"site": -1,
+			"source": "record",
+			"zone": "helix_plaza"
+		},
+		{
+			"beat": 5,
+			"fallback": "",
+			"id": "c_calendar",
+			"kind": "digital",
+			"place": "examiners_bay",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"standing:courier_meeting"
+			],
+			"role": "",
+			"site": -1,
+			"source": "record",
+			"zone": "helix_plaza"
+		},
+		{
+			"beat": 6,
+			"fallback": "shuttle_stop",
+			"id": "c_first_sighting",
+			"kind": "witness",
+			"place": "seo_cart",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"seen:okafor:shuttle_stop:around_0200"
+			],
+			"role": "herring:okafor",
+			"site": -1,
+			"source": "talk:seo",
+			"zone": "neon_arcade"
+		},
+		{
+			"beat": 7,
+			"fallback": "",
+			"id": "c_lie_okafor",
+			"kind": "witness",
+			"place": "",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"lie:okafor",
+				"alibi_claim:okafor:lantern_all_night"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:okafor",
+			"zone": "paper_lantern"
+		},
+		{
+			"beat": 8,
+			"fallback": "",
+			"id": "c_argument",
+			"kind": "witness",
+			"place": "shuttle_dock",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"standing:argument_0138"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:ansah",
+			"zone": "helix_plaza"
+		},
+		{
+			"beat": 8,
+			"fallback": "",
+			"id": "c_castellan_morgue",
+			"kind": "witness",
+			"place": "morgue",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"seen:castellan:morgue:0300"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:castellan",
+			"zone": "precinct_row"
+		},
+		{
+			"beat": 8,
+			"fallback": "",
+			"id": "c_catch_first",
+			"kind": "witness",
+			"place": "",
+			"required": true,
+			"requires": [
+				"herring:okafor:courier_case"
+			],
+			"reveals": [
+				"caught:okafor",
+				"secret:okafor"
+			],
+			"role": "",
+			"site": -1,
+			"source": "interview:okafor",
+			"zone": "paper_lantern"
+		},
+		{
+			"beat": 8,
+			"fallback": "morgue",
+			"id": "c_clear_castellan",
+			"kind": "witness",
+			"place": "morgue",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"clears:castellan:morgue_intake"
+			],
+			"role": "clears:castellan",
+			"site": -1,
+			"source": "talk:auberon",
+			"zone": "precinct_row"
+		},
+		{
+			"beat": 8,
+			"fallback": "",
+			"id": "c_clear_rhee",
+			"kind": "digital",
+			"place": "precinct",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"clears:rhee:landline"
+			],
+			"role": "clears:rhee",
+			"site": -1,
+			"source": "record",
+			"zone": "precinct_row"
+		},
+		{
+			"beat": 8,
+			"fallback": "",
+			"id": "c_herring_first",
+			"kind": "forensic",
+			"place": "",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"herring:okafor:courier_case",
+				"alibi_true:okafor:shuttle_dock_0115"
+			],
+			"role": "herring:okafor",
+			"site": 6,
+			"source": "site",
+			"zone": "neon_arcade"
+		},
+		{
+			"beat": 8,
+			"fallback": "",
+			"id": "c_mid_trace",
+			"kind": "environmental",
+			"place": "",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"trace:purge_lock:chill"
+			],
+			"role": "means",
+			"site": 0,
+			"source": "site",
+			"zone": "precinct_row"
+		},
+		{
+			"beat": 8,
+			"fallback": "",
+			"id": "c_motive_first",
+			"kind": "digital",
+			"place": "feed_booth",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"motive_doc:blackmail_ledger:okafor"
+			],
+			"role": "herring:okafor",
+			"site": -1,
+			"source": "record",
+			"zone": "neon_arcade"
+		},
+		{
+			"beat": 8,
+			"fallback": "",
+			"id": "c_shuttle_camera",
+			"kind": "dimensional",
+			"place": "shuttle_dock",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"standing:aperture_open",
+				"gate:helix_plaza:flicker"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:finch",
+			"zone": "helix_plaza"
+		},
+		{
+			"beat": 8,
+			"fallback": "",
+			"id": "c_wiped_camera",
+			"kind": "witness",
+			"place": "arcade_court",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"standing:camera_wiped"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:moreau",
+			"zone": "neon_arcade"
+		},
+		{
+			"beat": 9,
+			"fallback": "",
+			"id": "c_clear_first",
+			"kind": "digital",
+			"place": "container_yard",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"clears:okafor:lantern_camera",
+				"herring_explained:okafor"
+			],
+			"role": "clears:okafor",
+			"site": -1,
+			"source": "record",
+			"zone": "the_stacks"
+		},
+		{
+			"beat": 9,
+			"fallback": "",
+			"id": "c_courier_case",
+			"kind": "forensic",
+			"place": "container_yard",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"motive_doc:buried_test_data:lin",
+				"standing:ledger",
+				"standing:figures_falsified",
+				"standing:patent_voss_only",
+				"standing:board_forced_run"
+			],
+			"role": "motive",
+			"site": -1,
+			"source": "record",
+			"zone": "the_stacks"
+		},
+		{
+			"beat": 9,
+			"fallback": "",
+			"id": "c_gate_residue",
+			"kind": "dimensional",
+			"place": "",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"gate:the_stacks:open",
+				"standing:aperture_open"
+			],
+			"role": "",
+			"site": 2,
+			"source": "site",
+			"zone": "the_stacks"
+		},
+		{
+			"beat": 9,
+			"fallback": "sealed_lift",
+			"id": "c_herring_second",
+			"kind": "digital",
+			"place": "shuttle_dock",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"herring:kade:badge_0205",
+				"alibi_true:kade:sublevel_0205"
+			],
+			"role": "herring:kade",
+			"site": -1,
+			"source": "talk:ansah",
+			"zone": "helix_plaza"
+		},
+		{
+			"beat": 10,
+			"fallback": "",
+			"id": "c_access_second",
+			"kind": "digital",
+			"place": "feed_booth",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"access:kade:security_master"
+			],
+			"role": "herring:kade",
+			"site": -1,
+			"source": "record",
+			"zone": "neon_arcade"
+		},
+		{
+			"beat": 10,
+			"fallback": "",
+			"id": "c_motive_second",
+			"kind": "digital",
+			"place": "feed_booth",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"motive_doc:buried_test_data:kade"
+			],
+			"role": "herring:kade",
+			"site": -1,
+			"source": "record",
+			"zone": "neon_arcade"
+		},
+		{
+			"beat": 10,
+			"fallback": "feed_booth",
+			"id": "c_story_printed",
+			"kind": "witness",
+			"place": "arcade_court",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"standing:story_printed"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:marchetti",
+			"zone": "neon_arcade"
+		},
+		{
+			"beat": 11,
+			"fallback": "",
+			"id": "c_varga_report",
+			"kind": "forensic",
+			"place": "varga_desk",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"secret:varga",
+				"lie:varga"
+			],
+			"role": "",
+			"site": -1,
+			"source": "record",
+			"zone": "clay_office"
+		},
+		{
+			"beat": 12,
+			"fallback": "",
+			"id": "c_does_not_fit",
+			"kind": "digital",
+			"place": "clay_desk",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"standing:does_not_fit"
+			],
+			"role": "",
+			"site": -1,
+			"source": "board",
+			"zone": "clay_office"
+		},
+		{
+			"beat": 13,
+			"fallback": "",
+			"id": "c_catch_keystone",
+			"kind": "witness",
+			"place": "morgue",
+			"required": true,
+			"requires": [
+				"keystone_doc:tod_shift:probe_note"
+			],
+			"reveals": [
+				"caught:castellan",
+				"secret:castellan",
+				"tod_true:0150_0200"
+			],
+			"role": "opportunity",
+			"site": -1,
+			"source": "interview:castellan",
+			"zone": "precinct_row"
+		},
+		{
+			"beat": 13,
+			"fallback": "feed_booth",
+			"id": "c_clear_second",
+			"kind": "witness",
+			"place": "shuttle_stop",
+			"required": true,
+			"requires": [
+				"caught:castellan",
+				"tod_true:0150_0200"
+			],
+			"reveals": [
+				"clears:kade:gate_camera",
+				"herring_explained:kade"
+			],
+			"role": "clears:kade",
+			"site": -1,
+			"source": "talk:marsh",
+			"zone": "neon_arcade"
+		},
+		{
+			"beat": 13,
+			"fallback": "morgue",
+			"id": "c_keystone_doc",
+			"kind": "forensic",
+			"place": "morgue",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"keystone_doc:tod_shift:probe_note"
+			],
+			"role": "opportunity",
+			"site": -1,
+			"source": "talk:auberon",
+			"zone": "precinct_row"
+		},
+		{
+			"beat": 13,
+			"fallback": "shuttle_stop",
+			"id": "c_opportunity",
+			"kind": "witness",
+			"place": "seo_cart",
+			"required": true,
+			"requires": [
+				"caught:castellan",
+				"tod_true:0150_0200"
+			],
+			"reveals": [
+				"alibi_true:lin:shuttle_0210"
+			],
+			"role": "opportunity",
+			"site": -1,
+			"source": "talk:seo",
+			"zone": "neon_arcade"
+		},
+		{
+			"beat": 13,
+			"fallback": "",
+			"id": "c_outflow_route",
+			"kind": "witness",
+			"place": "ferry_stage",
+			"required": false,
+			"requires": [],
+			"reveals": [
+				"standing:outflow_route"
+			],
+			"role": "",
+			"site": -1,
+			"source": "talk:tam",
+			"zone": "canal_edge"
+		},
+		{
+			"beat": 14,
+			"fallback": "",
+			"id": "c_access",
+			"kind": "forensic",
+			"place": "",
+			"required": true,
+			"requires": [
+				"trace:purge_lock:console_override"
+			],
+			"reveals": [
+				"access:lin:lattice_key"
+			],
+			"role": "means",
+			"site": -1,
+			"source": "record",
+			"zone": "sublevel_seven"
+		},
+		{
+			"beat": 14,
+			"fallback": "",
+			"id": "c_decisive_trace",
+			"kind": "digital",
+			"place": "",
+			"required": true,
+			"requires": [],
+			"reveals": [
+				"trace:purge_lock:console_override"
+			],
+			"role": "means",
+			"site": -1,
+			"source": "record",
+			"zone": "sublevel_seven"
+		},
+		{
+			"beat": 15,
+			"fallback": "",
+			"id": "c_routing_code",
+			"kind": "digital",
+			"place": "office_window",
+			"required": false,
+			"requires": [
+				"standing:accusation_made"
+			],
+			"reveals": [
+				"standing:routing_code"
+			],
+			"role": "",
+			"site": -1,
+			"source": "record",
+			"zone": "clay_office"
+		}
+	],
+	"errors": [],
+	"facts": [
+		"access:kade:security_master",
+		"access:lin:lattice_key",
+		"alibi_claim:castellan:tod_0220_0240",
+		"alibi_claim:kade:gate_until_0235",
+		"alibi_claim:lin:shuttle_0140",
+		"alibi_claim:okafor:lantern_all_night",
+		"alibi_claim:rhee:learned_at_six",
+		"alibi_true:kade:sublevel_0205",
+		"alibi_true:lin:shuttle_0210",
+		"alibi_true:okafor:shuttle_dock_0115",
+		"caught:castellan",
+		"caught:okafor",
+		"clears:castellan:morgue_intake",
+		"clears:kade:gate_camera",
+		"clears:okafor:lantern_camera",
+		"clears:rhee:landline",
+		"gate:helix_plaza:flicker",
+		"gate:the_stacks:open",
+		"herring:kade:badge_0205",
+		"herring:okafor:courier_case",
+		"herring_explained:kade",
+		"herring_explained:okafor",
+		"keystone_doc:tod_shift:probe_note",
+		"lie:castellan",
+		"lie:kade",
+		"lie:lin",
+		"lie:okafor",
+		"lie:rhee",
+		"lie:varga",
+		"motive_doc:blackmail_ledger:okafor",
+		"motive_doc:buried_test_data:kade",
+		"motive_doc:buried_test_data:lin",
+		"secret:castellan",
+		"secret:okafor",
+		"secret:varga",
+		"seen:castellan:morgue:0300",
+		"seen:okafor:shuttle_stop:around_0200",
+		"standing:accident_line",
+		"standing:aperture_open",
+		"standing:argument_0138",
+		"standing:board_forced_run",
+		"standing:call_logged",
+		"standing:camera_wiped",
+		"standing:courier_meeting",
+		"standing:does_not_fit",
+		"standing:figures_falsified",
+		"standing:kit_signed",
+		"standing:ledger",
+		"standing:outflow_route",
+		"standing:patent_voss_only",
+		"standing:routing_code",
+		"standing:story_printed",
+		"tod_reported:0220_0240",
+		"tod_true:0150_0200",
+		"trace:purge_lock:chill",
+		"trace:purge_lock:console_override",
+		"trace:purge_lock:frost_burn"
+	],
+	"mode": "canon",
+	"ok": true,
+	"seed": "HELIX-ALPHA-2049",
+	"truth": {
+		"accomplice": "",
+		"culprit": "lin",
+		"first_theory": "okafor",
+		"keystone": "tod_shift",
+		"keystone_holder": "castellan",
+		"method": "purge_lock",
+		"motive": "buried_test_data",
+		"second_theory": "kade",
+		"tod_reported": "0220_0240",
+		"tod_true": "0150_0200"
+	},
+	"truth_facts": [
+		"truth:culprit:lin",
+		"truth:motive:buried_test_data",
+		"truth:method:purge_lock",
+		"truth:accomplice:none",
+		"truth:tod:0150_0200"
+	],
+	"version": 2
+}

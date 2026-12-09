@@ -43,6 +43,8 @@ REQUIRED = [
     "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
     "ui/dialogue_screen.gd", "engine/people_view.gd",
     "story/interview.gd", "story/interview_templates.gd",
+    "story/canon_case.json", "story/text/canon_clues.json", "story/text/beats.json",
+    "story/text/epilogues.json", "story/text/hints.json", "story/text/journal.json", "tools/freeze_canon.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -56,7 +58,7 @@ sources = list(ROOT.rglob("*.gd")) + list(ROOT.rglob("*.tscn")) + [ROOT / "proje
 sources = [p for p in sources if ".godot" not in p.parts]
 
 # Data files a later backlog item writes; code reads them with a fallback until then.
-PENDING_FILES = {"res://story/text/canon_clues.json": "M2-3", "res://story/text/clues.json": "M3-1"}
+PENDING_FILES = {"res://story/text/clues.json": "M3-1"}
 class_names = {}
 for p in sources:
     text = p.read_text(encoding="utf-8")
@@ -112,7 +114,8 @@ else:
         inc = re.search(r'^include_filter="([^"]*)"', sec, re.M)
         exc = re.search(r'^exclude_filter="([^"]*)"', sec, re.M)
         for data in ("story/data/cast.json", "story/canon_case.json", "story/dialogue/varga.json",
-                     "story/text/canon_clues.json", "story/text/clues.json"):
+                     "story/text/canon_clues.json", "story/text/clues.json", "story/text/beats.json",
+                     "story/text/epilogues.json", "story/text/hints.json", "story/text/journal.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -443,6 +446,43 @@ if dialogue_dir.exists() and cast_path.exists():
             errors.append(f"{rel}: names a truth fact (dialogue never reads or shows the truth)")
         if re.search(r"^ +\S", raw, re.M):
             errors.append(f"{rel}: indent with tabs")
+# M2-3: the text tables and the frozen Canon Case. Valid JSON with tabs; text
+# never names a truth fact; the frozen case is the canon seed's and carries its
+# truth only in its own truth block (the game never shows that block).
+text_dir = ROOT / "story/text"
+if text_dir.exists():
+    for path in sorted(text_dir.glob("*.json")):
+        rel = f"story/text/{path.name}"
+        raw = path.read_text(encoding="utf-8")
+        try:
+            json.loads(raw)
+        except json.JSONDecodeError as exc:
+            errors.append(f"{rel}: not valid JSON ({exc})")
+            continue
+        if "truth:" in raw:
+            errors.append(f"{rel}: names a truth fact (text never shows the truth)")
+        if re.search(r"^ +\S", raw, re.M):
+            errors.append(f"{rel}: indent with tabs")
+canon_path = ROOT / "story/canon_case.json"
+if canon_path.exists() and cast_path.exists():
+    try:
+        canon = json.loads(canon_path.read_text(encoding="utf-8"))
+        canon_block = json.loads(cast_path.read_text(encoding="utf-8")).get("canon", {})
+        if canon.get("seed") != canon_block.get("seed") or canon.get("mode") != "canon":
+            errors.append("story/canon_case.json: not the canon seed's case (re-freeze with tools/freeze_canon.gd)")
+        for clue in canon.get("clues", []):
+            if any(str(f).startswith("truth:") for f in clue.get("reveals", [])):
+                errors.append(f"story/canon_case.json: clue {clue.get('id')} reveals a truth fact")
+    except json.JSONDecodeError as exc:
+        errors.append(f"story/canon_case.json: not valid JSON ({exc})")
+# Only the generator and the freeze tool name the frozen file: nothing else may
+# read the Canon Case around CaseGenerator.generate.
+for path in sorted(ROOT.rglob("*.gd")):
+    rel = path.relative_to(ROOT).as_posix()
+    if rel.startswith(".godot/") or rel in ("story/case_generator.gd", "tools/export_smoke.gd", "tests/headless_tests.gd"):
+        continue
+    if re.search(r'"res://story/canon_case\.json"', path.read_text(encoding="utf-8")):
+        errors.append(f"{rel}: reads story/canon_case.json directly (only CaseGenerator.frozen does)")
 for path in sorted(ROOT.rglob("*.gd")):
     rel = path.relative_to(ROOT).as_posix()
     if rel.startswith(".godot/") or rel == "ui/dialogue_screen.gd" or rel == "ai/narrative_provider.gd":

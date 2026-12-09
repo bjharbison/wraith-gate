@@ -98,6 +98,9 @@ func _init() -> void:
 		"test_dialogue_text_render", "test_dialogue_files_sound", "test_canon_dialogue_covers_every_clue",
 		"test_canon_case_talked_through", "test_canon_case_talked_late", "test_canon_lines_stay_out_of_other_cases",
 		"test_named_nodes_have_both_variants",
+		"test_canon_case_frozen", "test_frozen_case_refused_when_stale", "test_canon_clue_text",
+		"test_beat_text_complete", "test_epilogue_text", "test_hint_text_complete", "test_journal_pages",
+		"test_case_panel_body_shows_whole", "test_canon_text_fits_the_panel",
 		"test_case_world_places_every_clue", "test_case_world_points_follow_state", "test_case_world_reach",
 		"test_try_find_rules", "test_is_calm", "test_case_text_fallbacks", "test_case_panel_navigation",
 		"test_case_panel_fits_1280x800", "test_story_save_carries_case", "test_story_save_generation_1_unchanged",
@@ -7882,3 +7885,363 @@ func test_evidence_list_fits_1280x800() -> void:
 		panel.handle_action("down")
 	check(panel.scroll_mark() == "4-11 of 20" and panel.footer_text().begins_with("4-11 of 20"), "it follows the cursor (%s)" % panel.footer_text())
 	panel.free()
+
+
+# --- M2-3: the frozen Canon Case and the Canon text ---
+
+func _write_json(path: String, data) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(data if data is String else JSON.stringify(data))
+	f.close()
+
+
+## Every clock time in a text, as "02:10".
+func _times_in(text: String) -> Array:
+	var re := RegEx.new()
+	re.compile("\\b[0-2][0-9]:[0-5][0-9]\\b")
+	var out: Array = []
+	for m in re.search_all(text):
+		out.append(m.get_string())
+	return out
+
+
+## "Mama Jun Seo" -> "Seo"; what the text calls a person.
+func _surname(cast: Dictionary, id: String) -> String:
+	var parts := CaseText.person_name(cast, id).split(" ")
+	return parts[parts.size() - 1]
+
+
+func _has_word(text: String, word: String) -> bool:
+	var re := RegEx.new()
+	re.compile("(?i)\\b%s\\b" % word)
+	return re.search(text) != null
+
+
+func test_canon_case_frozen() -> void:
+	var cast := _cast()
+	var counts := _site_counts()
+	var kept := CaseGenerator.frozen(cast, counts)
+	check(not kept.is_empty(), "story/canon_case.json loads, is the canon seed's and validates")
+	if kept.is_empty():
+		return
+	check(bool(kept["ok"]) and kept["errors"].is_empty() and kept["mode"] == "canon" and kept["seed"] == SEED, "ok, canon, the canon seed")
+	check(kept["clues"].size() == 38 and kept["beats"].size() == 15, "38 clues, 15 beats (%d, %d)" % [kept["clues"].size(), kept["beats"].size()])
+	check(kept["truth"] == CaseGenerator.canon_truth(cast), "its truth is the cast file's canon block")
+	var whole := true
+	for c in kept["clues"]:
+		if not (c["beat"] is int and c["site"] is int and c["required"] is bool):
+			whole = false
+	check(whole and kept["version"] is int and kept["beats"][0]["n"] is int, "numbers are whole numbers again after the thaw")
+	check(JSON.stringify(_case()) == JSON.stringify(kept), "generate() hands back the frozen case for the canon seed")
+	check(JSON.stringify(CaseGenerator.generate(SEED, cast, counts, {"mode": "canon"})) == JSON.stringify(kept), "and for mode canon on the canon seed")
+	var fresh := _case(SEED, {"fresh": true})
+	check(bool(fresh["ok"]) and fresh["mode"] == "canon", "fresh builds it from the tables")
+	if JSON.stringify(fresh) != JSON.stringify(kept):
+		print("  NOTE the generator no longer builds the frozen Canon Case; the frozen one is played (re-freeze only on purpose: tools/freeze_canon.gd)")
+	var end: CaseState = CaseValidator.walk(kept)["state"]
+	check(end.beat == BeatSheet.COUNT and end.found.size() == 38, "an eager walk of the frozen case finds all 38 and ends at beat 15 (%d, %d)" % [end.beat, end.found.size()])
+	check(_case("SOME-OTHER-SEED", {"mode": "canon"})["seed"] == "SOME-OTHER-SEED", "another seed in canon mode is built, not read")
+	var given: Dictionary = kept["truth"].duplicate(true)
+	check(JSON.stringify(_case(SEED, {"truth": given})["truth"]) == JSON.stringify(given), "a given truth is built, not read")
+	var story := StoryDirector.new()
+	story.generate(SEED, Region.downtown().as_district(), StoryDirector.GENERATION_VERSION_NEXT)
+	check(JSON.stringify(story.case) == JSON.stringify(kept), "the director plays the frozen case")
+	story.free()
+	check(CaseGenerator.thaw({"a": 2.0, "b": [1.0, 2.5, "x", true], "c": {"d": -1.0}}) == {"a": 2, "b": [1, 2.5, "x", true], "c": {"d": -1}}
+		and CaseGenerator.thaw({"a": 2.0})["a"] is int, "thaw turns whole floats into ints, all the way down")
+
+
+func test_frozen_case_refused_when_stale() -> void:
+	var cast := _cast()
+	var counts := _site_counts()
+	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CaseGenerator.CANON_PATH))
+	var path := "user://m2_3_canon_case.json"
+	_write_json(path, good)
+	check(not CaseGenerator.frozen(cast, counts, path).is_empty(), "a copy of the frozen file is accepted")
+	var broken := {}
+	broken["not JSON"] = "{ this is not json"
+	broken["a list"] = [1, 2, 3]
+	var other_seed := good.duplicate(true)
+	other_seed["seed"] = "SOME-OTHER-SEED"
+	broken["another seed"] = other_seed
+	var other_mode := good.duplicate(true)
+	other_mode["mode"] = "new"
+	broken["not canon mode"] = other_mode
+	var other_version := good.duplicate(true)
+	other_version["version"] = CaseData.CASE_VERSION + 1
+	broken["another case version"] = other_version
+	var other_truth := good.duplicate(true)
+	other_truth["truth"]["culprit"] = "kade"
+	broken["a truth that is not the cast file's"] = other_truth
+	var bad_site := good.duplicate(true)
+	for c in bad_site["clues"]:
+		if c["source"] == "site":
+			c["site"] = 99
+			break
+	broken["a site the layout does not have"] = bad_site
+	var missing := good.duplicate(true)
+	missing["clues"] = missing["clues"].filter(func(c): return c["id"] != "c_keystone_doc")
+	broken["a case the validator refuses"] = missing
+	var no_clues := good.duplicate(true)
+	no_clues.erase("clues")
+	broken["no clues"] = no_clues
+	for why in broken:
+		_write_json(path, broken[why])
+		check(CaseGenerator.frozen(cast, counts, path).is_empty(), "refused: %s" % why)
+		var case := CaseGenerator.generate(SEED, cast, counts, {"canon_path": path})
+		check(bool(case["ok"]) and case["mode"] == "canon" and case["clues"].size() >= 37, "then the Canon Case is built from the tables (%s)" % why)
+	_remove(path)
+	check(CaseGenerator.frozen(cast, counts, "user://no_such_case.json").is_empty(), "a missing file is {}")
+	var short := counts.duplicate()
+	short["neon_arcade"] = 1
+	check(CaseGenerator.frozen(cast, short).is_empty(), "the real file is refused when a zone has lost the site it names")
+
+
+func test_canon_clue_text() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var case := _case()
+	var table := CaseText.load_table(CaseText.CANON_PATH)
+	var ids := {}
+	for c in case["clues"]:
+		ids[c["id"]] = true
+	check(table.size() == case["clues"].size(), "one entry per clue of the Canon Case (%d of %d)" % [table.size(), case["clues"].size()])
+	for id in table:
+		check(ids.has(id), "%s is a clue of the Canon Case" % id)
+	var titles := {}
+	var re_i := RegEx.new()
+	re_i.compile("(^| )I(m|'m|'ve|'d)? ")
+	for c in case["clues"]:
+		var id := String(c["id"])
+		var row: Dictionary = table.get(id, {})
+		var title := String(row.get("title", ""))
+		var body := String(row.get("body", ""))
+		check(title != "" and body != "", "%s has a title and a body" % id)
+		check(title.length() <= 40 and body.length() <= 480, "%s: title at most 40, body at most 480 (%d, %d)" % [id, title.length(), body.length()])
+		var both := title + " " + body
+		check(not both.contains("{") and not both.contains("truth") and not both.contains("\n"), "%s: nothing to fill, no truth, one paragraph" % id)
+		check(CaseText.clue(case, c, cast) == {"title": title, "body": body}, "%s: CaseText gives the Canon text, not a fallback" % id)
+		check(not titles.has(title), "%s: no other clue has the title '%s'" % [id, title])
+		titles[title] = true
+		check(re_i.search(body) == null, "%s: the game narrates in the second person; only notebook lines say I" % id)
+		# The text states what the clue reveals: every clock time in its facts, and everyone they are about.
+		var digits := RegEx.new()
+		digits.compile("[0-2][0-9][0-5][0-9]")
+		for fact in c["reveals"]:
+			for m in digits.search_all(String(fact)):
+				var hhmm := m.get_string()
+				var clock := "%s:%s" % [hhmm.substr(0, 2), hhmm.substr(2, 2)]
+				check(both.contains(clock), "%s says %s (it reveals %s)" % [id, clock, fact])
+			for part in String(fact).split(":"):
+				if CaseData.SUSPECTS.has(part) or part == "varga":
+					check(_has_word(both, _surname(cast, part)), "%s names %s (it reveals %s)" % [id, _surname(cast, part), fact])
+		var person := CaseData.source_person(String(c["source"]))
+		if person != "":
+			check(_has_word(both, _surname(cast, person)), "%s names who said it (%s)" % [id, _surname(cast, person)])
+			# It agrees with the conversation: a clock time in the text is one the
+			# person's dialogue file says, or one of the clue's own facts.
+			var spoken := FileAccess.get_file_as_string(Dialogue.DIR + person + ".json")
+			check(spoken != "", "%s: %s has a dialogue file" % [id, person])
+			for clock in _times_in(both):
+				var hhmm := String(clock).replace(":", "")
+				var in_fact := false
+				for fact in c["reveals"]:
+					if String(fact).contains(hhmm):
+						in_fact = true
+				check(in_fact or spoken.contains("{time:%s}" % hhmm), "%s: %s is said in %s.json or is in the clue's facts" % [id, clock, person])
+	var new_case := _case("M23-NEW")
+	for c in new_case["clues"]:
+		if table.has(c["id"]):
+			var t := CaseText.clue(new_case, c, cast)
+			check(t["body"] != String(table[c["id"]]["body"]), "a New Case never reads the Canon text (%s)" % c["id"])
+	CaseText.clear_cache()
+
+
+func test_beat_text_complete() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var table := CaseText.load_table(CaseText.BEATS_PATH)
+	check(table.size() == BeatSheet.COUNT, "one row per beat (%d)" % table.size())
+	var titles := {}
+	var sheet_names := {}
+	for b in BeatSheet.BEATS:
+		sheet_names[String(b["name"])] = true
+	for b in BeatSheet.BEATS:
+		var id := String(b["id"])
+		var t := CaseText.beat(id)
+		check(t["title"] != "" and t["card"] != "" and t["objective"] != "", "%s has a title, a card and an objective" % id)
+		check(String(t["title"]).length() <= 28 and String(t["card"]).length() <= 90 and String(t["objective"]).length() <= 80,
+			"%s: lengths fit the card (%d, %d, %d)" % [id, String(t["title"]).length(), String(t["card"]).length(), String(t["objective"]).length()])
+		var all := "%s %s %s" % [t["title"], t["card"], t["objective"]]
+		check(not all.contains("{") and not all.contains("truth") and not _has_word(all, "beat"), "%s: nothing to fill, no beat number" % id)
+		check(not titles.has(t["title"]) and not sheet_names.has(t["title"]), "%s: its own title, not the sheet's term ('%s')" % [id, t["title"]])
+		titles[t["title"]] = true
+		# The same card in every case: it names no suspect but Okafor, whose booth is a standing fact.
+		for s in CaseData.SUSPECTS:
+			if s != "okafor":
+				check(not _has_word(all, _surname(cast, s)), "%s does not name %s" % [id, s])
+	check(CaseText.beat("no_such_beat") == {"title": "", "card": "", "objective": ""}, "an unknown beat id gives empty strings")
+	CaseText.clear_cache()
+
+
+func test_epilogue_text() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var canon := _case()
+	var new_case := _case("M23-NEW")
+	var culprit := String(canon["truth"]["culprit"])
+	for key in ["proven", "unproven", "wrong"]:
+		var general := CaseText.epilogue(key)
+		check(general["title"] != "" and general["body"] != "", "a general epilogue for %s" % key)
+		check(CaseText.epilogue(key, new_case, "kade") == general, "a New Case reads the general one (%s)" % key)
+		for s in CaseData.SUSPECTS:
+			check(not _has_word(String(general["body"]), _surname(cast, s)), "the general %s epilogue names no suspect (%s)" % [key, s])
+		var own := CaseText.epilogue(key, canon)
+		check(own != general and own["title"] != "" and _has_word(String(own["body"]), _surname(cast, culprit)),
+			"the Canon Case has its own %s epilogue, written for the Canon culprit" % key)
+		check(String(own["body"]).length() <= 520 and not String(own["body"]).contains("{"), "and it fits (%d)" % String(own["body"]).length())
+	var plain_wrong := CaseText.epilogue("wrong", canon)
+	for s in CaseData.SUSPECTS:
+		var e := CaseText.epilogue("wrong", canon, s)
+		if s == culprit:
+			check(e == plain_wrong, "nobody can be wrongly accused of what they did: no wrong:%s page" % s)
+			continue
+		check(e != plain_wrong and _has_word(String(e["body"]), _surname(cast, s)) and _has_word(String(e["body"]), _surname(cast, culprit)),
+			"wrong:%s names who was taken in and who left" % s)
+		check(String(e["body"]).length() <= 520, "wrong:%s fits (%d)" % [s, String(e["body"]).length()])
+		# What the page says Clay already had is something the Finale cannot open without.
+		var clears := String(canon["accusation"]["clears"][s])
+		var had := false
+		for c in canon["clues"]:
+			if bool(c["required"]) and c["reveals"].has(clears):
+				had = true
+		check(had, "the clue that clears %s is one the Finale requires, so the page may say Clay had it" % s)
+	check(CaseText.epilogue("wrong", canon, "nobody") == plain_wrong, "an unknown name reads the plain Canon page")
+	check(CaseText.epilogue("no_such_outcome", canon) == {"title": "", "body": ""}, "an unknown outcome is empty")
+	var canon_block: Dictionary = CaseText.load_table(CaseText.EPILOGUES_PATH)["canon"]
+	for key in canon_block:
+		var parts := String(key).split(":")
+		check(["proven", "unproven", "wrong"].has(parts[0]) and (parts.size() == 1 or (parts[0] == "wrong" and CaseData.SUSPECTS.has(parts[1]))),
+			"canon epilogue key %s is an outcome, or wrong:<suspect>" % key)
+	CaseText.clear_cache()
+
+
+func test_hint_text_complete() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var case := _case()
+	for key in ["link", "pillar_cleared", "pillar_opportunity", "pillar_means", "pillar_motive", "interview_mark", "menu_note"]:
+		var line := CaseText.hint(key)
+		check(line != "" and not line.contains("{"), "hint %s exists with nothing to fill" % key)
+		for group in ["core", "side"]:
+			for p in cast[group]:
+				check(not _has_word(line, String(p["id"])) and not _has_word(line, _surname(cast, String(p["id"]))), "hint %s names nobody (%s)" % [key, p["id"]])
+		for c in case["clues"]:
+			check(not line.contains(String(c["id"])), "hint %s names no clue" % key)
+	check(CaseText.load_table(CaseText.HINTS_PATH).size() == 7, "seven hint lines and no more")
+	check(CaseText.hint("no_such_hint") == "", "an unknown key is empty")
+	CaseText.clear_cache()
+
+
+func test_journal_pages() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var canon := _case()
+	var table: Dictionary = CaseText.load_table(CaseText.JOURNAL_PATH).get("canon", {})
+	var clue_text := CaseText.load_table(CaseText.CANON_PATH)
+	check(table.size() == BeatSheet.COUNT, "one Canon page per beat (%d)" % table.size())
+	var re_you := RegEx.new()
+	re_you.compile("(?i)\\byou(r|rs)?\\b")
+	for b in BeatSheet.BEATS:
+		var id := String(b["id"])
+		var n := int(b["n"])
+		var page := CaseText.journal(canon, id)
+		check(page["title"] != "" and page["body"] != "" and page == {"title": String(table[id]["title"]), "body": String(table[id]["body"])},
+			"%s: the Canon page is the authored one" % id)
+		var body := String(page["body"])
+		check(body.length() <= 520 and not body.contains("{") and not body.contains("truth"), "%s fits and has nothing to fill (%d)" % [id, body.length()])
+		check(re_you.search(body) == null, "%s: the notebook is in Clay's own hand (I, never you)" % id)
+		# The page knows only what the walk to this beat must have found: every clock
+		# time on it is in the text of a required clue of an earlier beat.
+		var known := ""
+		for c in canon["clues"]:
+			if bool(c["required"]) and int(c["beat"]) < n:
+				known += " " + String(clue_text[c["id"]]["title"]) + " " + String(clue_text[c["id"]]["body"])
+		if n > 1:
+			for clock in _times_in(String(page["title"]) + " " + body):
+				check(known.contains(clock), "%s: %s is already in the file when the page is written" % [id, clock])
+		# And it names a suspect only once that suspect has been met.
+		for s in CaseData.SUSPECTS:
+			if _has_word(body, _surname(cast, s)):
+				var met := _has_word(known, _surname(cast, s))
+				for earlier in BeatSheet.BEATS:
+					if int(earlier["n"]) <= n and earlier["meets"].has(s):
+						met = true
+				check(met, "%s names %s only once Clay has met them or the file names them" % [id, s])
+	var new_case := _case("M23-NEW")
+	var fallback := CaseText.journal(new_case, "midpoint")
+	check(fallback == {"title": CaseText.beat("midpoint")["title"], "body": CaseText.beat("midpoint")["card"]} and fallback["body"] != "",
+		"a New Case page is the beat card's title and line")
+	check(CaseText.journal(canon, "no_such_beat") == {"title": "", "body": ""}, "an unknown beat is empty")
+	CaseText.clear_cache()
+
+
+## M2-3: the body box left out the gap between wrapped lines, so the last line
+## of a real clue text (four lines or more) was cut. Found on the first render
+## with Canon text.
+func test_case_panel_body_shows_whole() -> void:
+	var font := ThemeDB.fallback_font
+	var four := "The examiner's van, in the bay. Helix tidied everything it carried up except the stretcher. Along one rail the metal is frost-burned in a clean band, the mark deep cold leaves where something has lain against it. A fall on a lab floor does not do that. Wherever Dr. Voss died, it was very cold."
+	for s in [SettingsStore.TEXT_SCALE_MIN, 1.0, SettingsStore.TEXT_SCALE_MAX]:
+		var size := roundi(CasePanel.BODY_SIZE * s)
+		var inner := CasePanel.panel_width(s) - 2.0 * CasePanel.PAD
+		var bare := font.get_multiline_string_size(four, HORIZONTAL_ALIGNMENT_LEFT, inner, size).y
+		var lines := roundi(bare / font.get_height(size))
+		check(lines >= 3, "the sample wraps to several lines at %.1f (%d)" % [s, lines])
+		var content := {"tag": "Environmental evidence", "title": "Frost burn on the stretcher rail", "body": four, "hints": [["accept", "Close"]]}
+		check(is_equal_approx(CasePanel.text_height(four, inner, size), bare + (lines - 1) * CasePanel.LINE_GAP), "text_height adds the gap between lines at %.1f" % s)
+		check(CasePanel.body_height(content, s) + 0.5 >= bare + (lines - 1) * CasePanel.LINE_GAP and CasePanel.body_fits(content, s),
+			"the box is as tall as the label draws it at %.1f" % s)
+		var panel := CasePanel.new()
+		panel.show_panel(content, s)
+		check(panel._body.get_theme_constant("line_spacing") == CasePanel.LINE_GAP, "the label spaces its lines by the same number")
+		check(not panel.body_overflows() and panel.footer_text() == CasePanel.hint_text(content["hints"], panel._pad), "a body that fits has no scroll note")
+		panel.free()
+	check(CasePanel.text_height("", 800.0, 20) == 0.0 and is_equal_approx(CasePanel.text_height("One line.", 800.0, 20), font.get_height(20)), "no text is no height; one line has no gap")
+	# A body longer than the box scrolls with Up and Down when there is no list.
+	var long := {"title": "A long page", "body": "A sentence that goes on for a while. ".repeat(60), "hints": [["accept", "Close"]]}
+	var p := CasePanel.new()
+	p.show_panel(long, 1.0)
+	check(p.body_overflows() and not CasePanel.body_fits(long, 1.0), "a very long body does not fit")
+	check(p.footer_text().begins_with("Up / Down  Read on"), "the footer says how to read on (%s)" % p.footer_text())
+	check(CasePanel.panel_size(long, 1.5, true).y <= 800.0 - 2.0 * CasePanel.MARGIN, "and the panel still fits the screen")
+	var got := {"moved": 0}
+	p.moved.connect(func(_i): got["moved"] += 1)
+	p.handle_action("down")
+	p.handle_action("up")
+	check(got["moved"] == 0, "Up and Down on a panel with no list move no cursor")
+	p.free()
+
+
+## Every authored page shows whole, without scrolling, at the largest text size.
+func test_canon_text_fits_the_panel() -> void:
+	CaseText.clear_cache()
+	var canon := _case()
+	var pages := {}
+	var clue_text := CaseText.load_table(CaseText.CANON_PATH)
+	for id in clue_text:
+		pages[id] = {"tag": "Environmental evidence", "title": clue_text[id]["title"], "body": clue_text[id]["body"], "hints": [["accept", "Close"]]}
+	for b in BeatSheet.BEATS:
+		var page := CaseText.journal(canon, String(b["id"]))
+		pages["journal " + String(b["id"])] = {"tag": "Notebook", "title": page["title"], "body": page["body"], "hints": [["accept", "Close"]]}
+	for key in ["proven", "unproven", "wrong"]:
+		pages["epilogue " + key] = CaseText.epilogue(key)
+		pages["canon epilogue " + key] = CaseText.epilogue(key, canon)
+	for s in CaseData.SUSPECTS:
+		pages["canon epilogue wrong:" + s] = CaseText.epilogue("wrong", canon, s)
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	for name in pages:
+		for s in [1.0, SettingsStore.TEXT_SCALE_MAX]:
+			var size := CasePanel.panel_size(pages[name], s, true)
+			check(CasePanel.body_fits(pages[name], s) and size.x <= room.x and size.y <= room.y, "%s shows whole at %.1f (%s)" % [name, s, size])
+	CaseText.clear_cache()

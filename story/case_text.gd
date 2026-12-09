@@ -1,6 +1,8 @@
 class_name CaseText
 extends RefCounted
-## Title and body for a clue (M2-5; spec docs/specs/M2-5.md 3.2). Lookup:
+## Title and body for a clue (M2-5; spec docs/specs/M2-5.md 3.2), and since
+## M2-3 the other authored text of a case: beat cards and objectives,
+## epilogues, hint lines and the notebook page per beat. Clue lookup:
 ## the Canon table (M2-3) for the Canon Case, then the variants table (M3-1),
 ## then the authored fallback lines below. One of the pure case files: no
 ## autoload, no Region, no vectors. The variants table is keyed by a fact the
@@ -11,6 +13,10 @@ extends RefCounted
 
 const CANON_PATH := "res://story/text/canon_clues.json"  # {clue id: {title, body}}; M2-3 writes it
 const CLUES_PATH := "res://story/text/clues.json"        # {clue id: {"<fact>": {title, body}, "default": {...}}}; M3-1
+const BEATS_PATH := "res://story/text/beats.json"          # {beat id: {card, objective}}; every case (M2-3)
+const EPILOGUES_PATH := "res://story/text/epilogues.json"  # {outcome: {title, body}, "canon": {outcome[:accused]: {...}}}
+const HINTS_PATH := "res://story/text/hints.json"          # {key: line}; Story-mode hints (M2-11 shows them)
+const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}}; the notebook page per beat
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
 
@@ -103,6 +109,59 @@ static func clue(case: Dictionary, c: Dictionary, cast: Dictionary = {},
 	if entry.is_empty():
 		entry = fallback(c)
 	return _fill(entry, c, cast)
+
+
+## The beat card for a beat id ("midpoint"): its title, its one line and the
+## objective. The same for every case: these lines name no one a New Case could
+## recast. The title is what the player reads as the chapter's name; the sheet's
+## own names (Catalyst, Midpoint) are screenwriting terms and are never shown.
+## An unknown id gives the sheet-less fallback: empty strings.
+static func beat(beat_id: String, path: String = BEATS_PATH) -> Dictionary:
+	var row = load_table(path).get(beat_id, null)
+	if row is Dictionary:
+		return {"title": String(row.get("title", "")), "card": String(row.get("card", "")),
+			"objective": String(row.get("objective", ""))}
+	return {"title": "", "card": "", "objective": ""}
+
+
+## The epilogue for an outcome ("proven", "unproven", "wrong"). The Canon Case
+## has its own, and for a wrong name one per person named ("wrong:kade"); the
+## accused is the player's own choice, and the Canon text was written for the
+## Canon truth, so nothing here reads the truth. Every other case gets the three
+## general ones. {"title": "", "body": ""} for an unknown key.
+static func epilogue(key: String, case: Dictionary = {}, accused: String = "", path: String = EPILOGUES_PATH) -> Dictionary:
+	var table := load_table(path)
+	var entry := {}
+	if String(case.get("mode", "")) == "canon" and table.get("canon") is Dictionary:
+		if accused != "":
+			entry = _entry(table["canon"].get("%s:%s" % [key, accused], null))
+		if entry.is_empty():
+			entry = _entry(table["canon"].get(key, null))
+	if entry.is_empty():
+		entry = _entry(table.get(key, null))
+	return entry if not entry.is_empty() else {"title": "", "body": ""}
+
+
+## A Story-mode hint line ("" for an unknown key). Whole and fixed: nothing is
+## ever substituted into a hint.
+static func hint(key: String, path: String = HINTS_PATH) -> String:
+	var line = load_table(path).get(key, "")
+	return line if line is String else ""
+
+
+## Clay's notebook page for a beat: what the night looks like once that beat is
+## reached. The Canon Case has an authored page for each of the fifteen; any
+## other case gets the beat card's title and line (M3-1 may write more).
+## Never empty for a beat of the sheet.
+static func journal(case: Dictionary, beat_id: String, path: String = JOURNAL_PATH, beats_path: String = BEATS_PATH) -> Dictionary:
+	if String(case.get("mode", "")) == "canon":
+		var pages = load_table(path).get("canon", null)
+		if pages is Dictionary:
+			var entry := _entry(pages.get(beat_id, null))
+			if not entry.is_empty():
+				return entry
+	var card := beat(beat_id, beats_path)
+	return {"title": card["title"], "body": card["card"]}
 
 
 ## The authored fallback line for a clue: FALLBACK[source][kind], else

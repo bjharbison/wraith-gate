@@ -4,7 +4,11 @@ extends SceneTree
 ## Exits 0 when the pack carries the story data, the shaders and the main scene, 1 otherwise.
 
 ## path -> a key the parsed file must have. M2-4: the dialogue files ship too.
-const MUST_READ := {"res://story/data/cast.json": "core", "res://story/dialogue/varga.json": "person"}
+## M2-3: the frozen Canon Case and the text tables.
+const MUST_READ := {"res://story/data/cast.json": "core", "res://story/dialogue/varga.json": "person",
+	"res://story/canon_case.json": "clues", "res://story/text/canon_clues.json": "c_call",
+	"res://story/text/beats.json": "midpoint", "res://story/text/epilogues.json": "canon",
+	"res://story/text/hints.json": "link", "res://story/text/journal.json": "canon"}
 
 
 func _init() -> void:

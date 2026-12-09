@@ -1,0 +1,44 @@
+{
+	"proven": {
+		"title": "It holds",
+		"body": "You said the name and put three things on the table, and none of them moved. The Captain read it twice looking for the soft spot. There wasn't one. Outside, the rain has stopped over the Row."
+	},
+	"unproven": {
+		"title": "The right name",
+		"body": "You said the right name. You could not make it stand up, and counsel will know that by lunch. It is still the right name. Write down what was missing while you remember it."
+	},
+	"wrong": {
+		"title": "The wrong door",
+		"body": "They took in the name you gave them. The one you should have given left under the tower with something that hums. Varga rang from the hospital and read you a different name, slowly, the way you read things to a man who has stopped listening."
+	},
+	"canon": {
+		"proven": {
+			"title": "It holds",
+			"body": "You said Imogen Lin and put three things on the table: a lattice key, a late shuttle, a set of figures she prepared. None of them moved. The Captain read it twice looking for the soft spot. Varga read it once, from a hospital bed, and asked who had taught you to write a clean report. Outside, the rain has stopped over the Row."
+		},
+		"unproven": {
+			"title": "The right name",
+			"body": "You said Imogen Lin, and it was her. But a name is not a case. Helix keeps better counsel than the city does, and by lunch they had found the gap you left. She did it. You know it. The file only nearly says it. Write down what was missing while you still remember. Varga will ask."
+		},
+		"wrong": {
+			"title": "The wrong door",
+			"body": "They took in the name you gave them. Dr. Imogen Lin went out under the tower with the lattice core while they did. Varga rang from the hospital and read you three things, slowly: a lattice key, the 02:10 shuttle, a set of figures. Then she read you the name. You wrote it down. It was all there was left to do with it."
+		},
+		"wrong:kade": {
+			"title": "The wrong door",
+			"body": "Marcus Kade went quietly, which should have told you something. He covered up what he thought was his own accident, and he let you arrest him for it. Marsh's gate log was in your file the whole time. Dr. Imogen Lin left under the tower with the lattice core. Varga rang from the hospital and read you the name you should have said, slowly, the way you read things to a man who has stopped listening."
+		},
+		"wrong:okafor": {
+			"title": "The wrong door",
+			"body": "Tobi Okafor asked, on the way out, whether you had watched the bar camera or only carried it. For once he said 'I'. He was the one person she trusted to get the truth across town, and you have put him where it cannot be delivered. Dr. Imogen Lin left under the tower with the lattice core. Varga rang from the hospital and read you the name you should have said, slowly, the way you read things to a man who has stopped listening."
+		},
+		"wrong:rhee": {
+			"title": "The wrong door",
+			"body": "Sela Rhee was patient about it. Counsel was not. The tidy story was hers, and she will answer for it on a Thursday of her choosing; the lock never was, and two calls to a landline across the bay said so from your own file. While the board's lawyers took your case apart, Dr. Imogen Lin took the lattice core out under the tower. Varga rang from the hospital and read you the name you should have said, slowly, the way you read things to a man who has stopped listening."
+		},
+		"wrong:castellan": {
+			"title": "The wrong door",
+			"body": "Wren Castellan did not argue. She said she had lied about an hour and would answer for the hour, and held out her wrists like a woman signing for a delivery. The county intake sheet had her across town, and you had the sheet. Dr. Imogen Lin left under the tower with the lattice core. Varga rang from the hospital and read you the name you should have said. Then for a while she did not say anything at all."
+		}
+	}
+}

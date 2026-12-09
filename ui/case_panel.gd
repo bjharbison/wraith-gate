@@ -20,7 +20,8 @@ const ROW_SIZE := 20
 const TAG_SIZE := 15
 const FOOTER_SIZE := 15
 const MAX_ROWS := 9          # rows visible at once; the list scrolls to keep the cursor in view
-const BODY_MAX_LINES := 6    # a longer body scrolls inside the panel, never off the screen
+const BODY_MAX_LINES := 8    # a longer body scrolls inside the panel, never off the screen (6 until M2-3)
+const LINE_GAP := 3          # between wrapped body lines; the label is given the same number (M2-3)
 const PAD := 20.0            # inside the frame
 const GAP := 8.0
 const ROW_GAP := 2.0
@@ -81,6 +82,7 @@ func _init() -> void:
 	col.add_child(_body_scroll)
 	_body = _label(_body_scroll, BODY_SIZE, Palette.PANEL_TEXT)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.add_theme_constant_override("line_spacing", LINE_GAP)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list = VBoxContainer.new()
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -128,6 +130,10 @@ func handle_action(action: String) -> void:
 	match action:
 		"up", "down":
 			if _rows.is_empty():
+				# No list: Up and Down read on through a body longer than its box.
+				if body_overflows():
+					var step := roundi(ThemeDB.fallback_font.get_height(roundi(BODY_SIZE * _scale)) + LINE_GAP)
+					_body_scroll.scroll_vertical = maxi(0, _body_scroll.scroll_vertical + (-step if action == "up" else step))
 				return
 			var to := next_row(_rows, index, -1 if action == "up" else 1)
 			if to != index:
@@ -146,9 +152,12 @@ func handle_action(action: String) -> void:
 			cancelled.emit()
 
 
-## What the footer shows now: the scroll mark (when the list scrolls), then the hints.
+## What the footer shows now: the scroll mark (when the list scrolls, or a body
+## with no list runs past its box), then the hints.
 func footer_text() -> String:
 	var mark := scroll_mark()
+	if mark == "" and _rows.is_empty() and body_overflows():
+		mark = "Up / Down  Read on"
 	var hints := hint_text(_content.get("hints", []), _pad)
 	return hints if mark == "" else "%s      %s" % [mark, hints]
 
@@ -247,9 +256,33 @@ static func body_height(content: Dictionary, s: float) -> float:
 	var font := ThemeDB.fallback_font
 	var size := roundi(BODY_SIZE * s)
 	var inner := panel_width(s) - 2.0 * PAD
-	var lines := font.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, inner, size).y
 	var room := SCREEN.y - 2.0 * MARGIN - _fixed_height(content, s) - GAP
-	return maxf(0.0, minf(lines, minf(BODY_MAX_LINES * font.get_height(size), room)))
+	var cap := BODY_MAX_LINES * font.get_height(size) + (BODY_MAX_LINES - 1) * LINE_GAP
+	return maxf(0.0, minf(text_height(body, inner, size), minf(cap, room)))
+
+
+## The height a wrapped body takes in the label: its lines plus LINE_GAP between
+## them. Until M2-3 the gap was left out, so the last line of any body of four
+## lines or more was cut by the box.
+static func text_height(text: String, inner: float, size: int) -> float:
+	if text == "":
+		return 0.0
+	var font := ThemeDB.fallback_font
+	var h := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, inner, size).y
+	var lines := maxi(1, roundi(h / font.get_height(size)))
+	return h + (lines - 1) * LINE_GAP
+
+
+## True when the whole body shows without scrolling at this text scale.
+static func body_fits(content: Dictionary, text_scale: float) -> bool:
+	var s := clampf(text_scale, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
+	var full := text_height(String(content.get("body", "")), panel_width(s) - 2.0 * PAD, roundi(BODY_SIZE * s))
+	return full <= body_height(content, s) + 0.5
+
+
+## The shown body is longer than its box (it scrolls).
+func body_overflows() -> bool:
+	return String(_content.get("body", "")) != "" and not body_fits(_content, _scale)
 
 
 func _layout() -> void:
@@ -268,8 +301,7 @@ func _layout() -> void:
 	var inner := size_now.x - 2.0 * PAD
 	_body.custom_minimum_size = Vector2(inner, 0)
 	var box_h := body_height(_content, s)
-	var full := ThemeDB.fallback_font.get_multiline_string_size(_body.text, HORIZONTAL_ALIGNMENT_LEFT, inner,
-		roundi(BODY_SIZE * s)).y if _body.text != "" else 0.0
+	var full := text_height(_body.text, inner, roundi(BODY_SIZE * s))
 	# A body that fits shows no scroll bar; a longer one scrolls inside the frame.
 	_body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER if full <= box_h + 0.5 \
 		else ScrollContainer.SCROLL_MODE_AUTO
