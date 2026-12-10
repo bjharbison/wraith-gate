@@ -1,0 +1,562 @@
+{
+	"c_call": {
+		"default": {
+			"title": "02:40, the phone",
+			"body": "Varga has the receiver in one hand and her coat in the other. Helix Tower: Dr. Elara Voss, chief scientist, dead in a sublevel the city has no drawings for. Helix puts the finding at 02:36 and made the call at 02:40. A building that size has doctors of its own. It rang homicide anyway, and by the sound of the voice on the line, already wishes it had not."
+		}
+	},
+	"c_evidence_kit": {
+		"default": {
+			"title": "Signed for: one kit",
+			"body": "Sergeant Greaves slides kit seven across the counter and turns the log round for your signature. Bags, tags, swabs, a lamp. Anything you lift tonight gets a tag, a time and a line in her book, and what is not in her book did not happen. She has kept that book longer than you have carried a badge."
+		}
+	},
+	"c_captain_line": {
+		"default": {
+			"title": "Brandt wants an accident",
+			"body": "Captain Brandt has the report half written already: laboratory accident, no suspicious circumstances, filed before the morning shift. Helix has told him so and the mayor's office has told him twice. He would like you to go to the tower, look sorry, and agree with everyone. He did not ask what you thought."
+		}
+	},
+	"c_tod_report": {
+		"default": {
+			"title": "Castellan's window",
+			"body": "Dr. Wren Castellan, on the line from County: Dr. Voss died between 02:20 and 02:40. Preliminary, she says, twice. She has not seen the body; the van crew read her the numbers over the radio, and the numbers are poor. She will firm it up when the van is back on the Row. For Castellan, that is a great deal of hedging."
+		}
+	},
+	"c_lie_kade": {
+		"default": {
+			"title": "Kade's account",
+			"body": "Marcus Kade runs security for Helix and stands in the plaza gate as if he had been poured there. His account: on this gate from before the run until the alarm at 02:35, then downstairs. Sublevel Seven is under containment and nobody goes down, warrant or no warrant. Dr. Voss was brought up to the examiner's van by his own people. He answered all of it before you asked."
+		}
+	},
+	"c_lie_lin": {
+		"default": {
+			"title": "Lin's account",
+			"body": "Dr. Imogen Lin worked beside Voss for nine years and says 'we' about all of them. Her account: she caught the 01:40 shuttle home, heard the news, and came straight back. She is sitting under the tower in somebody else's coat, answering every question in full and one sentence ahead of you. She would like to know when she may go back up to the lab."
+		}
+	},
+	"c_lie_rhee": {
+		"default": {
+			"title": "Rhee's account",
+			"body": "Sela Rhee speaks for the Helix board and has brought a lawyer to hold the umbrella. Her account: she heard at six, from the company's own news desk, the way everyone did. She is very sorry, Helix will cooperate fully, and a proper interview can be arranged for Thursday. The lawyer took down your badge number before your name."
+		}
+	},
+	"c_lie_okafor": {
+		"default": {
+			"title": "Okafor's account",
+			"body": "Tobi Okafor holds court from a booth at the Paper Lantern and waved you into it like a guest. His account: he never met any Dr. Voss, and Tobi was right here all night, ask the bar, ask the band. Whoever 'T.O.' is in a dead woman's calendar, it is a big city with a lot of initials in it. He bought you a drink you did not order."
+		}
+	},
+	"c_calendar": {
+		"default": {
+			"title": "Somewhere to be at 02:30",
+			"body": "The property bag in the examiner's van holds Dr. Voss's handheld, tagged and still charged. One entry for tonight, scrawled with the stylus and not typed: 'T.O. / Lantern / 02:30'. She had an appointment south of the Line an hour after the run, and nobody in the tower thought it worth mentioning to you."
+		}
+	},
+	"c_argument": {
+		"default": {
+			"title": "Ansah: what the loop carried",
+			"body": "Theo Ansah had the console for Run 41 and has not sat down since. At 01:38 Dr. Voss opened the control loop from the floor, shouting: it was still open, she was signing nothing, she was shutting the programme down. Somebody answered her. Ansah cannot tell you who, or what was said, because she killed the loop from her end."
+		}
+	},
+	"c_castellan_morgue": {
+		"default": {
+			"title": "Castellan: on the Row by 03:00",
+			"body": "Dr. Castellan says she walked into the city morgue at 03:00 and not a minute sooner. County had her signing a transfer across town, and the intake sheet will say so. Felix Auberon had the lights on when she got in. She tells you this while hunting for her coffee, as if nobody could want to check it."
+		}
+	},
+	"c_shuttle_camera": {
+		"default": {
+			"title": "Finch: what the dock camera kept",
+			"body": "Barrow Finch runs it for you on the dock monitor and watches you, not the screen. 01:31: rain coming down straight. Then eleven seconds of it leaning toward the tower, all of it, and a shape on the platform the size of a man with the platform showing through. Then weather again. Helix says Run 41 closed clean. Finch has stopped telling people what he saw."
+		}
+	},
+	"c_wiped_camera": {
+		"default": {
+			"title": "Moreau: an envelope for Nine",
+			"body": "Dex Moreau carries things and does not open them. The night of the death he took an envelope to Nine's feed booth, cash, with a line on the flap: Shuttle Lane camera, one hour, gone. No name on it. Nine counted the money and the hour went. Moreau would like it understood that he only did the walking."
+		}
+	},
+	"c_gate_residue": {
+		"default": {
+			"title": "Cold spot, the Stacks",
+			"body": "Under the tear over the yard the puddles are skinned with ice and the rain comes down at a slant, toward one patch of concrete. The reader gives you three numbers in a row and believes none of them. Helix told the city its aperture shut at 01:30. Part of it is here, south of the Line, holding itself open."
+		}
+	},
+	"c_story_printed": {
+		"default": {
+			"title": "Marchetti goes to print",
+			"body": "The Bay Signal's late edition is in every doorway on the court, and Ilse Marchetti hands you one herself. 'NO ACCIDENT AT HELIX'. A sublevel nobody may enter, a scientist moved before the police arrived, a demonstration the board would not postpone. 'A police source' is quoted and is not you. Whoever you meant to surprise tomorrow has read it tonight."
+		}
+	},
+	"c_varga_report": {
+		"default": {
+			"title": "Addressed to the Captain",
+			"body": "It is squared on Varga's blotter where she left it: typed, dated daily, for Captain Brandt. 'Conduct of Det. C. Mercer', as ordered after your last case fell over. She told you Brandt had never asked her a thing. Read through, it defends you on every page and corrects your spelling on two. She kept sending them, and she kept them honest."
+		}
+	},
+	"c_does_not_fit": {
+		"default": {
+			"title": "One thing out of line",
+			"body": "Laid out on the desk, the case against your best name is tidy. Too tidy. Follow each line back and they all hang from the same nail: one thing you were told, by one person, and never tested. Take that away and nothing on the board is where it was. You have been weighing everyone's story against a measure somebody handed you."
+		}
+	},
+	"c_outflow_route": {
+		"default": {
+			"title": "Whitlock: under the tower",
+			"body": "Old Tam Whitlock has worked this water for forty years and points with his pipe. West end of the north bank, where the canal steams: Outflow Seven. The grating lifts if you know the corner, and beyond it you are under Helix Tower with nobody's permission. He will ferry you over. If he won't, it is the west bridge and a long wet walk."
+		}
+	},
+	"c_routing_code": {
+		"default": {
+			"title": "The last page",
+			"body": "Back at the office window with the light coming up grey. The final sheet of Voss's memo, under the altered figures: a routing code. The order to change them was not written in the lab. It came down from above and was passed along, and the code belongs to nobody you questioned tonight. Out past the canal the rain has started falling the wrong way."
+		}
+	},
+	"c_probe_note": {
+		"default": {
+			"title": "Auberon's carbon",
+			"body": "Felix Auberon takes it out of his locker, not the file. When the van crew radioed the probe reading he wrote it on a carbon pad, and Dr. Castellan worked a first window from it underneath, initialled. That window ends long before the 02:20 to 02:40 she gave you. He has run the cooling tables himself since. He would give a great deal to have got them wrong."
+		}
+	},
+	"c_clear_castellan": {
+		"default": {
+			"title": "Auberon: she was at County",
+			"body": "Felix Auberon and the county intake sheet agree: Dr. Castellan was across town signing for a transfer until she came through the morgue door at 03:00. The van that fetched Dr. Voss was already out with the night crew on a river call and went to the tower from there. Castellan was never aboard it, and never at Helix."
+		}
+	},
+	"c_clear_kade": {
+		"default": {
+			"title": "Marsh: he never left the gate",
+			"body": "Corporal Ysolde Marsh stood the plaza gate with Kade and would enjoy saying otherwise. She can't. He was at her elbow from the run until a door alarm came up from the sublevel, after two, and the gate recorder has every minute of it. Set that against the hour Dr. Voss really died. Whatever else Kade did tonight, he was not at the lock."
+		}
+	},
+	"c_clear_lin": {
+		"default": {
+			"title": "Ansah: Lin at her terminal",
+			"body": "Theo Ansah, off shift and wishing he were further off: the upper lab has a glass wall, and he walked past it twice after the run. Dr. Lin was at her terminal both times, typing, not looking up. Her session is on the lab server, unbroken, from before Run 41 until she logged out to leave. Whatever kept her at that desk, she did not get up from it."
+		}
+	},
+	"c_clear_okafor": {
+		"default": {
+			"title": "Adeyemi: the bar camera",
+			"body": "Pim Adeyemi keeps the Paper Lantern's bar camera because the till has come up short before, and runs the night back for you on the screen under the counter. Okafor is in his booth from before the band's second set until long after last orders, losing at cards, in shot the whole time. For the hours that matter, the camera is on his side."
+		}
+	},
+	"c_clear_rhee": {
+		"default": {
+			"title": "The phone company's answer",
+			"body": "It came to the precinct by wire while you were out: the exchange trace you asked for. Helix Tower rang Sela Rhee twice on the night of the run, at 00:50 and again at 02:08. Each call was picked up on a fixed line in her apartment on the far side of the bay. She has not been straight with you about when she knew. About where she was, she has."
+		}
+	},
+	"c_scene_trace": {
+		"trace:purge_lock:frost_burn": {
+			"title": "A band of frost burn",
+			"body": "Helix cleaned whatever it carried up to the examiner's van. It forgot the stretcher. One rail carries a straight band of frost burn, metal blistered by a cold it was never built for, where a body lay against it. Nobody gets that from a tumble on a lab floor. Dr. Voss came out of somewhere colder than any room has a reason to be."
+		},
+		"trace:emitter_surge:scorch_cuff": {
+			"title": "A scorched cuff",
+			"body": "The examiner's van has her containment suit bagged beside the stretcher, folded by someone tidy. The right cuff is scorched in a neat ring, the fabric glazed, as if she had reached into something that was live and should not have been. A fall does not burn a sleeve. Helix's accident has no fire in it anywhere."
+		},
+		"trace:suit_feed:collar_residue": {
+			"title": "Residue at the collar",
+			"body": "In the examiner's van her containment suit is bagged with the helmet ring uppermost. Inside the collar seal there is a pale residue, dry, with a sweetish smell the rain has not reached. The van crew's sheet lists what they tested for. This is not on the list. People who fall do not leave chemistry in their own air line."
+		}
+	},
+	"c_mid_trace": {
+		"trace:purge_lock:chill": {
+			"title": "Colder than any fall",
+			"body": "The van is back on the Row and its cargo log is still warm from the printer. When Dr. Voss was loaded at the bay, the stretcher sensor read far below the night air, far below the building, far below anything a fall explains. One of the crew has pencilled 'purge cycle?' in the margin. Nobody at Helix has mentioned a purge."
+		},
+		"trace:emitter_surge:device_casing": {
+			"title": "An empty casing",
+			"body": "Kicked under a pallet in the Stacks: the shell of a hand tuner, the kind that talks to laboratory emitters, with its board pulled and the serial plate filed flat. The connector is a Helix pattern. Somebody brought a device for retuning lab hardware across the Line, gutted it, and left the husk where scrap goes to be forgotten."
+		},
+		"trace:suit_feed:canister_stamp": {
+			"title": "A breather canister",
+			"body": "Wedged in a drain grating in the Stacks: a breather canister, containment grade, spent. The batch stamp is Helix's and the fill label has been scraped off, badly, by someone in a hurry. Suit air does not leave the tower by itself. Whoever carried this over the Line wanted it found by nobody, and chose a district where nobody looks down."
+		}
+	},
+	"c_decisive_trace": {
+		"trace:purge_lock:console_override": {
+			"title": "One entry made by hand",
+			"body": "Nobody upstairs knew how to wipe the lock console, so nobody did. After Run 41 it shows a single entry made by hand: purge cycle run on override, inner door secured from the control side. The lock did not fail and nobody fell. Someone sat in this chair and ran the cycle with Dr. Voss on the wrong side of the door. The entry carries the credential that did it."
+		},
+		"trace:emitter_surge:tuning_file": {
+			"title": "A file changed after the run",
+			"body": "The emitter's tuning file sits on the Sublevel Seven console with two dates on it. Written for Run 41. Changed again after 01:30, by hand, so the test emitter would discharge the moment its core housing was opened. Then someone waited for Dr. Voss to open it. The change log kept what the cameras did not: how it was done, and with what."
+		},
+		"trace:suit_feed:locker_log": {
+			"title": "The locker log",
+			"body": "The suit lockers in Sublevel Seven keep their own log, on paper, on a chain. Dr. Voss's locker was opened once after Run 41 by a hand that was not hers, and her breather canister was signed out and signed back inside four minutes. Nobody services a canister in four minutes. Somebody changed what she would be breathing, and the log wrote down how they got in."
+		}
+	},
+	"c_first_sighting": {
+		"seen:okafor:shuttle_stop:around_0200": {
+			"title": "Seo: Okafor, off the shuttle",
+			"body": "Mama Seo ladles while she talks. The shuttle from Helix let a man off at the Shuttle Lane stop with his collar turned up and a parcel held inside his coat: Tobi Okafor, the fixer from the Lantern, who owes her for three bowls. She puts it around 02:00 and will not be pinned closer. The broth was on its second boil, and that is her clock."
+		},
+		"seen:lin:shuttle_stop:after_0200": {
+			"title": "Seo: a woman off the last shuttle",
+			"body": "Mama Seo ladles while she talks. A woman came off the Helix shuttle at the Shuttle Lane stop, alone, soaked, in the flat white shoes the lab people wear. Seo knows her: Dr. Lin, broth on Fridays, counts her change. It was after 02:00, she is sure, because she had started stacking bowls. Lin told you she rode the 01:40."
+		},
+		"seen:rhee:plaza_gate:before_0300": {
+			"title": "Marchetti: a board car at the gate",
+			"body": "Ilse Marchetti got to the plaza ahead of you and was turned back at the tape. What she saw first goes in your book, at a price to be named later: a black Helix board car pulled up inside the plaza gate, engine running, before 03:00. The plate is the one issued to Sela Rhee. Rhee's account has her learning of all this at six."
+		}
+	},
+	"c_herring_first": {
+		"herring:okafor:courier_case": {
+			"title": "Half a dock tag",
+			"body": "The rain had pasted it to the kerb in the Arcade: the torn half of a Helix dock tag. Sealed case, quantity one. Consignor Dr. E. Voss. Released from the shuttle dock at 01:15. The line for the collector survived the tear: T. Okafor. He says he never met her. He signed for her property the night she died and has told nobody where it is."
+		},
+		"herring:lin:late_shuttle": {
+			"title": "Finch: the shuttle log",
+			"body": "Barrow Finch keeps the dock's shuttle log by hand because the reader double-counts in the wet. He turns it round for you. The 01:40 left with four badges aboard and Dr. Lin's is not among them. Her badge taps out on the last run of the night, the 02:10. She was in the tower half an hour longer than she says, and has not told you why."
+		},
+		"herring:rhee:call_0208": {
+			"title": "Marsh: the call Kade made",
+			"body": "Corporal Marsh was close enough to the gate phone to hear it. At 02:08 Kade rang out, said 'Ms. Rhee' twice, and then mostly listened. When he hung up the sublevel was under containment and the stretcher was on its way up. Rhee told you she learned at six from the news desk. She was giving instructions before the precinct had even been called."
+		}
+	},
+	"c_motive_first": {
+		"motive_doc:blackmail_ledger:okafor": {
+			"title": "What a ledger fetches",
+			"body": "Nine writes down every question that is paid for. Three days before the run, Tobi Okafor bought an appraisal: a private ledger of Helix's off-book payments, in the keeper's own hand, what is it worth and to whom. The carbon of Nine's answer is clipped to the slip. 'Sell it once, or hold it and be paid for ever.'"
+		},
+		"motive_doc:stolen_patent:lin": {
+			"title": "A question about a patent",
+			"body": "Nine writes down every question that is paid for. A week before the run, Dr. Imogen Lin bought a registry search: the lattice patent, sole inventor Dr. E. Voss, and what it would take to add a second name. The carbon of Nine's answer is clipped to the slip. 'The first name has to agree. Or has to be unable to object.'"
+		},
+		"motive_doc:board_coup:rhee": {
+			"title": "A standing order with Nine",
+			"body": "Nine writes down every question that is paid for. Sela Rhee's office has kept a standing order here for a month: word of any statement, filing or press call in which Dr. E. Voss mentions the Helix board. Nine's note is clipped to it. 'Client is counting votes. Client wants to hear it before the chairman does.'"
+		}
+	},
+	"c_catch_first": {
+		"caught:okafor": {
+			"title": "Okafor, the courier",
+			"body": "You put the dock tag on the table and Okafor stops being funny. Dr. Voss hired him: money up front, one sealed case off the dock, to be put back in her hand at the Lantern at 02:30. She did not come. He sat on the case and on his tongue, because a fixer holding a dead client's property knows exactly how that reads to a detective."
+		},
+		"caught:lin": {
+			"title": "Lin, the late shuttle",
+			"body": "You show her Finch's log and Dr. Lin corrects herself, the way she corrects everyone. She stayed in the upper lab to copy her own notes before Helix could lock her out of them. Nine years of work, and a lattice that is her design under a patent in Voss's name alone. Taking it is theft on paper. That is the lie, she says, and all of it."
+		},
+		"caught:rhee": {
+			"title": "Rhee, the night call",
+			"body": "You repeat what Marsh heard and Sela Rhee revises without blinking. She did take a call from Kade in the night, and told him to make the scene presentable. The board is moving against its chief executive, the move is hers, and tonight had to read as bad luck and not as recklessness. A cover-up, she allows. She would still prefer Thursday."
+		}
+	},
+	"c_clear_first": {
+		"clears:okafor:lantern_camera": {
+			"title": "A copy of the bar camera",
+			"body": "Okafor gives it up in the container yard with the sky coming apart overhead: his own copy of the Paper Lantern's bar camera. Men in his trade keep one. It has him in the booth from 01:35 to 02:50 without a gap, drinking slowly and losing at cards. He fetched her case off the dock before she died and never went north again. The tag said courier, and that is all he was."
+		},
+		"clears:lin:terminal_session": {
+			"title": "A packet out of the tower",
+			"body": "In the container yard, in a yard-office pigeonhole marked for his sister: the packet Theo Ansah sent out of Helix before his login was locked. Server sheets for the upper lab, and his own note. Dr. Lin's terminal session runs without a break until she logged out for the last shuttle, and he passed the glass twice and saw her there. She stayed late to copy her notes. That is all the shuttle log ever meant."
+		},
+		"clears:rhee:landline": {
+			"title": "The bay trunk cabinet",
+			"body": "The telephone trunk for the bay runs through a relay cabinet in the container yard, and the tear in the sky has sprung its door. The night's tape is still on the spool. Helix Tower to S. Rhee, 00:50 and 02:08: both calls answered on a fixed line in her apartment across the water. She ran a cover-up by telephone. She was not at the tower, and Marsh only ever heard one end of it."
+		}
+	},
+	"c_courier_case": {
+		"motive_doc:buried_test_data:lin": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. By the memo's cover sheet, the set that went to committee was drawn up by Dr. I. Lin."
+		},
+		"motive_doc:buried_test_data:kade": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. Pinned behind it as exhibits: the lock's interlock waivers, fault noted and run approved, every one signed M. Kade."
+		},
+		"motive_doc:buried_test_data:rhee": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. A margin note in her hand: the real figures were kept from committee 'on instruction, S. Rhee, board liaison'."
+		},
+		"motive_doc:buried_test_data:castellan": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. Its appendix lists two earlier lab deaths as test casualties, each certified accidental by the city examiner, Dr. W. Castellan."
+		},
+		"motive_doc:blackmail_ledger:castellan": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. One ledger line returns every quarter: 'Castellan annex, County', begun the month after the examiner signed a lab death as an accident."
+		},
+		"motive_doc:blackmail_ledger:kade": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. One ledger name returns every month beside the words 'security, discretion': M. Kade."
+		},
+		"motive_doc:blackmail_ledger:okafor": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. And a note to whoever opens it: the courier, T. Okafor, has asked twice what such a ledger would fetch. She paid him enough, she hoped, not to find out."
+		},
+		"motive_doc:stolen_patent:okafor": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. And a note in her hand: T. Okafor was caught copying lattice files for a buyer. Carrying this case was her price for saying nothing."
+		},
+		"motive_doc:stolen_patent:lin": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. Clipped to the patent is a letter from Dr. I. Lin asking, for the third time, to be named as its inventor. It was never answered."
+		},
+		"motive_doc:board_coup:rhee": {
+			"title": "What Voss was sending out",
+			"body": "Voss's seal breaks under your thumb in the container yard. Inside: her ledger of Helix's off-book payments; the lattice patent, one inventor named; a board minute ordering Run 41 ahead of the investor demonstration; and her memo that the stability figures were falsified to get it approved. The minute is signed for the board by its liaison, S. Rhee, and across it Voss has written: 'I will say this under oath.'"
+		}
+	},
+	"c_herring_second": {
+		"herring:kade:badge_0205": {
+			"title": "Ansah: a badge on the sublevel door",
+			"body": "Theo Ansah pulled what door records he could before Helix locked his login, and hands them over at the dock in a lunch bag. Most are fragments. One is whole: Sublevel Seven, main door, opened at 02:05 on the security master badge. One man carries that badge. Marcus Kade has told you he did not leave the plaza gate until 02:35."
+		},
+		"herring:kade:token_custody": {
+			"title": "The custody book",
+			"body": "The gatehouse keeps a custody book for lost credentials, and lost credentials are signed to security. A week back: one board token, reported missing by S. Rhee, 'search ongoing', received M. Kade. Two pages on, tonight's door sheet has Kade's own badge opening the sublevel at 02:05. The man who says he never left this gate was holding the board's missing token, and was not at the gate."
+		},
+		"herring:lin:lattice_key_log": {
+			"title": "What the lift reader kept",
+			"body": "The footage from below is gone, but the sealed lift's reader has a memory nobody thought to clear. The last credential to ride down before the alarm was a lattice key. Two were cut, and Dr. Voss was already downstairs with hers. The other is Dr. Imogen Lin's. The lobby turnstile has Lin leaving for the 02:10 shuttle, which is not the one she told you."
+		},
+		"herring:rhee:board_token_reader": {
+			"title": "A token's mark on the reader",
+			"body": "With the footage gone you dust the sealed lift's reader instead. A board token leaves its own contact pattern, wider than a badge, and there is a fresh one on the plate. The board keeps one token on site, and it is Sela Rhee's. The gatehouse phone sheet beside the lift adds a line she left out of her account: a call out to Rhee at 02:08."
+		},
+		"herring:okafor:token_fenced": {
+			"title": "Tanaka: a token for sale",
+			"body": "Ruk Tanaka cuts keys and buys what falls off jobs. Days back a man tried to sell him a Helix board token, the real article, no questions: Tobi Okafor, who wanted it copied first. Tanaka passed. Okafor was round again tonight, pleased with himself over a pickup at the Helix shuttle dock at 01:15. A fixer with a board token to sell, and business at the tower."
+		},
+		"herring:rhee:car_on_quay": {
+			"title": "Dragan: a car on Quay Road",
+			"body": "Vesna Dragan owns the Paper Lantern and sings in it, and walks the canal between sets to rest her voice. On Quay Road, lights off, a Helix board car with the driver awake. She asked what he was waiting for. Ms. Rhee had taken a call at 02:08, he said, and he was to stand by. Rhee told you she knew nothing until six. Her car was a short walk from the tower's back door."
+		},
+		"herring:castellan:van_on_shuttle_lane": {
+			"title": "One frame on Shuttle Lane",
+			"body": "Nine sells you the last frame before the bought hour on the Shuttle Lane camera. It shows the back of the examiner's van, heading for the tower, well before any death had been reported. County's vehicle log has that van out of the yard at 01:30. Dr. Castellan says she was at County all night and never near Helix. Her van was on its way there before Dr. Voss was dead."
+		}
+	},
+	"c_access_second": {
+		"access:kade:security_master": {
+			"title": "The door schedule",
+			"body": "Nine has been selling Helix's internal mail by the sheet since the sky opened, and this sheet is the tower's door schedule. One security master badge exists. It overrides every lock Helix owns, the containment lock in Sublevel Seven among them, and it is issued to the chief of security, M. Kade. No deputy holds a second."
+		},
+		"access:kade:lockers": {
+			"title": "The locker roster",
+			"body": "A sheet of Helix mail from Nine's booth: the roster for the containment suit lockers. Breather canisters are racked, sealed and inspected by security, and the locker master key is held by one post, the chief's. Marcus Kade can open any suit locker in the tower without a signature, and the roster says he inspects them himself."
+		},
+		"access:lin:lattice_key": {
+			"title": "Keys to the lattice",
+			"body": "A sheet of Helix mail from Nine's booth: the key issue list for the Zero Point programme. A lattice key runs the containment lock and its console directly, with no call to security. Two were cut. One for Dr. Voss. One for her research partner, Dr. Imogen Lin, who signed for it herself."
+		},
+		"access:lin:lattice_knowledge": {
+			"title": "Who can tune the emitter",
+			"body": "A sheet of Helix mail from Nine's booth: the programme's competency list. Retuning the test emitter by hand is signed off for two people in the building. Dr. Voss is one. The other is Dr. Imogen Lin, with a note from the safety office: 'designed the tuning procedure; no supervision required'."
+		},
+		"access:okafor:canister": {
+			"title": "A canister, for cash",
+			"body": "Nine's own books, not Helix's. Ten days ago Tobi Okafor bought a name: someone who could supply a containment-grade breather canister, Helix batch, no paperwork. Nine sold him the introduction and logged the sale. Whatever a fixer wants with laboratory suit air, he wanted it before the run and paid for it in cash."
+		},
+		"access:rhee:board_token": {
+			"title": "What a board token opens",
+			"body": "A sheet of Helix mail from Nine's booth: the access policy for board credentials. A board token overrides any door or lock in the tower, 'including containment systems, for inspection'. The liaison's token is the only one kept on site. It is issued to Sela Rhee."
+		},
+		"access:rhee:locker_override": {
+			"title": "An override for the lockers",
+			"body": "A sheet of Helix mail from Nine's booth: a facilities order from last month. At the board liaison's request, her credential was given override on the containment suit lockers 'for the investor walk-through'. Requested by S. Rhee. Approved the same day. Never withdrawn."
+		},
+		"access:castellan:chemistry": {
+			"title": "A paper on breather mix",
+			"body": "Nine's own books, not Helix's. Someone paid to have an old journal paper found: tolerances of containment breather mix, and what small changes do to the person wearing it. The author is Dr. W. Castellan, from before she was the city's examiner. Helix's safety office cites it. Few people alive know that chemistry better."
+		},
+		"access:castellan:cloned_key": {
+			"title": "A blank at Ruk's",
+			"body": "Nine's own books, not Helix's. A fortnight ago somebody asked where a lock key of laboratory pattern could be copied without a maker's stamp, and Nine sent them to Ruk's cutter shop in the Stacks. The asker left a County morgue extension as the number to ring. It is the one on Dr. Castellan's desk."
+		}
+	},
+	"c_motive_second": {
+		"motive_doc:buried_test_data:kade": {
+			"title": "Waivers for a faulty interlock",
+			"body": "More of Helix's mail, by the sheet, from Nine. The containment lock's interlock has been waived as 'fault noted, operation approved' for run after run, Run 41 included, and every waiver is signed M. Kade. Dr. Voss's memo cites them all as exhibits. If that memo left the building, Kade's signature went with it."
+		},
+		"motive_doc:stolen_patent:lin": {
+			"title": "Three letters about a patent",
+			"body": "More of Helix's mail, by the sheet, from Nine. Three letters from Dr. Imogen Lin to the legal office in a year, each asking to be added to the lattice patent as inventor. Each answer is the same line: the filing stands in Dr. Voss's name alone, at Dr. Voss's instruction. The last letter is dated this month."
+		},
+		"motive_doc:blackmail_ledger:okafor": {
+			"title": "Okafor's price list",
+			"body": "Nine's own books, not Helix's. Tobi Okafor has been asking prices: what a private ledger of Helix's off-book payments would fetch from the people named in it, one at a time, and whether the money is better monthly. Nine's reply is on the carbon. 'Better kept than sold. They pay for as long as you hold it.'"
+		},
+		"motive_doc:board_coup:rhee": {
+			"title": "Counting the board",
+			"body": "More of Helix's mail, by the sheet, from Nine. A memo from Sela Rhee to four directors: with Run 41 a success the chief executive survives; with a quiet failure he does not, and the chair is open. One line is underlined. 'Dr. Voss must not be heard by the full board before the vote.'"
+		},
+		"motive_doc:blackmail_ledger:castellan": {
+			"title": "The annex account",
+			"body": "More of Helix's mail, by the sheet, from Nine. A payment schedule headed 'Castellan Annex, County Morgue', quarterly, starting the month after the city's examiner signed a second Helix lab death as an accident. A note says Dr. Voss asked finance for the file. If she kept a ledger, Dr. Castellan is in it."
+		}
+	},
+	"c_catch_castellan": {
+		"tod_true:0145_0155": {
+			"title": "Castellan's first reading",
+			"body": "You lay Auberon's carbon in front of her and Dr. Castellan looks at it for a while. Then she stops defending the window. Her first reading put the death between 01:45 and 01:55. She wrote 02:20 because someone at Helix asked for a later hour, and Helix has paid for her annex since she signed two earlier lab deaths as accidents. Every alibi you hold was measured against the wrong hour."
+		},
+		"tod_true:0150_0200": {
+			"title": "Castellan's first reading",
+			"body": "You lay Auberon's carbon in front of her and Dr. Castellan looks at it for a while. Then she stops defending the window. Her first reading put the death between 01:50 and 02:00. She wrote 02:20 because someone at Helix asked for a later hour, and Helix has paid for her annex since she signed two earlier lab deaths as accidents. Every alibi you hold was measured against the wrong hour."
+		},
+		"tod_true:0155_0205": {
+			"title": "Castellan's first reading",
+			"body": "You lay Auberon's carbon in front of her and Dr. Castellan looks at it for a while. Then she stops defending the window. Her first reading put the death between 01:55 and 02:05. She wrote 02:20 because someone at Helix asked for a later hour, and Helix has paid for her annex since she signed two earlier lab deaths as accidents. Every alibi you hold was measured against the wrong hour."
+		}
+	},
+	"c_catch_keystone": {
+		"tod_true:0145_0155": {
+			"title": "Castellan's first reading",
+			"body": "You lay Auberon's carbon in front of her and Dr. Castellan looks at it for a while. Then she stops defending the window. Her first reading put the death between 01:45 and 01:55. She wrote 02:20 because someone at Helix asked for a later hour, and Helix has paid for her annex since she signed two earlier lab deaths as accidents. Every alibi you hold was measured against the wrong hour."
+		},
+		"tod_true:0150_0200": {
+			"title": "Castellan's first reading",
+			"body": "You lay Auberon's carbon in front of her and Dr. Castellan looks at it for a while. Then she stops defending the window. Her first reading put the death between 01:50 and 02:00. She wrote 02:20 because someone at Helix asked for a later hour, and Helix has paid for her annex since she signed two earlier lab deaths as accidents. Every alibi you hold was measured against the wrong hour."
+		},
+		"tod_true:0155_0205": {
+			"title": "Castellan's first reading",
+			"body": "You lay Auberon's carbon in front of her and Dr. Castellan looks at it for a while. Then she stops defending the window. Her first reading put the death between 01:55 and 02:05. She wrote 02:20 because someone at Helix asked for a later hour, and Helix has paid for her annex since she signed two earlier lab deaths as accidents. Every alibi you hold was measured against the wrong hour."
+		},
+		"caught:kade": {
+			"title": "Kade, the footage",
+			"body": "You give Kade the hour of the wipe and he answers a question you had not reached. He found her. He thought the interlock had killed her, the one he had waived knowing it was faulty, so he wiped the sublevel footage and logged a later discovery to buy the company a morning. That is his crime, and he will sign for it. But with the cameras gone, the door record he left you can be read any way a liar likes."
+		},
+		"caught:rhee": {
+			"title": "Rhee, the token",
+			"body": "Shown her own calendar, Sela Rhee concedes the point as though it were a small one. The token was never lost. She reported it missing so that the board seal put on the sublevel that night, at Kade's call, would carry nobody's name. The clean-up was hers, part of the board's move against its chief executive. So the token's trail ends at a cover-up, and at nobody's hand on the lock."
+		},
+		"caught:okafor": {
+			"title": "Okafor, the bought hour",
+			"body": "You name Moreau and Okafor finally runs out of patter. The envelope was his. He was Dr. Voss's courier, he had carried her sealed case down Shuttle Lane from the dock, and he paid to have the camera forget it. He bought one hour to hide one walk. Somebody else used that lane inside the same hour, and the little that survived either side of it has been pointing you at the wrong person."
+		}
+	},
+	"c_keystone_doc": {
+		"keystone_doc:tod_shift:probe_note": {
+			"title": "Auberon's carbon",
+			"body": "Felix Auberon takes it out of his locker, not the file. When the van crew radioed the probe reading he wrote it on a carbon pad, and Dr. Castellan worked a first window from it underneath, initialled. That window ends long before the 02:20 to 02:40 she gave you. He has run the cooling tables himself since. He would give a great deal to have got them wrong."
+		},
+		"keystone_doc:wiped_footage:wipe_timestamp": {
+			"title": "When the footage went",
+			"body": "Nine's booth takes a mirror of the plaza gate recorder, and the mirror kept what Helix's own system was told to forget. The sublevel camera archive was not lost in any accident. It was deleted by hand, on the security chief's login, and the deletion is stamped later than the hour Helix says Dr. Voss was found. The footage was not lost that night. It was removed afterwards."
+		},
+		"keystone_doc:borrowed_token:token_calendar": {
+			"title": "Marchetti: Rhee's calendar",
+			"body": "Ilse Marchetti has a page of Sela Rhee's office calendar and will not say how. Rhee reported her board token lost a week ago. The calendar has her using it every day since: the directors' floor, the archive, a 'token check' with facilities, each one initialled. A lost token does not keep appointments. Whoever the door records point at, that token never left its owner's hand."
+		},
+		"keystone_doc:bought_witness:courier_payment": {
+			"title": "Moreau: whose envelope it was",
+			"body": "Dex Moreau has had a bad week and wants one thing off his conscience. The cash he walked to Nine's booth, to make the Shuttle Lane camera lose an hour, did not come from a stranger. It came from Tobi Okafor, and it wiped out part of what Moreau owes him. Okafor wanted that hour gone for reasons of his own. Everyone else who walked Shuttle Lane inside it went with it."
+		}
+	},
+	"c_clear_second": {
+		"herring_explained:kade": {
+			"title": "Marsh: Kade at the gate",
+			"body": "Corporal Marsh has no love for Kade and gives him his alibi anyway. He stood the plaza gate beside her from the run until a door alarm came up from the sublevel, after two, and the gate recorder holds every minute. Measured against the hour Dr. Voss really died, that puts him in the rain with a witness. What his name is on below is what he did after he found her."
+		},
+		"herring_explained:lin": {
+			"title": "Ansah: Lin never left her desk",
+			"body": "Theo Ansah, asked again with the real hour in hand: Dr. Lin was at her terminal in the upper lab, behind the glass, both times he passed, and the server has her session unbroken until she logged out to go. Her lattice key is in the lift reader's memory from before the run, when the whole team rode down. The reader keeps the last key, not the last person. She was at her desk when Dr. Voss died."
+		},
+		"herring_explained:okafor": {
+			"title": "Adeyemi: Okafor in shot",
+			"body": "Pim Adeyemi runs the Paper Lantern's bar camera back once more, this time against the real hour. Okafor is in his booth, in shot, through every minute of it, arguing over a hand of cards. He did hawk a board token round the Stacks. It was a blank he hoped to pass off as real, and the real one never left its owner. A cheat, as charged. Not at the tower."
+		},
+		"herring_explained:rhee": {
+			"title": "Both calls, one fixed line",
+			"body": "The exchange trace is waiting at the precinct. Helix Tower rang Sela Rhee at 00:50 and at 02:08, and both calls were answered on the fixed line in her apartment across the bay. Set against the hour Dr. Voss really died, Rhee was a long way over the water. What stood at the tower in her name was sent there by telephone: a seal, a waiting car. She never came with them."
+		},
+		"herring_explained:castellan": {
+			"title": "Auberon: the van went without her",
+			"body": "Felix Auberon, with the county sheet in front of him: Dr. Castellan signed transfers across town until she walked into the morgue at 03:00, and he will swear to the handwriting. The examiner's van was out with the night crew on a river call and was sent on to the tower by radio. That is the van in Nine's frame. She was never in it, whatever hour you measure by."
+		}
+	},
+	"c_opportunity": {
+		"alibi_true:kade:off_gate_0144": {
+			"title": "The gate at 01:44",
+			"body": "Nine's mirror of the plaza gate recorder, which Helix never thought to ask for. Marcus Kade is on the gate, as he says, until 01:44. Then he speaks to nobody, walks out of frame toward the tower, and the gate stands a man short until the alarm. He told you he held that post until 02:35. Measured against the hour Dr. Voss really died, he was somewhere he has not accounted for."
+		},
+		"alibi_true:castellan:intake_unsigned": {
+			"title": "Another hand on the intake sheet",
+			"body": "The county intake sheet that covers Dr. Castellan until three o'clock is on file at the morgue, and you read it the way an examiner would. Every line that night is in the clerk's hand except hers. Her entry is in a different ink, in writing that is working hard to look hurried, and nobody at County initialled it. Measured against the hour Dr. Voss really died, Castellan has no one who saw her."
+		},
+		"alibi_true:okafor:lantern_gap_0140": {
+			"title": "Twenty-five minutes off camera",
+			"body": "The Paper Lantern's bar camera, watched properly this time. Tobi Okafor is in his booth all night, as he said, with one exception. At 01:40 he gets up, leaves his coat over the seat so the booth looks kept, and is gone from every angle for twenty-five minutes. He comes back wet. Measured against the hour Dr. Voss really died, the Lantern cannot say where he was."
+		},
+		"alibi_true:rhee:tower_garage_0140": {
+			"title": "Marchetti: the garage log",
+			"body": "Ilse Marchetti has been buying Helix paper too, and trades you a sheet for a quote she will not get. The tower garage log, night of the run: Sela Rhee's car in at 01:40, on her own pass, in the bay kept for the board. Rhee says she spent the night across the bay and heard at six. Measured against the hour Dr. Voss really died, she was parked under the building."
+		},
+		"alibi_true:lin:shuttle_0210": {
+			"title": "Seo: Lin on the last shuttle",
+			"body": "Mama Seo, asked about the whole night this time and not one face in it: the last Helix shuttle, the 02:10, let off one passenger. A woman on her own, wet to the knees, in lab shoes. Dr. Lin, who takes broth on Fridays. Lin told you she left on the 01:40. Measured against the hour Dr. Voss really died, she was still inside the tower, and has said nothing about why."
+		}
+	},
+	"c_access": {
+		"access:lin:lattice_key": {
+			"title": "The key register",
+			"body": "A register hangs beside the lock console: lattice keys, two cut. Dr. Voss's was on her lanyard when they carried her up and is listed in her property. The second was signed out to Dr. Imogen Lin on the day it was made and has never been signed back. Its hook is bare. The override on the console was run with a lattice key, and only one was free to run it."
+		},
+		"access:lin:lattice_knowledge": {
+			"title": "A hand in the tuning",
+			"body": "The altered tuning file is not a clumsy job. Whoever changed it used the lattice's own shorthand, the working notation from the design notebooks, and corrected a constant that is wrong in the printed manual. Two people wrote that notation. One of them opened the housing and died. The other is Dr. Imogen Lin, and the correction is hers to the last decimal."
+		},
+		"access:kade:security_master": {
+			"title": "The master badge",
+			"body": "The console logs the credential behind the override, and it is no scientist's key. It is the security master badge, the one that opens every lock Helix owns. The issue card is taped inside the console hood where security leaves them: one badge, one holder, M. Kade, no deputy. The lock was run by the one man in the tower who needed nobody's leave to run it."
+		},
+		"access:kade:lockers": {
+			"title": "The locker master",
+			"body": "The entry in the locker log is not a signature. It is a key number, and the key is the locker master, which opens every suit locker without a countersign. Security holds it. The key board in the sublevel guard post has the hook labelled in block capitals: CHIEF, M. KADE. He inspects those lockers himself, the roster says. He opened one more than he logged."
+		},
+		"access:rhee:board_token": {
+			"title": "A board credential",
+			"body": "The console logs the credential behind the override, and nobody on the science staff carries one like it. It is a board token, the inspection credential that outranks every lock in the tower. One is kept on site. The log prints the holder beside the entry in full, the way it does for directors: S. Rhee, board liaison. The lock was run from this desk on her token."
+		},
+		"access:rhee:locker_override": {
+			"title": "An override on the lockers",
+			"body": "The locker log records how the door was opened: not with a locker key but by credential override, the kind facilities grant for inspections. The log prints whose. S. Rhee, board liaison, on an override issued 'for the investor walk-through' and never withdrawn. A director's liaison has no business in a suit locker at that hour. She was in this one for four minutes."
+		},
+		"access:okafor:planted_device": {
+			"title": "A cradle under the housing",
+			"body": "Under the emitter housing, taped where a service tag would go, the cradle for a hand tuner is still in place. The tuner is gone, but whoever fitted the cradle shimmed it with a folded pawn ticket: Blue Hour Pawn, Neon Arcade, made out to T. Okafor. The file was changed from a device he brought into this room, by a man who was only ever hired to carry a case out of it."
+		},
+		"access:okafor:canister": {
+			"title": "The swapped canister",
+			"body": "The canister signed back into Dr. Voss's locker is still in its clip, and it is not Helix stock. The batch stamp has been ground off and a dealer's wax mark sits under the valve, the mark of the back-room supplier Nine sells introductions to. Wound round the neck is a claim tag from the Paper Lantern's coat check. Booth four. Tobi Okafor's booth."
+		},
+		"access:castellan:chemistry": {
+			"title": "A mix nobody tests for",
+			"body": "The canister from Dr. Voss's locker is Helix stock with Helix seals, and the mix inside is wrong by an amount no lab screen would flag. It takes an expert to choose a change that small. Folded in the locker door is the reference used: a page from a journal paper on breather tolerances, annotated in a neat, tired hand you have read on four thousand certificates. Dr. Castellan's."
+		},
+		"access:castellan:cloned_key": {
+			"title": "A key with no maker's stamp",
+			"body": "The override was run with a lattice key, and both real ones are accounted for. The third is still in the console's slot, snapped off in a hurry: a copy, cut on a street rig, with no maker's stamp and Ruk's file marks on the blade. The tag on its ring is a County morgue specimen label, the kind printed for one office. Dr. Castellan's."
+		}
+	},
+	"c_accomplice": {
+		"accomplice:kade:reset_lock_log": {
+			"title": "The cycle log, reset",
+			"body": "One more line on the console, lower down. The lock's cycle log was reset to zero after Dr. Voss died and before Helix logged finding her, on the security chief's login. Marcus Kade did not do what was done in this room. He came down after, understood what he was looking at, and cleaned the count for whoever had."
+		},
+		"accomplice:lin:retuned_console": {
+			"title": "Back to its old tuning",
+			"body": "One more line on the console, lower down. After Dr. Voss died the console was put back to its pre-run tuning, step by step, in the lattice's own shorthand, on Dr. I. Lin's login. Lin did not do what was done in this room. Afterwards she saw what the console would show, and tidied the instrument for whoever had."
+		},
+		"accomplice:okafor:moved_the_case": {
+			"title": "A second parcel",
+			"body": "The sublevel's dock hatch has its own counter, and it turned twice that night. Once for Dr. Voss's sealed case, released to T. Okafor. Once more, later, for a parcel with no consignor at all, released to the same collector. Okafor did not do what was done in this room. He carried something out of the tower for whoever had, and it was not her case."
+		},
+		"accomplice:rhee:stalled_the_call": {
+			"title": "Half an hour's delay",
+			"body": "The console room has a wall phone and the phone has a tally sheet. The call to the precinct was first placed half an hour before it reached you, and was cut off from the board liaison's line with one word: 'hold'. S. Rhee did not do what was done in this room. She gave whoever had thirty clear minutes before a detective was told."
+		},
+		"accomplice:castellan:held_the_report": {
+			"title": "A report held back",
+			"body": "In the console tray is Helix's copy of the van crew's first report, returned from the examiner's office and marked in Dr. Castellan's hand: 'hold until scene released'. It sat on her desk until the sublevel had been cleaned. Castellan did not do what was done in this room. She kept the paper still while someone else tidied."
+		}
+	}
+}

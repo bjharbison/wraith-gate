@@ -6,10 +6,12 @@ extends RefCounted
 ## the Canon table (M2-3) for the Canon Case, then the variants table (M3-1),
 ## then the authored fallback lines below. One of the pure case files: no
 ## autoload, no Region, no vectors. The variants table is keyed by a fact the
-## clue reveals or a truth fact (so the text agrees with the case); the text
-## never decides anything. Only {name} and {place} are
-## substituted (bible section 9, rule 1). A fallback line is picked by hash()
-## of the clue id: presentation, never an RNG.
+## clue reveals, and by nothing else (M3-1; docs/STORY.md section 10, rules 9
+## to 14): the text agrees with the case because it is chosen by what the clue
+## itself tells the player. The text never decides anything. Only {name} and
+## {place} are substituted, and only the fallback lines use them (bible
+## section 9, rule 1). A fallback line is picked by hash() of the clue id:
+## presentation, never an RNG.
 
 const CANON_PATH := "res://story/text/canon_clues.json"  # {clue id: {title, body}}; M2-3 writes it
 const CLUES_PATH := "res://story/text/clues.json"        # {clue id: {"<fact>": {title, body}, "default": {...}}}; M3-1
@@ -97,8 +99,7 @@ static func clue(case: Dictionary, c: Dictionary, cast: Dictionary = {},
 	if entry.is_empty():
 		var variants = load_table(clues_path).get(id, null)
 		if variants is Dictionary:
-			var keys: Array = c.get("reveals", []).duplicate()
-			keys.append_array(case.get("truth_facts", []))
+			var keys: Array = c.get("reveals", [])
 			for k in variants.keys():
 				if keys.has(k):
 					entry = _entry(variants[k])

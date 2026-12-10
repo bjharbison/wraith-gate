@@ -101,6 +101,8 @@ func _init() -> void:
 		"test_canon_case_frozen", "test_frozen_case_refused_when_stale", "test_canon_clue_text",
 		"test_beat_text_complete", "test_epilogue_text", "test_hint_text_complete", "test_journal_pages",
 		"test_case_panel_body_shows_whole", "test_canon_text_fits_the_panel",
+		"test_every_combination_validates", "test_new_case_clue_text", "test_new_case_text_fits_the_panel",
+		"test_new_case_reads_no_fallback",
 		"test_case_world_places_every_clue", "test_case_world_points_follow_state", "test_case_world_reach",
 		"test_try_find_rules", "test_is_calm", "test_case_text_fallbacks", "test_case_panel_navigation",
 		"test_case_panel_fits_1280x800", "test_story_save_carries_case", "test_story_save_generation_1_unchanged",
@@ -5609,7 +5611,7 @@ func test_cases_valid_across_seeds() -> void:
 	var with_helper := 0
 	var bad := 0
 	var rerolled := 0
-	var total := 300
+	var total := 500  # M3-1: was 300
 	for i in total:
 		var c := _case("WG-SWEEP-%d" % i)
 		if not bool(c["ok"]):
@@ -8264,6 +8266,214 @@ func test_canon_text_fits_the_panel() -> void:
 		for s in [1.0, SettingsStore.TEXT_SCALE_MAX]:
 			var size := CasePanel.panel_size(pages[name], s, true)
 			check(CasePanel.body_fits(pages[name], s) and size.x <= room.x and size.y <= room.y, "%s shows whole at %.1f (%s)" % [name, s, size])
+	CaseText.clear_cache()
+
+
+# --- M3-1 New Case text ---------------------------------------------------------------
+
+## Every truth the tables allow (the loops of CaseGenerator.roll_truth, exhausted):
+## culprit x motive x keystone x method x theory pair x accomplice x window.
+func _every_truth() -> Array:
+	var cast := _cast()
+	var by_id := {}
+	var helpers: Array = []
+	for c in cast["core"]:
+		by_id[c["id"]] = c
+		if c["accomplice_capable"]:
+			helpers.append(c["id"])
+	var out: Array = []
+	for culprit in CaseData.SUSPECTS:
+		if not by_id[culprit]["culprit_capable"]:
+			continue
+		for motive in by_id[culprit]["motives"]:
+			for keystone in CaseData.keystones_for(culprit, by_id[culprit]["methods"]):
+				for method in CaseData.methods_for(keystone, by_id[culprit]["methods"]):
+					for pair in CaseData.theory_pairs(culprit, keystone):
+						var accomplices: Array = [""]
+						for h in helpers:
+							if h != culprit and h != pair[0]:
+								accomplices.append(h)
+						for accomplice in accomplices:
+							for tod in CaseData.TOD_WINDOWS:
+								out.append({"culprit": culprit, "motive": motive, "method": method, "tod_true": tod,
+									"tod_reported": CaseData.TOD_REPORTED, "accomplice": accomplice, "keystone": keystone,
+									"keystone_holder": CaseData.KEYSTONES[keystone]["holder"],
+									"first_theory": pair[0], "second_theory": pair[1]})
+	return out
+
+
+## The same truths as cases, built without the validator (text tests only read
+## the clues). One case per truth.
+func _every_built_case() -> Array:
+	var counts := _site_counts()
+	var out: Array = []
+	for truth in _every_truth():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 31
+		out.append(CaseGenerator.build("M31-TEXT", "new", 0, truth, rng, counts))
+	return out
+
+
+## The row of the variants table CaseText.clue picks for this clue: [key, row], or ["", {}].
+func _variant_row(table: Dictionary, c: Dictionary) -> Array:
+	var variants = table.get(String(c["id"]), null)
+	if not (variants is Dictionary):
+		return ["", {}]
+	for k in variants.keys():
+		if c["reveals"].has(k):
+			return [k, variants[k]]
+	if variants.has("default"):
+		return ["default", variants["default"]]
+	return ["", {}]
+
+
+func test_every_combination_validates() -> void:
+	var cast := _cast()
+	var counts := _site_counts()
+	var combos := {}
+	var with_helper := {}
+	for truth in _every_truth():
+		var key := "%s|%s|%s|%s|%s|%s" % [truth["culprit"], truth["motive"], truth["keystone"], truth["method"],
+			truth["first_theory"], truth["second_theory"]]
+		# One plain case and one with an accomplice per combination, windows in rotation.
+		var slot: Dictionary = with_helper if truth["accomplice"] != "" else combos
+		if slot.has(key):
+			continue
+		if truth["tod_true"] != CaseData.TOD_WINDOWS[slot.size() % CaseData.TOD_WINDOWS.size()]:
+			continue
+		slot[key] = true
+		var c := CaseGenerator.generate("M31-COMBO", cast, counts, {"truth": truth, "mode": "new"})
+		check(bool(c["ok"]), "%s (helper '%s', %s) is a valid case: %s" % [key, truth["accomplice"], truth["tod_true"], c["errors"]])
+	check(combos.size() == 100, "the tables allow 100 combinations of culprit, motive, keystone, method and theories (%d)" % combos.size())
+	check(with_helper.size() == combos.size(), "each was also proved with an accomplice (%d)" % with_helper.size())
+
+
+func test_new_case_clue_text() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var table := CaseText.load_table(CaseText.CLUES_PATH)
+	var canon := CaseText.load_table(CaseText.CANON_PATH)
+	check(not table.is_empty(), "story/text/clues.json loads")
+	var re_i := RegEx.new()
+	re_i.compile("(^| )I(m|'m|'ve|'d)? ")
+	var digits := RegEx.new()
+	digits.compile("[0-2][0-9][0-5][0-9]")
+	var seen := {}       # id + reveals -> true: each distinct casting of a clue is checked once
+	var used := {}       # "id key" -> true
+	var cases := _every_built_case()
+	check(cases.size() == 1200, "every truth the tables allow was built (%d)" % cases.size())
+	for case in cases:
+		var titles := {}
+		for c in case["clues"]:
+			var id := String(c["id"])
+			var picked := _variant_row(table, c)
+			var row: Dictionary = picked[1] if picked[1] is Dictionary else {}
+			var title := String(row.get("title", ""))
+			var body := String(row.get("body", ""))
+			if titles.has(title):
+				check(false, "%s and %s share the title '%s' in one case" % [id, titles[title], title])
+			titles[title] = id
+			var sig := "%s %s" % [id, " ".join(c["reveals"])]
+			if seen.has(sig):
+				continue
+			seen[sig] = true
+			used["%s %s" % [id, picked[0]]] = true
+			check(title != "" and body != "", "%s has authored text for %s" % [id, c["reveals"]])
+			if title == "" or body == "":
+				continue
+			# A clue whose facts change with the case is never served by a default.
+			var varies := false
+			for f in c["reveals"]:
+				var kind := String(f).split(":")[0]
+				if not ["standing", "lie", "alibi_claim", "tod_reported", "gate", "secret"].has(kind) and id != "c_castellan_morgue" \
+						and not id.begins_with("c_clear_") and id != "c_probe_note":
+					varies = true
+			if ["c_clear_first", "c_clear_second"].has(id):
+				varies = true
+			check(not varies or picked[0] != "default", "%s is keyed by a fact it reveals (%s)" % [id, c["reveals"]])
+			check(title.length() <= 40 and body.length() <= 480, "%s [%s]: title at most 40, body at most 480 (%d, %d)" % [id, picked[0], title.length(), body.length()])
+			var both := title + " " + body
+			check(not both.contains("{") and not both.contains("truth") and not both.contains("\n"), "%s [%s]: nothing to fill, one paragraph" % [id, picked[0]])
+			check(CaseText.clue(case, c, cast) == {"title": title, "body": body}, "%s [%s]: CaseText gives this row" % [id, picked[0]])
+			check(re_i.search(body) == null, "%s [%s]: second person; only notebook lines say I" % [id, picked[0]])
+			if canon.has(id):
+				check(body != String(canon[id]["body"]), "%s [%s]: a New Case never reads the Canon text" % [id, picked[0]])
+			# It states what the clue reveals: every clock time in its facts, everyone they are about.
+			var own_times := {}
+			var claim_times := {}
+			for fact in c["reveals"]:
+				for m in digits.search_all(String(fact)):
+					var hhmm := m.get_string()
+					own_times[hhmm] = true
+					var clock := "%s:%s" % [hhmm.substr(0, 2), hhmm.substr(2, 2)]
+					check(both.contains(clock), "%s [%s] says %s (it reveals %s)" % [id, picked[0], clock, fact])
+				for part in String(fact).split(":"):
+					if CaseData.SUSPECTS.has(part) or part == "varga":
+						check(_has_word(both, _surname(cast, part)), "%s [%s] names %s (it reveals %s)" % [id, picked[0], _surname(cast, part), fact])
+						if CaseData.PEOPLE.has(part):
+							for m in digits.search_all(String(CaseData.PEOPLE[part]["claim"])):
+								claim_times[m.get_string()] = true
+			var person := CaseData.source_person(String(c["source"]))
+			if person != "":
+				check(_has_word(both, _surname(cast, person)), "%s [%s] names who said it (%s)" % [id, picked[0], _surname(cast, person)])
+				# A clock time in something a person said is one of the clue's own
+				# facts, one their dialogue file says, or the claim of a suspect
+				# the clue is about (a lie already told, quoted back).
+				var spoken := FileAccess.get_file_as_string(Dialogue.DIR + person + ".json") if FileAccess.file_exists(Dialogue.DIR + person + ".json") else ""
+				for clock in _times_in(both):
+					var hhmm := String(clock).replace(":", "")
+					check(own_times.has(hhmm) or claim_times.has(hhmm) or spoken.contains("{time:%s}" % hhmm),
+						"%s [%s]: %s is in the clue's facts, a quoted claim or %s.json" % [id, picked[0], clock, person])
+	# Nothing in the table is dead text, and nothing is misfiled.
+	for id in table:
+		for key in table[id]:
+			check(used.has("%s %s" % [id, key]), "clues.json %s [%s] is read by some case" % [id, key])
+	var rows := 0
+	for id in table:
+		rows += table[id].size()
+	check(seen.size() == rows and rows >= 110, "one authored row per distinct casting of a clue (%d castings, %d rows)" % [seen.size(), rows])
+	# The table is keyed by what a clue reveals. A row keyed by a hidden fact is never read.
+	var hidden_path := "user://m3_1_hidden.json"
+	var f := FileAccess.open(hidden_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"c_call": {String(cases[0]["truth_facts"][0]): {"title": "Hidden", "body": "Keyed by what the player must not be told."},
+		"default": {"title": "Plain", "body": "Keyed by nothing."}}}))
+	f.close()
+	CaseText.clear_cache()
+	var call_clue: Dictionary = cases[0]["clues"][0]
+	check(String(call_clue["id"]) == "c_call" and CaseText.clue(cases[0], call_clue, cast, "user://none.json", hidden_path)["title"] == "Plain",
+		"a row keyed by a hidden fact of the case is never chosen")
+	_remove(hidden_path)
+	CaseText.clear_cache()
+
+
+func test_new_case_text_fits_the_panel() -> void:
+	CaseText.clear_cache()
+	var table := CaseText.load_table(CaseText.CLUES_PATH)
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var n := 0
+	for id in table:
+		for key in table[id]:
+			var page := {"tag": "Environmental evidence", "title": table[id][key]["title"], "body": table[id][key]["body"], "hints": [["accept", "Close"]]}
+			for s in [1.0, SettingsStore.TEXT_SCALE_MAX]:
+				var size := CasePanel.panel_size(page, s, true)
+				check(CasePanel.body_fits(page, s) and size.x <= room.x and size.y <= room.y, "%s [%s] shows whole at %.1f (%s)" % [id, key, s, size])
+			n += 1
+	check(n >= 110, "every New Case clue text measured (%d)" % n)
+	CaseText.clear_cache()
+
+
+## In play, through the generator and the validator: twelve New Case seeds read
+## authored text for every clue and never a fallback line.
+func test_new_case_reads_no_fallback() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	for i in 12:
+		var case := _case("WG-M31-%d" % i)
+		check(bool(case["ok"]) and case["mode"] == "new", "WG-M31-%d is a valid New Case" % i)
+		for c in case["clues"]:
+			var t := CaseText.clue(case, c, cast)
+			var fb := CaseText._fill(CaseText.fallback(c), c, cast)
+			check(t != fb, "WG-M31-%d %s reads authored text, not a fallback" % [i, c["id"]])
 	CaseText.clear_cache()
 
 

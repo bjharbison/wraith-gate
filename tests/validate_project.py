@@ -45,6 +45,7 @@ REQUIRED = [
     "story/interview.gd", "story/interview_templates.gd",
     "story/canon_case.json", "story/text/canon_clues.json", "story/text/beats.json",
     "story/text/epilogues.json", "story/text/hints.json", "story/text/journal.json", "tools/freeze_canon.gd",
+    "story/text/clues.json",
     "story/board_logic.gd", "ui/board_screen.gd",
     "story/case_flow.gd", "engine/beat_gate.gd", "ui/accusation_screen.gd", "ui/beat_card.gd",
     "docs/specs/M2-8.md", "story/text/epilogues.json",
@@ -62,7 +63,7 @@ sources = list(ROOT.rglob("*.gd")) + list(ROOT.rglob("*.tscn")) + [ROOT / "proje
 sources = [p for p in sources if ".godot" not in p.parts]
 
 # Data files a later backlog item writes; code reads them with a fallback until then.
-PENDING_FILES = {"res://story/text/clues.json": "M3-1"}
+PENDING_FILES = {}  # story/text/clues.json landed with M3-1 (2026-12-10)
 class_names = {}
 for p in sources:
     text = p.read_text(encoding="utf-8")
@@ -376,6 +377,12 @@ view = ROOT / "engine/world_view_3d.gd"
 if view.exists() and 'Color("#' in view.read_text(encoding="utf-8"):
     errors.append("engine/world_view_3d.gd: Color(\"#...\") literal; name it in engine/palette.gd")
 
+# M3-1: text is chosen by what a clue reveals, never by the case's truth block.
+_ct = ROOT / "story/case_text.gd"
+if _ct.exists():
+    _code = "\n".join(line.split("#")[0] for line in _ct.read_text(encoding="utf-8").splitlines())
+    if "truth_facts" in _code or '["truth"]' in _code:
+        errors.append("story/case_text.gd: reads the truth block (text is keyed by revealed facts only)")
 # M2-1: the case code is pure simulation, and every id it rolls from is in the bible first.
 CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
               "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd",

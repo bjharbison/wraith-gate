@@ -8,7 +8,8 @@ extends SceneTree
 const MUST_READ := {"res://story/data/cast.json": "core", "res://story/dialogue/varga.json": "person",
 	"res://story/canon_case.json": "clues", "res://story/text/canon_clues.json": "c_call",
 	"res://story/text/beats.json": "midpoint", "res://story/text/epilogues.json": "canon",
-	"res://story/text/hints.json": "link", "res://story/text/journal.json": "canon"}
+	"res://story/text/hints.json": "link", "res://story/text/journal.json": "canon",
+	"res://story/text/clues.json": "c_call"}
 
 
 func _init() -> void:

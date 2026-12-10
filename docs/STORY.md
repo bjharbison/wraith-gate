@@ -239,7 +239,7 @@ All under `story/text/`, all read through `CaseText` (pure; cached per path; eve
 | File | Reader | Shape | Used by |
 | --- | --- | --- | --- |
 | `canon_clues.json` | `CaseText.clue(case, c, cast)` | `{clue id: {title, body}}`, one per clue of the Canon Case | examine view, evidence list, board, accusation rows |
-| `clues.json` (M3-1) | the same, for New Cases | `{clue id: {"<fact>": {title, body}, "default": {...}}}` | the same |
+| `clues.json` (M3-1, 2026-12-10) | the same, for New Cases | `{clue id: {"<fact>": {title, body}, "default": {...}}}`: 44 clue ids, 118 rows, one for every casting of a clue the tables can produce | the same |
 | `beats.json` | `CaseText.beat(beat_id)` | `{beat id: {title, card, objective}}`, every case | beat card and HUD objective (M2-8) |
 | `epilogues.json` | `CaseText.epilogue(outcome, case, accused)` | `{proven, unproven, wrong}` for any case; `canon: {proven, unproven, wrong, "wrong:<suspect>"}` | the epilogue panel (M2-8) |
 | `hints.json` | `CaseText.hint(key)` | `{key: line}`, seven lines | Story-mode hints (M2-11) |
@@ -255,3 +255,18 @@ All under `story/text/`, all read through `CaseText` (pure; cached per path; eve
 6. **Canon epilogues name the Canon culprit**, and a `wrong:<suspect>` page may say Clay already held what cleared that suspect, because the Finale cannot open without that clue. There is no `wrong:` page for the culprit. General epilogues name nobody.
 7. **Everything shows whole.** Every authored page fits the panel without scrolling at the largest text size (`test_canon_text_fits_the_panel`): a clue body is at most 480 characters and a title at most 40; a journal page or epilogue at most 520.
 8. Hints are whole fixed lines; nothing is ever substituted into one (M2-11).
+
+### New Case clue text (M3-1)
+
+`story/text/clues.json` holds the text of every clue a New Case can have. The tables allow 100 combinations of culprit, motive, keystone, method and theory pair (1200 truths with the accomplice and the time-of-death window); between them a clue id appears in 118 distinct castings, where a casting is the list of facts the clue reveals. Each casting has one authored row. `CaseText.clue` picks the row whose key is a fact the clue reveals, else the row `default`; a New Case never reaches the fallback lines in `case_text.gd` (`test_new_case_reads_no_fallback`), which stay for a clue id the table has never heard of.
+
+Rules 1, 2, 7 and 8 above hold for these rows too (`test_new_case_clue_text`, `test_new_case_text_fits_the_panel`). In addition:
+
+9. **A row is keyed by the fact that makes it this casting**, never by a truth fact, and a clue whose facts change with the case has no `default` row. `c_first_sighting` is keyed by its `seen:` fact, `c_courier_case` by its `motive_doc:`, `c_catch_keystone` by `caught:<holder>` or, for Castellan, by the `tod_true:` window (the clue's text is the only place the true time is said), `c_clear_second` by `herring_explained:<id>`.
+10. **A row says nothing its key does not settle.** The same key is read in every case that casts that fact, whoever the culprit, the keystone holder, the other theory and the window are. So `c_opportunity` says "measured against the hour Dr. Voss really died" and never the hour; `c_clear_second` clears the person and explains their herring in words that fit either herring a keystone can give them; `c_decisive_trace` says "the entry carries the credential that did it" and leaves whose to `c_access`; `c_accomplice` fits all three methods. A row that needs to know two things would need two keys, and the lookup has one.
+11. **The motive document names the culprit as a detail of Helix's paperwork**, the way the Canon Case does ("prepared by Dr. I. Lin"): a signature on a waiver, a line in the ledger, a name on a cover sheet. At the Midpoint it reads as the company's secret. Three people have a motive document in every case (the two theories and the culprit), so being named in one proves nothing.
+12. **Not the Canon text.** No row has the body the Canon table has for that clue id, even where the facts are the same (`c_call`, the four lies). A second playthrough reads new sentences, and `test_canon_clue_text` keeps its promise that a New Case never reads the Canon table.
+13. **A clock time in something a person says** is one of the clue's own facts, one that person's dialogue file says, or the claim of a suspect the clue is about (a lie already told, quoted back). Records may carry their own times.
+14. **Every row is read by some case** (no dead text), and **titles do not collide inside any one case** (checked over all 1200 truths).
+
+**What a template conversation says.** When no authored dialogue entry gives a talk clue (16% of New Case talk clues until M3-1b), `DialogueTemplates` shows the clue's body as the notebook line, so these rows are also the words of those conversations.
