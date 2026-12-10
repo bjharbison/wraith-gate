@@ -46,7 +46,9 @@ The game is laid out for the Deck's 1280x800 screen and scales up on larger disp
 | Dash (dodge, brief invulnerability) | A | Space or Shift |
 | Sprint (drains stamina) | LT (hold) | Ctrl (hold) |
 | Swap Pulse Gun / Plasma Katana | Y | Q |
-| Interact (doors: enter, leave) | B | E |
+| Interact (doors, people, evidence, the accusation) | B | E |
+| In a conversation, the examine view, the board or the accusation: choose, pick, close | D-pad, A, B | Up / Down, Enter, Esc |
+| Investigation Board | R3 (press the right stick) | Tab |
 | Zoom | LB / RB | Mouse wheel |
 | Pause | Start | Esc |
 | Save | Back (during play) | F5 |
@@ -54,7 +56,18 @@ The game is laid out for the Deck's 1280x800 screen and scales up on larger disp
 
 Quality (Deck or PC) and reduced motion are changed in the pause menu (Start / Esc); the D-pad chooses a row and left/right changes it. The game picks Deck on a Steam Deck or a 1280x800 screen and PC otherwise until you choose. The choice is kept in `settings.json` next to the save; delete it to go back to automatic.
 
-Difficulty (Story, Normal, Hard) and Clay's health (Standard up to +200%) are in the same pause menu and can be changed at any time; they change the fight, never the case or the save.
+Difficulty (Story, Normal, Hard) and Clay's health (Standard up to +200%) are in the same pause menu and can be changed at any time; they change the fight, never the case or the save. Story also marks what your own evidence already shows: on the Investigation Board, two clues that belong together and, after three failed theory checks, which part of the theory does not hold; in a conversation, a line your evidence contradicts.
+
+## Playing the case
+
+A plain launch starts the Canon Case at its first beat: Clay's office phone. The green line under the seed says what to do next and how much evidence has been found. Zone gates open as the case moves on.
+
+- **Evidence:** walk up to a marker and press Interact to examine it; the clue goes into the case.
+- **People:** Interact to talk. In an interview, choose **Present evidence** and pick a clue that contradicts what they told you; a wrong pick only costs a little trust, so try again.
+- **Investigation Board** (R3 / Tab): place clues, link them, and check a theory.
+- **Accusation:** once the case allows it, go to the tower outflow door in Canal Edge (the Sublevel Seven entrance; it opens late in the case); the prompt reads "name the killer". Press Interact to name the killer and the means, opportunity and motive. The epilogue follows (proven, unproven or wrong).
+
+`--seed=TEXT` plays a New Case rolled from that seed instead (its dialogue is still partly template lines until M3).
 
 ## Saves
 
