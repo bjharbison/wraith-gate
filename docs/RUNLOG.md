@@ -648,3 +648,17 @@ One entry per scheduled run, appended at the bottom. Format:
 - Screenshot (looked at): `docs/screenshots/m2-9-bot-midpoint.png`, windowed `--bot --bot-case --bot-ticks=6625`: Clay at the clue in the container yard, objective line "Corner your suspect in the yard." (beat 9), evidence 17/38. The beat card had already gone by then.
 - Not done here: the bot takes no optional clue in a case run (the spec's rule: accuse once nothing required is left), so a recorded Canon run finds 27 of 38. No export was run.
 - Next: M2-10 (CP2 build and release), the last M2 item; then M3-6. 39 of 59 backlog items done.
+
+
+## 2026-12-10 Build C
+- Item: M2-10 (Checkpoint CP2 build), the last open M2 item, `[O-free]`. The specced `[O]` items (M3-6 to M3-10, M4-8) are in later milestones, and RUN_RULES' "never jumps ahead to a later milestone" plus the backlog's own order put CP2 first. Main green at start (25848 checks). No unmerged `run/*` branch needs work (only the old ones from before main was re-rooted on 2026-12-03, content on main; left alone). Godot 4.4.1 and its export templates from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access, as in earlier runs.
+- Done: docs on main at 355c7bc (branch `run/20261210-buildC-M2-10`, fast-forward); builds at d148881 on `playtest-builds` (from main 355c7bc; the exports were made from e5c9e6c, and 355c7bc changes only `docs/`, which the presets exclude).
+  - Linux and Windows exported with the presets (Linux 34 MB zipped, Windows 41 MB). `EXPORT SMOKE ok` on the pack; the Linux executable ran headless (`--quit-after 300`, exit 0) and `--bot --bot-case` played the Canon Case to the end: done, 10405 ticks, 27/38 clues, beat 15, accused lin, proven, hash 1304431419, identical to the editor's run.
+  - GitHub pre-release `v0.1-cp2` refused (HTTP 403, "not permitted for this session type", as on 2026-12-05 and 2026-12-07), so both zips, `INSTALL.md` and a README naming CP2 and what to look for went to `playtest-builds`.
+  - `docs/INSTALL.md`: the Interact row now covers people, evidence and the accusation; a row for choosing in the story screens (D-pad, A, B / Up, Down, Enter, Esc); a new section "Playing the case" (evidence, talk and present, board, the accusation at the tower outflow door, `--seed` for a New Case).
+- Decisions:
+  - No code changed, so no new tests; the full suite was run before and after (25848 passed, 0 failed both times).
+  - The README tells Brian a plain launch starts a fresh Canon Case and does not load a CP1 save unless `--load` is given (a CP1 save with `story.beat` 0 keeps every gate open, M2-8).
+- Screenshots (looked at): `docs/screenshots/m2-10-cp2-launch.png` (the exported build, plain launch at 1280x800: Clay outside the precinct, "Answer the phone. Evidence 0/38") and `m2-10-cp2-accuse.png` (`--fixture=accuse`: the five suspects, readable).
+- For Brian's playtest: whether the case can be followed without help, the story screens on the Deck's controls at 1280x800, whether interviews feel fair, whether fights between beats get in the way.
+- Next: Build B takes M3-6 (New Game flow), then M3-7 to M3-10. 40 of 59 backlog items done.
