@@ -71,6 +71,22 @@ static func item_label(item: String, settings: Dictionary) -> String:
 	return item
 
 
+## The line under the rows: on a difficulty with hints (Story) it says so
+## (M2-11, CaseText.hint("menu_note")); other levels keep the standing note.
+static func note_text(settings: Dictionary) -> String:
+	var d := String(settings.get("difficulty", CombatData.DIFFICULTY_DEFAULT))
+	if CaseHints.enabled(d):
+		var line := CaseText.hint("menu_note")
+		if line != "":
+			return line
+	return NOTE
+
+
+## What the note shows now (tests).
+func note_shown() -> String:
+	return _note.text
+
+
 static func footer_text(pad: bool) -> String:
 	if pad:
 		return "D-pad  choose   A  change   B  resume   Back  load last save"
@@ -205,6 +221,7 @@ func _refresh() -> void:
 			col = DIM_COLOR
 		_rows[i].add_theme_color_override("font_color", col)
 	_footer.text = footer_text(_pad)
+	_note.text = note_text(_settings)
 
 
 func _spacer(parent: Control) -> void:

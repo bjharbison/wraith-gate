@@ -28,6 +28,9 @@ const ROW_GAP := 2.0
 const EDGE := 2
 const SCREEN := Vector2(1280, 800)  # authored for the Steam Deck, like the HUD and PauseMenu
 
+const RING_SIZE := 14.0     # M2-11: the Story-mode hint ring, at text scale 1
+const RING_GAP := 6.0
+
 const PAD_LABELS := {"accept": "A", "cancel": "B", "turn": "Left / Right", "move": "Up / Down"}
 const KEY_LABELS := {"accept": "Enter", "cancel": "Esc", "turn": "Left / Right", "move": "Up / Down"}
 
@@ -45,6 +48,30 @@ var _body: Label
 var _body_scroll: ScrollContainer
 var _list: VBoxContainer
 var _footer: Label
+var _title_ring: HintRing   # M2-11: before the title when content["title_mark"]
+var _hint_box: HBoxContainer  # M2-11: the hint line above the footer (content["hint_line"])
+var _hint_ring: HintRing
+var _hint_label: Label
+
+
+## The Story-mode hint mark (M2-11): a small ring in Palette.HINT. It never
+## pulses, so reduced motion needs nothing more.
+class HintRing extends Control:
+	var scale_by := 1.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	func set_scale_by(s: float) -> void:
+		scale_by = s
+		var d := RING_SIZE * s
+		custom_minimum_size = Vector2(d, d)
+		queue_redraw()
+
+	func _draw() -> void:
+		var d := RING_SIZE * scale_by
+		draw_arc(Vector2(d, d) * 0.5, d * 0.5 - 2.0 * scale_by, 0.0, TAU, 24, Palette.HINT, 2.5 * scale_by, true)
 
 
 func _init() -> void:
@@ -75,7 +102,14 @@ func _init() -> void:
 	col.add_theme_constant_override("separation", int(GAP))
 	_frame.add_child(col)
 	_tag = _label(col, TAG_SIZE, Palette.PANEL_DIM)
-	_title = _label(col, TITLE_SIZE, Palette.PANEL_TEXT)
+	var title_row := HBoxContainer.new()
+	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_theme_constant_override("separation", int(RING_GAP))
+	col.add_child(title_row)
+	_title_ring = HintRing.new()
+	_title_ring.visible = false
+	title_row.add_child(_title_ring)
+	_title = _label(title_row, TITLE_SIZE, Palette.PANEL_TEXT)
 	_body_scroll = ScrollContainer.new()
 	_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_body_scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -88,15 +122,26 @@ func _init() -> void:
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_list.add_theme_constant_override("separation", int(ROW_GAP))
 	col.add_child(_list)
+	_hint_box = HBoxContainer.new()
+	_hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_box.add_theme_constant_override("separation", int(RING_GAP))
+	_hint_box.visible = false
+	col.add_child(_hint_box)
+	_hint_ring = HintRing.new()
+	_hint_box.add_child(_hint_ring)
+	_hint_label = _label(_hint_box, FOOTER_SIZE, Palette.HINT)
 	_footer = _label(col, FOOTER_SIZE, Palette.PANEL_DIM)
 	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if Engine.get_main_loop() != null and not Input.joy_connection_changed.is_connected(_on_joy):
 		Input.joy_connection_changed.connect(_on_joy)
 
 
-## content: {"tag", "title", "body", "rows": [String] or [{"text", "header", "dim"}],
+## content: {"tag", "title", "body", "rows": [String] or [{"text", "header", "dim", "mark"}],
 ##  "hints": [[action, label], ...]} with action "accept", "cancel", "turn" or "move",
 ##  and optionally "max_rows" (rows visible at once, default MAX_ROWS; M2-7).
+##  M2-11 (Story-mode hints): a row's "mark" draws the hint ring before it,
+##  "title_mark" draws it before the title, "hint_line" shows one line in
+##  Palette.HINT above the footer.
 func show_panel(content: Dictionary, text_scale: float = 1.0) -> void:
 	_content = content.duplicate(true)
 	_scale = clampf(text_scale, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
@@ -147,6 +192,24 @@ func set_note(text: String) -> void:
 ## What the footer shows now (tests).
 func footer_shown() -> String:
 	return _footer.text
+
+
+## M2-11 (tests): the hint line shown now ("" when none), the rows that carry
+## the ring, and whether the title does.
+func hint_line_shown() -> String:
+	return _hint_label.text if _hint_box.visible else ""
+
+
+func marked_rows() -> Array:
+	var out: Array = []
+	for i in _rows.size():
+		if bool(_rows[i]["mark"]):
+			out.append(i)
+	return out
+
+
+func title_marked() -> bool:
+	return _title_ring.visible
 
 
 ## "up", "down", "left", "right", "accept", "cancel"; the input handler and the tests call this.
@@ -229,9 +292,9 @@ static func normalize_rows(rows: Array) -> Array:
 	for r in rows:
 		if r is Dictionary:
 			out.append({"text": String(r.get("text", "")), "header": bool(r.get("header", false)),
-				"dim": bool(r.get("dim", false))})
+				"dim": bool(r.get("dim", false)), "mark": bool(r.get("mark", false))})
 		else:
-			out.append({"text": String(r), "header": false, "dim": false})
+			out.append({"text": String(r), "header": false, "dim": false, "mark": false})
 	return out
 
 
@@ -267,6 +330,8 @@ static func _fixed_height(content: Dictionary, s: float) -> float:
 	if not rows.is_empty():
 		var shown := mini(rows.size(), visible_rows(content))
 		h += GAP + shown * font.get_height(roundi(ROW_SIZE * s)) + (shown - 1) * ROW_GAP
+	if String(content.get("hint_line", "")) != "":
+		h += GAP + maxf(font.get_height(roundi(FOOTER_SIZE * s)), RING_SIZE * s)
 	h += GAP + font.get_height(roundi(FOOTER_SIZE * s))
 	return h
 
@@ -320,6 +385,12 @@ func _layout() -> void:
 	_tag.text = String(_content.get("tag", ""))
 	_tag.visible = _tag.text != ""
 	_title.text = String(_content.get("title", ""))
+	_title_ring.visible = bool(_content.get("title_mark", false))
+	_title_ring.set_scale_by(s)
+	_size(_hint_label, FOOTER_SIZE)
+	_hint_label.text = String(_content.get("hint_line", ""))
+	_hint_box.visible = _hint_label.text != ""
+	_hint_ring.set_scale_by(s)
 	_body.text = String(_content.get("body", ""))
 	_body_scroll.visible = _body.text != ""
 	var inner := size_now.x - 2.0 * PAD
@@ -350,7 +421,19 @@ func _refresh_rows() -> void:
 		if i == index and not r["header"]:
 			col = Palette.CYAN
 		var mark := "> " if i == index and not r["header"] else "  "
-		var l := _label(_list, ROW_SIZE, col)
+		var parent: Control = _list
+		if r["mark"]:
+			# The ring stands where the indent was, so the text barely moves.
+			mark = "> " if i == index else " "
+			var line := HBoxContainer.new()
+			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			line.add_theme_constant_override("separation", 0)
+			_list.add_child(line)
+			var ring := HintRing.new()
+			ring.set_scale_by(_scale)
+			line.add_child(ring)
+			parent = line
+		var l := _label(parent, ROW_SIZE, col)
 		_size(l, ROW_SIZE)
 		l.text = (mark if not r["header"] else "") + String(r["text"])
 

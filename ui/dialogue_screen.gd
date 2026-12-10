@@ -39,6 +39,8 @@ var _evidence_at := 0    # cursor in the evidence list, kept across a deflection
 var _wrong := {}         # person -> wrong presentations seen this play session (deflect lines cycle)
 var _caught_clue := ""   # caught mode: the interview clue just found
 var _last_body := ""     # the last talk line, kept above the closing list
+var _last_who := ""      # who said it (M2-11)
+var _hints_on := false   # M2-11: Story-mode hints (main passes CaseHints.enabled; never read here)
 
 
 ## The conversation sits at the foot of the screen, so the panel never
@@ -105,6 +107,50 @@ func open_node(p_person: String, game, node_id: String) -> bool:
 	_send(session.opening_effects)
 	_step_done()
 	return true
+
+
+## M2-11: Story-mode hints on or off. Main calls this on open and when the
+## difficulty changes; an open conversation redraws its mark at once.
+func set_hints(on: bool) -> void:
+	_hints_on = on
+	if visible and session != null:
+		_content.erase("title_mark")
+		_content.erase("hint_line")
+		_mark(_content, _marked_speaker())
+		var row := index
+		var top := _top
+		_layout()
+		index = row
+		_top = top
+		_keep_in_view()
+		_footer.text = footer_text()
+		_refresh_rows()
+
+
+## M2-11: the person's own line is marked while evidence in hand contradicts
+## an open lie of theirs (CaseHints.contradicted_lines; empty with hints off or
+## once the lie is caught). The mark says that it is contradicted, never by what.
+func is_contradicted() -> bool:
+	return _story != null and _story.state != null and _mode != "named" \
+		and not CaseHints.contradicted_lines(_story.case, _story.state, person, _hints_on).is_empty()
+
+
+## Who speaks the text shown now: the person (talk line, closing list, evidence prompt) or not.
+func _marked_speaker() -> String:
+	match _mode:
+		"evidence":
+			return person
+		"talk":
+			if _closing:
+				return _last_who
+			return String(session.view()["who"]) if session != null and not session.is_done() else ""
+	return ""
+
+
+func _mark(content: Dictionary, who: String) -> void:
+	if who == person and is_contradicted():
+		content["title_mark"] = true
+		content["hint_line"] = CaseText.hint("interview_mark")
 
 
 ## "ui_accept", "ui_cancel", "ui_up", "ui_down" (the bare CasePanel names work too).
@@ -203,7 +249,9 @@ func _show() -> void:
 		var title := Dialogue.person_name(_cast, person)
 		var rows: Array = [PRESENT_ROW, LEAVE_ROW]
 		var body := _last_body
-		show_panel(content_for(title, body, rows), _text_scale())
+		var closing := content_for(title, body, rows)
+		_mark(closing, _last_who)
+		show_panel(closing, _text_scale())
 		_shown = {"title": title, "body": body, "choices": rows, "cursor": index, "mode": "talk"}
 		return
 	var v := session.view()
@@ -216,10 +264,13 @@ func _show() -> void:
 		choices.append(Dialogue.render(String(c), _cast))
 	if not choices.is_empty() and _present_row():
 		choices.append(PRESENT_ROW)
-	show_panel(content_for(title, body, choices), _text_scale())
+	var content := content_for(title, body, choices)
+	_mark(content, who)
+	show_panel(content, _text_scale())
 	_shown = {"title": title, "body": body, "choices": choices, "cursor": index, "mode": _mode}
 	if _mode == "talk":
 		_last_body = body
+		_last_who = who
 
 
 # --- presenting evidence (M2-7) -------------------------------------------------
@@ -267,8 +318,10 @@ func _show_evidence() -> void:
 		body = EMPTY_HOLDINGS
 	else:
 		hints = [["move", "Pick"], ["accept", "Present"], ["cancel", "Back"]]
-	show_panel({"tag": "Present evidence", "title": title, "body": body, "rows": rows, "hints": hints,
-		"max_rows": EVIDENCE_ROWS}, _text_scale())
+	var content := {"tag": "Present evidence", "title": title, "body": body, "rows": rows, "hints": hints,
+		"max_rows": EVIDENCE_ROWS}
+	_mark(content, person)
+	show_panel(content, _text_scale())
 	if not _holdings.is_empty():
 		index = clampi(_evidence_at, 0, _holdings.size() - 1)
 		_keep_in_view()

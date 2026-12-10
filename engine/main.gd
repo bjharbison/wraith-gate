@@ -13,7 +13,7 @@ extends Node3D
 ##                        untouched (debug and screenshots). Since M2-8 a plain launch follows
 ##                        the story's beat instead; --beat, --fixture, --replay, --perf and
 ##                        --bot turn that off (LaunchArgs.story_gated)
-##   --fixture=NAME       jump to a test state: combat | evidence | lowhp | occlusion | demo
+##   --fixture=NAME       jump to a test state (M2-11: hints:board|pillar|interview): combat | evidence | lowhp | occlusion | demo
 ##                        (slice street) | at:<landmark> or at:X,Y (region: stand there,
 ##                        enemies where the seed put them)
 ##                        | kits[:<category>] (kit showcase: building, prop, industrial, ...)
@@ -618,6 +618,12 @@ func active_difficulty() -> String:
 	return stored if CombatData.is_difficulty(stored) else CombatData.DIFFICULTY_DEFAULT
 
 
+## M2-11: Story-mode detection hints, by the difficulty's hints flag. Passed to
+## the board and dialogue screens; the story classes never read Settings.
+func hints_on() -> bool:
+	return CaseHints.enabled(active_difficulty())
+
+
 ## --health=N for this run only, else the stored setting. Clamped 0..HEALTH_STEPS_MAX.
 func active_health_steps() -> int:
 	var forced := String(_args.get("health", ""))
@@ -660,6 +666,9 @@ func _on_setting_changed(key: String, value) -> void:
 	elif key == "difficulty" or key == "health_steps":
 		if _bot == null:  # a watched bot run must match its header
 			_apply_tuning()
+		if key == "difficulty":  # M2-11: an open board or conversation follows at once
+			board_screen.set_hints(hints_on())
+			dialogue_screen.set_hints(hints_on())
 	elif key == "reduced_motion":
 		rig.reduced_motion = bool(Settings.get_value("reduced_motion"))
 		MaterialLibrary.set_motion(not rig.reduced_motion)
@@ -728,6 +737,7 @@ func text_scale() -> float:
 ## Opens a conversation with a person in reach (M2-4). Nothing to say: no screen.
 func _open_dialogue(person: String) -> void:
 	story_screen = "dialogue"
+	dialogue_screen.set_hints(hints_on())
 	if not dialogue_screen.open(person, self):
 		story_screen = ""
 	elif not dialogue_screen.is_open():
@@ -814,6 +824,7 @@ func _open_board(page_id: String = "") -> void:
 	if Story.state == null:
 		return
 	story_screen = "board"
+	board_screen.set_hints(hints_on())
 	board_screen.open(Story.case, Story.state, Story.board, StoryDirector.load_cast(), text_scale(), page_id)
 
 
@@ -1003,6 +1014,9 @@ func _apply_fixture(name: String) -> void:
 		return
 	if name == "board" or name.begins_with("board:"):
 		_apply_board_fixture(name.split(":").slice(1))
+		return
+	if name.begins_with("hints:"):
+		_apply_hints_fixture(name.get_slice(":", 1))
 		return
 	if name.begins_with("beatcard:"):
 		_apply_beat_card_fixture(int(name.get_slice(":", 1)))
@@ -1335,6 +1349,48 @@ func _apply_epilogue_fixture(outcome: String) -> void:
 				break
 	if story_command("accuse", CaseFlow.pack_accusation(who, links)):
 		_open_epilogue()
+
+
+## M2-11: --fixture=hints:board|pillar|interview (with --difficulty=story to
+## see them; another level shows the same state without). board: beat 10, the
+## first suspect page the link nudge marks, no links. pillar: beat 13, three
+## failed checks on Lin (the first clue of each pillar group offered), the
+## result open. interview: Okafor's evidence list at beat 8.
+func _apply_hints_fixture(which: String) -> void:
+	match which:
+		"board":
+			_apply_board_fixture(["10", "case"])
+			if story_screen != "board":
+				return
+			for s in CaseData.SUSPECTS:
+				board_screen.open(Story.case, Story.state, Story.board, StoryDirector.load_cast(), text_scale(), s)
+				if not CaseHints.link_nudge(Story.case, Story.state,
+						_page_ids(String(s)), Story.board.get("links", [])).is_empty():
+					break
+		"pillar":
+			_apply_board_fixture(["13", "theory"])
+			if story_screen != "board":
+				return
+			var theory := {"suspect": "lin", "means": "", "opportunity": "", "motive": ""}
+			for g2 in BoardLogic.page(Story.case, Story.state, "lin"):
+				if BoardLogic.PILLARS.has(g2["group"]) and String(theory[g2["group"]]) == "":
+					theory[g2["group"]] = String(g2["clues"][0]["id"])
+			for i in CaseHints.FAILED_CHECKS_FOR_HINT:
+				board_screen.run_check(theory)
+		"interview":
+			_apply_interview_fixture("okafor", 8, "")
+		_:
+			push_warning("Wraith Gate: --fixture=hints:%s is not board, pillar or interview." % which)
+
+
+## Clue ids on one board page, in the order shown (M2-11's fixture).
+func _page_ids(page_id: String) -> Array:
+	var out: Array = []
+	for g in BoardLogic.page(Story.case, Story.state, page_id):
+		for c in g["clues"]:
+			if not out.has(String(c["id"])):
+				out.append(String(c["id"]))
+	return out
 
 
 func _apply_talk_fixture(person: String, beat: int, step: String, interview: bool = false) -> void:

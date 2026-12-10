@@ -44,6 +44,8 @@ var _clue := ""              # clue mode: the clue open
 var _page_row := 0           # page mode: the row a clue was opened from
 var _pillar := ""            # pick_pillar mode: the pillar being chosen
 var _found := ""             # found mode: the board clue the desk gave
+var _hints_on := false       # M2-11: Story-mode hints (main passes CaseHints.enabled; never read here)
+var _nudge: Array = []       # M2-11: the two cards marked on the page shown, or []
 
 
 func setup(panel: CasePanel) -> void:
@@ -68,6 +70,21 @@ func open(case: Dictionary, state: CaseState, board: Dictionary, cast: Dictionar
 	_check = {}
 	page_index = maxi(0, BoardLogic.pages().find(page_id))
 	_show_page()
+
+
+## M2-11: Story-mode hints on or off. Main calls this on open and when the
+## difficulty changes; an open board redraws at once.
+func set_hints(on: bool) -> void:
+	_hints_on = on
+	if is_open():
+		var row := _panel.index
+		refresh(_board, _check)
+		_panel.select_row(row)
+
+
+## The two cards the link nudge marks now (tests), [] when none.
+func nudge() -> Array:
+	return _nudge.duplicate()
 
 
 ## After a command took effect. A "theory" command answers here with the check.
@@ -138,6 +155,8 @@ func page_id() -> String:
 # --- screens -----------------------------------------------------------------------
 
 func _put(content: Dictionary, rows: Array, ids: Array, hints: Array) -> void:
+	if mode != "page":
+		_nudge = []
 	_rows = rows
 	_ids = ids
 	var c := content.duplicate()
@@ -161,19 +180,33 @@ func _show_page() -> void:
 		title = _name(pid) if _role(pid) == "" else "%s, %s" % [_name(pid), _role(pid)]
 	var rows: Array = []
 	var ids: Array = []
-	for g in BoardLogic.page(_case, _state, pid):
+	var groups := BoardLogic.page(_case, _state, pid)
+	# M2-11: the cards on this page, in the order shown, are what the nudge may mark.
+	var placed: Array = []
+	for g in groups:
+		for c in g["clues"]:
+			if not placed.has(String(c["id"])):
+				placed.append(String(c["id"]))
+	_nudge = []
+	if _hints_on:
+		_nudge = CaseHints.link_nudge(_case, _state, placed, _board.get("links", []))
+	for g in groups:
 		rows.append({"text": GROUP_LABELS[g["group"]], "header": true})
 		ids.append("")
 		for c in g["clues"]:
-			rows.append(_clue_title(c) + _links_mark(String(c["id"])))
-			ids.append(String(c["id"]))
+			var id := String(c["id"])
+			rows.append({"text": _clue_title(c) + _links_mark(id), "mark": _nudge.has(id)})
+			ids.append(id)
 	var body := ""
 	var hints: Array = [_page_hint(), ["cancel", "Close"]]
 	if rows.is_empty():
 		body = "Nothing found yet." if pid == BoardLogic.CASE_PAGE else "Nothing found on %s yet." % _name(pid)
 	else:
 		hints = [["move", "Pick"], ["accept", "Read"], _page_hint(), ["cancel", "Close"]]
-	_put({"tag": TAG, "title": title, "body": body}, rows, ids, hints)
+	var content := {"tag": TAG, "title": title, "body": body}
+	if not _nudge.is_empty():
+		content["hint_line"] = CaseText.hint("link")
+	_put(content, rows, ids, hints)
 
 
 func _show_clue() -> void:
@@ -256,7 +289,13 @@ func _show_result() -> void:
 	for p in BoardLogic.PILLARS:
 		rows.append("%s: %s" % [PILLAR_LABELS[p], VERDICTS.get(String(verdicts.get(p, "empty")), "")])
 		ids.append("back")
-	_put({"tag": TAG, "title": title, "body": ""}, rows, ids, [["accept", "Back"]])
+	var content := {"tag": TAG, "title": title, "body": ""}
+	# M2-11: after three failed checks in a row, which pillar does not hold by known facts.
+	if _hints_on and not bool(_check.get("holds", false)):
+		var pillar := CaseHints.weak_pillar(_case, _state, String(_check.get("suspect", "")), int(_board.get("failed", 0)))
+		if pillar != "":
+			content["hint_line"] = CaseText.hint(CaseHints.pillar_key(pillar))
+	_put(content, rows, ids, [["accept", "Back"]])
 
 
 # --- input ---------------------------------------------------------------------------

@@ -48,6 +48,7 @@ REQUIRED = [
     "story/board_logic.gd", "ui/board_screen.gd",
     "story/case_flow.gd", "engine/beat_gate.gd", "ui/accusation_screen.gd", "ui/beat_card.gd",
     "docs/specs/M2-8.md", "story/text/epilogues.json",
+    "story/case_hints.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -380,7 +381,7 @@ CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator
               "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd",
               "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
               "story/interview.gd", "story/interview_templates.gd", "story/board_logic.gd",
-              "story/case_flow.gd"]
+              "story/case_flow.gd", "story/case_hints.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():
@@ -411,6 +412,17 @@ if accusation_screen.exists():
     for banned in ("deduce(", "viable(", '["truth"]', "truth_facts"):
         if banned in code:
             errors.append(f"ui/accusation_screen.gd: contains {banned} (it offers CaseFlow's lists only)")
+# M2-11 (check 14): CaseHints cannot see the truth (not even the word, comments
+# included), rolls nothing and reads no autoload: every input is the player's.
+case_hints = ROOT / "story/case_hints.gd"
+if case_hints.exists():
+    text = case_hints.read_text(encoding="utf-8")
+    if "truth" in text:
+        errors.append("story/case_hints.gd: contains the word truth (hints follow known facts only)")
+    if GLOBAL_RNG.search(text) or re.search(r"\b(RandomNumberGenerator|rng)\b", text):
+        errors.append("story/case_hints.gd: uses an RNG (hints are computed, never rolled)")
+    if re.search(r"\b(Story|City|Narrative|SaveSystem|Settings)\.", text):
+        errors.append("story/case_hints.gd: names an autoload (the screens pass hints_on in)")
 # M2-6: the board screen shows what BoardLogic returns; it never deduces or reads the truth.
 board_screen = ROOT / "ui/board_screen.gd"
 if board_screen.exists():

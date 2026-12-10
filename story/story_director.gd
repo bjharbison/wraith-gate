@@ -395,10 +395,16 @@ func board_command(command: String, arg: String) -> bool:
 			return BoardLogic.toggle_link(case, state, board, parts[0], parts[1])
 		"theory":
 			var theory := BoardLogic.decode_theory(arg)
+			# The suspect of the previous check (a selection with nobody ran no check).
+			var before := String(board.get("theory", {}).get("suspect", ""))
 			if theory.is_empty() or not BoardLogic.set_theory(case, state, board, theory):
 				return false
 			last_check = BoardLogic.check_theory(case, state, board)
 			if not last_check.is_empty():
+				# M2-11: failed counts checks in a row on one suspect that did not hold;
+				# a check that holds, or one on someone else, starts it again.
+				if bool(last_check["holds"]) or (before != "" and before != String(last_check["suspect"])):
+					board["failed"] = 0
 				if not bool(last_check["holds"]):
 					board["failed"] = int(board.get("failed", 0)) + 1
 				theory_checked.emit(last_check.duplicate(true))

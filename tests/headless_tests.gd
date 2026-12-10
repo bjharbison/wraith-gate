@@ -129,6 +129,11 @@ func _init() -> void:
 		"test_old_save_stays_ungated", "test_gating_keeps_rosters", "test_accuse_command_replays",
 		"test_accusation_screen_flow", "test_launch_args_story_gated", "test_named_answer_plays",
 		"test_hud_objective_follows_the_beat", "test_beat_card",
+		"test_hints_enabled_by_difficulty", "test_link_nudge_basics", "test_link_nudge_only_found_and_placed",
+		"test_link_nudge_is_stable", "test_weak_pillar_waits_for_three", "test_weak_pillar_follows_known_facts",
+		"test_weak_pillar_matches_deduce", "test_contradicted_lines_gate", "test_failed_checks_saved",
+		"test_hints_change_nothing", "test_board_shows_hint_only_on_story", "test_interview_mark_on_story",
+		"test_hint_line_fits_1280x800", "test_pause_note_on_story",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -8448,7 +8453,8 @@ func test_board_save_roundtrip() -> void:
 	story.board_command("theory", "okafor|||")
 	story.board_command("theory", "kade|c_access_second|c_herring_second|")
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(story.to_save()))
-	check(saved["board"]["failed"] == 2 and saved["board"]["links"] == [["c_call", "c_scene_trace"]], "the save carries links and failed (%s)" % [saved["board"]])
+	# Okafor fails, then Kade fails: since M2-11 a change of suspect starts the count again, so 1.
+	check(saved["board"]["failed"] == 1 and saved["board"]["links"] == [["c_call", "c_scene_trace"]], "the save carries links and failed (%s)" % [saved["board"]])
 	var back := _bound_story()
 	back.apply_save(saved)
 	check(back.board == story.board, "links, theory and failed survive to_save -> JSON -> apply_save (%s / %s)" % [back.board, story.board])
@@ -9247,3 +9253,353 @@ func test_beat_card() -> void:
 	var size := CasePanel.panel_size({"title": text["title"], "body": text["card"], "rows": [], "hints": []}, SettingsStore.TEXT_SCALE_MAX, true)
 	check(size.y + BeatCard.TOP < 800.0 - 64.0, "fits above the prompt at the largest text size")
 	card.free()
+
+
+# --- M2-11: Story-mode detection hints ---------------------------------------------
+
+func test_hints_enabled_by_difficulty() -> void:
+	check(CaseHints.enabled("story"), "story shows hints")
+	check(not CaseHints.enabled("normal") and not CaseHints.enabled("hard"), "normal and hard do not")
+	check(not CaseHints.enabled("") and not CaseHints.enabled("easy"), "an unknown id does not")
+	for id in CombatData.DIFFICULTY_ORDER:
+		check(CaseHints.enabled(id) == bool(CombatData.DIFFICULTY[id]["hints"]), "%s follows CombatData's hints flag" % id)
+
+
+## Found ids of the case in case order.
+func _found_ids(case: Dictionary, st: CaseState) -> Array:
+	var out: Array = []
+	for c in BoardLogic.found_clues(case, st):
+		out.append(String(c["id"]))
+	return out
+
+
+func test_link_nudge_basics() -> void:
+	var case := _case()
+	var st := _case_played_to(case, 9)
+	var a := ""
+	var b := ""
+	var x := ""
+	var y := ""
+	var ids := _found_ids(case, st)
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			var p := String(ids[i])
+			var q := String(ids[j])
+			if a == "" and BoardLogic.link_holds(case, p, q):
+				a = p
+				b = q
+			if x == "" and not BoardLogic.link_holds(case, p, q):
+				x = p
+				y = q
+	check(a != "" and x != "", "beat 9 has a pair that holds and one that does not (%s+%s, %s+%s)" % [a, b, x, y])
+	check(CaseHints.link_nudge(case, st, [a, b], []) == [a, b], "two linkable cards: the pair (%s)" % [CaseHints.link_nudge(case, st, [a, b], [])])
+	check(CaseHints.link_nudge(case, st, [a, b], [BoardLogic._pair(a, b)]).is_empty(), "once linked: nothing")
+	check(CaseHints.link_nudge(case, st, [a], []).is_empty(), "one card: nothing")
+	check(CaseHints.link_nudge(case, st, [x, y], []).is_empty(), "two cards that do not belong together: nothing")
+	check(CaseHints.link_nudge(case, st, [a, a], []).is_empty(), "the same card twice: nothing")
+	check(CaseHints.link_nudge({}, st, [a, b], []).is_empty() and CaseHints.link_nudge(case, null, [a, b], []).is_empty(), "no case or no state: nothing")
+
+
+func test_link_nudge_only_found_and_placed() -> void:
+	var case := _case()
+	var st := _case_played_to(case, 9)
+	var unfound := ""
+	for c in case["clues"]:
+		if not st.found.has(c["id"]):
+			unfound = String(c["id"])
+			break
+	var ids := _found_ids(case, st)
+	var with_unfound: Array = [unfound]
+	with_unfound.append_array(ids)
+	var r := CaseHints.link_nudge(case, st, with_unfound, [])
+	check(not r.is_empty() and not r.has(unfound), "an unfound id on the board is never returned (%s, %s)" % [unfound, r])
+	# Only the first found card placed: any pair would need a card that is not on the board.
+	var only: Array = [ids[0], unfound]
+	check(CaseHints.link_nudge(case, st, only, []).is_empty(), "a found clue that is not placed is never returned")
+	var bad: Array = []
+	var nudges := 0
+	for i in 30:
+		var c := _case("NUDGE-%d" % i)
+		for beat in [8, 10, 13]:
+			var s := _case_played_to(c, beat)
+			var placed := _found_ids(c, s)
+			var p := CaseHints.link_nudge(c, s, placed, [])
+			if p.is_empty():
+				continue
+			nudges += 1
+			if p.size() != 2 or not s.found.has(p[0]) or not s.found.has(p[1]) \
+					or not BoardLogic.can_link(c, s, p[0], p[1]) or not BoardLogic.link_holds(c, p[0], p[1]):
+				bad.append("%s@%d %s" % [c["seed"], beat, p])
+	check(bad.is_empty() and nudges > 0, "30 seeds at beats 8, 10, 13: every nudge is two found cards that link and hold (%d nudges; %s)" % [nudges, bad])
+
+
+func test_link_nudge_is_stable() -> void:
+	var case := _case()
+	var st := _case_played_to(case, 10)
+	var placed := _found_ids(case, st)
+	placed.reverse()
+	var first := CaseHints.link_nudge(case, st, placed, [])
+	check(first.size() == 2, "a nudge at beat 10 (%s)" % [first])
+	var same := true
+	for i in 5:
+		same = same and CaseHints.link_nudge(case, st, placed, []) == first
+	check(same, "the same board gives the same pair every call")
+	# The later card first, then the earlier: the pair is placed[0] with the first card after it that links.
+	check(placed.find(first[0]) < placed.find(first[1]), "returned in placed order")
+	var back := CaseState.new()
+	back.apply_save(case, JSON.parse_string(JSON.stringify(st.to_save())))
+	check(CaseHints.link_nudge(case, back, placed, []) == first, "and after a save round trip")
+	var links: Array = [BoardLogic._pair(first[0], first[1])]
+	var next := CaseHints.link_nudge(case, st, placed, links)
+	check(next != first and (next.is_empty() or next.size() == 2), "linking it moves the nudge on (%s)" % [next])
+
+
+func test_weak_pillar_waits_for_three() -> void:
+	var case := _case()
+	var st := _case_played_to(case, 8)
+	for n in 3:
+		check(CaseHints.weak_pillar(case, st, "okafor", n) == "", "%d failed checks: no hint" % n)
+	check(CaseHints.weak_pillar(case, st, "okafor", 3) != "", "three: a pillar")
+	check(CaseHints.weak_pillar(case, st, "okafor", 4) == CaseHints.weak_pillar(case, st, "okafor", 3), "four: the same pillar")
+	check(CaseHints.pillar_key("means") == "pillar_means" and CaseHints.pillar_key("cleared") == "pillar_cleared", "pillar_key")
+	check(CaseHints.pillar_key("") == "" and CaseHints.pillar_key("truth") == "", "pillar_key of nothing is empty")
+	for p in CaseHints.PILLAR_ORDER:
+		check(CaseText.hint(CaseHints.pillar_key(p)) != "", "pillar %s has a line" % p)
+
+
+func test_weak_pillar_follows_known_facts() -> void:
+	var case := _case()
+	var rows := [[8, "okafor", "means"], [9, "okafor", "cleared"], [13, "lin", "means"], [14, "lin", ""],
+		[13, "kade", "cleared"]]
+	for r in rows:
+		var st := _case_played_to(case, int(r[0]))
+		var got := CaseHints.weak_pillar(case, st, String(r[1]), 3)
+		check(got == String(r[2]), "beat %d about %s: '%s' (got '%s', deduce %s)" % [r[0], r[1], r[2], got, st.deduce(case)[r[1]]])
+	check(CaseHints.weak_pillar(case, _case_played_to(case, 14), "voss", 3) == "", "an unknown id: nothing")
+	check(CaseHints.weak_pillar(case, null, "lin", 3) == "", "no state: nothing")
+
+
+func test_weak_pillar_matches_deduce() -> void:
+	var bad: Array = []
+	for i in 30:
+		var case := _case("PILLAR-%d" % i)
+		for beat in range(8, 15):
+			var st := _case_played_to(case, beat)
+			var d: Dictionary = st.deduce(case)
+			for s in CaseData.SUSPECTS:
+				var p := CaseHints.weak_pillar(case, st, s, 3)
+				var e: Dictionary = d[s]
+				var all_hold: bool = e["means"] and e["opportunity"] and e["motive"] and not e["cleared"]
+				if p == "":
+					if not all_hold:
+						bad.append("%s@%d %s: nothing but %s" % [case["seed"], beat, s, e])
+				elif p == "cleared":
+					if not e["cleared"]:
+						bad.append("%s@%d %s: cleared but %s" % [case["seed"], beat, s, e])
+				elif bool(e[p]) or e["cleared"]:
+					bad.append("%s@%d %s: %s but %s" % [case["seed"], beat, s, p, e])
+	check(bad.is_empty(), "30 seeds, beats 8 to 14, every suspect: the pillar named is one deduce does not support (%s)" % [bad.slice(0, 5)])
+
+
+func test_contradicted_lines_gate() -> void:
+	var case := _case()
+	var seen := 0
+	for beat in [4, 8, 13]:
+		var st := _interview_state(case, beat)
+		for s in CaseData.SUSPECTS:
+			check(CaseHints.contradicted_lines(case, st, s, false).is_empty(), "hints off: nothing for %s at %d" % [s, beat])
+			var want := Interview.contradicting(case, st, s)
+			seen += want.size()
+			check(CaseHints.contradicted_lines(case, st, s, true) == want, "hints on: Interview.contradicting for %s at %d" % [s, beat])
+	check(seen >= 2, "the three beats hold something to mark (%d)" % seen)
+	var caught := _case_played_to(case, 9)
+	check(CaseHints.contradicted_lines(case, caught, "okafor", true).is_empty(), "a lie already caught is never marked")
+
+
+func test_failed_checks_saved() -> void:
+	var story := _bound_story()
+	_story_played_to(story, 11)
+	for i in 3:
+		story.board_command("theory", "okafor|||")
+	check(int(story.board["failed"]) == 3, "three failed checks on Okafor (%d)" % int(story.board["failed"]))
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(story.to_save()))
+	var back := _bound_story()
+	back.apply_save(saved)
+	check(int(back.board["failed"]) == 3, "the count survives a save round trip")
+	check(CaseHints.weak_pillar(back.case, back.state, "okafor", int(back.board["failed"])) != "", "and still gives the hint")
+	story.board_command("theory", "okafor|||")
+	check(int(story.board["failed"]) == 4, "a fourth failure on the same suspect counts on")
+	story.board_command("theory", "kade|c_access_second|c_herring_second|c_motive_second")
+	check(bool(story.last_check["holds"]) and int(story.board["failed"]) == 0, "a check that holds resets it")
+	story.board_command("theory", "kade|||")
+	story.board_command("theory", "kade|||")
+	check(int(story.board["failed"]) == 2, "two on Kade")
+	story.board_command("theory", "rhee|||")
+	check(int(story.board["failed"]) == 1, "a change of suspect starts the count again (this failure is the first)")
+	story.board_command("theory", "|||")
+	story.board_command("theory", "rhee|||")
+	check(int(story.board["failed"]) == 2, "a selection with nobody runs no check and is not a change of suspect")
+	story.free()
+	back.free()
+
+
+func test_hints_change_nothing() -> void:
+	var case := _case()
+	var runs: Array = []
+	for with_hints in [false, true]:
+		var st := CaseState.new()
+		var links: Array = []
+		var moved := true
+		while moved:
+			moved = false
+			for c in st.available(case):
+				if with_hints:
+					var placed := _found_ids(case, st)
+					var pair := CaseHints.link_nudge(case, st, placed, links)
+					if not pair.is_empty():
+						links.append(BoardLogic._pair(pair[0], pair[1]))
+					for s in CaseData.SUSPECTS:
+						CaseHints.weak_pillar(case, st, s, 3)
+						CaseHints.contradicted_lines(case, st, s, true)
+					CaseHints.enabled("story")
+				if st.find(case, c["id"]):
+					moved = true
+			if st.beat < 14 and st.advance(case):
+				moved = true
+		runs.append(JSON.stringify(st.to_save()))
+	check(runs[0] == runs[1], "the case state is the same with every hint asked at every step")
+	# Recorded before M2-11 (Build B 2026-12-09): the canon walk on Story.
+	var r := BotRunner.run_headless(SEED, {"generation_version": 2, "difficulty": "story"})
+	print("  BOT canon walk difficulty=story: ticks=%d hash=%d" % [int(r["ticks"]), int(r["state_hash"])])
+	check(String(r["result"]) == "done" and int(r["state_hash"]) == 3230348178 and int(r["ticks"]) == 9538, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])
+
+
+## The board at beat 10 of the Canon Case with nothing linked: Kade's page.
+func _hint_board(on: bool) -> Dictionary:
+	var story := _bound_story()
+	_story_played_to(story, 11)
+	var panel := CasePanel.new()
+	var screen := BoardScreen.new()
+	screen.setup(panel)
+	screen.command.connect(func(n: String, arg: String) -> void:
+		story.board_command(n, arg)
+		screen.refresh(story.board, story.last_check))
+	screen.set_hints(on)
+	screen.open(story.case, story.state, story.board, _cast(), 1.0, "kade")
+	return {"story": story, "panel": panel, "screen": screen}
+
+
+func test_board_shows_hint_only_on_story() -> void:
+	var b := _hint_board(true)
+	var story: StoryDirector = b["story"]
+	var panel: CasePanel = b["panel"]
+	var screen: BoardScreen = b["screen"]
+	var pair := screen.nudge()
+	check(pair.size() == 2, "a nudge on Kade's page (%s)" % [pair])
+	var marked: Array = []
+	for i in panel.marked_rows():
+		marked.append(String(screen._ids[i]))
+	check(marked.has(pair[0]) and marked.has(pair[1]) and marked.size() >= 2, "both cards carry the ring (%s)" % [marked])
+	var other := true
+	for id in marked:
+		other = other and pair.has(id)
+	check(other, "and no other card does")
+	check(panel.hint_line_shown() == CaseText.hint("link"), "the link line shows (%s)" % panel.hint_line_shown())
+	check(not panel.hint_line_shown().contains("Kade") and not panel.hint_line_shown().contains("c_"), "the line names nothing")
+	screen.set_hints(false)
+	check(panel.marked_rows().is_empty() and panel.hint_line_shown() == "" and screen.nudge().is_empty(), "hints off while open: marks and line gone at once")
+	check(screen.mode == "page" and screen.page_id() == "kade", "still on Kade's page")
+	screen.set_hints(true)
+	check(panel.marked_rows().size() >= 2 and panel.hint_line_shown() != "", "and back on")
+	# Linking the pair moves the nudge on.
+	story.board_command("link", "%s|%s" % [pair[0], pair[1]])
+	screen.refresh(story.board, story.last_check)
+	check(screen.nudge() != pair, "once linked, that pair is not nudged again (%s)" % [screen.nudge()])
+	# The pillar line: three failed checks on Okafor (no means known at beat 10? deduce decides).
+	var want := CaseHints.weak_pillar(story.case, story.state, "okafor", 3)
+	screen.open(story.case, story.state, story.board, _cast(), 1.0, "theory")
+	for i in 2:
+		screen.run_check({"suspect": "okafor"})
+		check(panel.hint_line_shown() == "", "failed check %d: no pillar line yet" % (i + 1))
+	screen.run_check({"suspect": "okafor"})
+	check(want != "" and panel.hint_line_shown() == CaseText.hint(CaseHints.pillar_key(want)), "the third shows the pillar line (%s: %s)" % [want, panel.hint_line_shown()])
+	screen.run_check({"suspect": "okafor"})
+	check(panel.hint_line_shown() == CaseText.hint(CaseHints.pillar_key(want)), "a fourth shows it again")
+	screen.set_hints(false)
+	check(screen.mode == "result" and panel.hint_line_shown() == "", "hints off: the result keeps its verdicts, no pillar line")
+	var off := _hint_board(false)
+	check((off["panel"] as CasePanel).marked_rows().is_empty() and (off["panel"] as CasePanel).hint_line_shown() == "", "Normal: the same board shows neither")
+	for d in [b, off]:
+		(d["story"] as StoryDirector).free()
+		(d["panel"] as CasePanel).free()
+
+
+func test_interview_mark_on_story() -> void:
+	for on in [true, false]:
+		var g := _present_game()
+		var screen := DialogueScreen.new()
+		screen.set_hints(on)
+		check(screen.open("okafor", g), "Okafor opens")
+		_to_choices(screen)
+		check(screen.shown()["choices"] == [DialogueScreen.PRESENT_ROW, DialogueScreen.LEAVE_ROW], "the closing list under his line")
+		check(screen.title_marked() == on and screen.hint_line_shown() == (CaseText.hint("interview_mark") if on else ""), "hints %s: his line is marked %s (%s)" % [on, on, screen.hint_line_shown()])
+		screen.set_hints(not on)
+		check(screen.title_marked() == (not on), "switching while open follows at once")
+		screen.set_hints(on)
+		screen.index = 0
+		screen.handle_action("ui_accept")
+		check(screen.shown()["mode"] == "evidence" and screen.title_marked() == on and screen.marked_rows().is_empty(), "the evidence list: his prompt marked, no clue row marked (by what stays the player's move)")
+		if on:
+			screen.index = Interview.holdings(g.story.case, g.story.state).find("c_herring_first")
+			screen.handle_action("ui_accept")
+			var guard := 0
+			while screen.session != null and guard < 40:
+				if not screen.shown()["choices"].is_empty():
+					screen.index = screen.shown()["choices"].size() - 1
+				screen.handle_action("ui_accept")
+				guard += 1
+			check(g.story.state.found.has("c_catch_first"), "the lie is caught")
+			check(screen.open("okafor", g), "Okafor again")
+			check(not screen.title_marked() and screen.hint_line_shown() == "", "once caught, nothing of his is marked")
+		g.story.free()
+		screen.free()
+
+
+func test_hint_line_fits_1280x800() -> void:
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var font := ThemeDB.fallback_font
+	var rows: Array = []
+	for i in 12:
+		rows.append({"text": "A found clue with a title about as long as titles get, %d" % i, "mark": i < 2})
+	for key in ["link", "pillar_cleared", "pillar_opportunity", "pillar_means", "pillar_motive", "interview_mark"]:
+		var content := {"tag": BoardScreen.TAG, "title": "Marcus Kade, Helix security chief", "body": "", "rows": rows,
+			"hints": [["move", "Pick"], ["accept", "Read"], ["turn", "Page 2 / 7"], ["cancel", "Close"]],
+			"hint_line": CaseText.hint(key), "title_mark": true}
+		var s := SettingsStore.TEXT_SCALE_MAX
+		var size := CasePanel.panel_size(content, s, true)
+		var w := font.get_string_size(CaseText.hint(key), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.FOOTER_SIZE * s)).x
+		check(size.x <= room.x and size.y <= room.y and w + (CasePanel.RING_SIZE + CasePanel.RING_GAP) * s < size.x - 2.0 * CasePanel.PAD, "%s fits at the largest text size (%s, line %d)" % [key, size, w])
+	var plain := CasePanel.panel_size({"title": "x", "rows": rows, "hints": []}, 1.0, true)
+	var with_line := CasePanel.panel_size({"title": "x", "rows": rows, "hints": [], "hint_line": "y"}, 1.0, true)
+	check(with_line.y > plain.y, "the hint line is counted in the panel's height")
+	check(Palette.BY_NAME.get("HINT") == Palette.HINT, "HINT is a palette name")
+	for c in [Palette.RED, Palette.HEALTH, Palette.GREEN, Palette.CYAN, Palette.YELLOW, Palette.MAGENTA]:
+		check(not Palette.HINT.is_equal_approx(c), "HINT is its own colour")
+
+
+func test_pause_note_on_story() -> void:
+	check(PauseMenu.note_text({"difficulty": "story"}) == CaseText.hint("menu_note"), "Story: the hint note")
+	check(PauseMenu.note_text({"difficulty": "normal"}) == PauseMenu.NOTE and PauseMenu.note_text({"difficulty": "hard"}) == PauseMenu.NOTE, "Normal and Hard: the standing note")
+	check(PauseMenu.note_text({}) == PauseMenu.NOTE, "no difficulty: the default's note")
+	var m := PauseMenu.new()
+	m.open({"difficulty": "normal", "has_case": true})
+	check(m.note_shown() == PauseMenu.NOTE, "the menu shows the standing note on Normal")
+	m.select(PauseMenu.ITEMS.find("difficulty"))
+	var got: Array = []
+	m.setting_changed.connect(func(k, v): got.append([k, v]))
+	m.handle_action("left")
+	check(got == [["difficulty", "story"]] and m.note_shown() == CaseText.hint("menu_note"), "Left to Story: the note changes at once (%s, %s)" % [got, m.note_shown()])
+	var font := ThemeDB.fallback_font
+	var nw := font.get_string_size(CaseText.hint("menu_note"), HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.FOOTER_SIZE).x
+	check(nw < 1280.0 - 2.0 * PauseMenu.MARGIN, "it fits (%d)" % nw)
+	m.free()

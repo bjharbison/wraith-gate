@@ -16,6 +16,7 @@
 | Green (evidence, drifter) | `#65ff9a` |
 | Red (bruiser, danger, HP) | `#ff536f` |
 | Yellow (sniper, warm windows) | `#ffd45c` |
+| Hint amber (Story-mode hint ring and line on story panels only, M2-11; never in the world view) | `#f2a65a` |
 
 ## Readability rules
 
