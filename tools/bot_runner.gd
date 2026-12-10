@@ -11,6 +11,10 @@ const MAX_TICKS := 60 * 60 * 10  # 10 minutes of game time
 const MAX_DEATHS := 5
 const EVIDENCE_RADIUS := 0.8  # the pickup rule; main calls collect_nearby too
 const STALL_ESCAPE := 3.0  # tiles from the last reset point that count as progress
+## Case mode (M2-9, opts["case"]): the bot plays a gated case to "case closed".
+const CASE_MAX_TICKS := 60 * 60 * 30  # 30 minutes of game time for a full case
+const DEAD_END_TICKS := 120  # the case offers nothing for this long
+const COMMAND_COOLDOWN := 30  # ticks between two story commands (a person reads)
 
 ## Plays a recorded input list back.
 class ReplaySource:
@@ -47,6 +51,14 @@ var replay_expect := {}
 ## every existing bot run and replay keeps the whole map; a replay recorded
 ## gated says so in its header ("gated": true) and plays back gated.
 var gated := false
+## M2-9: opts["case"]. Gated, the bot names a suspect, CASE_MAX_TICKS.
+var case_mode := false
+## M2-9: opts["reload_each_beat"]. On every beat change the run goes through a
+## checkpoint as JSON text and back, as a save file would.
+var reload_each_beat := false
+var reloads := 0
+var reload_mismatches := 0
+var on_beat: Callable  # opts["on_beat"]: called with the new beat (tests)
 
 var ticks := 0
 var deaths := 0
@@ -54,12 +66,16 @@ var _inputs: Array = []
 var _story: Array = []  # recorded story commands [tick, command, arg] (M2-5)
 var _story_rows: Array = []  # a replay's story commands still to apply
 var _checkpoint := {}
-var _cp_counts := [0, 0, 0]  # collected, defeated, pickups on the ground at the last checkpoint
+var _cp_counts := [0, 0, 0, 0]  # collected, defeated, pickups on the ground, beat at the last checkpoint
 var _progress: Array = []
 var _stall_clock := 0
 var _stall_anchor := Vector2.ZERO
 var _final := ""
 var _hash := 0
+var _command_clock := 0
+var _dead_clock := 0
+var _beat_seen := 0
+var _spaces_seen: Array = []
 
 
 ## Builds a private world (no autoloads) and runs to the end.
@@ -68,6 +84,16 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	var replay: Dictionary = o.get("replay", {})
 	if not replay.is_empty():
 		seed = String(replay.get("seed", seed))
+		var refused := refusal(replay)
+		if refused != "":
+			return {"ok": false, "result": "refused", "reason": refused, "seed": seed, "ticks": 0, "deaths": 0,
+				"collected": 0, "evidence_total": 0, "defeated": 0, "state_hash": 0, "replay": replay}
+	if bool(o.get("case", false)):
+		# M2-9: a case run is generation 2 and follows the story's gates.
+		o["generation_version"] = 2
+		o["gated"] = true
+		if not o.has("max_ticks"):
+			o["max_ticks"] = CASE_MAX_TICKS
 	var gen := int(replay.get("generation_version", o.get("generation_version", StoryDirector.GENERATION_VERSION_STABLE)))
 	if not StoryDirector.is_known_version(gen):
 		gen = StoryDirector.GENERATION_VERSION_STABLE
@@ -105,6 +131,56 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	return r
 
 
+## "" when a replay can be played back; otherwise why not. M2-9 deleted the
+## bot's "grant" command (a clue found with no reach check): a replay that
+## carries one cannot be reproduced honestly, so it is refused.
+static func refusal(replay: Dictionary) -> String:
+	for row in replay.get("story", []):
+		if row is Array and row.size() > 1 and String(row[1]) == "grant":
+			return "recorded before M2-9 with the retired \"grant\" command; record it again"
+	return ""
+
+
+## Process exit code for a BOT result (main.gd --bot): 0 done, 2 stall or
+## blocked, 3 died, 4 timeout, 6 dead end (M2-9), 5 anything else (diverged,
+## refused, unreadable).
+static func exit_code(result: String) -> int:
+	match result:
+		"done":
+			return 0
+		"stall", "blocked":
+			return 2
+		"died":
+			return 3
+		"timeout":
+			return 4
+		"dead_end":
+			return 6
+	return 5
+
+
+## The one BOT line main.gd prints for a result.
+static func bot_line(r: Dictionary) -> String:
+	var line := "BOT seed=%s result=%s ticks=%d deaths=%d evidence=%d/%d defeated=%d hash=%d" % [r["seed"],
+		r["result"], r["ticks"], r["deaths"], r["collected"], r["evidence_total"], r["defeated"], r["state_hash"]]
+	if String(r.get("difficulty", CombatData.DIFFICULTY_DEFAULT)) != CombatData.DIFFICULTY_DEFAULT:
+		line += " difficulty=" + String(r["difficulty"])
+	if int(r.get("pickups", 0)) != 0:
+		line += " pickups=%d" % int(r["pickups"])
+	if int(r.get("drops", 0)) != 0:
+		line += " drops=%d" % int(r["drops"])
+	if int(r.get("beat", 0)) > 0:
+		line += " beat=%d open=%d" % [int(r["beat"]), int(r.get("open_clues", 0))]
+	if bool(r.get("case", false)):
+		# M2-9: the case fields, after every older one (beat is already there), so
+		# anything that parses the old line still does.
+		line += " clues=%d accused=%s outcome=%s" % [int(r.get("clues", 0)),
+			String(r.get("accused", "")), String(r.get("outcome", ""))]
+	if int(r.get("reloads", 0)) != 0:
+		line += " reloads=%d" % int(r["reloads"])
+	return line
+
+
 ## Drives a world that already exists (main.gd uses this for visible runs).
 func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat: CombatSystem,
 		p_story: StoryDirector, p_source, opts: Dictionary = {}, p_spaces: WorldSpaces = null) -> void:
@@ -120,6 +196,12 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	record = bool(opts.get("record", true))
 	replay_expect = opts.get("replay", {})
 	gated = bool(replay_expect.get("gated", false)) if not replay_expect.is_empty() else bool(opts.get("gated", false))
+	case_mode = bool(opts.get("case", false))
+	reload_each_beat = bool(opts.get("reload_each_beat", false))
+	on_beat = opts.get("on_beat", Callable())
+	if not replay_expect.is_empty():
+		# A playback may need as long as the run it reproduces (a case runs long).
+		max_ticks = maxi(max_ticks, int(replay_expect.get("ticks", 0)) + 1)
 	world = null
 	if spaces != null:
 		world = story.world
@@ -128,11 +210,19 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 			world.setup(spaces.region, spaces.interiors)
 	ticks = 0
 	deaths = 0
+	reloads = 0
+	reload_mismatches = 0
 	_inputs = []
 	_story = []
 	_story_rows = ReplayCodec.story_rows(replay_expect.get("story", [])) if source is ReplaySource else []
 	_final = ""
+	_command_clock = 0
+	_dead_clock = 0
 	_follow_beat()
+	if source != null and source.has_method("bind_case") and spaces != null and world != null:
+		source.bind_case(spaces, world)  # M2-9: generation 2, the bot plays the case
+	_beat_seen = story.state.beat if story.state != null else 0
+	_spaces_seen = [spaces.current] if spaces != null else []
 	_take_checkpoint()
 	_progress = _progress_now()
 	_stall_clock = 0
@@ -164,14 +254,24 @@ func tick() -> String:
 	if spaces != null:
 		spaces.step(combat, input)
 	ticks += 1
+	if spaces != null and not _spaces_seen.has(spaces.current):
+		_spaces_seen.append(spaces.current)
 	if story.state == null:
 		collect_nearby(combat, story)  # generation 1: walk over a pickup
 	else:
-		_story_tick()  # generation 2: the case's clues (M2-5)
+		_story_tick()  # generation 2: the case's clues (M2-5, M2-9)
 
+	var beat_now := story.state.beat if story.state != null else 0
 	if story.collected_count() > _cp_counts[0] or combat.defeated.size() > _cp_counts[1] \
-			or combat.pickups.size() != _cp_counts[2]:
+			or combat.pickups.size() != _cp_counts[2] or beat_now > _cp_counts[3]:
 		_take_checkpoint()
+	if beat_now != _beat_seen:
+		_beat_seen = beat_now
+		_dead_clock = 0
+		if on_beat.is_valid():
+			on_beat.call(beat_now)
+		if reload_each_beat:
+			_reload_through_text()
 
 	if combat.player["hp"] <= 0.0:
 		deaths += 1
@@ -197,6 +297,8 @@ func tick() -> String:
 			return _finish("blocked")
 		if source.is_done():
 			return _finish("done")
+		if _dead_end_tick():
+			return _finish("dead_end")
 	if _stall_clock >= STALL_TICKS:
 		return _finish("stall")
 	if ticks >= max_ticks:
@@ -205,9 +307,9 @@ func tick() -> String:
 
 
 ## Generation 2, once per tick after the spaces step. A replay applies its
-## story rows for this tick; the bot, only while Clay is calm, takes every
-## available clue that is off the street, then finds at most one street clue
-## in reach. Both end in story_command, the same door the UI uses.
+## story rows for this tick, in the order recorded. The bot (M2-9) is asked for
+## one command when the cooldown allows; it ends in story_command, the same door
+## the UI uses. A theory runs through CaseWorld.run_theory, as the board does.
 func _story_tick() -> void:
 	if world == null:
 		return
@@ -217,27 +319,47 @@ func _story_tick() -> void:
 			if int(row[0]) == ticks:
 				story_command(String(row[1]), String(row[2]))
 		return
-	if not CaseWorld.is_calm(combat):
+	if _command_clock > 0:
+		_command_clock -= 1
 		return
-	for pt in world.points(story.case, story.state):
-		if pt["space"] != "":
-			# Stand-in for doors and conversations the bot cannot do yet: M2-9
-			# deletes "grant" and the bot walks in and talks.
-			story_command("grant", pt["clue"])
-	var space := spaces.current if spaces != null else ""
-	var near := world.point_in_reach(story.case, story.state, space, combat.player["pos"])
-	if not near.is_empty():
-		story_command("find", near["clue"])
+	if not source.has_method("next_command"):
+		return
+	var cmd: Array = source.next_command()
+	if cmd.size() != 2:
+		return
+	var ok := false
+	if String(cmd[0]) == "theory":
+		ok = bool(CaseWorld.run_theory(story_command, story, String(cmd[1]))["ok"])
+	else:
+		ok = story_command(String(cmd[0]), String(cmd[1]))
+	if ok:
+		_command_clock = COMMAND_COOLDOWN
+
+
+## M2-9: true when the case has offered nothing for DEAD_END_TICKS: not closed,
+## no required clue available, no beat to advance to, and the bot has no
+## accusation to make. A found clue or a beat change resets the clock.
+func _dead_end_tick() -> bool:
+	if story.state == null or not source.has_method("accusation_ready") or not source.case_mode:
+		return false
+	if story.is_case_closed() or source.accusation_ready() or story.state.can_advance(story.case):
+		_dead_clock = 0
+		return false
+	for c in story.state.available(story.case):
+		if bool(c.get("required", false)):
+			_dead_clock = 0
+			return false
+	_dead_clock += 1
+	return _dead_clock >= DEAD_END_TICKS
 
 
 ## Applies one story command now and records it when it took effect. The UI
 ## (through main.story_command) and the bot both end here.
 ##   find <clue id>: CaseWorld.try_find, reach and availability checked.
-##   grant <clue id>: bot only, temporary (M2-9 deletes it): find_clue with no reach check.
 ##   trust <person|signed int>, quest <id> (M2-4): StoryDirector.apply_command.
 ##   present <person|clue id> (M2-7): StoryDirector.present with Clay's space and position.
 ##   link <clue a|clue b>, theory <suspect|means|opportunity|motive> (M2-6):
-##     StoryDirector.board_command. The bot issues neither until M2-9.
+##     StoryDirector.board_command. The bot issues theory (M2-9), never link.
 ##   accuse CaseFlow.pack_accusation(...) (M2-8): StoryDirector.accuse.
 func story_command(command: String, arg: String) -> bool:
 	var ok := false
@@ -245,8 +367,6 @@ func story_command(command: String, arg: String) -> bool:
 		"find":
 			if world != null:
 				ok = world.try_find(story, arg, spaces.current if spaces != null else "", combat.player["pos"])
-		"grant":
-			ok = story.find_clue(arg)
 		"trust", "quest":
 			ok = story.apply_command(command, arg)  # M2-4: the same function main uses
 		"present":
@@ -263,6 +383,7 @@ func story_command(command: String, arg: String) -> bool:
 		_story.append([ticks, command, arg])
 	if ok:
 		_follow_beat()
+		_dead_clock = 0
 	return ok
 
 
@@ -301,6 +422,14 @@ func result() -> Dictionary:
 		"health_steps": combat.health_steps,
 		"beat": story.state.beat if story.state != null else 0,
 		"open_clues": open_clues(),
+		"case": case_mode or (gated and source is ReplaySource),  # a gated playback is a case run
+		"clues": story.state.found.size() if story.state != null else 0,
+		"found_ids": _found_ids(),
+		"accused": story.state.accused if story.state != null else "",
+		"outcome": String(story.flags.get("accusation", {}).get("outcome", "")) if story.state != null else "",
+		"reloads": reloads,
+		"reload_mismatches": reload_mismatches,
+		"spaces_seen": _spaces_seen.duplicate(),
 		"replay": {
 			"replay_version": ReplayCodec.REPLAY_VERSION,
 			"seed": seed_text,
@@ -317,6 +446,15 @@ func result() -> Dictionary:
 	}
 	if gated:
 		out["replay"]["gated"] = true  # M2-8: only gated runs carry it, so old replays are unchanged
+	return out
+
+
+## The clues found, sorted (generation 2).
+func _found_ids() -> Array:
+	if story.state == null:
+		return []
+	var out: Array = story.state.found.keys()
+	out.sort()
 	return out
 
 
@@ -352,7 +490,8 @@ func _take_checkpoint() -> void:
 	_checkpoint = {"combat": combat.to_save(), "story": story.to_save()}
 	if spaces != null:
 		_checkpoint["combat"]["player"].merge(spaces.to_save(), true)
-	_cp_counts = [story.collected_count(), combat.defeated.size(), combat.pickups.size()]
+	_cp_counts = [story.collected_count(), combat.defeated.size(), combat.pickups.size(),
+		story.state.beat if story.state != null else 0]
 
 
 ## Exactly like loading a save: regenerate the seeded world, overlay the
@@ -372,6 +511,28 @@ func _restore() -> void:
 	combat.player["hp"] = combat.player["max_hp"]
 	if source.has_method("reset"):
 		source.reset()
+
+
+## M2-9, reload at every beat: the checkpoint taken now goes through JSON text
+## and back, the same bytes a save file holds, then through _restore's load
+## path. HP is the saved HP (a load, not a death retry). A reload whose state
+## hash differs from the one before it is counted in reload_mismatches: the
+## save lost or changed something.
+func _reload_through_text() -> void:
+	_take_checkpoint()
+	var before := state_hash()
+	var hp: float = combat.player["hp"]
+	var back = JSON.parse_string(JSON.stringify(_checkpoint, "\t"))
+	if not back is Dictionary:
+		reload_mismatches += 1
+		return
+	_checkpoint = back
+	_restore()
+	combat.player["hp"] = minf(hp, combat.player["max_hp"])
+	if state_hash() != before:
+		reload_mismatches += 1
+	_take_checkpoint()
+	reloads += 1
 
 
 ## The one way a combat save comes back over a freshly spawned world, for the
@@ -404,4 +565,7 @@ func _progress_now() -> Array:
 	for e in combat.enemies:
 		if e["alive"]:
 			hp += e["hp"]
-	return [story.collected_count(), combat.defeated.size(), roundi(hp), deaths, combat.pickups.size()]
+	var out := [story.collected_count(), combat.defeated.size(), roundi(hp), deaths, combat.pickups.size()]
+	if case_mode and story.state != null:
+		out.append_array([story.state.beat, story.state.found.size()])  # M2-9
+	return out

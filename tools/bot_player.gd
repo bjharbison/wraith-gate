@@ -3,6 +3,11 @@ extends RefCounted
 ## A player that needs no human. Produces the same input dictionary a person
 ## does, from a small goal planner: survive, fight, collect, clear, done.
 ## Reads simulation state and never writes it. Uses no RNG.
+## Generation 2 (M2-9): once the runner binds the world's spaces and CaseWorld
+## (bind_case), the bot plays the case as a person must: it walks to each clue's
+## point, through doors, and asks for one story command at a time
+## (next_command): find, present, theory, accuse. It reads a clue's "required",
+## "requires" and "source" and what the player knows; never the case's truth.
 
 const SURVIVE_HP := 0.35
 const SURVIVE_ENTER := 6.0
@@ -38,12 +43,36 @@ var _goal_frame := -1
 var _heal_id := ""
 var _heal_refresh := 0
 
+## Case mode (M2-9). Set by bind_case.
+var case_mode := false
+## opts["case"]: name a suspect once the accusation is ready. Without it the bot
+## stops there (done) after taking whatever optional clue is still open.
+var accuse := false
+var spaces: WorldSpaces = null
+var case_world: CaseWorld = null
+var region: Region = null
+var _case := {}  # the chosen point plus "command" (and "accuse" for the Finale)
+var _case_refresh := 0
+var _space_seen := ""
+
 
 func _init(p_combat: CombatSystem, p_grid: WorldGrid, p_story: StoryDirector, p_opts: Dictionary = {}) -> void:
 	combat = p_combat
 	grid = p_grid
 	story = p_story
 	clear_all = bool(p_opts.get("clear_all", false))
+	accuse = bool(p_opts.get("case", false))
+
+
+## Generation 2 (M2-9): the runner hands over the world's spaces and CaseWorld.
+## From then on the bot plays the case (no-op without a case).
+func bind_case(p_spaces: WorldSpaces, p_world: CaseWorld) -> void:
+	spaces = p_spaces
+	case_world = p_world
+	region = p_spaces.region if p_spaces != null else null
+	case_mode = spaces != null and case_world != null and story.state != null
+	if case_mode:
+		_space_seen = spaces.current
 
 
 ## Drops cached paths and targets (the runner calls this after a restore).
@@ -59,6 +88,10 @@ func reset() -> void:
 	_fight_id = ""
 	_heal_id = ""
 	_heal_refresh = 0
+	_case = {}
+	_case_refresh = 0
+	if case_mode:
+		_space_seen = spaces.current
 
 
 func is_done() -> bool:
@@ -70,7 +103,9 @@ func is_done() -> bool:
 func goal() -> Dictionary:
 	if _goal_frame == combat.frame and not _goal.is_empty():
 		return _goal
-	_goal = _choose()
+	if case_mode:
+		_follow_space()
+	_goal = _choose_case() if case_mode else _choose()
 	_goal_frame = combat.frame
 	return _goal
 
@@ -126,9 +161,281 @@ func next_input() -> Dictionary:
 			return _survive(_enemy(g["id"]))
 		"fight":
 			return _fight(_enemy(g["id"]))
+		"case":
+			return _case_input(g)
 		"heal", "collect", "clear":
 			return {"move": _follow(g["target"]), "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false}
 	return {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false}
+
+
+# --- the case (M2-9) ------------------------------------------------------------
+
+## Case-mode priorities: done once the case is closed; survive; fight (only
+## what is aggro or near the path, as before); heal; the case; else dead_end.
+func _choose_case() -> Dictionary:
+	var p: Dictionary = combat.player
+	if story.is_case_closed():
+		return {"kind": "done", "target": p["pos"], "id": ""}
+	if _blocked_id != "":
+		return {"kind": "blocked", "target": p["pos"], "id": _blocked_id}
+	var threat = _nearest_aggro(SURVIVE_LEAVE)
+	var low: bool = p["hp"] < p["max_hp"] * SURVIVE_HP
+	if not low or threat == null:
+		_surviving = false
+	elif not _surviving and p["pos"].distance_to(threat["pos"]) <= SURVIVE_ENTER:
+		_surviving = true
+	if _surviving:
+		return {"kind": "survive", "target": threat["pos"], "id": threat["id"]}
+	var foe = _fight_target()
+	if foe != null:
+		return {"kind": "fight", "target": foe["pos"], "id": foe["id"]}
+	var pk := _heal_target()
+	if not pk.is_empty():
+		return {"kind": "heal", "target": pk["pos"], "id": pk["id"]}
+	var g := _case_goal()
+	if _blocked_id != "":
+		return {"kind": "blocked", "target": p["pos"], "id": _blocked_id}
+	return g
+
+
+## Clay changed grids (a door, a restore): the cached path is for the old one.
+func _follow_space() -> void:
+	grid = combat.grid
+	if spaces.current != _space_seen:
+		_space_seen = spaces.current
+		_path = []
+		_path_goal = Vector2(INF, INF)
+		_repath = 0
+		_case_refresh = 0
+
+
+## The accusation is open and nothing required is left to find. The runner's
+## dead-end clock does not run while this holds (the bot has a move to make).
+func accusation_ready() -> bool:
+	if not case_mode or story.state == null or not story.state.can_accuse(story.case):
+		return false
+	for c in story.state.available(story.case):
+		if bool(c.get("required", false)):
+			return false
+	return true
+
+
+func _case_goal() -> Dictionary:
+	var p: Dictionary = combat.player
+	_case_refresh -= 1
+	if _case.is_empty() or _case_refresh <= 0 or not _case_open(_case):
+		_case = _pick_case()
+		_case_refresh = TARGET_REFRESH
+	if _case.is_empty():
+		if not accuse and story.state.available(story.case).is_empty():
+			return {"kind": "done", "target": p["pos"], "id": ""}
+		return {"kind": "dead_end", "target": p["pos"], "id": ""}
+	return {"kind": "case", "target": _move_target(_case), "id": String(_case["clue"]),
+		"space": String(_case["space"]), "command": _case["command"]}
+
+
+## The chosen point is still worth walking to.
+func _case_open(pt: Dictionary) -> bool:
+	if bool(pt.get("accuse", false)):
+		return accusation_ready() and not story.is_case_closed()
+	var c := CaseState.clue(story.case, String(pt["clue"]))
+	return not c.is_empty() and story.state.is_available(story.case, c)
+
+
+## Spec 3.2: the Finale when it is ready; else the required point with the
+## shortest route; else the nearest optional one. {} when nothing has a route.
+func _pick_case() -> Dictionary:
+	var case: Dictionary = story.case
+	var st: CaseState = story.state
+	if accusation_ready() and accuse:
+		var viable := st.viable(case)
+		var at := case_world.accusation_point(case)
+		if viable.size() != 1 or at.is_empty():
+			return {}  # a dead end: the player's findings do not name one person
+		var pt: Dictionary = at.duplicate()
+		pt["accuse"] = true
+		pt["command"] = ["accuse", CaseFlow.pack_accusation(viable[0], CaseFlow.best_links(case, st, viable[0]))]
+		return pt
+	var best := {}
+	var best_cost := INF
+	var best_required := false
+	var stuck_required := ""
+	for pt in case_world.points(case, st):
+		var c := CaseState.clue(case, String(pt["clue"]))
+		var required := bool(c.get("required", false))
+		if best_required and not required:
+			continue
+		var cost := _route_cost(pt)
+		if cost == INF:
+			var id := String(pt["clue"])
+			_empty_paths[id] = int(_empty_paths.get(id, 0)) + 1
+			if required and _empty_paths[id] >= UNREACHABLE_TRIES and stuck_required == "":
+				stuck_required = id
+			continue
+		_empty_paths[String(pt["clue"])] = 0
+		if (required and not best_required) or cost < best_cost:
+			best = pt.duplicate()
+			best_cost = cost
+			best_required = required
+	if best.is_empty():
+		if stuck_required != "":
+			_blocked_id = stuck_required  # the validator says open, tile space disagrees
+		return {}
+	best["command"] = _command_for(best)
+	return best
+
+
+## The story command a point takes, by its clue's source.
+func _command_for(pt: Dictionary) -> Array:
+	var case: Dictionary = story.case
+	var st: CaseState = story.state
+	match String(pt["source"]):
+		"interview":
+			var lie := CaseState.clue(case, String(pt["clue"]))
+			return ["present", String(pt["person"]) + "|" + _evidence_for(lie)]
+		"board":
+			return ["theory", BoardLogic.encode_theory(_board_theory())]
+	return ["find", String(pt["clue"])]
+
+
+## The first found clue, in case order, that reveals a fact the interview clue
+## requires (the same match Interview uses).
+func _evidence_for(lie: Dictionary) -> String:
+	for c in story.case.get("clues", []):
+		if not story.state.found.has(c["id"]):
+			continue
+		for r in lie.get("requires", []):
+			for f in c["reveals"]:
+				if String(f) == String(r) or String(f).begins_with(String(r) + ":"):
+					return String(c["id"])
+	return ""
+
+
+## The theory the bot pins at the desk: the one suspect the findings support,
+## else the uncleared suspect with the most pillars (suspect order on a tie),
+## with the links CaseFlow.best_links offers. Any check finds the board clue.
+func _board_theory() -> Dictionary:
+	var case: Dictionary = story.case
+	var st: CaseState = story.state
+	var viable := st.viable(case)
+	var suspect := ""
+	if not viable.is_empty():
+		suspect = String(viable[0])
+	else:
+		var d := st.deduce(case)
+		var most := -1
+		for s in CaseData.SUSPECTS:
+			if bool(d[s]["cleared"]):
+				continue
+			var n := int(d[s]["means"]) + int(d[s]["opportunity"]) + int(d[s]["motive"])
+			if n > most:
+				most = n
+				suspect = String(s)
+		if suspect == "":
+			suspect = String(CaseData.SUSPECTS[0])
+	var links := CaseFlow.best_links(case, st, suspect)
+	return {"suspect": suspect, "means": links["means"], "opportunity": links["opportunity"], "motive": links["motive"]}
+
+
+## Spec 3.2 "Routes across spaces". INF when there is no route.
+func _route_cost(pt: Dictionary) -> float:
+	var here := spaces.current
+	var pos: Vector2 = combat.player["pos"]
+	var target := Vector2i(pt["cell"])
+	if String(pt["space"]) == here:
+		return _path_len(combat.grid, pos, target)
+	if here == "":
+		var door := region.door(String(pt["space"]))
+		if not spaces.is_door_open(door):
+			return INF
+		return _path_len(region.grid, pos, door["cell"]) + 1.0
+	var out := _exit_cost(pos)
+	if out == INF:
+		return INF
+	var from := Iso.cell_center(region.door(here)["cell"])
+	if String(pt["space"]) == "":
+		return out + 1.0 + _path_len(region.grid, from, target)
+	var door2 := region.door(String(pt["space"]))
+	if not spaces.is_door_open(door2):
+		return INF
+	return out + 2.0 + _path_len(region.grid, from, door2["cell"])
+
+
+func _path_len(g: WorldGrid, from: Vector2, cell: Vector2i) -> float:
+	if Iso.cell_of(from) == cell:
+		return 0.0
+	var path := g.find_path(from, Iso.cell_center(cell))
+	return INF if path.is_empty() else float(path.size())
+
+
+## Path length to the nearest exit cell of the room Clay is in.
+func _exit_cost(pos: Vector2) -> float:
+	return _path_len(combat.grid, pos, _nearest_exit(pos))
+
+
+func _nearest_exit(pos: Vector2) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_n := INF
+	var room := spaces.interior(spaces.current)
+	if room == null:
+		return best
+	for cell in room.exits():
+		var n := _path_len(combat.grid, pos, Vector2i(cell))
+		if n < best_n:
+			best_n = n
+			best = Vector2i(cell)
+	return best
+
+
+## Where to walk for a point: the point itself in its own space, else the door
+## into it (from the street) or the nearest exit (from inside).
+func _move_target(pt: Dictionary) -> Vector2:
+	var here := spaces.current
+	if String(pt["space"]) == here:
+		return Iso.cell_center(Vector2i(pt["cell"]))
+	if here == "":
+		return Iso.cell_center(region.door(String(pt["space"]))["cell"])
+	return Iso.cell_center(_nearest_exit(combat.player["pos"]))
+
+
+## Walk to the target; at the door (or exit) it leads through, press Interact
+## for one tick (an ordinary recorded input) and stand still.
+func _case_input(g: Dictionary) -> Dictionary:
+	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false}
+	var pos: Vector2 = combat.player["pos"]
+	var here := spaces.current
+	if String(g["space"]) != here:
+		var through := false
+		if here == "":
+			var d := spaces.door_in_reach(pos)
+			through = not d.is_empty() and String(d["id"]) == String(g["space"])
+		else:
+			through = spaces.exit_in_reach(pos)
+		if through and Dictionary(combat.player["action"]).is_empty() and int(combat.player["dash_frames"]) == 0:
+			input["interact"] = true
+			return input
+	elif case_world.in_reach(_case, here, pos):
+		return input  # in reach: the runner issues the command; stand still
+	input["move"] = _follow(g["target"])
+	return input
+
+
+## The story command to issue this tick, or []: the goal is the case, Clay is
+## in the point's space and in reach of it, and calm (no enemy aggro on him).
+## The runner asks once per tick after stepping, when its cooldown allows.
+func next_command() -> Array:
+	if not case_mode:
+		return []
+	var g := goal()
+	if String(g["kind"]) != "case" or _case.is_empty():
+		return []
+	if String(_case["space"]) != spaces.current:
+		return []
+	if not case_world.in_reach(_case, spaces.current, combat.player["pos"]):
+		return []
+	if not CaseWorld.is_calm(combat):
+		return []
+	return Array(_case["command"])
 
 
 # --- tactics ------------------------------------------------------------------
@@ -235,6 +542,8 @@ func _fight_target():
 	for e in combat.enemies:
 		if not e["alive"]:
 			continue
+		if case_mode and String(e.get("space", "")) != combat.space:
+			continue  # M2-9: a street enemy while Clay is inside is somewhere else
 		var R: Dictionary = CombatData.ROLES[e["role"]]
 		var d: float = p["pos"].distance_to(e["pos"])
 		var eligible: bool = e["aggro"] or (not R["passive"]
@@ -286,7 +595,7 @@ func _collect_target() -> Dictionary:
 ## An unreachable cell is skipped, never a blocked result.
 func _heal_target() -> Dictionary:
 	var p: Dictionary = combat.player
-	if p["hp"] >= p["max_hp"]:
+	if p["hp"] >= p["max_hp"] or (case_mode and combat.space != ""):
 		_heal_id = ""
 		return {}
 	if _heal_id != "":

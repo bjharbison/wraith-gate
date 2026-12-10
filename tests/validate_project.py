@@ -419,6 +419,19 @@ if accusation_screen.exists():
     for banned in ("deduce(", "viable(", '["truth"]', "truth_facts"):
         if banned in code:
             errors.append(f"ui/accusation_screen.gd: contains {banned} (it offers CaseFlow's lists only)")
+# M2-9 (test_bot_case_never_reads_truth): the bot plays from what the player
+# knows; it never reads the truth block or the accusation's answer key.
+bot_player = ROOT / "tools/bot_player.gd"
+if bot_player.exists():
+    code = "\n".join(line.split("#")[0] for line in bot_player.read_text().splitlines())
+    for banned in ('["truth"]', "truth_facts", '["accusation"]'):
+        if banned in code:
+            errors.append(f"tools/bot_player.gd: contains {banned} (the bot never reads the truth)")
+# M2-9: the bot's temporary "grant" command is gone (a clue found with no reach check).
+for rel in ("tools/bot_runner.gd", "engine/main.gd"):
+    code = "\n".join(line.split("#")[0] for line in (ROOT / rel).read_text().splitlines())
+    if re.search(r'^\s*"grant"\s*:', code, re.M):
+        errors.append(f"{rel}: still applies the retired \"grant\" story command")
 # M2-11 (check 14): CaseHints cannot see the truth (not even the word, comments
 # included), rolls nothing and reads no autoload: every input is the player's.
 case_hints = ROOT / "story/case_hints.gd"

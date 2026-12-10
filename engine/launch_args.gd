@@ -41,7 +41,8 @@ static func version_for(args: Dictionary) -> int:
 
 ## A run follows the story's gates unless it asks for the whole map (M2-8): any
 ## --fixture, --beat=N, --replay (BotRunner reads "gated" from the replay's own
-## header), --perf, or --bot without --bot-case turn gating off.
+## header), --perf, or --bot without --bot-case turn gating off; --bot --bot-case
+## (M2-9) plays gated.
 static func story_gated(args: Dictionary) -> bool:
 	for key in ["fixture", "beat", "replay", "perf"]:
 		if args.has(key):

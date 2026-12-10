@@ -48,9 +48,17 @@ extends Node3D
 ##   --bot                bot player (tools/bot_player.gd). Headless: plays to the end,
 ##                        prints one BOT line and exits (0 done, 2 stall/blocked, 3 died,
 ##                        4 timeout, 5 diverged or unreadable replay). With a window: watch it.
+##                        6 dead end: the case offers nothing more, M2-9)
+##   --bot-case           with --bot (M2-9): play the case, gated, to "case closed": walk,
+##                        take doors, talk, present, pin a theory, accuse; the BOT line
+##                        adds beat, clues, accused and outcome
+##   --bot-sweep=N        headless (M2-9): the canon seed, then WG-SWEEP-1..N, each in case
+##                        mode on Normal; one BOT line each, then "SWEEP done=<n> of <N+1>
+##                        worst_ticks=<t>"; exit 0 only if every run is done
 ##   --replay=FILE        play a recorded run back, same two modes
 ##   --record=FILE        write the run's replay (headless --bot)
-##   --bot-ticks=N        tick limit; --bot-clear also hunts every hostile enemy
+##   --bot-ticks=N        tick limit; --bot-clear also hunts every hostile enemy. With
+##                        --screenshot (M2-9) the N ticks are played first, unrendered
 ##   --quality=deck|pc    quality preset for this run only (not saved); default is the
 ##                        stored setting, or auto-detect. --fixture=pause opens the menu.
 ##   --difficulty=story|normal|hard  difficulty for this run only (not saved); default
@@ -142,7 +150,9 @@ func _ready() -> void:
 		rig.set_process(false)  # driven at a fixed step below
 		rig.zoom = float(_args.get("zoom", rig.zoom))
 		rig.camera.size = rig.zoom
-	if _args.has("bot") or _args.has("replay"):
+	if _args.has("bot-sweep") and DisplayServer.get_name() == "headless":
+		_bot_sweep(int(_args["bot-sweep"]))
+	elif _args.has("bot") or _args.has("replay"):
 		_start_bot()
 
 
@@ -285,17 +295,7 @@ func _physics_process(_delta: float) -> void:
 	if paused or downed or _shot_path != "" or _capture_dir != "" or _perf_path != "":
 		return
 	if _bot:
-		playtime_ticks += 1
-		var r := _bot.tick()
-		City.advance(DT)
-		_space_changed(true)
-		if r != "":
-			var res := _bot.result()
-			print(_bot_line(res))
-			hud.show_center("Bot: %s\n%d ticks, %d deaths, evidence %d/%d" % [r, res["ticks"],
-				res["deaths"], res["collected"], res["evidence_total"]])
-			_bot = null
-			paused = true
+		_bot_step()
 		return
 	if story_screen != "":
 		return  # a story screen holds the world still (M2-5)
@@ -391,11 +391,19 @@ func _start_bot() -> void:
 		"difficulty": active_difficulty(), "health_steps": active_health_steps()}
 	if _args.has("bot-ticks"):
 		opts["max_ticks"] = int(_args["bot-ticks"])
+	if _args.has("bot-case") and not _args.has("replay"):
+		opts["case"] = true  # M2-9: generation 2, gated, the bot names a suspect
 	var replay := {}
 	if _args.has("replay"):
 		replay = ReplayCodec.load(String(_args["replay"]))
 		if replay.is_empty():
 			print("BOT replay unreadable: ", _args["replay"])
+			if DisplayServer.get_name() == "headless":
+				get_tree().quit(5)
+			return
+		var refused := BotRunner.refusal(replay)
+		if refused != "":
+			print("BOT replay refused: ", _args["replay"], ": ", refused)
 			if DisplayServer.get_name() == "headless":
 				get_tree().quit(5)
 			return
@@ -420,33 +428,57 @@ func _start_bot() -> void:
 	_bot = BotRunner.new()
 	_bot.attach(seed_text, district, grid, combat, Story, source, opts, spaces)
 	hud.toast("Bot at the wheel." if replay.is_empty() else "Replaying a recorded run.")
+	if _shot_path != "" and opts.has("max_ticks"):
+		# --bot --bot-ticks=N --screenshot (M2-9): play the N ticks now, unrendered,
+		# then the frozen frame shows where the bot got. Without --bot-ticks the
+		# screenshot keeps the first frame, as before.
+		while _bot != null:
+			_bot_step()
+		hud.show_center("")
 
 
+## The BOT line's exit code and the line itself live in BotRunner (M2-9), so
+## the headless tests can check them without this scene's autoloads.
 static func bot_exit_code(result: String) -> int:
-	match result:
-		"done":
-			return 0
-		"stall", "blocked":
-			return 2
-		"died":
-			return 3
-		"timeout":
-			return 4
-	return 5
+	return BotRunner.exit_code(result)
 
 
 static func _bot_line(r: Dictionary) -> String:
-	var line := "BOT seed=%s result=%s ticks=%d deaths=%d evidence=%d/%d defeated=%d hash=%d" % [r["seed"],
-		r["result"], r["ticks"], r["deaths"], r["collected"], r["evidence_total"], r["defeated"], r["state_hash"]]
-	if String(r.get("difficulty", CombatData.DIFFICULTY_DEFAULT)) != CombatData.DIFFICULTY_DEFAULT:
-		line += " difficulty=" + String(r["difficulty"])
-	if int(r.get("pickups", 0)) != 0:
-		line += " pickups=%d" % int(r["pickups"])
-	if int(r.get("drops", 0)) != 0:
-		line += " drops=%d" % int(r["drops"])
-	if int(r.get("beat", 0)) > 0:
-		line += " beat=%d open=%d" % [int(r["beat"]), int(r.get("open_clues", 0))]
-	return line
+	return BotRunner.bot_line(r)
+
+
+## One tick of a windowed bot or replay run.
+func _bot_step() -> void:
+	playtime_ticks += 1
+	var r := _bot.tick()
+	City.advance(DT)
+	_space_changed(true)
+	if r != "":
+		var res := _bot.result()
+		print(_bot_line(res))
+		hud.show_center("Bot: %s\n%d ticks, %d deaths, evidence %d/%d" % [r, res["ticks"],
+			res["deaths"], res["collected"], res["evidence_total"]])
+		_bot = null
+		paused = true
+
+
+## --bot-sweep=N (M2-9, headless only): the canon seed and WG-SWEEP-1..N, each a
+## case run on Normal, no recording. Exits 0 only when every run is done.
+func _bot_sweep(n: int) -> void:
+	var seeds: Array = [DEFAULT_SEED]
+	for i in range(1, maxi(0, n) + 1):
+		seeds.append("WG-SWEEP-%d" % i)
+	var done := 0
+	var worst := 0
+	for s in seeds:
+		var res := BotRunner.run_headless(String(s), {"case": true, "record": false,
+			"difficulty": CombatData.DIFFICULTY_DEFAULT, "health_steps": 0})
+		print(_bot_line(res))
+		if String(res["result"]) == "done":
+			done += 1
+		worst = maxi(worst, int(res["ticks"]))
+	print("SWEEP done=%d of %d worst_ticks=%d" % [done, seeds.size(), worst])
+	get_tree().quit(0 if done == seeds.size() else 1)
 
 
 func _process(delta: float) -> void:

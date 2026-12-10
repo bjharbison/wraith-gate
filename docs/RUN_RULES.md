@@ -42,6 +42,10 @@ When the last item of a milestone is done, the run that finishes it:
 3. Publishes the build. Try a GitHub pre-release `v0.1-cpN` with both zips and `docs/INSTALL.md` (`gh release create`). Claude sessions are refused that (HTTP 403, seen 2026-12-05); then commit both zips, `INSTALL.md` and an updated `README.md` (build name, main commit, download links) to the `playtest-builds` branch, which never merges into main. Brian downloads from `https://github.com/bjharbison/wraith-gate/raw/playtest-builds/WraithGate-linux-x86_64.zip`. This is the one place build outputs are committed.
 4. Tells Brian the checkpoint is ready and what to look for. Runs do not wait for him.
 
+## Nightly bot sweep
+
+Build B, once its item is done, runs `"$GODOT_BIN" --headless --path . -- --bot-sweep=10` (about two minutes) (M2-9: the canon seed and ten New Case seeds, each a gated case run with `--bot-case`'s rules) and pastes the `SWEEP` line in its run log entry. A run that is not `done` is a finding: add it to the backlog with its BOT line.
+
 ## Report
 
 SendUserMessage, under 120 words, phone-friendly: item worked, whether it reached `main`, one notable decision, what is next, and progress as "N of M backlog items done". Build B attaches one fresh screenshot with SendUserFile. Then a PushNotification with a one-line summary if that tool is available.

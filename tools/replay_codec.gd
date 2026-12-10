@@ -8,9 +8,11 @@ extends RefCounted
 
 ## 2 (M1-9): bit 8 is interact. Version 1 files load (their bits never set 8).
 ## 3 (M2-5): a "story" list of [tick, command, arg] rows, the story commands
-## the run applied (find, grant; trust, quest (M2-4); present (M2-7); link
+## the run applied (find; trust, quest (M2-4); present (M2-7); link
 ## "a|b" and theory "suspect|means|opportunity|motive" (M2-6); M2-8 accuse).
 ## Replays carry story commands, never UI input. Older files load with [].
+## M2-9 retired "grant" (the bot's find with no reach check): BotRunner.refusal
+## refuses a file that carries one.
 const REPLAY_VERSION := 3
 const REPLAY_VERSIONS_READ := [1, 2, 3]
 const MOVE_STEPS := 127  # move components are stored as ints in [-127, 127]

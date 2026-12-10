@@ -286,6 +286,9 @@ func apply_save(data: Dictionary) -> void:
 		if saved_flags is Dictionary:
 			flags = saved_flags.duplicate(true)
 			flags.erase("quests_started")
+			if flags.has("beats_applied"):
+				# JSON reads every number as a float; the count is whole (M2-9).
+				flags["beats_applied"] = int(flags["beats_applied"])
 			if saved_flags.get("quests_started") is Array:
 				for q in saved_flags["quests_started"]:
 					if not quests_started.has(String(q)):

@@ -761,13 +761,18 @@ func to_save() -> Dictionary:
 	for e in enemies:
 		if e["alive"]:
 			snap.append(_snapshot(e))
+	# Region: the ledger is a set kept per zone, and a load rebuilds it zone by
+	# zone, so the flat list is written sorted; a load then writes what it read (M2-9).
+	var ledger: Array = defeated.duplicate()
+	if region != null:
+		ledger.sort()
 	var out := {
 		"player": {
 			"pos": [p["pos"].x, p["pos"].y], "facing": [p["facing"].x, p["facing"].y],
 			"hp": p["hp"], "hp_frac": p["hp"] / p["max_hp"], "stamina": p["stamina"], "xp": p["xp"], "credits": p["credits"],
 			"weapon": p["weapon"], "damage_taken_mult": p["damage_taken_mult"],
 		},
-		"defeated": defeated.duplicate(),
+		"defeated": ledger,
 		"enemies": snap,
 		"pickups": pickups_to_save(),
 	}

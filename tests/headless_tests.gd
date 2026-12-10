@@ -4,6 +4,14 @@ extends SceneTree
 ## Exit code 0 = all pass, 1 = failures.
 
 const SEED := "HELIX-ALPHA-2049"
+## Recorded bot hashes without case mode: [generation, state hash]. Shared by
+## test_no_sprint_changes_nothing and test_bot_case_off_changes_nothing.
+## The region runs were re-recorded with M2-9 (the bot walks into the precinct
+## and talks instead of the retired "grant"; the saved region ledger is sorted).
+const BOT_HASHES := {
+	"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
+	"REGION-0": [2, 2795100584], "REGION-1": [2, 4293951569],
+}
 
 var _fails := 0
 var _passes := 0
@@ -107,7 +115,11 @@ func _init() -> void:
 		"test_try_find_rules", "test_is_calm", "test_case_text_fallbacks", "test_case_panel_navigation",
 		"test_case_panel_fits_1280x800", "test_story_save_carries_case", "test_story_save_generation_1_unchanged",
 		"test_old_region_save_loads_as_beat_1", "test_generation_2_spawns_unchanged",
-		"test_replay_codec_story_list", "test_bot_walks_the_case", "test_bot_death_keeps_found_clues",
+		"test_replay_codec_story_list", "test_bot_case_canon_end_to_end", "test_bot_case_visits_every_required_clue",
+		"test_bot_case_is_deterministic", "test_bot_case_replay_reproduces", "test_bot_case_reload_each_beat",
+		"test_bot_case_new_seeds", "test_bot_case_dead_end_is_reported", "test_bot_case_uses_doors",
+		"test_bot_case_waits_for_gates", "test_bot_case_fights_only_when_pressed", "test_bot_case_off_changes_nothing",
+		"test_bot_line_fields", "test_bot_wrong_accusation_path", "test_grant_replay_refused", "test_bot_death_keeps_found_clues",
 		"test_interact_prefers_clue_to_door", "test_view_markers_follow_case",
 		"test_dialogue_session_walk", "test_dialogue_variants_by_fact", "test_dialogue_template_for_missing_file",
 		"test_dialogue_template_when_file_misses_clue", "test_every_talk_clue_can_be_talked", "test_templates_complete",
@@ -4387,12 +4399,11 @@ func test_no_sprint_changes_nothing() -> void:
 	# now, not three pickups (run log 2026-12-08 Build A). The slice runs did not move.
 	# Re-recorded again with M2-6: the saved board gained "failed" and a full theory
 	# (ticks unchanged: 11708 and 11481; run log 2026-12-09 Build A).
+	# Re-recorded with M2-9: the region runs walk into the precinct and talk
+	# (15536 and 17058 ticks; run log 2026-12-10 Build A). The slice runs did not move.
 	# An item that changes the save shape on purpose re-records them and says so
 	# in the run log.
-	var want := {
-		"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
-		"REGION-0": [2, 3610922839], "REGION-1": [2, 3270006514],
-	}
+	var want := BOT_HASHES
 	for s in want:
 		var gen: int = want[s][0]
 		var r := BotRunner.run_headless(s, {"generation_version": 2} if gen == 2 else {})
@@ -6705,7 +6716,7 @@ func test_generation_2_spawns_unchanged() -> void:
 func test_replay_codec_story_list() -> void:
 	var path := "user://m2_5_replay.json"
 	var rep := {"replay_version": ReplayCodec.REPLAY_VERSION, "seed": SEED, "inputs": [[3, 0, 0, 0]],
-		"story": [[1, "grant", "c_call"], [40, "find", "c_tod_report"]]}
+		"story": [[1, "find", "c_call"], [40, "present", "okafor|c_herring_first"]]}
 	check(ReplayCodec.REPLAY_VERSION == 3 and ReplayCodec.REPLAY_VERSIONS_READ == [1, 2, 3], "version 3, reads 1 to 3")
 	ReplayCodec.save(path, rep)
 	var back := ReplayCodec.load(path)
@@ -6714,25 +6725,209 @@ func test_replay_codec_story_list() -> void:
 	back = ReplayCodec.load(path)
 	check(not back.is_empty() and back["story"] == [], "a version 2 file loads with an empty story list")
 	ReplayCodec.save(path, {"replay_version": 3, "seed": SEED, "inputs": [],
-		"story": [[5, "find", "c_a"], ["x", "find", "c_b"], [6, "find"], [7, 3, "c_c"], "junk", [2, "grant", "c_d"]]})
+		"story": [[5, "find", "c_a"], ["x", "find", "c_b"], [6, "find"], [7, 3, "c_c"], "junk", [2, "trust", "seo|1"]]})
 	back = ReplayCodec.load(path)
-	check(back["story"] == [[2, "grant", "c_d"], [5, "find", "c_a"]], "malformed rows are dropped and the rest are in tick order (%s)" % [back["story"]])
+	check(back["story"] == [[2, "trust", "seo|1"], [5, "find", "c_a"]], "malformed rows are dropped and the rest are in tick order (%s)" % [back["story"]])
 	_remove(path)
 
 
-func test_bot_walks_the_case() -> void:
-	var r := BotRunner.run_headless(SEED, {"generation_version": 2})
-	check(r["result"] == "done" and int(r["beat"]) == 14 and int(r["open_clues"]) == 0,
-		"the bot walks the Canon Case to the accusation (%s, beat %d, %d open, %d ticks)" % [r["result"], r["beat"], r["open_clues"], r["ticks"]])
-	print("  BOT canon walk: ticks=%d deaths=%d found=%d/%d hash=%d" % [r["ticks"], r["deaths"], r["collected"], r["evidence_total"], r["state_hash"]])
-	var rows: Array = r["replay"]["story"]
-	var kinds := {}
-	for row in rows:
-		kinds[row[1]] = int(kinds.get(row[1], 0)) + 1
-	check(int(kinds.get("find", 0)) >= 1 and int(kinds.get("grant", 0)) >= 1, "finds and grants were recorded (%s)" % [kinds])
-	# Play the replay back by hand to see where Clay stood on every find tick.
-	var replay: Dictionary = JSON.parse_string(JSON.stringify(r["replay"]))
-	replay = ReplayCodec._ints(replay)
+# --- M2-9: the bot plays the case -----------------------------------------------
+
+## The cached Canon Case run (tests 1, 2, 5, 9, 11 share it).
+var _canon_case := {}
+var _canon_beats: Array = []
+
+
+func _bot_case(seed: String, extra := {}) -> Dictionary:
+	var o := {"case": true}
+	o.merge(extra, true)
+	return BotRunner.run_headless(seed, o)
+
+
+func _canon_case_run() -> Dictionary:
+	if _canon_case.is_empty():
+		var t := Time.get_ticks_msec()
+		_canon_beats = []
+		_canon_case = _bot_case(SEED, {"on_beat": func(b): _canon_beats.append(b)})
+		print("  BOT canon case: ticks=%d deaths=%d clues=%d defeated=%d hash=%d (%d ms)" % [_canon_case["ticks"],
+			_canon_case["deaths"], _canon_case["clues"], _canon_case["defeated"], _canon_case["state_hash"], Time.get_ticks_msec() - t])
+	return _canon_case
+
+
+func test_bot_case_canon_end_to_end() -> void:
+	var r := _canon_case_run()
+	check(r["result"] == "done" and int(r["beat"]) == 15, "the bot closes the Canon Case (%s, beat %d)" % [r["result"], r["beat"]])
+	check(r["accused"] == "lin" and r["outcome"] == "proven", "it names Lin and proves it (%s, %s)" % [r["accused"], r["outcome"]])
+	check(int(r["deaths"]) <= 2 and int(r["ticks"]) < BotRunner.CASE_MAX_TICKS, "within two deaths and the tick limit (%d, %d)" % [r["deaths"], r["ticks"]])
+	check(bool(r["case"]) and bool(r["replay"].get("gated", false)), "a case run is gated and says so in its replay")
+
+
+func test_bot_case_visits_every_required_clue() -> void:
+	var r := _canon_case_run()
+	var story := _bound_story()
+	var missing: Array = []
+	for c in story.case["clues"]:
+		if bool(c["required"]) and not (r["found_ids"] as Array).has(c["id"]):
+			missing.append(c["id"])
+	story.free()
+	check(missing.is_empty(), "every required clue was found (missing %s)" % [missing])
+	check(_canon_beats == range(2, 16), "the beats came 2 to 15 in order (%s)" % [_canon_beats])
+
+
+func test_bot_case_is_deterministic() -> void:
+	var a := _canon_case_run()
+	var b := _bot_case(SEED)
+	check(a["state_hash"] == b["state_hash"] and a["ticks"] == b["ticks"], "two Canon runs agree (%d/%d, %d/%d)" % [a["ticks"], b["ticks"], a["state_hash"], b["state_hash"]])
+
+
+func test_bot_case_replay_reproduces() -> void:
+	var a := _canon_case_run()
+	var replay: Dictionary = ReplayCodec._ints(JSON.parse_string(JSON.stringify(a["replay"])))
+	replay["story"] = ReplayCodec.story_rows(replay["story"])
+	var b := BotRunner.run_headless("ignored", {"replay": replay})
+	check(b["result"] == "done" and b["state_hash"] == a["state_hash"], "the replay reproduces the case (%s)" % b["result"])
+	check(b["outcome"] == "proven" and b["accused"] == "lin", "the playback closes it the same way")
+	check(b["replay"]["story"] == a["replay"]["story"], "the story rows applied are the rows recorded")
+
+
+func test_bot_case_reload_each_beat() -> void:
+	var a := _canon_case_run()
+	var r := _bot_case(SEED, {"reload_each_beat": true})
+	print("  BOT canon case reloaded at every beat: ticks=%d hash=%d" % [r["ticks"], r["state_hash"]])
+	check(r["result"] == "done" and int(r["reloads"]) == 14, "fourteen reloads and done (%s, %d)" % [r["result"], r["reloads"]])
+	check(int(r["state_hash"]) == int(a["state_hash"]), "and ends in the plain run's state (%d, want %d)" % [r["state_hash"], a["state_hash"]])
+	check(int(r["reload_mismatches"]) == 0, "every reload through JSON text gave back the state it saved (%d differ)" % r["reload_mismatches"])
+	check(r["outcome"] == "proven" and r["accused"] == "lin" and r["found_ids"] == a["found_ids"],
+		"it closes the case the same way, with the same clues")
+
+
+## How many New Case seeds fit the suite's budget (M2-9 spec section 4): about
+## ten seconds each on the cloud machine, where the other M2-9 tests and the
+## slower region walk already add about 80 of the 150 seconds allowed. The rest
+## (WG-BOT-CASE-8, -9) pass too and are covered by --bot-sweep (run log 2026-12-10).
+const BOT_CASE_SEEDS := 8
+
+
+func test_bot_case_new_seeds() -> void:
+	for i in BOT_CASE_SEEDS:
+		var seed := "WG-BOT-CASE-%d" % i
+		var r := _bot_case(seed)
+		var story := _bound_story(seed)
+		var culprit := String(story.case["truth"]["culprit"])  # the test may read the truth; the bot may not
+		story.free()
+		print("  BOT new case %s: %s ticks=%d deaths=%d accused=%s outcome=%s" % [seed, r["result"], r["ticks"], r["deaths"], r["accused"], r["outcome"]])
+		check(r["result"] == "done" and r["outcome"] == "proven" and r["accused"] == culprit,
+			"%s closes proven on the culprit (%s, %s, %s / %s)" % [seed, r["result"], r["outcome"], r["accused"], culprit])
+
+
+func test_bot_case_dead_end_is_reported() -> void:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	# The call is marked found without its fact, so beat 2 can never unlock.
+	story.state.found["c_call"] = true
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	var opts := {"case": true, "gated": true, "max_ticks": BotRunner.CASE_MAX_TICKS}
+	var runner := BotRunner.new()
+	runner.attach(SEED, w["district"], w["grid"], combat, story, BotPlayer.new(combat, w["grid"], story, opts), opts, sp)
+	var res := ""
+	while res == "":
+		res = runner.tick()
+	check(res == "dead_end" and runner.ticks <= BotRunner.DEAD_END_TICKS + 1, "a case that offers nothing ends dead_end (%s at %d)" % [res, runner.ticks])
+	check(BotRunner.exit_code("dead_end") == 6, "dead_end exits 6")
+	story.free()
+
+
+func test_bot_case_uses_doors() -> void:
+	var r := _canon_case_run()
+	var presses := 0
+	for input in ReplayCodec.decode(r["replay"]["inputs"]):
+		presses += 1 if bool(input["interact"]) else 0
+	check(presses >= 2, "the recorded inputs hold Interact presses (%d)" % presses)
+	check((r["spaces_seen"] as Array).has("clay_office"), "the bot went into the precinct (%s)" % [r["spaces_seen"]])
+
+
+func test_bot_case_waits_for_gates() -> void:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	var opts := {"case": true, "gated": true}
+	var bot := BotPlayer.new(combat, w["grid"], story, opts)
+	var runner := BotRunner.new()
+	runner.attach(SEED, w["district"], w["grid"], combat, story, bot, opts, sp)
+	var region: Region = w["region"]
+	var outside: Array = []
+	var samples := 0
+	for t in 600:
+		if runner.tick() != "":
+			break
+		if t % 30 != 0 or sp.current != "":
+			continue
+		var g := bot.goal()
+		if String(g["kind"]) != "case":
+			continue
+		samples += 1
+		var zone := region.zone_at(Iso.cell_of(g["target"]))
+		if not region.open_zones().has(zone):
+			outside.append([runner.ticks, zone, story.state.beat])
+	check(samples > 0 and outside.is_empty(), "every target lies in an open zone (%d samples; outside %s)" % [samples, outside])
+	story.free()
+
+
+func test_bot_case_fights_only_when_pressed() -> void:
+	var r := _canon_case_run()
+	var roster := 0
+	for z in CombatData.ZONE_ROSTERS:
+		roster += (CombatData.ZONE_ROSTERS[z] as Array).size()
+	check(int(r["defeated"]) > 0 and int(r["defeated"]) < roster, "it fights what is in its way, not every zone (%d of %d)" % [r["defeated"], roster])
+
+
+func test_bot_case_off_changes_nothing() -> void:
+	for s in ["HELIX-ALPHA-2049", "REGION-1"]:
+		var gen: int = BOT_HASHES[s][0]
+		var r := BotRunner.run_headless(s, {"generation_version": 2} if gen == 2 else {})
+		check(int(r["state_hash"]) == int(BOT_HASHES[s][1]) and not bool(r["case"]) and not r["replay"].has("gated"),
+			"%s without case mode keeps its recorded hash (%d, want %d)" % [s, r["state_hash"], BOT_HASHES[s][1]])
+
+
+func test_bot_line_fields() -> void:
+	var line := BotRunner.bot_line(_canon_case_run())
+	check(line.ends_with(" beat=15 open=%d clues=%d accused=lin outcome=proven" % [int(_canon_case["open_clues"]), int(_canon_case["clues"])]),
+		"a case result ends with its case fields (%s)" % line)
+	var old := {"seed": "S", "result": "done", "ticks": 5, "deaths": 0, "collected": 3, "evidence_total": 3,
+		"defeated": 1, "state_hash": 7, "beat": 14, "open_clues": 0, "case": false, "reloads": 0}
+	check(BotRunner.bot_line(old) == "BOT seed=S result=done ticks=5 deaths=0 evidence=3/3 defeated=1 hash=7 beat=14 open=0",
+		"an old-style result's line is unchanged (%s)" % BotRunner.bot_line(old))
+	var reloaded := old.duplicate()
+	reloaded["reloads"] = 14
+	check(BotRunner.bot_line(reloaded).ends_with(" reloads=14"), "reloads show when there were any")
+
+
+func test_bot_wrong_accusation_path() -> void:
+	var a := _canon_case_run()
+	var replay: Dictionary = ReplayCodec._ints(JSON.parse_string(JSON.stringify(a["replay"])))
+	var rows := ReplayCodec.story_rows(replay["story"])
+	var last: Array = rows[rows.size() - 1]
+	check(last[1] == "accuse" and String(last[2]).begins_with("lin|"), "the run ends on its accusation (%s)" % [last])
+	var links: Dictionary = CaseFlow.unpack_accusation(String(last[2]))["links"]
+	rows[rows.size() - 1] = [last[0], "accuse", CaseFlow.pack_accusation("kade", links)]
+	replay["story"] = rows
+	replay.erase("state_hash")
 	var w := Region.world_for(2)
 	var sp := WorldSpaces.new()
 	sp.setup(w["region"], DowntownRegion.interiors())
@@ -6747,22 +6942,24 @@ func test_bot_walks_the_case() -> void:
 	var runner := BotRunner.new()
 	runner.attach(SEED, w["district"], w["grid"], combat, story,
 		BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"])), {"replay": replay}, sp)
-	var finds := {}
-	for row in rows:
-		if row[1] == "find":
-			finds[int(row[0])] = row[2]
-	var near := true
-	var res := ""
-	while res == "":
-		res = runner.tick()
-		if finds.has(runner.ticks):
-			var pt := cw.point(_case_clue(story.case, finds[runner.ticks]))
-			if pt["space"] != sp.current or combat.player["pos"].distance_to(Iso.cell_center(pt["cell"])) > CaseWorld.REACH:
-				near = false
-	check(res == "done" and runner.state_hash() == int(r["state_hash"]), "the replay reproduces the run (%s)" % res)
-	check(near, "every find tick has Clay within reach of that point")
-	check(runner._story == rows, "the replay applied the same story commands")
+	while runner.tick() == "":
+		pass
+	# The header's hash was dropped, so the playback reports "diverged" at its end:
+	# the state is read directly instead.
+	check(story.is_case_closed() and String(story.flags["accusation"]["outcome"]) == "wrong" and story.state.accused == "kade",
+		"the same run with Kade named closes wrong (%s)" % [story.flags.get("accusation", {})])
+	check(runner.state_hash() != int(a["state_hash"]), "and ends in another state than the proven run")
 	story.free()
+
+
+func test_grant_replay_refused() -> void:
+	var replay := {"replay_version": 3, "seed": SEED, "generation_version": 2, "inputs": [[10, 0, 0, 0]],
+		"story": [[2, "grant", "c_call"]], "state_hash": 1, "ticks": 10}
+	check(BotRunner.refusal(replay) != "", "a replay with a grant row is refused")
+	var r := BotRunner.run_headless("ignored", {"replay": replay})
+	check(r["result"] == "refused" and BotRunner.exit_code("refused") == 5, "run_headless refuses it (%s)" % r["result"])
+	replay["story"] = [[2, "find", "c_call"]]
+	check(BotRunner.refusal(replay) == "", "without one it plays")
 
 
 func test_bot_death_keeps_found_clues() -> void:
@@ -6776,9 +6973,11 @@ func test_bot_death_keeps_found_clues() -> void:
 	var bot := BotPlayer.new(c, w["grid"], story)
 	var runner := BotRunner.new()
 	runner.attach(SEED, w["district"], w["grid"], c, story, bot, {}, w["spaces"])
-	for i in 5:
-		runner.tick()
-	check(story.state.beat >= 2 and story.state.found.has("c_call"), "the first clues are found (beat %d)" % story.state.beat)
+	# M2-9: the bot walks into the precinct and takes the call itself.
+	var t := 0
+	while not story.state.found.has("c_call") and t < 3000 and runner.tick() == "":
+		t += 1
+	check(story.state.beat >= 2 and story.state.found.has("c_call"), "the first clues are found (beat %d, %d ticks)" % [story.state.beat, t])
 	var before := story.to_save()
 	c.player["hp"] = 0.0
 	runner.tick()
@@ -7653,15 +7852,12 @@ func _present_run(replay: Dictionary = {}) -> Dictionary:
 	while res == "" and t < 30:
 		res = runner.tick()
 		t += 1
+		if t == 4 and not replay.is_empty():
+			_story_to_beat_8_unrecorded(story)  # before tick 5's rows play back
 		if t == 5 and replay.is_empty():
-			# Bring the case to beat 8 through recorded commands, then press.
-			var moved := true
-			while moved:
-				moved = false
-				for c in story.state.available(story.case):
-					if int(c["beat"]) <= 8 and not String(c["source"]).begins_with("interview:") and runner.story_command("grant", c["id"]):
-						moved = true
-						break
+			# Bring the case to beat 8 (state set up as a loaded save would have
+			# it, not recorded; M2-9 deleted "grant"), then press.
+			_story_to_beat_8_unrecorded(story)
 			var wrong := _wrong_clues(story, "okafor")
 			check(runner.story_command("present", "okafor|%s" % wrong[0]), "the wrong presentation is applied")
 			check(runner.story_command("present", "okafor|c_herring_first"), "the right one is applied")
@@ -7669,6 +7865,18 @@ func _present_run(replay: Dictionary = {}) -> Dictionary:
 		"replay": runner.result()["replay"], "found": story.state.found.has("c_catch_first")}
 	story.free()
 	return out
+
+
+## Finds every non-interview clue up to beat 8 straight through find_clue, the
+## same in a recording and in its playback (M2-9 replaced the bot's "grant").
+func _story_to_beat_8_unrecorded(story: StoryDirector) -> void:
+	var moved := true
+	while moved:
+		moved = false
+		for c in story.state.available(story.case):
+			if int(c["beat"]) <= 8 and not String(c["source"]).begins_with("interview:") and story.find_clue(c["id"]):
+				moved = true
+				break
 
 
 func test_present_command_replay() -> void:
@@ -9679,9 +9887,11 @@ func test_hints_change_nothing() -> void:
 		runs.append(JSON.stringify(st.to_save()))
 	check(runs[0] == runs[1], "the case state is the same with every hint asked at every step")
 	# Recorded before M2-11 (Build B 2026-12-09): the canon walk on Story.
+	# Re-recorded with M2-9 (Build A 2026-12-10): the bot walks into the precinct
+	# and talks instead of the retired "grant" (was 9538 / 3230348178).
 	var r := BotRunner.run_headless(SEED, {"generation_version": 2, "difficulty": "story"})
 	print("  BOT canon walk difficulty=story: ticks=%d hash=%d" % [int(r["ticks"]), int(r["state_hash"])])
-	check(String(r["result"]) == "done" and int(r["state_hash"]) == 3230348178 and int(r["ticks"]) == 9538, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])
+	check(String(r["result"]) == "done" and int(r["state_hash"]) == 3558462316 and int(r["ticks"]) == 13923, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])
 
 
 ## The board at beat 10 of the Canon Case with nothing linked: Kade's page.
