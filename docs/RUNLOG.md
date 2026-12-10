@@ -621,3 +621,30 @@ One entry per scheduled run, appended at the bottom. Format:
 - Not done here: New Case dialogue entries, journal pages and epilogues (M3-1b). The text has been checked by rule and read by its writer, not read in play; M4-5 is the voice pass. No export was run.
 - For Brian: `story/text/clues.json` is plain JSON; the ten `c_courier_case` rows and the five `c_opportunity` rows are the ones to read if only a few. Calls to check: the bible section 10 line "New Case text details", and in the two specs the Stalker's fade and the swap-on-conflict rule for remapping.
 - Next: Build runs take M2-9 (bot v2), then M2-10 (CP2 build), then M3-6. Next Design run: M3-1b, or M3-2 (side cast, which unlocks the M3-4 spec) if the buffer has dropped below six again. 38 of 59 backlog items done.
+
+
+## 2026-12-10 Build A
+- Item: M2-9 (bot player v2 and the Canon Case end to end), the top unblocked `[O]` item with a spec. No unmerged `run/*` branch needed work (all of today's and yesterday's are on main). Main green at start (25814 checks, 5:19). Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access, as in earlier runs.
+- Done: on main at bc65e65 (branch `run/20261210-buildA-M2-9`, fast-forward).
+  - **The bot plays the case.** `BotPlayer` in case mode: required clues first by route (across spaces: path to the door plus one, or to the nearest exit plus the street leg), optional only when nothing required is open; walks to a door and presses Interact (a recorded input); when calm and in reach asks for one command: `find` (talk, site, record), `present` (first found clue revealing what the lie requires), `theory` at the desk (through `CaseWorld.run_theory`, so the board clue's `find` is recorded too), `accuse` (`viable` must be exactly one; `best_links`). 30 ticks between commands. Never reads the truth (static check in `validate_project.py`).
+  - `BotRunner`: `case` mode (gated, `CASE_MAX_TICKS`), `dead_end` (120 ticks with nothing required, no beat to advance, no accusation to make; exit 6), checkpoints on beat changes, `reload_each_beat`, `refusal()` for replays with `grant` rows, result fields `case`, `clues`, `found_ids`, `accused`, `outcome`, `reloads`, `reload_mismatches`, `spaces_seen`. `grant` deleted from `story_command` (static check).
+  - `main.gd`: `--bot-case`, `--bot-sweep=N`, exit 6, `BOT replay refused`, and `--bot --bot-ticks=N --screenshot` plays the ticks first.
+- Timing (spec section 4 asked for it first): one headless Canon case run, 8.5 s for 10405 ticks. Suite 5:19 -> 6:47 (+88 s of the 150 allowed) with `BOT_CASE_SEEDS` = 8.
+- Acceptance:
+  - `--bot --bot-case`: `BOT seed=HELIX-ALPHA-2049 result=done ticks=10405 deaths=0 evidence=27/38 defeated=14 hash=1304431419 drops=2 beat=15 open=9 clues=27 accused=lin outcome=proven`, exit 0. `--record` then `--replay`: same hash, done.
+  - Story: done, 10362 ticks, 0 deaths. Hard: done, 10476 ticks, 0 deaths.
+  - Plain `--bot --gen=1` (slice): 635 ticks, hash 3228797212, unchanged. Plain region `--bot`: moved on purpose (below).
+  - `--bot-sweep=10` (1:46), exit 0:
+    - canon done 10405 lin proven; WG-SWEEP-1 done 12706 castellan; -2 12061 lin; -3 12235 lin; -4 11342 rhee; -5 11814 lin; -6 11331 kade; -7 12724 kade; -8 11733 castellan; -9 12548 lin; -10 12402 okafor; all proven, 0 deaths.
+    - `SWEEP done=11 of 11 worst_ticks=12724`
+- Decisions:
+  - **Generation 2 always plays the case, `case` or not.** The spec asked both to delete `grant` and to keep the non-case bot "exactly as today", which used `grant`. Without `case` a region run still ends `done` at the open accusation with nothing left (beat 14, 0 open), but now gets there on foot. Re-recorded on purpose: `REGION-0` 3610922839 -> 2795100584, `REGION-1` 3270006514 -> 4293951569 (now 15536 and 17058 ticks), Story canon walk 9538 / 3230348178 -> 13923 / 3558462316. `test_bot_walks_the_case` is replaced by the M2-9 tests, as the spec said. `_present_run`'s setup (bring the case to beat 8) now finds clues straight through `find_clue`, unrecorded, in both the recording and its playback.
+  - **Two save bugs found by reloading at every beat, fixed:** `flags.beats_applied` came back from JSON as a float, and a load rebuilt the region's flat ledger zone by zone, in another order. Now `StoryDirector.apply_save` makes it an int and `CombatSystem.to_save` writes the region ledger sorted (the slice is untouched). After that every one of the 14 reloads gives back the hash it saved, and the reloaded Canon run ends in the plain run's state hash (14 ticks sooner: frame counter, cooldowns and enemy timers are not saved, so the walks between beats differ).
+  - **The board theory names a suspect** (with none, no check runs and the board clue never comes): `viable[0]`, else the uncleared suspect with the most pillars. In the Canon Case that is Kade at beat 12, and the check fails: the Dark Night as written.
+  - **BOT line and exit codes moved to `BotRunner`** (main cannot be loaded by the headless tests); the case fields append ` clues= accused= outcome=` after the existing ` beat= open=`, not a second `beat=`.
+  - Replays recorded before this item with `grant` rows are refused with a message (`BOT replay refused ...`, exit 5): they cannot be reproduced honestly.
+  - `docs/RUN_RULES.md` gained "Nightly bot sweep": Build B runs `--bot-sweep=10` and pastes the SWEEP line.
+- Tests: 25848 passed, 0 failed (was 25814). Every test of spec section 4, plus `test_grant_replay_refused`; `BOT_HASHES` shared by the two hash tests.
+- Screenshot (looked at): `docs/screenshots/m2-9-bot-midpoint.png`, windowed `--bot --bot-case --bot-ticks=6625`: Clay at the clue in the container yard, objective line "Corner your suspect in the yard." (beat 9), evidence 17/38. The beat card had already gone by then.
+- Not done here: the bot takes no optional clue in a case run (the spec's rule: accuse once nothing required is left), so a recorded Canon run finds 27 of 38. No export was run.
+- Next: M2-10 (CP2 build and release), the last M2 item; then M3-6. 39 of 59 backlog items done.
