@@ -1,13 +1,49 @@
 {
 	"person": "marchetti", "version": 1,
 	"entries": [
+		{"when": ["can_find:c_first_sighting", "clue:c_first_sighting:seen:rhee"], "node": "board_car"},
 		{"when": ["can_find:c_story_printed"], "node": "printed"},
-		{"when": ["found:c_story_printed"], "node": "after_print"}
+		{"when": ["can_find:c_keystone_doc", "clue:c_keystone_doc:keystone_doc:borrowed_token"], "node": "calendar_page"},
+		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:rhee:tower_garage_0140"], "node": "garage_log"},
+		{"when": ["found:c_story_printed"], "node": "after_print"},
+		{"when": ["found:c_first_sighting", "clue:c_first_sighting:seen:rhee"], "node": "stand_it_up"}
 	],
 	"nodes": {
+		"board_car": {
+			"lines": [
+				{"who": "marchetti", "text": "Mercer. Ilse Marchetti, Bay Signal. I was at the Helix tape before you were. They turned me round faster, that's all."},
+				{"who": "clay", "text": "What did you see before they turned you round?"},
+				{"who": "marchetti", "text": "This goes in your book on account. A black Helix board car, pulled up inside the plaza gate, engine running. Before {time:0300}; that's as close as my cab receipt gets me."},
+				{"who": "clay", "text": "Whose car?"},
+				{"who": "marchetti", "text": "The plate's the one they issue to Sela Rhee. I keep a list. Don't look at me like that, you keep one too."},
+				{"who": "clay", "text": "Rhee says she heard at six, from the news desk."},
+				{"who": "marchetti", "text": "Then her car heard first. I'd print that if I could stand it up. So stand it up, and remember who handed it to you."},
+				{"who": "note", "text": "Ilse Marchetti saw a Helix board car inside the plaza gate, engine running, before {time:0300}. She says the plate is the one issued to Sela Rhee. Rhee told me she learned at six."}
+			],
+			"effects": ["find:c_first_sighting"],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "price"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"price": {
+			"lines": [
+				{"who": "marchetti", "text": "The name, an hour before the Captain has it. I'm not greedy, Mercer. I'm on deadline."}
+			]
+		},
+		"stand_it_up": {
+			"lines": [
+				{"who": "marchetti", "text": "Stood it up yet? I've left a hole on page one the size of a name."}
+			],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "price"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
 		"printed": {
 			"lines": [
-				{"who": "marchetti", "text": "Mercer. Ilse Marchetti, Bay Signal. You're in the next edition. Want to check your quotes?"},
+				{"who": "marchetti", "text": "Mercer. Ilse Marchetti, Bay Signal. You're in the next edition. Want to check your quotes?", "when": ["!clue:c_first_sighting:seen:rhee"]},
+				{"who": "marchetti", "text": "Mercer. Good news: you've made the next edition. Want to check your quotes?", "when": ["clue:c_first_sighting:seen:rhee"]},
 				{"who": "clay", "text": "I didn't give you any."},
 				{"who": "marchetti", "text": "No. So it's 'police declined to comment', under 'HELIX DEATH WAS NO ACCIDENT'. A sealed sublevel, a body moved before the detectives came, a board that wanted its demonstration."},
 				{"who": "clay", "text": "You'll start a panic."},
@@ -29,6 +65,42 @@
 		"hold": {
 			"lines": [
 				{"who": "marchetti", "text": "Give me a reason with a name in it and I'll think about it. I print what I have, Mercer. So have more than me."}
+			]
+		},
+		"calendar_page": {
+			"lines": [
+				{"who": "marchetti", "text": "Mercer. You look like a man whose case has a hole in it. I have a page that might be the shape of the hole."},
+				{"who": "clay", "text": "What page?"},
+				{"who": "marchetti", "text": "Sela Rhee's office calendar. Don't ask. She reported her board token lost a week ago. That part's on file with Helix security."},
+				{"who": "marchetti", "text": "The calendar has her using it every day since. The directors' floor, the archive, a 'token check' with facilities. Every one initialled. Her initials."},
+				{"who": "clay", "text": "A lost token doesn't keep appointments."},
+				{"who": "marchetti", "text": "That's good. I'm having that. Whoever your door records point at, that token never left its owner's hand."},
+				{"who": "note", "text": "Marchetti's page of Sela Rhee's office calendar: the board token Rhee reported lost a week ago is in use every day since, each entry initialled by Rhee."}
+			],
+			"effects": ["find:c_keystone_doc"],
+			"choices": [
+				{"text": "How did you get this?", "goto": "how_got"},
+				{"text": "I'll keep the page.", "goto": ""}
+			]
+		},
+		"how_got": {
+			"lines": [
+				{"who": "marchetti", "text": "The usual way. Somebody in that tower wants somebody else in that tower to have a bad week. I only hold the envelope open."}
+			]
+		},
+		"garage_log": {
+			"lines": [
+				{"who": "marchetti", "text": "Mercer. I've been buying Helix paper by the sheet, same as you. I'll trade you one for a quote."},
+				{"who": "clay", "text": "You won't get the quote."},
+				{"who": "marchetti", "text": "I know. Take it anyway. Tower garage log, the night of the run. Sela Rhee's car, in at {time:0140}, on her own pass, in the bay they keep for the board."},
+				{"who": "clay", "text": "She says she spent the night across the bay and heard at six."},
+				{"who": "marchetti", "text": "Her car didn't. It was parked under the building. Hold that against whatever hour you're working to now."},
+				{"who": "note", "text": "Tower garage log, from Marchetti: Sela Rhee's car in at {time:0140}, on her own pass, in the board's bay. Rhee told me she was across the bay all night and learned at six."}
+			],
+			"effects": ["find:c_opportunity"],
+			"choices": [
+				{"text": "Who's your source?", "goto": "source"},
+				{"text": "No comment.", "goto": ""}
 			]
 		},
 		"after_print": {

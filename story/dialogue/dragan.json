@@ -1,0 +1,45 @@
+{
+	"person": "dragan", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_herring_second", "clue:c_herring_second:herring:rhee:car_on_quay"], "node": "quay_car"},
+		{"when": ["found:c_herring_second", "clue:c_herring_second:herring:rhee:car_on_quay"], "node": "between_sets"}
+	],
+	"nodes": {
+		"quay_car": {
+			"lines": [
+				{"who": "dragan", "text": "Vesna Dragan. That's my name over the door and my voice on the stage, when there's anyone left to sing to. You're the detective Tobi keeps not mentioning."},
+				{"who": "clay", "text": "I'm told you walk the canal between sets."},
+				{"who": "dragan", "text": "To rest the voice. The night of the alarm there was a car on Quay Road, lights off, driver awake. A Helix board car. They don't come south of the Line for the music."},
+				{"who": "clay", "text": "You spoke to him."},
+				{"who": "dragan", "text": "I asked what he was waiting for. Ms. Rhee had taken a call at {time:0208}, he said, and he was to stand by. He said it like a man reading it off a card."},
+				{"who": "clay", "text": "Rhee told me she knew nothing until six."},
+				{"who": "dragan", "text": "Then her driver knew before she did. A short walk from the back door of that tower, Detective. I measure in songs. Two."},
+				{"who": "note", "text": "Vesna Dragan saw a Helix board car waiting on Quay Road, lights off, a short walk from the tower. The driver told her Ms. Rhee had taken a call at {time:0208} and he was to stand by. Rhee told me she learned at six."}
+			],
+			"effects": ["find:c_herring_second"],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "her_street"},
+				{"text": "Thank you.", "goto": ""}
+			]
+		},
+		"her_street": {
+			"lines": [
+				{"who": "dragan", "text": "The borrowed things off my street. They stand in the alley and listen to the set. They don't clap and they don't leave."},
+				{"who": "dragan", "text": "Clear my street, Detective, and you'll find my memory improves."}
+			]
+		},
+		"between_sets": {
+			"lines": [
+				{"who": "dragan", "text": "I've told you what I saw. The rest of that night I sang to nine people and a draught."}
+			],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "her_street"},
+				{"text": "Good night.", "goto": ""}
+			]
+		}
+	},
+	"idle": [
+		{"when": ["fact:gate:the_stacks"], "text": "Look up, Detective. That's over the Stacks now. It's my roof it comes to next."},
+		{"when": [], "text": "Questions are taken after the second set. There may not be a second set."}
+	]
+}

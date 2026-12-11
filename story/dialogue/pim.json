@@ -1,0 +1,59 @@
+{
+	"person": "pim", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:okafor:lantern_camera"], "node": "in_shot"},
+		{"when": ["can_find:c_clear_okafor"], "node": "bar_camera"},
+		{"when": ["fact:clears:okafor:lantern_camera"], "node": "counter"}
+	],
+	"nodes": {
+		"bar_camera": {
+			"lines": [
+				{"who": "pim", "text": "Pim Adeyemi. I pour, I count the till, and I mind the camera, because the till's come up short before. You're not here for a drink."},
+				{"who": "clay", "text": "Okafor says he was here all night."},
+				{"who": "pim", "text": "Tobi says a lot. This once the camera's on his side. Come round; the screen's under the counter."},
+				{"who": "pim", "text": "There. In his booth from before the band's second set until long after last orders. Losing at cards. In shot the whole time."},
+				{"who": "clay", "text": "The whole time?"},
+				{"who": "pim", "text": "For the hours you're asking about. I'd know. I watched it twice over, hoping to catch whoever's been at my till."},
+				{"who": "note", "text": "Pim Adeyemi ran the Paper Lantern's bar camera back for me. Okafor is in his booth, in shot, from before the band's second set until long after last orders."}
+			],
+			"effects": ["find:c_clear_okafor"],
+			"choices": [
+				{"text": "Staying open?", "goto": "staying_open"},
+				{"text": "Thanks, Pim.", "goto": ""}
+			]
+		},
+		"in_shot": {
+			"lines": [
+				{"who": "pim", "text": "Pim Adeyemi. I keep the bar and the bar camera. You'll want the second; nobody's ordered a drink since the sky went."},
+				{"who": "clay", "text": "Run it against the hour I give you. Where's Okafor?"},
+				{"who": "pim", "text": "Same booth, same cards, same Tobi. Every minute of it, arguing over a hand he'd already lost. He doesn't leave the frame."},
+				{"who": "clay", "text": "He was hawking a Helix board token round the Stacks."},
+				{"who": "pim", "text": "A blank. He showed it to me first, proud as a cat. He meant to pass it off as real to somebody who'd never held one. That's cheating, Detective. It isn't the tower."},
+				{"who": "note", "text": "Pim Adeyemi ran the bar camera against the true hour: Okafor is in his booth, in shot, through all of it. Pim says the board token Okafor was selling was a blank he hoped to pass off as real."}
+			],
+			"effects": ["find:c_clear_second"],
+			"choices": [
+				{"text": "Staying open?", "goto": "staying_open"},
+				{"text": "Thanks, Pim.", "goto": ""}
+			]
+		},
+		"staying_open": {
+			"lines": [
+				{"who": "pim", "text": "As long as the Row lets us. Lock the Arcade down and that's forty people with nowhere to be frightened together."},
+				{"who": "pim", "text": "Put that in your notebook under 'public order'."}
+			]
+		},
+		"counter": {
+			"lines": [
+				{"who": "pim", "text": "Camera's running and the till's still short. Nothing new at the Lantern."}
+			],
+			"choices": [
+				{"text": "Staying open?", "goto": "staying_open"},
+				{"text": "Later.", "goto": ""}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Bar's open. Camera's on. One of those is for you."}
+	]
+}

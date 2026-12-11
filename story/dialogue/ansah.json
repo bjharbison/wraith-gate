@@ -2,8 +2,12 @@
 	"person": "ansah", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_herring_second", "clue:c_herring_second:herring:kade:badge_0205"], "node": "badge_log"},
+		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:lin:terminal_session"], "node": "desk_again"},
+		{"when": ["can_find:c_clear_lin"], "node": "glass_wall"},
 		{"when": ["can_find:c_argument"], "node": "the_argument"},
-		{"when": ["found:c_argument"], "node": "dock"}
+		{"when": ["found:c_argument"], "node": "dock"},
+		{"when": ["found:c_clear_lin"], "node": "dock"},
+		{"when": ["found:c_clear_second", "clue:c_clear_second:clears:lin:terminal_session"], "node": "dock"}
 	],
 	"nodes": {
 		"the_argument": {
@@ -37,6 +41,38 @@
 				{"who": "note", "text": "Badge fragments from Ansah: Kade's security badge opened Sublevel Seven at {time:0205}. He told me he was on the plaza gate until {time:0235}."}
 			],
 			"effects": ["find:c_herring_second"]
+		},
+		"glass_wall": {
+			"lines": [
+				{"who": "ansah", "text": "I'm off shift. I'd like to be further off than this. You're the detective."},
+				{"who": "clay", "text": "Dr. Lin. After the run, where was she?"},
+				{"who": "ansah", "text": "At her terminal. The upper lab has a glass wall, and I walked past it twice. She was typing both times. She didn't look up."},
+				{"who": "ansah", "text": "The server says the same. Her session's unbroken from before Run 41 until she logged out to leave. I looked, before they took my login."},
+				{"who": "clay", "text": "What was she working on?"},
+				{"who": "ansah", "text": "I don't know. I only know she didn't get up from it."},
+				{"who": "note", "text": "Theo Ansah walked past the upper lab twice after the run and saw Dr. Lin at her terminal both times. He says the lab server has her session unbroken until she logged out to leave."}
+			],
+			"effects": ["find:c_clear_lin"],
+			"choices": [
+				{"text": "Why tell me?", "goto": "why"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"desk_again": {
+			"lines": [
+				{"who": "ansah", "text": "They've sent us all home. I keep coming to the stop anyway. Is it Dr. Lin? Somebody said her key was in the lift reader."},
+				{"who": "clay", "text": "It was. And I have the real hour now. Where was she?"},
+				{"who": "ansah", "text": "At her terminal, behind the glass, both times I passed. The server has her session unbroken until she logged out to go."},
+				{"who": "ansah", "text": "The key's from before the run. The whole team rode down together for the checks. The reader keeps the last key, Detective. Not the last person."},
+				{"who": "clay", "text": "You're sure of that."},
+				{"who": "ansah", "text": "It's the one thing in that building I am sure of. That reader has locked me out with my own key in my hand."},
+				{"who": "note", "text": "Theo Ansah: Dr. Lin was at her terminal in the upper lab both times he passed, and her session is unbroken. He says her lattice key is in the lift reader from before the run, when the whole team rode down."}
+			],
+			"effects": ["find:c_clear_second"],
+			"choices": [
+				{"text": "Why tell me?", "goto": "why"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
 		},
 		"dock": {
 			"lines": [

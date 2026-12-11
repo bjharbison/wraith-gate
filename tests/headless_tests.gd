@@ -110,7 +110,8 @@ func _init() -> void:
 		"test_beat_text_complete", "test_epilogue_text", "test_hint_text_complete", "test_journal_pages",
 		"test_case_panel_body_shows_whole", "test_canon_text_fits_the_panel",
 		"test_every_combination_validates", "test_new_case_clue_text", "test_new_case_text_fits_the_panel",
-		"test_new_case_reads_no_fallback",
+		"test_new_case_reads_no_fallback", "test_new_case_dialogue_is_authored", "test_new_case_interviews_are_authored",
+		"test_for_person_uses_any_held_clue", "test_new_case_journal", "test_new_case_epilogues",
 		"test_case_world_places_every_clue", "test_case_world_points_follow_state", "test_case_world_reach",
 		"test_try_find_rules", "test_is_calm", "test_case_text_fallbacks", "test_case_panel_navigation",
 		"test_case_panel_fits_1280x800", "test_story_save_carries_case", "test_story_save_generation_1_unchanged",
@@ -6307,20 +6308,47 @@ func test_canon_case_talked_late() -> void:
 			check(Dialogue.entry_node(file, ctx) != "" or Dialogue.idle_line(file, ctx) != "", "%s has an entry or an idle line at beat %d" % [person, beat])
 
 
+## Clue id -> the node the Canon Case hears that talk clue from.
+func _canon_talk_nodes() -> Dictionary:
+	var canon := _case()
+	var canon_nodes := {}
+	var walk := CaseState.new()
+	var going := true
+	while going:
+		going = false
+		for c in walk.available(canon):
+			var source := String(c["source"])
+			if source.begins_with("talk:"):
+				var file := Dialogue.load_file(source.substr(5))
+				var ctx := Dialogue.context(canon, walk, source.substr(5), 0)
+				if Dialogue.gives(file, ctx, String(c["id"])):
+					canon_nodes[c["id"]] = Dialogue.entry_node(file, ctx)
+			going = _find_and_advance(canon, walk, String(c["id"]))
+			if going:
+				break
+		if not going and walk.can_accuse(canon):
+			walk.accuse(canon, String(canon["truth"]["culprit"]))
+			while walk.advance(canon):
+				pass
+			going = true
+	return canon_nodes
+
+
 ## An authored line written for the Canon casting of a clue must not play in a
-## case where that clue says something else: there the template takes over.
+## case where that clue says something else: there another entry, written for
+## that casting, takes over (M3-1b; until then a template did). And since M3-1b
+## no talk clue of a New Case is left to a template.
 func test_canon_lines_stay_out_of_other_cases() -> void:
 	var canon := _case()
+	var cast := _cast()
 	var canon_reveals := {}
 	for c in canon["clues"]:
 		canon_reveals[c["id"]] = c["reveals"]
-	# Clues that are not in the Canon Case but are authored: the facts they must reveal.
-	var extra := {
-		"c_probe_note": ["keystone_doc:tod_shift:probe_note"],
-		"c_clear_kade": ["clears:kade:gate_camera"],
-	}
+	var canon_nodes := _canon_talk_nodes()
+	check(canon_nodes.size() >= 20, "the Canon Case hears twenty talk clues or more from authored nodes (%d)" % canon_nodes.size())
 	var authored := 0
 	var templated := 0
+	var canon_node_plays := 0
 	for i in 60:
 		var case := _case("WG-TALK-%d" % i, {"mode": "new"})
 		var state := CaseState.new()
@@ -6332,19 +6360,30 @@ func test_canon_lines_stay_out_of_other_cases() -> void:
 			for c in state.available(case):
 				var source := String(c["source"])
 				if source.begins_with("talk:"):
-					var file := Dialogue.load_file(source.substr(5))
-					var ctx := Dialogue.context(case, state, source.substr(5), 0)
-					if not file.is_empty() and Dialogue.gives(file, ctx, String(c["id"])):
+					var person := source.substr(5)
+					var file := Dialogue.for_person(case, state, person, cast)
+					var ctx := Dialogue.context(case, state, person, 0)
+					if not DialogueTemplates.is_template(file):
 						authored += 1
-						var expect: Array = canon_reveals.get(c["id"], extra.get(c["id"], []))
-						check(c["reveals"] == expect, "seed %d: authored %s plays only when it reveals what it was written for (%s)" % [i, c["id"], c["reveals"]])
+						var node := Dialogue.entry_node(file, ctx)
+						for effect in Dialogue.forced_effects(file, ctx):
+							if not String(effect).begins_with("find:"):
+								continue
+							var id := String(effect).substr(5)
+							if String(canon_nodes.get(id, "")) == node:
+								canon_node_plays += 1
+								var said: Array = _case_clue(case, id)["reveals"]
+								check(said == canon_reveals[id], "seed %d: the Canon node %s for %s plays only when the clue reveals what it was written for (%s)" % [i, node, id, said])
+							moved = _find_and_advance(case, state, id) or moved
+						if moved:
+							break
 					else:
 						templated += 1
 				moved = _find_and_advance(case, state, String(c["id"])) or moved
 				if moved:
 					break
-	print("  DIALOGUE 60 New Cases: %d talk clues authored, %d templated" % [authored, templated])
-	check(authored > 600 and templated > 0, "across 60 New Cases authored lines carry most talk clues (%d) and templates the rest (%d)" % [authored, templated])
+	print("  DIALOGUE 60 New Cases: %d talk clues authored (%d from a node the Canon Case also plays), %d templated" % [authored, canon_node_plays, templated])
+	check(authored > 600 and canon_node_plays > 300 and templated == 0, "across 60 New Cases every talk clue is authored (%d) and none is a template (%d)" % [authored, templated])
 
 
 func test_named_nodes_have_both_variants() -> void:
@@ -7240,7 +7279,10 @@ func test_dialogue_template_when_file_misses_clue() -> void:
 	check(not other.is_empty(), "a New Case where Seo saw Lin exists")
 	if not other.is_empty():
 		var st := _case_reaching(other, int(_case_clue(other, "c_first_sighting")["beat"]))
-		check(DialogueTemplates.is_template(Dialogue.for_person(other, st, "seo", cast)), "there Seo talks from the template")
+		var seo_file := Dialogue.for_person(other, st, "seo", cast)
+		var seo_node := Dialogue.entry_node(seo_file, Dialogue.context(other, st, "seo", 0))
+		check(not DialogueTemplates.is_template(seo_file) and seo_node == "saw_the_doctor",
+			"there Seo talks from the entry written for that sighting, not the Canon one (M3-1b; %s)" % seo_node)
 	var canon6 := _case_reaching(case, 6)
 	check(not DialogueTemplates.is_template(Dialogue.for_person(case, canon6, "seo", cast)), "in the Canon Case Seo talks from seo.json")
 
@@ -7260,11 +7302,15 @@ func _talk_whole_case(case: Dictionary, cast: Dictionary, label: String) -> Case
 			if source.begins_with("talk:"):
 				var person := source.substr(5)
 				var file := Dialogue.for_person(case, state, person, cast, false, Dialogue.DIR, Dialogue.TRUST_MIN)
+				# A person who holds two clues gives one a conversation, in the
+				# file's order (M3-1b): the talk must find something, this clue or
+				# the other one they hold.
+				var before := state.found.size()
 				var s := DialogueSession.new()
 				if s.start(file, Dialogue.context(case, state, person, Dialogue.TRUST_MIN)):
 					_play_session(s, apply)
-				if not state.found.has(c["id"]):
-					check(false, "%s: talking to %s at beat %d did not give %s" % [label, person, state.beat, c["id"]])
+				if state.found.size() == before:
+					check(false, "%s: talking to %s at beat %d gave nothing (they hold %s)" % [label, person, state.beat, c["id"]])
 					_find_and_advance(case, state, String(c["id"]))
 				moved = true
 			else:
@@ -8327,7 +8373,7 @@ func test_epilogue_text() -> void:
 	for key in ["proven", "unproven", "wrong"]:
 		var general := CaseText.epilogue(key)
 		check(general["title"] != "" and general["body"] != "", "a general epilogue for %s" % key)
-		check(CaseText.epilogue(key, new_case, "kade") == general, "a New Case reads the general one (%s)" % key)
+		check(CaseText.epilogue(key, new_case) == general, "a New Case with nobody named reads the general one (%s)" % key)
 		for s in CaseData.SUSPECTS:
 			check(not _has_word(String(general["body"]), _surname(cast, s)), "the general %s epilogue names no suspect (%s)" % [key, s])
 		var own := CaseText.epilogue(key, canon)
@@ -8412,10 +8458,16 @@ func test_journal_pages() -> void:
 					if int(earlier["n"]) <= n and earlier["meets"].has(s):
 						met = true
 				check(met, "%s names %s only once Clay has met them or the file names them" % [id, s])
+	# A New Case has its own pages since M3-1b (test_new_case_journal); with no
+	# "new" block in the table it still gets the beat card's title and line.
 	var new_case := _case("M23-NEW")
-	var fallback := CaseText.journal(new_case, "midpoint")
+	var bare_path := "user://m3_1b_journal.json"
+	_write_json(bare_path, {"canon": table})
+	var fallback := CaseText.journal(new_case, "midpoint", bare_path)
 	check(fallback == {"title": CaseText.beat("midpoint")["title"], "body": CaseText.beat("midpoint")["card"]} and fallback["body"] != "",
-		"a New Case page is the beat card's title and line")
+		"without authored pages a New Case page is the beat card's title and line")
+	check(CaseText.journal(new_case, "midpoint") != fallback, "with them it is an authored page")
+	_remove(bare_path)
 	check(CaseText.journal(canon, "no_such_beat") == {"title": "", "body": ""}, "an unknown beat is empty")
 	CaseText.clear_cache()
 
@@ -8686,6 +8738,384 @@ func test_new_case_reads_no_fallback() -> void:
 			var t := CaseText.clue(case, c, cast)
 			var fb := CaseText._fill(CaseText.fallback(c), c, cast)
 			check(t != fb, "WG-M31-%d %s reads authored text, not a fallback" % [i, c["id"]])
+	CaseText.clear_cache()
+
+
+# --- M3-1b New Case dialogue, journal pages and epilogues -------------------------------
+
+## One built case per combination of culprit, motive, keystone, method and
+## theory pair (100): what is said never depends on the accomplice or the window.
+func _one_case_per_combination() -> Array:
+	var counts := _site_counts()
+	var seen := {}
+	var out: Array = []
+	for truth in _every_truth():
+		var key := "%s|%s|%s|%s|%s|%s" % [truth["culprit"], truth["motive"], truth["keystone"], truth["method"],
+			truth["first_theory"], truth["second_theory"]]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 31
+		out.append(CaseGenerator.build("M31B-TALK", "new", 0, truth, rng, counts))
+	return out
+
+
+## The lines of a node that show under ctx, rendered, speaker first.
+func _shown_lines(file: Dictionary, node_id: String, ctx: Dictionary, cast: Dictionary) -> Array:
+	var out: Array = []
+	for line in file["nodes"][node_id]["lines"]:
+		if Dialogue.all_hold(line.get("when", []), ctx):
+			out.append([String(line["who"]), Dialogue.render(String(line["text"]), cast)])
+	return out
+
+
+## Clock times ("02:10") a conversation about this clue may say: the clue's own
+## facts, the standing claim of every suspect, this case's text for the clue,
+## and the text of the clues that reveal what it requires.
+func _times_allowed(case: Dictionary, c: Dictionary, cast: Dictionary) -> Dictionary:
+	var digits := RegEx.new()
+	digits.compile("[0-2][0-9][0-5][0-9]")
+	var ok := {}
+	for fact in c["reveals"]:
+		for m in digits.search_all(String(fact)):
+			ok["%s:%s" % [m.get_string().substr(0, 2), m.get_string().substr(2, 2)]] = true
+	for s in CaseData.SUSPECTS:
+		for m in digits.search_all(String(CaseData.PEOPLE[s]["claim"])):
+			ok["%s:%s" % [m.get_string().substr(0, 2), m.get_string().substr(2, 2)]] = true
+	var texts: Array = [CaseText.clue(case, c, cast)]
+	for other in case["clues"]:
+		for need in c["requires"]:
+			for f in other["reveals"]:
+				if f == need or String(f).begins_with(String(need) + ":"):
+					texts.append(CaseText.clue(case, other, cast))
+	for t in texts:
+		for clock in _times_in(String(t["title"]) + " " + String(t["body"])):
+			ok[clock] = true
+	return ok
+
+
+## Every talk clue of every combination is spoken from an authored file, by an
+## entry written for exactly that casting, and what is said agrees with the
+## clue: its clock times, the people it is about, a notebook line at the end.
+func test_new_case_dialogue_is_authored() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var digits := RegEx.new()
+	digits.compile("[0-2][0-9][0-5][0-9]")
+	var cases := _one_case_per_combination()
+	check(cases.size() == 100, "one case per combination (%d)" % cases.size())
+	# Clue ids whose facts change with the case: an entry for one of them is guarded.
+	var castings := {}
+	for case in cases:
+		for c in case["clues"]:
+			if not castings.has(c["id"]):
+				castings[c["id"]] = {}
+			castings[c["id"]][" ".join(c["reveals"])] = true
+	var canon_nodes := _canon_talk_nodes()
+	var seen := {}
+	var talked := 0
+	var templated := 0
+	var new_nodes := 0
+	for case in cases:
+		var state := CaseState.new()
+		var guard := 0
+		var moved := true
+		while moved and guard < 500:
+			moved = false
+			guard += 1
+			for c in state.available(case):
+				var source := String(c["source"])
+				if not source.begins_with("talk:"):
+					moved = _find_and_advance(case, state, String(c["id"]))
+					if moved:
+						break
+					continue
+				var person := source.substr(5)
+				var file := Dialogue.for_person(case, state, person, cast)
+				var ctx := Dialogue.context(case, state, person, 0)
+				talked += 1
+				if DialogueTemplates.is_template(file):
+					templated += 1
+					check(false, "%s: %s holds %s %s and no authored entry gives it (beat %d)" % [case["truth"], person, c["id"], c["reveals"], state.beat])
+					moved = _find_and_advance(case, state, String(c["id"]))
+					break
+				var node_id := Dialogue.entry_node(file, ctx)
+				var given: Array = []
+				for effect in Dialogue.forced_effects(file, ctx):
+					if String(effect).begins_with("find:"):
+						given.append(String(effect).substr(5))
+				check(given.size() == 1, "%s node %s gives one clue a conversation (%s)" % [person, node_id, given])
+				var got: Dictionary = _case_clue(case, given[0]) if not given.is_empty() else {}
+				check(not got.is_empty() and String(got["source"]) == source, "%s gives a clue that is theirs to give (%s)" % [person, given])
+				if got.is_empty():
+					moved = _find_and_advance(case, state, String(c["id"]))
+					break
+				var sig := "%s %s %s" % [node_id, got["id"], " ".join(got["reveals"])]
+				if not seen.has(sig):
+					seen[sig] = true
+					var entry := {}
+					for e in file["entries"]:
+						if Dialogue.all_hold(e["when"], ctx):
+							entry = e
+							break
+					if castings[got["id"]].size() > 1:
+						var guarded := false
+						for cond in entry["when"]:
+							if String(cond).begins_with("clue:%s:" % got["id"]):
+								guarded = true
+						check(guarded, "%s node %s: %s says different things in different cases, so its entry carries a clue: guard" % [person, node_id, got["id"]])
+					# What follows is the M3-1b rule for entries written for a New
+					# Case. A node the Canon Case also plays was written against the
+					# Canon text (docs/STORY.md section 10, rule 3) and is held by
+					# the Canon tests; its facts are the same here (the guard above).
+					if String(canon_nodes.get(got["id"], "")) == node_id:
+						for id in given:
+							_find_and_advance(case, state, String(id))
+						moved = true
+						break
+					new_nodes += 1
+					var lines := _shown_lines(file, node_id, ctx, cast)
+					var all_text := ""
+					for l in lines:
+						all_text += " " + String(l[1])
+					check(not lines.is_empty() and lines.back()[0] == "note", "%s node %s ends on Clay's notebook line" % [person, node_id])
+					var note := String(lines.back()[1]) if not lines.is_empty() else ""
+					check(_has_word(note, _surname(cast, person)), "%s node %s: the note says who said it" % [person, node_id])
+					for fact in got["reveals"]:
+						for m in digits.search_all(String(fact)):
+							var clock := "%s:%s" % [m.get_string().substr(0, 2), m.get_string().substr(2, 2)]
+							check(all_text.contains(clock), "%s node %s says %s (%s reveals %s)" % [person, node_id, clock, got["id"], fact])
+						for part in String(fact).split(":"):
+							if CaseData.SUSPECTS.has(part):
+								check(_has_word(all_text, _surname(cast, part)), "%s node %s names %s (%s reveals %s)" % [person, node_id, _surname(cast, part), got["id"], fact])
+					var allowed := _times_allowed(case, got, cast)
+					for clock in _times_in(all_text):
+						check(allowed.has(clock), "%s node %s: %s is in the clue's facts, its text or a suspect's claim" % [person, node_id, clock])
+				for id in given:
+					_find_and_advance(case, state, String(id))
+				moved = true
+				break
+			if not moved and state.can_accuse(case):
+				state.accuse(case, String(case["truth"]["culprit"]))
+				while state.advance(case):
+					pass
+				moved = true
+		check(state.beat == 15, "%s ends at beat 15 by talking (%d)" % [case["truth"], state.beat])
+	print("  DIALOGUE 100 combinations: %d conversations with a clue, %d from a template, %d distinct, %d of them written for a New Case" % [talked, templated, seen.size(), new_nodes])
+	check(new_nodes == 17, "seventeen castings have an entry the Canon Case never plays: the fourteen M3-1b found on templates, Seo on the last shuttle unmet, and the two Canon-era extras (%d)" % new_nodes)
+	check(templated == 0 and talked > 1500, "no New Case conversation that gives a clue is a template (%d of %d)" % [templated, talked])
+	CaseText.clear_cache()
+
+
+## Every lie a New Case can catch has an authored interview: a caught node that
+## agrees with the clue, admits the secret and never the murder, and deflections.
+func test_new_case_interviews_are_authored() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var seen := {}
+	for case in _one_case_per_combination():
+		for c in case["clues"]:
+			var source := String(c["source"])
+			if not source.begins_with("interview:"):
+				continue
+			var person := source.substr(10)
+			var sig := "%s %s" % [person, c["id"]]
+			if seen.has(sig):
+				continue
+			seen[sig] = true
+			var file := Dialogue.load_file(person)
+			var block: Dictionary = (file.get("interview", {}) as Dictionary).get(c["id"], {})
+			check(not block.is_empty() and file["nodes"].has(block.get("caught", "")), "%s has an authored interview for %s" % [person, c["id"]])
+			if block.is_empty():
+				continue
+			check((block["deflect"] as Array).size() >= 3 and String(block.get("prompt", "")) != "", "%s %s: three deflections or more, and a prompt" % [person, c["id"]])
+			var node: Dictionary = file["nodes"][block["caught"]]
+			var state := CaseState.new()
+			var ctx := Dialogue.context(case, state, person, 0)
+			var lines := _shown_lines(file, String(block["caught"]), ctx, cast)
+			var all_text := ""
+			for l in lines:
+				all_text += " " + String(l[1])
+			check(lines.size() >= 4 and lines[0][0] == "clay" and lines.back()[0] == "note", "%s %s: Clay puts it down first and the notebook has the last line" % [person, c["id"]])
+			check(_has_word(String(lines.back()[1]), _surname(cast, person)), "%s %s: the note names who admitted it" % [person, c["id"]])
+			var allowed := _times_allowed(case, c, cast)
+			for clock in _times_in(all_text):
+				check(allowed.has(clock), "%s %s: %s is in the clue, in what it requires or in a suspect's claim" % [person, c["id"], clock])
+			for s in CaseData.SUSPECTS:
+				if s != person and _has_word(all_text, _surname(cast, s)):
+					var known := false
+					for f in c["requires"] + c["reveals"]:
+						known = known or String(f).contains(":%s" % s)
+					var row := CaseText.clue(case, c, cast)
+					known = known or _has_word(String(row["body"]), _surname(cast, s))
+					check(known, "%s %s names %s only where the clue's own text does" % [person, c["id"], _surname(cast, s)])
+			for line in node["lines"]:
+				var conds: Array = line.get("when", [])
+				check(not conds.has("guilty") and not conds.has("innocent"), "%s %s: a caught lie reads the same whoever did it" % [person, c["id"]])
+			var choices: Array = node.get("choices", [])
+			check(not choices.is_empty(), "%s %s ends in a choice" % [person, c["id"]])
+			for choice in choices:
+				for effect in choice.get("effects", []):
+					check(String(effect).begins_with("trust:"), "%s %s: a choice after the catch moves trust and nothing else (%s)" % [person, c["id"], effect])
+	check(seen.size() == 8, "eight interview clues across the tables: three first theories, four keystones, and Castellan's lie when it is not the keystone (%s)" % [seen.keys()])
+	CaseText.clear_cache()
+
+
+## M3-1b: for_person asks the file about every clue the person holds, so an
+## optional clue from an earlier beat does not push a required one to a template.
+func test_for_person_uses_any_held_clue() -> void:
+	var cast := _cast()
+	var found := {}
+	for case in _one_case_per_combination():
+		if not _case_clue(case, "c_clear_lin").is_empty():
+			found = case
+			break
+	check(not found.is_empty(), "a case where Ansah holds both the argument and Lin's clearing link")
+	if found.is_empty():
+		return
+	var state := _case_reaching(found, 8)
+	var held: Array = []
+	for c in state.available(found):
+		if String(c["source"]) == "talk:ansah":
+			held.append(String(c["id"]))
+	check(held.has("c_argument") and held.has("c_clear_lin") and held[0] == "c_argument", "he holds both at beat 8, the optional one first in case order (%s)" % [held])
+	var file := Dialogue.for_person(found, state, "ansah", cast)
+	var ctx := Dialogue.context(found, state, "ansah", 0)
+	check(not DialogueTemplates.is_template(file) and Dialogue.gives(file, ctx, "c_clear_lin"), "the authored file speaks, and gives the required one first")
+	_find_and_advance(found, state, "c_clear_lin")
+	file = Dialogue.for_person(found, state, "ansah", cast)
+	check(not DialogueTemplates.is_template(file) and Dialogue.gives(file, Dialogue.context(found, state, "ansah", 0), "c_argument"), "then the argument, still authored")
+	check(DialogueTemplates.is_template(Dialogue.for_person(found, _case_reaching(found, 8), "ansah", cast, true)), "dry still forces the template")
+
+
+func test_new_case_journal() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var block: Dictionary = CaseText.load_table(CaseText.JOURNAL_PATH).get("new", {})
+	var canon_pages: Dictionary = CaseText.load_table(CaseText.JOURNAL_PATH).get("canon", {})
+	check(block.size() == BeatSheet.COUNT, "a New Case has pages for every beat (%d)" % block.size())
+	var re_you := RegEx.new()
+	re_you.compile("(?i)\\byou(r|rs)?\\b")
+	var used := {}
+	var checked := {}
+	var by_first := {}
+	for case in _every_built_case():
+		var known := ""
+		var known_by_beat := {}
+		var at := 0
+		var clues: Array = case["clues"]
+		for b in BeatSheet.BEATS:
+			var n := int(b["n"])
+			while at < clues.size() and int(clues[at]["beat"]) < n:
+				if bool(clues[at]["required"]):
+					var t := CaseText.clue(case, clues[at], cast)
+					known += " " + String(t["title"]) + " " + String(t["body"])
+				at += 1
+			known_by_beat[n] = known
+		for b in BeatSheet.BEATS:
+			var id := String(b["id"])
+			var n := int(b["n"])
+			var page := CaseText.journal(case, id)
+			var picked := "default"
+			var facts := CaseText.facts_before(case, id)
+			for key in block.get(id, {}):
+				if key != "default" and CaseText._reveals(facts, String(key)):
+					picked = String(key)
+					break
+			used["%s %s" % [id, picked]] = true
+			var row: Dictionary = block.get(id, {}).get(picked, {})
+			check(page == {"title": String(row.get("title", "")), "body": String(row.get("body", "?"))}, "%s: the page is the authored one for %s" % [id, picked])
+			if n == 7:
+				by_first[String(case["truth"]["first_theory"])] = picked
+			var body := String(page["body"])
+			var sig := "%s %s %d" % [id, picked, hash(known_by_beat[n])]
+			if checked.has(sig):
+				continue
+			checked[sig] = true
+			check(body.length() <= 520 and String(page["title"]).length() <= 40 and not body.contains("{") and not body.contains("truth"), "%s [%s] fits and has nothing to fill (%d)" % [id, picked, body.length()])
+			check(re_you.search(body) == null, "%s [%s]: the notebook is in Clay's own hand (I, never you)" % [id, picked])
+			check(not canon_pages.has(id) or body != String(canon_pages[id]["body"]), "%s [%s] is not the Canon page" % [id, picked])
+			if n > 1:
+				for clock in _times_in(String(page["title"]) + " " + body):
+					check(String(known_by_beat[n]).contains(clock), "%s [%s]: %s is already in the file when the page is written (%s)" % [id, picked, clock, case["truth"]])
+			for s in CaseData.SUSPECTS:
+				if _has_word(body, _surname(cast, s)):
+					var met := _has_word(String(known_by_beat[n]), _surname(cast, s))
+					for earlier in BeatSheet.BEATS:
+						if int(earlier["n"]) <= n and earlier["meets"].has(s):
+							met = true
+					check(met, "%s [%s] names %s only once Clay has met them or the file names them (%s)" % [id, picked, s, case["truth"]])
+	for id in block:
+		for key in block[id]:
+			check(used.has("%s %s" % [id, key]), "journal.json new %s [%s] is read by some case" % [id, key])
+	check(by_first.size() == 3 and by_first.values().has("seen:okafor") and by_first.values().has("seen:lin") and by_first.values().has("seen:rhee"),
+		"the page after the sighting is written for who was seen (%s)" % [by_first])
+	# The page is chosen by what the required clues reveal, never by the truth block.
+	var a: Dictionary = _every_built_case()[0].duplicate(true)
+	var before := CaseText.journal(a, "b_story")
+	a["truth"]["first_theory"] = "nobody"
+	a["truth"]["culprit"] = "nobody"
+	check(CaseText.journal(a, "b_story") == before, "changing the truth block changes no page")
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	for id in block:
+		for key in block[id]:
+			var content := {"tag": "Notebook", "title": block[id][key]["title"], "body": block[id][key]["body"], "hints": [["accept", "Close"]]}
+			for s in [1.0, SettingsStore.TEXT_SCALE_MAX]:
+				var size := CasePanel.panel_size(content, s, true)
+				check(CasePanel.body_fits(content, s) and size.x <= room.x and size.y <= room.y, "journal new %s [%s] shows whole at %.1f (%s)" % [id, key, s, size])
+	CaseText.clear_cache()
+
+
+func test_new_case_epilogues() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var block: Dictionary = CaseText.load_table(CaseText.EPILOGUES_PATH).get("new", {})
+	var canon_block: Dictionary = CaseText.load_table(CaseText.EPILOGUES_PATH).get("canon", {})
+	check(block.size() == 3 * CaseData.SUSPECTS.size(), "a page for each outcome and each person who can be named (%d)" % block.size())
+	var re_i := RegEx.new()
+	re_i.compile("(^| )I(m|'m|'ve|'d)? ")
+	var cases := _one_case_per_combination()
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	for outcome in ["proven", "unproven", "wrong"]:
+		var general := CaseText.epilogue(outcome)
+		for s in CaseData.SUSPECTS:
+			var key := "%s:%s" % [outcome, s]
+			var page := CaseText.epilogue(outcome, cases[0], s)
+			check(block.has(key) and page == {"title": String(block[key]["title"]), "body": String(block[key]["body"])} and page != general,
+				"a New Case reads its own %s page" % key)
+			var body := String(page["body"])
+			check(body.length() <= 520 and not body.contains("{") and not body.contains("truth"), "%s fits (%d)" % [key, body.length()])
+			check(_has_word(body, _surname(cast, s)), "%s names the person the player named" % key)
+			for other in CaseData.SUSPECTS:
+				if other != s:
+					check(not _has_word(body, _surname(cast, other)), "%s names no other suspect (%s): the page cannot know who else it might have been" % [key, other])
+			check(re_i.search(body.replace("'I'", "")) == null, "%s is told in the second person" % key)
+			check(_times_in(body).is_empty(), "%s quotes no clock time (the hour differs by case)" % key)
+			for ck in canon_block:
+				check(body != String(canon_block[ck]["body"]), "%s is not a Canon page" % key)
+			# The same page whoever did it: the text is chosen by outcome and name alone.
+			for case in cases:
+				if CaseText.epilogue(outcome, case, s) != page:
+					check(false, "%s differs between cases" % key)
+					break
+			var content := {"tag": "Case closed", "title": page["title"], "body": body, "hints": [["accept", "Close"]]}
+			for scale in [1.0, SettingsStore.TEXT_SCALE_MAX]:
+				var size := CasePanel.panel_size(content, scale, true)
+				check(CasePanel.body_fits(content, scale) and size.x <= room.x and size.y <= room.y, "%s shows whole at %.1f (%s)" % [key, scale, size])
+	# What a wrong page says Clay already held is something every case requires
+	# before the accusation opens, for every innocent.
+	for case in cases:
+		for s in case["accusation"]["clears"]:
+			var fact := String(case["accusation"]["clears"][s])
+			var had := false
+			for c in case["clues"]:
+				if bool(c["required"]) and c["reveals"].has(fact) and int(c["beat"]) <= CaseData.BEAT_FINALE:
+					had = true
+			if not had:
+				check(false, "%s: what clears %s is not required before the accusation" % [case["truth"], s])
+	check(CaseText.epilogue("wrong", cases[0], "nobody") == CaseText.epilogue("wrong") and CaseText.epilogue("wrong", cases[0]) == CaseText.epilogue("wrong"),
+		"an unknown name, or none, reads the general page")
 	CaseText.clear_cache()
 
 

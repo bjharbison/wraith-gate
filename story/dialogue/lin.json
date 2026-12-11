@@ -44,6 +44,7 @@
 			"choices": [
 				{"text": "Who found her inconvenient?", "goto": "inconvenient"},
 				{"text": "You said 'we' built it.", "goto": "we_built"},
+				{"text": "Your notes. Did you get all of them?", "when": ["caught"], "goto": "notes"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -83,7 +84,8 @@
 			"lines": [
 				{"who": "lin", "text": "Someone heard raised voices on the console loop? Elara raised her voice at the weather."},
 				{"who": "clay", "text": "She said it hadn't closed."},
-				{"who": "lin", "text": "Then she was frightened, and I am sorry I was not there to tell her what she was looking at. I had left, as I said."}
+				{"who": "lin", "text": "Then she was frightened, and I am sorry I was not there to tell her what she was looking at. I had left, as I said.", "when": ["!caught"]},
+				{"who": "lin", "text": "Then she was frightened, and I was two floors above her with my back to the glass. I have had some time to consider that.", "when": ["caught"]}
 			]
 		},
 		"the_gate": {
@@ -113,6 +115,36 @@
 				{"who": "lin", "text": "It is a precise answer. I have always found those more useful than a no."}
 			]
 		},
+		"notes": {
+			"lines": [
+				{"who": "lin", "text": "Most. Not the last week. I find I mind that more than I can decently explain to a homicide detective."}
+			]
+		},
+		"caught_shuttle": {
+			"lines": [
+				{"who": "clay", "text": "The dock's shuttle log. The {time:0140} left without your badge on it. You tapped out on the {time:0210}."},
+				{"who": "lin", "text": "Then I must correct myself, and I would rather do it than have it done for me. I did not take the {time:0140}. I stayed."},
+				{"who": "lin", "text": "I was in the upper lab, copying my own notes before Helix could lock me out of them. Nine years of work, Detective. On paper, taking it is theft."},
+				{"who": "clay", "text": "Your own notes."},
+				{"who": "lin", "text": "The lattice is my design. The patent carries Elara's name and no other. So yes: my notes, their machines, and a lie about a timetable. That is the lie, and all of it."},
+				{"who": "note", "text": "Dr. Lin admits she rode the {time:0210}, not the {time:0140}. She says she stayed in the upper lab copying her own notes before Helix locked her out. She says the lattice is her design; the patent is in Voss's name alone."}
+			],
+			"choices": [
+				{"text": "I'd have copied them too.", "effects": ["trust:+1"], "goto": "caught_kind"},
+				{"text": "You lied to a homicide detective.", "effects": ["trust:-1"], "goto": "caught_hard"},
+				{"text": "Stay on the Plaza, Doctor.", "goto": ""}
+			]
+		},
+		"caught_kind": {
+			"lines": [
+				{"who": "lin", "text": "That is generous. I shall try not to let it lower my opinion of your judgment."}
+			]
+		},
+		"caught_hard": {
+			"lines": [
+				{"who": "lin", "text": "I did. I hid the smaller offence and it has dressed me for the larger one. I do see that. I would rather not be congratulated on the irony."}
+			]
+		},
 		"named": {
 			"lines": [
 				{"who": "lin", "text": "She was going to switch it off and walk away. You do not walk away from a door, Detective. Someone has to hold it.", "when": ["guilty"]},
@@ -125,5 +157,17 @@
 	"idle": [
 		{"when": ["after:9"], "text": "They have taken my login and left me the bench. I would call that a demotion, but the bench is at least honest."},
 		{"when": [], "text": "I have nothing new, Detective. I would tell you. I would tell you correctly."}
-	]
+	],
+	"interview": {
+		"c_catch_first": {
+			"caught": "caught_shuttle",
+			"prompt": "You've brought me something to mark. Go on. I'll try not to reach for a red pen.",
+			"deflect": [
+				"That is interesting, and it is not about me. I say so as someone who would like to help.",
+				"You are holding a detail as though it were a conclusion, Detective. I make my students show the working.",
+				"I can tell you what that is. I cannot tell you why you have brought it to me.",
+				"No. Close, I think, but no. Try me again when you have the right page."
+			]
+		}
+	}
 }

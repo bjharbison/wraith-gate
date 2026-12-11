@@ -3,6 +3,7 @@
 	"entries": [
 		{"when": ["can_find:c_keystone_doc", "clue:c_keystone_doc:keystone_doc:tod_shift:probe_note"], "node": "probe_note"},
 		{"when": ["can_find:c_probe_note"], "node": "probe_note_early"},
+		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:castellan:morgue_intake"], "node": "van_without_her"},
 		{"when": ["can_find:c_clear_castellan"], "node": "intake"},
 		{"when": ["fact:keystone_doc:tod_shift:probe_note"], "node": "after_note"},
 		{"when": ["found:c_clear_castellan"], "node": "desk"}
@@ -17,6 +18,21 @@
 				{"who": "note", "text": "County morgue intake log, and Auberon beside her: Castellan was across town until {time:0300}. She was never at Helix that night."}
 			],
 			"effects": ["find:c_clear_castellan"],
+			"choices": [
+				{"text": "You like working for her?", "goto": "like"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"van_without_her": {
+			"lines": [
+				{"who": "auberon", "text": "Detective. If it's the van, I've been waiting to be asked. I've had the county sheet out ever since I heard there was a picture."},
+				{"who": "clay", "text": "The examiner's van on Shuttle Lane, heading for the tower, before anyone had been reported dead."},
+				{"who": "auberon", "text": "It was out with the night crew on a river call. Dispatch sent it on to the tower by radio. That's the van in the picture. Dr. Castellan wasn't in it."},
+				{"who": "clay", "text": "Where was she?"},
+				{"who": "auberon", "text": "Across town, signing transfers, until she walked in here at {time:0300}. I'll swear to the handwriting. I've had to read enough of it."},
+				{"who": "note", "text": "Felix Auberon, with the county sheet: the examiner's van was out with the night crew and was sent on to the tower by radio. Dr. Castellan signed transfers across town until she came into the morgue at {time:0300}."}
+			],
+			"effects": ["find:c_clear_second"],
 			"choices": [
 				{"text": "You like working for her?", "goto": "like"},
 				{"text": "Thanks, Felix.", "goto": ""}

@@ -1,17 +1,41 @@
 {
 	"person": "marsh", "version": 1,
 	"entries": [
+		{"when": ["can_find:c_herring_first", "clue:c_herring_first:herring:rhee:call_0208"], "node": "gate_phone"},
 		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:kade:gate_camera"], "node": "gate_log"},
 		{"when": ["can_find:c_clear_kade"], "node": "gate_log_plain"},
 		{"when": ["fact:clears:kade:gate_camera"], "node": "waiting"}
 	],
 	"nodes": {
+		"gate_phone": {
+			"lines": [
+				{"who": "marsh", "text": "Detective. Corporal Marsh, plaza gate. I'm not giving a statement. I'm standing near you while I say something."},
+				{"who": "clay", "text": "Go on."},
+				{"who": "marsh", "text": "The gate phone, {time:0208}. Mr. Kade rang out. He said 'Ms. Rhee' twice, and after that he mostly listened."},
+				{"who": "marsh", "text": "When he hung up, the sublevel was under containment and the stretcher was on its way up. I hadn't heard anybody ring the police yet."},
+				{"who": "clay", "text": "Rhee told me she learned at six, from the news desk."},
+				{"who": "marsh", "text": "Then the news desk has a very quiet voice, and it sounds a lot like my commanding officer."},
+				{"who": "note", "text": "Corporal Marsh heard Kade ring Sela Rhee from the gate phone at {time:0208}. The clean-up started when he hung up. Rhee told me she learned at six."}
+			],
+			"effects": ["find:c_herring_first"],
+			"choices": [
+				{"text": "Why tell me?", "goto": "improper"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"improper": {
+			"lines": [
+				{"who": "marsh", "text": "I've asked for a transfer four times through the proper channel. I'm trying an improper one."}
+			]
+		},
 		"gate_log": {
 			"lines": [
-				{"who": "marsh", "text": "Detective. Corporal Marsh. They've shut the Plaza and sent the gate detail home, so I'm waiting on a shuttle that isn't running."},
+				{"who": "marsh", "text": "Detective. Corporal Marsh. They've shut the Plaza and sent the gate detail home, so I'm waiting on a shuttle that isn't running.", "when": ["!fact:herring:rhee:call_0208"]},
+				{"who": "marsh", "text": "Detective. They've shut the Plaza and sent the gate detail home. So this time I'm not even standing near you on duty.", "when": ["fact:herring:rhee:call_0208"]},
 				{"who": "clay", "text": "The night of Run 41. I have the real time of death now. Where was Kade?"},
 				{"who": "marsh", "text": "On the gate, with me. From the run until a door alarm came up from the sublevel, a few minutes after two. Then he went down. The gate recorder has every minute."},
-				{"who": "marsh", "text": "So his badge on that door at {time:0205} is him finding her. Not the other thing.", "when": ["fact:herring:kade:badge_0205"]},
+				{"who": "marsh", "text": "So his badge on that door at {time:0205} is him finding her. Not the other thing.", "when": ["fact:alibi_true:kade:sublevel_0205"]},
+				{"who": "marsh", "text": "And the custody book has him signing for a missing board token. He signed for the report. Nobody ever handed my gate a token; I'd have had to log it.", "when": ["fact:herring:kade:token_custody"]},
 				{"who": "clay", "text": "He told me the gate until {time:0235}.", "when": ["fact:lie:kade"]},
 				{"who": "marsh", "text": "He told me to say that too. I'm saying this instead. I'd like it noted that I'm also asking for a transfer."},
 				{"who": "note", "text": "Corporal Marsh and the gate recorder put Kade on the plaza gate through the true time of death. He went down afterwards and found her. He lied about what he did next, not about that."}
@@ -20,7 +44,8 @@
 		},
 		"gate_log_plain": {
 			"lines": [
-				{"who": "marsh", "text": "Detective. Corporal Marsh, plaza gate. If this is about the night of Run 41, I've been waiting for someone to ask me properly."},
+				{"who": "marsh", "text": "Detective. Corporal Marsh, plaza gate. If this is about the night of Run 41, I've been waiting for someone to ask me properly.", "when": ["!fact:herring:rhee:call_0208"]},
+				{"who": "marsh", "text": "Detective. Twice in one case. People will say I'm cooperating. If this is about Mr. Kade, ask it properly.", "when": ["fact:herring:rhee:call_0208"]},
 				{"who": "clay", "text": "I have the real time of death now. Where was Kade?"},
 				{"who": "marsh", "text": "On the gate, with me. From the run until a door alarm came up from the sublevel, a few minutes after two. Then he went down. The gate recorder has every minute."},
 				{"who": "marsh", "text": "He'd rather I said he never left at all. I'm saying what the recorder says. I'd like it noted that I'm also asking for a transfer."},

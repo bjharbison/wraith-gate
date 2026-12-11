@@ -1,0 +1,49 @@
+{
+	"person": "ruk", "version": 1,
+	"entries": [
+		{"when": ["can_find:c_herring_second", "clue:c_herring_second:herring:okafor:token_fenced"], "node": "token_for_sale"},
+		{"when": ["found:c_herring_second", "clue:c_herring_second:herring:okafor:token_fenced"], "node": "bench"}
+	],
+	"nodes": {
+		"token_for_sale": {
+			"lines": [
+				{"who": "ruk", "text": "Tanaka. Keys cut, scrap bought, no questions asked. And in walks a man made of questions. Mind the bench."},
+				{"who": "clay", "text": "Tobi Okafor. What did he bring you?"},
+				{"who": "ruk", "text": "Days back, a Helix board token. The real article, he said, and he wanted it copied before he sold it on. I passed. I don't cut board tokens for men who smile that much."},
+				{"who": "clay", "text": "And since?"},
+				{"who": "ruk", "text": "Round again the night of the alarm, pleased with himself. A pickup at the Helix shuttle dock, {time:0115}. Told me twice, like I'd asked once."},
+				{"who": "note", "text": "Ruk Tanaka: days ago Okafor tried to sell him a Helix board token and wanted it copied first. On the night of the death Okafor bragged to him of a pickup at the Helix shuttle dock at {time:0115}."}
+			],
+			"effects": ["find:c_herring_second"],
+			"choices": [
+				{"text": "You'd know a real token?", "goto": "real_token"},
+				{"text": "Business slow?", "goto": "rig"},
+				{"text": "That's all.", "goto": ""}
+			]
+		},
+		"real_token": {
+			"lines": [
+				{"who": "ruk", "text": "I'd know the weight. He never let me hold it. Draw what you like from that. I drew a line."}
+			]
+		},
+		"rig": {
+			"lines": [
+				{"who": "ruk", "text": "My cutter rig's in a yard the borrowed things have made a nest of. I'm doing this with a hand file and bad language."},
+				{"who": "ruk", "text": "Get me the rig back and you'll have the best keys in the Stacks. Until then you get opinions."}
+			]
+		},
+		"bench": {
+			"lines": [
+				{"who": "ruk", "text": "Still no rig. Still filing. Ask me something a file can answer."}
+			],
+			"choices": [
+				{"text": "You'd know a real token?", "goto": "real_token"},
+				{"text": "Business slow?", "goto": "rig"},
+				{"text": "Later.", "goto": ""}
+			]
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Shop's shut for cutting. Open for complaining."}
+	]
+}

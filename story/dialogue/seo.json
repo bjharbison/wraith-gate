@@ -2,8 +2,12 @@
 	"person": "seo", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_first_sighting", "clue:c_first_sighting:seen:okafor"], "node": "saw_the_fixer"},
-		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210"], "node": "second_shuttle"},
-		{"when": ["found:c_first_sighting", "clue:c_first_sighting:seen:okafor"], "node": "cart"}
+		{"when": ["can_find:c_first_sighting", "clue:c_first_sighting:seen:lin"], "node": "saw_the_doctor"},
+		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210", "clue:c_first_sighting:seen:okafor"], "node": "second_shuttle"},
+		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210"], "node": "last_shuttle"},
+		{"when": ["found:c_first_sighting", "clue:c_first_sighting:seen:okafor"], "node": "cart"},
+		{"when": ["found:c_first_sighting", "clue:c_first_sighting:seen:lin"], "node": "cart"},
+		{"when": ["found:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210"], "node": "cart"}
 	],
 	"nodes": {
 		"saw_the_fixer": {
@@ -14,6 +18,23 @@
 				{"who": "clay", "text": "What time?"},
 				{"who": "seo", "text": "Around two. I don't sell clocks. I was on the second pot, that's all I know."},
 				{"who": "note", "text": "Mama Seo saw Tobi Okafor come off the Helix shuttle at the Shuttle Lane stop, carrying something. 'Around two.' She is not sure of the time."}
+			],
+			"effects": ["find:c_first_sighting"],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "licence"},
+				{"text": "Thanks.", "goto": ""}
+			]
+		},
+		"saw_the_doctor": {
+			"lines": [
+				{"who": "seo", "text": "Bowl or question, Detective. The bowl is quicker, and I stand behind it."},
+				{"who": "clay", "text": "The Helix shuttle, the night of the alarm. Who got off at the stop?"},
+				{"who": "seo", "text": "One woman, by herself. No umbrella, soaked through, the flat white shoes the lab people wear. Dr. Lin. Broth on Fridays, and she counts her change twice."},
+				{"who": "clay", "text": "What time?"},
+				{"who": "seo", "text": "After two. I had started stacking bowls, and I don't stack bowls before two. You want it closer than that, buy me a clock."},
+				{"who": "clay", "text": "She says she rode the {time:0140}."},
+				{"who": "seo", "text": "Then she rode it in dry shoes and came back to get wet. I sell noodles, Detective. I don't sell what people say."},
+				{"who": "note", "text": "Mama Seo saw Dr. Lin come off the Helix shuttle at the Shuttle Lane stop, alone and soaked, after {time:0200}. Lin told me she took the {time:0140}."}
 			],
 			"effects": ["find:c_first_sighting"],
 			"choices": [
@@ -37,6 +58,22 @@
 				{"who": "note", "text": "Mama Seo puts Dr. Lin on the {time:0210} shuttle out of Helix, alone. Lin told me she took the {time:0140}."}
 			],
 			"effects": ["find:c_opportunity"]
+		},
+		"last_shuttle": {
+			"lines": [
+				{"who": "seo", "text": "You've walked past this cart all night, Detective. I counted. Sit down or keep walking."},
+				{"who": "clay", "text": "The Helix shuttle, the night of the alarm. Tell me everyone who got off."},
+				{"who": "seo", "text": "Everyone? Nobody asks for everyone. The early ones were suits and a cleaner. The last one, the {time:0210}, let off one passenger."},
+				{"who": "seo", "text": "A woman on her own, wet to the knees, lab shoes. Dr. Lin. She takes broth on Fridays and tells me my change is wrong. It never is."},
+				{"who": "clay", "text": "She told me she left on the {time:0140}."},
+				{"who": "seo", "text": "Then she told you wrong. I was wiping down, and I don't wipe down until the last shuttle is in."},
+				{"who": "note", "text": "Mama Seo saw one passenger come off the last Helix shuttle, the {time:0210}: Dr. Lin, alone. Lin told me she left on the {time:0140}."}
+			],
+			"effects": ["find:c_opportunity"],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "licence"},
+				{"text": "Thanks.", "goto": ""}
+			]
 		},
 		"cart": {
 			"lines": [

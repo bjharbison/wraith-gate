@@ -40,5 +40,67 @@
 			"title": "The wrong door",
 			"body": "Wren Castellan did not argue. She said she had lied about an hour and would answer for the hour, and held out her wrists like a woman signing for a delivery. The county intake sheet had her across town, and you had the sheet. Dr. Imogen Lin left under the tower with the lattice core. Varga rang from the hospital and read you the name you should have said. Then for a while she did not say anything at all."
 		}
+	},
+	"new": {
+		"proven:kade": {
+			"title": "It holds",
+			"body": "You said Marcus Kade and put three things on the table, and he read each of them the way he reads a duty roster. Then he asked who would be looking after his people. Nobody had an answer, and he nodded as if that were one. The Captain went through the file twice for the soft spot and did not find it. Varga, from a hospital bed, wanted to know who had taught you to write one up clean. Outside, the rain has stopped over the Row."
+		},
+		"proven:lin": {
+			"title": "It holds",
+			"body": "You said Imogen Lin and put three things on the table. She corrected one word in the charge, quietly, and was right about it. Then she asked who would be watching the door under the tower now, and nobody in the room knew what to tell her. The Captain went through the file twice for the soft spot. There wasn't one. Varga rang from the hospital to say it reads like a case and not like a hunch. Outside, the rain has stopped over the Row."
+		},
+		"proven:okafor": {
+			"title": "It holds",
+			"body": "You said Tobi Okafor and put three things on the table, and for once he had no line ready. He said 'I' all the way to the car. The Lantern kept his booth empty tonight, and nobody had to be told. The Captain went through the file twice for the soft spot and did not find it. Varga rang from the hospital and asked how you were spelling 'conscientious', for the report. Outside, the rain has stopped over the Row."
+		},
+		"proven:rhee": {
+			"title": "It holds",
+			"body": "You said Sela Rhee and put three things on the table. Counsel objected to all three. She touched his sleeve, once, and he stopped. She would like it noted that she came voluntarily, on a day that was not Thursday. The Captain went through the file twice for the soft spot, because the mayor will. There wasn't one. Varga rang from the hospital to say she had read it and was keeping a copy. Outside, the rain has stopped over the Row."
+		},
+		"proven:castellan": {
+			"title": "It holds",
+			"body": "You said Wren Castellan, and it cost you more than any of the other four names would have. You put three things on the table. She examined them as she would anybody's, and found nothing to dispute. She asked you to see that the annex stays open. You said you would try. The Captain went through the file twice for the soft spot. There wasn't one. Varga rang from the hospital and, for once, made no joke. Outside, the rain has stopped over the Row."
+		},
+		"unproven:kade": {
+			"title": "The right name",
+			"body": "You said Marcus Kade, and it was him. But one of the three things you put down would not bear weight, and Helix's counsel found which one before lunch. He is back on a gate by evening, on full pay. He did it. You know it, and he knows you know it, and he nods to you like a colleague. Write down what was missing while you can still see the shape of it. Varga will ask. She will want it in order."
+		},
+		"unproven:lin": {
+			"title": "The right name",
+			"body": "You said Imogen Lin, and it was her. But a name is not a case, and one of your three links came apart in counsel's hands. She has been released to the care of a company that needs her more than it fears her. She did it. The file only nearly says so, and she could show you exactly where the 'nearly' is. Write down what was missing while you can still see the shape of it. Varga will ask."
+		},
+		"unproven:okafor": {
+			"title": "The right name",
+			"body": "You said Tobi Okafor, and it was him. But one of your three links would not hold, and a lawyer nobody knew he could afford found it by lunch. He is back in his booth, telling it as a funny story, and he does not look at the door when you come in. He did it. The file only nearly says so. Write down what was missing while you can still see the shape of it. Varga will ask."
+		},
+		"unproven:rhee": {
+			"title": "The right name",
+			"body": "You said Sela Rhee, and it was her. But she has had counsel at her elbow since before you met, and one of your three links was soft. They found it without raising their voices. She has thanked the department for its diligence. She did it. The file only nearly says so, and by Thursday it will say less. Write down what was missing while you can still see the shape of it. Varga will ask."
+		},
+		"unproven:castellan": {
+			"title": "The right name",
+			"body": "You said Wren Castellan, and it was her. But she has stood in more courtrooms than you have, and she knew which of your three links was soft before you had finished laying them out. County has put her on leave, with pay, pending. She did it. The file only nearly says so. She would tell you that 'nearly' is a cause of death in your trade. Write down what was missing while you can still see the shape of it. Varga will ask."
+		},
+		"wrong:kade": {
+			"title": "The wrong door",
+			"body": "Marcus Kade stood to attention while you said it, and that should have told you something. Whatever he did after he found her, he was on the plaza gate when she died. Marsh and the gate recorder said so, and they were in your file the whole time. While he was being processed, the one you should have named went out under the tower with something that hums. Varga rang from the hospital and read you a different name, slowly, the way you read to a man who has stopped listening."
+		},
+		"wrong:lin": {
+			"title": "The wrong door",
+			"body": "Dr. Imogen Lin corrected the charge sheet twice and was right both times. Her terminal session ran unbroken through the hour that mattered, and you had it in your file. Helix had already locked her out of nine years of her own work. Now the city has locked her in. While she was being processed, the one you should have named went out under the tower with something that hums. Varga rang from the hospital and read you a different name, slowly, the way you read to a man who has stopped listening."
+		},
+		"wrong:okafor": {
+			"title": "The wrong door",
+			"body": "Tobi Okafor went out past the bar with his hands where everyone could see them, and asked the barman, not you, to keep the tape safe. He said 'I' when he asked. The camera had him in his booth through the hour that mattered, and you had the camera. While the Lantern was learning how it sounds without him, the one you should have named went out under the tower with something that hums. Varga rang from the hospital and read you a different name, slowly, the way you read to a man who has stopped listening."
+		},
+		"wrong:rhee": {
+			"title": "The wrong door",
+			"body": "Sela Rhee heard the charge as though it were a proposal she would be declining. Whatever she ordered done that night, she ordered it from across the bay: two calls to a fixed line, in your own file. The board's lawyers will have your case in pieces before Thursday, and they will be right. While they worked, the one you should have named went out under the tower with something that hums. Varga rang from the hospital and read you a different name, slowly, the way you read to a man who has stopped listening."
+		},
+		"wrong:castellan": {
+			"title": "The wrong door",
+			"body": "Wren Castellan took it like a result she had been expecting from the laboratory. She had lied to you about an hour, she said, and you had made a murder out of it. The county sheet put her across town, and you had the sheet. While you were taking in the one friend you had at a scene, the one you should have named went out under the tower with something that hums. Varga rang from the hospital and read you a different name. Then for a while she said nothing at all."
+		}
 	}
 }

@@ -431,22 +431,30 @@ static func render(text: String, cast: Dictionary) -> String:
 
 
 ## What a conversation with this person uses now, the one fallback rule (M2-4):
-## the authored file when it is sound and, if the person holds an available
-## talk clue, gives it without a choice; otherwise DialogueTemplates. `dry`
-## (the screen saw a conversation end with the clue still held) forces the
-## template for a held clue. `trust` is the person's trust, for entry
-## conditions that read it.
+## the authored file when it is sound and, if the person holds available talk
+## clues, gives one of them without a choice; otherwise DialogueTemplates for
+## the first clue held (case order). Since M3-1b the file is asked about every
+## clue held, not only the first: a person who holds an optional clue from an
+## earlier beat and a later one the file gives first still speaks their authored
+## lines, and the other clue gets its turn in the next conversation. `dry` (the
+## screen saw a conversation end with a clue still held and nothing found)
+## forces the template. `trust` is the person's trust, for entry conditions
+## that read it.
 static func for_person(case: Dictionary, state: CaseState, person: String, cast: Dictionary,
 		dry: bool = false, dir: String = DIR, trust: int = 0) -> Dictionary:
-	var wanted := {}
+	var held: Array = []
 	for c in state.available(case):
 		if String(c["source"]) == "talk:%s" % person:
-			wanted = c
-			break
+			held.append(c)
+	var first: Dictionary = held[0] if not held.is_empty() else {}
 	var file := load_file(person, dir)
 	if file.is_empty() or not check(file, cast).is_empty():
-		return DialogueTemplates.build(case, state, person, wanted, cast)
-	if not wanted.is_empty():
-		if dry or not gives(file, context(case, state, person, trust), String(wanted["id"])):
-			return DialogueTemplates.build(case, state, person, wanted, cast)
-	return file
+		return DialogueTemplates.build(case, state, person, first, cast)
+	if held.is_empty():
+		return file
+	if not dry:
+		var forced := forced_effects(file, context(case, state, person, trust))
+		for c in held:
+			if forced.has("find:%s" % String(c["id"])):
+				return file
+	return DialogueTemplates.build(case, state, person, first, cast)

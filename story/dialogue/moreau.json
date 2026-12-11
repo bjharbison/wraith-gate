@@ -2,6 +2,7 @@
 	"person": "moreau", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_wiped_camera"], "node": "envelope"},
+		{"when": ["can_find:c_keystone_doc", "clue:c_keystone_doc:keystone_doc:bought_witness"], "node": "whose_envelope"},
 		{"when": ["found:c_wiped_camera"], "node": "court"}
 	],
 	"nodes": {
@@ -15,6 +16,22 @@
 				{"who": "note", "text": "Dex Moreau carried cash to Nine's feed booth to have an hour wiped from the Shuttle Lane street camera on the night of the death. He says he does not know who paid."}
 			],
 			"effects": ["find:c_wiped_camera"],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "owe"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"whose_envelope": {
+			"lines": [
+				{"who": "moreau", "text": "Detective. Pallet's had a bad week, and there's one thing he'd like to put down before he picks up anything else."},
+				{"who": "clay", "text": "Put it down."},
+				{"who": "moreau", "text": "The envelope I told you about, for Nine's booth. I said it wasn't signed. It didn't need signing. The cash was Tobi Okafor's.", "when": ["found:c_wiped_camera"]},
+				{"who": "moreau", "text": "The night of the alarm I walked an envelope of cash to Nine's booth. One line with it: Shuttle Lane camera, lose an hour. The cash was Tobi Okafor's.", "when": ["!found:c_wiped_camera"]},
+				{"who": "clay", "text": "Why would Okafor want an hour gone?"},
+				{"who": "moreau", "text": "Didn't say, and Pallet doesn't ask. It came off what I owe him; that's all I looked at. But the hour went for everybody, didn't it? Whoever walked that lane went with it."},
+				{"who": "note", "text": "Dex Moreau: the cash he carried to Nine's booth, to make the Shuttle Lane camera lose an hour, came from Tobi Okafor and was set against what Moreau owes him."}
+			],
+			"effects": ["find:c_keystone_doc"],
 			"choices": [
 				{"text": "Who do you owe, Dex?", "goto": "owe"},
 				{"text": "Stay out of the rain.", "goto": ""}

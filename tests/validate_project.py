@@ -46,6 +46,7 @@ REQUIRED = [
     "story/canon_case.json", "story/text/canon_clues.json", "story/text/beats.json",
     "story/text/epilogues.json", "story/text/hints.json", "story/text/journal.json", "tools/freeze_canon.gd",
     "story/text/clues.json",
+    "story/dialogue/pim.json", "story/dialogue/dragan.json", "story/dialogue/ruk.json",
     "story/board_logic.gd", "ui/board_screen.gd",
     "story/case_flow.gd", "engine/beat_gate.gd", "ui/accusation_screen.gd", "ui/beat_card.gd",
     "docs/specs/M2-8.md", "story/text/epilogues.json",

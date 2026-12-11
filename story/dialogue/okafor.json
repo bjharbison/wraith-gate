@@ -3,7 +3,7 @@
 	"entries": [
 		{"when": ["can_find:c_lie_okafor"], "node": "the_booth"},
 		{"when": ["after:13", "fact:clears:okafor"], "node": "canal_tip"},
-		{"when": ["fact:clears:okafor"], "node": "courier"},
+		{"when": ["fact:clears:okafor", "fact:secret:okafor"], "node": "courier"},
 		{"when": ["caught"], "node": "after_caught"},
 		{"when": ["fact:herring:okafor:courier_case"], "node": "nervous"},
 		{"when": ["found:c_lie_okafor"], "node": "performing"}
@@ -132,7 +132,7 @@
 				{"who": "okafor", "text": "There's an old man with a ferry on Quay Road. Whitlock. He knows what's under that tower. Tell him Tobi didn't send you. He'll like you better."}
 			],
 			"choices": [
-				{"text": "What did Voss tell you?", "goto": "voss_told"},
+				{"text": "What did Voss tell you?", "when": ["fact:secret:okafor"], "goto": "voss_told"},
 				{"text": "Thanks, Tobi.", "effects": ["trust:+1"], "goto": "thanks"},
 				{"text": "Stay where I can find you.", "goto": ""}
 			]
@@ -142,10 +142,35 @@
 				{"who": "okafor", "text": "Don't thank him in public, Detective. He has a reputation, and it's taken years to get it this low."}
 			]
 		},
+		"caught_envelope": {
+			"lines": [
+				{"who": "clay", "text": "Dex Moreau. The envelope he walked to Nine's booth, to make the Shuttle Lane camera lose an hour. It was yours."},
+				{"who": "okafor", "text": "Pallet. Of all the backs in this city to grow a bone in. Yes. All right. The envelope was Tobi's."},
+				{"who": "okafor", "text": "Tobi carried for the lady, Detective. Her sealed case, off the dock, down Shuttle Lane, under that camera. He paid to have the camera forget it. One hour, for one walk."},
+				{"who": "clay", "text": "You weren't the only one on Shuttle Lane in that hour."},
+				{"who": "okafor", "text": "He knows that now. He bought the hour to hide himself and hid somebody else for nothing. Tobi has never given anything away for nothing in his life. It's ruined his week."},
+				{"who": "note", "text": "Okafor admits the envelope was his. He was Voss's courier; he carried her sealed case down Shuttle Lane from the dock and paid to have the camera lose that hour. Anyone else on the lane inside the hour went with it."}
+			],
+			"choices": [
+				{"text": "That hour hid a killer.", "effects": ["trust:-1"], "goto": "caught_aware"},
+				{"text": "You came clean. That counts.", "effects": ["trust:+1"], "goto": "caught_counts"},
+				{"text": "Don't leave town.", "goto": ""}
+			]
+		},
+		"caught_aware": {
+			"lines": [
+				{"who": "okafor", "text": "Tobi's aware. He'd like it written down that he's aware, and that he feels terrible in a very expensive way."}
+			]
+		},
+		"caught_counts": {
+			"lines": [
+				{"who": "okafor", "text": "Does it? Put that in writing. Tobi has never had a reference before."}
+			]
+		},
 		"named": {
 			"lines": [
 				{"who": "okafor", "text": "She hired a thief to carry her conscience across town. What did she think was going to happen?", "when": ["guilty"]},
-				{"who": "okafor", "text": "Tobi opened the case. Of course he opened the case. And then there was no way to un-open it, and she was standing right there.", "when": ["guilty"]},
+				{"who": "okafor", "text": "Tobi opened the case. Of course he opened the case. After that it was her or him, and Tobi has always been very fond of him.", "when": ["guilty"]},
 				{"who": "okafor", "text": "Tobi? Detective, Tobi carried her case. He didn't close her door.", "when": ["innocent"]},
 				{"who": "okafor", "text": "You had the bar camera. You had it in your hand. I'd like that remembered. I. Not Tobi. Me.", "when": ["innocent"]}
 			]
@@ -164,6 +189,15 @@
 				"You're holding that like a winning hand, Detective. It's a seven.",
 				"Tobi was here all night. That thing wasn't. They have never met.",
 				"Show it to Pim, he collects curiosities. Tobi collects alibis, and he has one."
+			]
+		},
+		"c_catch_keystone": {
+			"caught": "caught_envelope",
+			"prompt": "Something for Tobi? Slide it over. He'll admire it from a distance.",
+			"deflect": [
+				"Lovely. Frame it. It has nothing to do with Tobi.",
+				"That's a fine thing to carry about, Detective, and Tobi wishes you both well.",
+				"Wrong booth for that one. Try one with a guilty man in it."
 			]
 		}
 	}

@@ -1,10 +1,31 @@
 {
 	"person": "finch", "version": 1,
 	"entries": [
+		{"when": ["can_find:c_herring_first", "clue:c_herring_first:herring:lin:late_shuttle"], "node": "shuttle_log"},
 		{"when": ["can_find:c_shuttle_camera"], "node": "camera"},
 		{"when": ["found:c_shuttle_camera"], "node": "dock"}
 	],
 	"nodes": {
+		"shuttle_log": {
+			"lines": [
+				{"who": "finch", "text": "Police. You'll want the log, then. It's always the log. Nobody ever wants the camera."},
+				{"who": "clay", "text": "The log first. Who rode out on the night of the run?"},
+				{"who": "finch", "text": "I keep it by hand. The reader counts double in the wet. The {time:0140} left with four badges aboard, and Dr. Lin's wasn't one of them."},
+				{"who": "clay", "text": "She told me the {time:0140}."},
+				{"who": "finch", "text": "Her badge taps out on the last run of the night, the {time:0210}. I wrote the line myself, and I was awake for it."},
+				{"who": "note", "text": "Finch's shuttle log, kept by hand: Dr. Lin's badge is not on the {time:0140}. It taps out on the {time:0210}, the last run. She was in the tower half an hour longer than she told me."}
+			],
+			"effects": ["find:c_herring_first"],
+			"choices": [
+				{"text": "You keep a careful log.", "goto": "careful"},
+				{"text": "Thanks.", "goto": ""}
+			]
+		},
+		"careful": {
+			"lines": [
+				{"who": "finch", "text": "Careful's all I've got. Careful, and a recording nobody will sit through."}
+			]
+		},
 		"camera": {
 			"lines": [
 				{"who": "finch", "text": "You're police. You'll say it's the lens. Everybody says it's the lens."},

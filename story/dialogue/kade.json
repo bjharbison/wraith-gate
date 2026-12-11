@@ -38,7 +38,8 @@
 		},
 		"stonewall": {
 			"lines": [
-				{"who": "kade", "text": "Nothing has changed. The lift is sealed, the statement is with counsel, and my people have been told to be polite."}
+				{"who": "kade", "text": "Nothing has changed. The lift is sealed, the statement is with counsel, and my people have been told to be polite.", "when": ["!caught"]},
+				{"who": "kade", "text": "You have my statement on the footage. That was the last one you get without counsel.", "when": ["caught"]}
 			],
 			"choices": [
 				{"text": "Corporal Marsh was on the gate with you.", "goto": "marsh"},
@@ -92,6 +93,31 @@
 				{"who": "kade", "text": "It's a head count. Forty of mine, one of you. I don't make threats, Detective. I make rosters."}
 			]
 		},
+		"caught_wipe": {
+			"lines": [
+				{"who": "clay", "text": "The sublevel camera archive. Deleted by hand, on your login. The deletion is stamped later than the time you say she was found."},
+				{"who": "kade", "text": "I found her. That's the answer to the one you haven't asked. I thought the interlock had done it. The one I'd waived, knowing it was faulty."},
+				{"who": "kade", "text": "So I wiped the footage and logged a later discovery. It bought the company a morning. That's what I did, and I'll sign for it."},
+				{"who": "clay", "text": "And with the cameras gone, all anyone had was the door record."},
+				{"who": "kade", "text": "Which reads any way a liar likes. I know. I've read it that way for other people for years."},
+				{"who": "note", "text": "Kade admits he found her, believed the faulty interlock he had waived had killed her, wiped the sublevel footage and logged a later discovery. With the footage gone, the door record is all that was left to go on."}
+			],
+			"choices": [
+				{"text": "That door record nearly hanged someone.", "effects": ["trust:-1"], "goto": "caught_nearly"},
+				{"text": "You'll sign it here, in this building.", "goto": "caught_sign"},
+				{"text": "Stay where I can find you.", "goto": ""}
+			]
+		},
+		"caught_nearly": {
+			"lines": [
+				{"who": "kade", "text": "Nearly. That's the word I'll be living on, Detective. Leave it with me."}
+			]
+		},
+		"caught_sign": {
+			"lines": [
+				{"who": "kade", "text": "Give me the pen. I've signed worse for less reason."}
+			]
+		},
 		"named": {
 			"lines": [
 				{"who": "kade", "text": "I signed for that door eleven times. Eleven. She was going to put my name on all of it.", "when": ["guilty"]},
@@ -104,5 +130,16 @@
 	"idle": [
 		{"when": ["after:9"], "text": "The Plaza is on restricted access, Detective. So is my patience."},
 		{"when": [], "text": "We're finished, Detective. I'll tell you when we aren't."}
-	]
+	],
+	"interview": {
+		"c_catch_keystone": {
+			"caught": "caught_wipe",
+			"prompt": "You've brought paper. Put it down, Detective. I read faster than you talk.",
+			"deflect": [
+				"That's not mine to answer. Take it to the department it belongs to.",
+				"Logged. It moves nothing I've told you.",
+				"If that were a problem for me, Detective, you'd have come with more people."
+			]
+		}
+	}
 }

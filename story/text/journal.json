@@ -60,5 +60,137 @@
 			"title": "Said",
 			"body": "It is said, and it is in the report under my name. Dawn on the Row, and the rain has stopped. Over the canal it is falling upward. I should go home. There is one page of her memo I have not finished."
 		}
+	},
+	"new": {
+		"opening_image": {
+			"default": {
+				"title": "Night shift",
+				"body": "Rain, the Row, and a desk with nothing on it I want to read. The phone has the ring it gets when the news comes from north of the Line. Varga is reaching for her coat before I have reached for the receiver."
+			}
+		},
+		"theme_stated": {
+			"default": {
+				"title": "The tower",
+				"body": "Helix Tower. Dr. Elara Voss, their chief scientist, dead in a sublevel the city has no drawings for. Found at 02:36, they say, and phoned in at 02:40. A building full of doctors rang homicide, and already sounds sorry it did. Varga had a line ready about the place; she usually does. The kit first. Greaves will want a signature."
+			}
+		},
+		"set_up": {
+			"default": {
+				"title": "Two stops",
+				"body": "Kit seven, signed for. What is not in Greaves's book did not happen, so the book gets written. Two more stops before the door: Brandt wants a word, and Wren Castellan will have a first window on the time. Then north."
+			}
+		},
+		"catalyst": {
+			"default": {
+				"title": "What I am handed",
+				"body": "Brandt has the report half written: accident, no suspicious circumstances, filed before the morning shift. Wren gives me 02:20 to 02:40 and says 'preliminary' twice. She has not seen the body, only heard numbers read off a radio. That is a great deal of hedging for her. Gantry Street, under the Line. I would like to look at one thing nobody has summarised for me."
+			}
+		},
+		"debate": {
+			"trace:purge_lock": {
+				"title": "Cold",
+				"body": "They cleaned everything they carried up and forgot the stretcher. Frost burn along one rail, in a straight band. Nobody gets that from a fall, so Brandt's accident is finished, whatever he files. Three accounts so far. Kade: the plaza gate until 02:35. Dr. Lin: the 01:40 shuttle. Rhee: six o'clock, and Thursday. Each one handed over before I asked. I want something that did not come from inside that tower. Her property is bagged in the van."
+			},
+			"trace:emitter_surge": {
+				"title": "A burnt sleeve",
+				"body": "Her suit is bagged in the van, folded by somebody tidy. The right cuff is scorched in a ring. A fall does not burn a sleeve, so Brandt's accident is finished, whatever he files. Three accounts so far. Kade: the plaza gate until 02:35. Dr. Lin: the 01:40 shuttle. Rhee: six o'clock, and Thursday. Each one handed over before I asked. I want something that did not come from inside that tower. Her property is bagged in the van."
+			},
+			"trace:suit_feed": {
+				"title": "In the collar",
+				"body": "Her suit is bagged in the van. Inside the collar seal there is a pale residue nobody tested for. A fall leaves no chemistry in an air line, so Brandt's accident is finished, whatever he files. Three accounts so far. Kade: the plaza gate until 02:35. Dr. Lin: the 01:40 shuttle. Rhee: six o'clock, and Thursday. Each one handed over before I asked. I want something that did not come from inside that tower. Her property is bagged in the van."
+			}
+		},
+		"break_into_two": {
+			"default": {
+				"title": "An appointment",
+				"body": "Her handheld has one entry for tonight, written with the stylus: 'T.O. / Lantern / 02:30'. An hour after the run she meant to be south of the Line, and nobody upstairs thought to mention it. The Lantern is on Lantern Street. So is everybody who watched the Helix shuttle come in. Start with whoever was standing still."
+			}
+		},
+		"b_story": {
+			"seen:okafor": {
+				"title": "Initials",
+				"body": "Mama Seo has the Helix shuttle letting a man off at the Shuttle Lane stop around 02:00, collar up, a parcel inside his coat. Tobi Okafor, the fixer. He owes her for three bowls, which is how I know she is sure of the face. T.O. He works out of a booth at the Paper Lantern. Go and let him tell me he has never heard of any of it."
+			},
+			"seen:lin": {
+				"title": "The wrong shuttle",
+				"body": "Mama Seo saw a woman come off the Helix shuttle alone, after 02:00, soaked, in lab shoes. She knows her: Dr. Lin, broth on Fridays. Dr. Lin told me the 01:40. One account with a hole in it, and I have not sat down yet. The calendar still says Lantern, and Varga says T.O. is a fixer called Okafor who keeps a booth there. One thing at a time. The Lantern is nearest."
+			},
+			"seen:rhee": {
+				"title": "A car at the gate",
+				"body": "Ilse Marchetti of the Bay Signal reached the Helix tape before I did. She saw a board car inside the plaza gate with its engine running, before 03:00, on the plate they issue to Sela Rhee. Rhee told me six o'clock. The reporter wants paying in a name, later. The calendar still says Lantern, and Varga says T.O. is a fixer called Okafor who keeps a booth there. Go and hear what he has decided to say."
+			}
+		},
+		"fun_and_games": {
+			"seen:okafor": {
+				"title": "His version",
+				"body": "Okafor never met any Dr. Voss and was in his booth all night: ask the bar, ask the band. He bought me a drink to go with it. A dead woman's calendar says otherwise, and so does a noodle seller. Two is not enough. There are logs, cameras and people who were awake. Find the thing he cannot talk his way round, and put it on his table."
+			},
+			"seen:lin": {
+				"title": "Two clocks",
+				"body": "Okafor never met any Dr. Voss and never left his booth. He can keep that for now. The one with a clock problem is Dr. Lin: the 01:40 by her own account, after 02:00 by Seo's. Somebody at the shuttle dock writes down who rides. Get it in writing. Then ask her again, with the writing in my hand."
+			},
+			"seen:rhee": {
+				"title": "Six o'clock",
+				"body": "Okafor never met any Dr. Voss and never left his booth. He can keep that for now. The one with a clock problem is Sela Rhee, who heard at six, and whose car was inside the gate hours before. A car is not a person. Somebody on that gate saw or heard what brought it there. Find them. Then take it to her and see what counsel lets her say."
+			}
+		},
+		"midpoint": {
+			"seen:okafor": {
+				"title": "The courier",
+				"body": "Half a dock tag, pasted to a kerb in the Arcade: her sealed case, released at 01:15, collected by T. Okafor. Shown it, he stopped being funny. She hired him to carry the case and put it back in her hand at the Lantern at 02:30, and she never came. So he is a liar holding a dead woman's property. That is not a murderer. It is the best name I have. He has gone to ground in the Stacks, and the gate at Signal Street is open."
+			},
+			"seen:lin": {
+				"title": "Her own notes",
+				"body": "Finch's log has Dr. Lin's badge on the 02:10, not the 01:40. Shown it, she corrected herself: she stayed in the upper lab copying her own notes before Helix locked her out, and the lattice is her design under Voss's name. A grievance, in the building, and a lie about when she left. It is the best name I have, and I do not like how easily it came. The Stacks are open at Signal Street. Things that leave that tower quietly tend to wash up there."
+			},
+			"seen:rhee": {
+				"title": "The tidy story",
+				"body": "Marsh heard Kade ring her from the gate phone at 02:08, and when he hung up the clean-up began. Put to her, Rhee revised without blinking: she took the call, she ordered the scene made presentable, and the board's move against its chief executive is hers. A cover-up, admitted with counsel in the room. Whether she gave her orders from the tower or from a long way off is the whole question. The Stacks are open at Signal Street. Things that leave that tower quietly tend to wash up there."
+			}
+		},
+		"bad_guys_close_in": {
+			"seen:okafor": {
+				"title": "One name fewer",
+				"body": "The sky came open over the container yard. It goes in the notebook because I saw it. Under it Okafor gave up his own copy of the Lantern's bar camera: in his booth from 01:35 to 02:50, no gap. He carried her case and nothing more. Voss's case was in the yard too: a ledger of payments, a patent with one name on it, a board minute, a memo on falsified figures. Plenty of people needed it kept shut. One name has come off the board and another has gone to the top."
+			},
+			"seen:lin": {
+				"title": "One name fewer",
+				"body": "The sky came open over the container yard. It goes in the notebook because I saw it. In a yard-office pigeonhole, a packet Ansah got out of the tower: Dr. Lin's terminal session, unbroken until she left for the last shuttle. She stayed to copy notes. That is all the log meant. Voss's case was in the yard too: a ledger of payments, a patent with one name on it, a board minute, a memo on falsified figures. Plenty of people needed it kept shut. One name has come off the board and another has gone to the top."
+			},
+			"seen:rhee": {
+				"title": "One name fewer",
+				"body": "The sky came open over the container yard. It goes in the notebook because I saw it. The bay's telephone trunk runs through a cabinet in the yard, and the tape was on the spool: both calls to Rhee, 00:50 and 02:08, answered on a fixed line across the water. She was never at the tower. Voss's case was in the yard too: a ledger of payments, a patent with one name on it, a board minute, a memo on falsified figures. Plenty of people needed it kept shut. One name has come off the board and another has gone to the top."
+			}
+		},
+		"all_is_lost": {
+			"default": {
+				"title": "The Row",
+				"body": "The Signal has it on every doorstep: no accident at Helix. While I stood reading the headline, a surge came down the Row. Varga got Greaves out of the evidence room and did not get clear herself. She is in a hospital bed and out of the case. Brandt has pulled my access to Helix, and Kade has shut both gates to the Plaza. Whatever I still need from north of the Line, I have lost the front door. There is an envelope on her blotter, addressed to the Captain."
+			}
+		},
+		"dark_night": {
+			"default": {
+				"title": "Her reports",
+				"body": "Varga has been reporting on me to Brandt since the last case. Daily. I read every page. They are fair. They are kinder than the facts required, and she corrected my spelling. She told me he had never asked her a thing. That was a lie, and it was not a betrayal, and until now I had not needed the difference. My desk. Put the whole case up again and find the piece I never checked."
+			}
+		},
+		"break_into_three": {
+			"default": {
+				"title": "One nail",
+				"body": "Laid out again, the case against my best name is tidy. Every line of it hangs from the same nail: one thing I was told, by one person, and never tested. Pull that and nothing on the board stays where it was. So it gets tested. Somebody in this city kept a record that says otherwise. Somebody always does. Find it, and take it to the person who told me."
+			}
+		},
+		"finale": {
+			"default": {
+				"title": "The right hour",
+				"body": "The lie underneath is out, and with it the hour she really died. Measured against that hour, the name I was building a case on is clear, and one of the others has a gap exactly where an alibi used to be. The Plaza is shut to me, so it is the canal: Outflow Seven, north bank, under the tower. How it was done is still down there. Go and read it. Then say a name, once, and be right."
+			}
+		},
+		"final_image": {
+			"default": {
+				"title": "Written up",
+				"body": "It is said, and it is in the report over my signature, where it will stay. Dawn on the Row, and the rain has stopped here. Over the canal it has not stopped. It has turned round. I ought to go home. There is one page at the back of her memo I have not read to the end."
+			}
+		}
 	}
 }

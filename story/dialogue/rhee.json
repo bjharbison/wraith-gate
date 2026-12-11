@@ -36,7 +36,8 @@
 		},
 		"thursday": {
 			"lines": [
-				{"who": "rhee", "text": "Nothing has changed since we spoke, Detective, except that it is nearer Thursday."}
+				{"who": "rhee", "text": "Nothing has changed since we spoke, Detective, except that it is nearer Thursday.", "when": ["!caught"]},
+				{"who": "rhee", "text": "You have my correction on file, Detective. I don't propose to improve on it before Thursday.", "when": ["caught"]}
 			],
 			"choices": [
 				{"text": "The board wanted Run 41 badly.", "when": ["fact:standing:board_forced_run"], "goto": "board_run"},
@@ -74,6 +75,50 @@
 				{"who": "rhee", "text": "It's a courtesy. A warning would come from counsel, on paper, and you would have to sign for it."}
 			]
 		},
+		"caught_call": {
+			"lines": [
+				{"who": "clay", "text": "The plaza gate phone, {time:0208}. Kade rang out and said 'Ms. Rhee' twice. You told me six."},
+				{"who": "rhee", "text": "Then let us revise. I did take a call from Mr. Kade in the night. I told him to make the scene presentable."},
+				{"who": "clay", "text": "Before anyone had rung the police."},
+				{"who": "rhee", "text": "Before a great many things. The board is reconsidering its chief executive, Detective, and the reconsideration is mine. Tonight had to read as bad luck. Not as recklessness."},
+				{"who": "rhee", "text": "You may call that a cover-up. I shan't contradict you in front of counsel. I would still prefer Thursday."},
+				{"who": "note", "text": "Sela Rhee admits she took Kade's call at {time:0208} and told him to make the scene presentable. She is running the board's move against its chief executive and wanted tonight to read as bad luck."}
+			],
+			"choices": [
+				{"text": "That's obstruction, Ms. Rhee.", "effects": ["trust:-1"], "goto": "caught_obstruct"},
+				{"text": "Thank you for the correction.", "effects": ["trust:+1"], "goto": "caught_civil"},
+				{"text": "Thursday.", "goto": ""}
+			]
+		},
+		"caught_obstruct": {
+			"lines": [
+				{"who": "rhee", "text": "It is, and counsel has a folder for it. I notice it is not the folder you came here hoping to fill."}
+			]
+		},
+		"caught_civil": {
+			"lines": [
+				{"who": "rhee", "text": "How civil. I shall mention it to your Captain, who tells me civility is not what you are known for."}
+			]
+		},
+		"caught_token": {
+			"lines": [
+				{"who": "clay", "text": "Your office calendar. The token you reported lost a week ago, in use every day since. Your initials on each line."},
+				{"who": "rhee", "text": "So it is. Then I concede the point. It is a small one. The token was never lost."},
+				{"who": "clay", "text": "Why report it?"},
+				{"who": "rhee", "text": "So that the board seal put on the sublevel that night, at Mr. Kade's call, would carry nobody's name. A seal with no name is an accident. A seal with mine is a decision."},
+				{"who": "rhee", "text": "The clean-up was my instruction, Detective. The lock was not. The token's trail ends at some paperwork I regret, and at nobody's hand on that door."},
+				{"who": "note", "text": "Sela Rhee admits her board token was never lost. She reported it missing so the board seal put on the sublevel that night would carry no name. She says the clean-up was hers, part of the board's move against its chief executive."}
+			],
+			"choices": [
+				{"text": "You let it point at someone else.", "effects": ["trust:-1"], "goto": "caught_pointed"},
+				{"text": "Noted. All of it.", "goto": ""}
+			]
+		},
+		"caught_pointed": {
+			"lines": [
+				{"who": "rhee", "text": "I let it point at nobody, which is a different thing. That it found somebody is, I accept, what tokens do."}
+			]
+		},
 		"named": {
 			"lines": [
 				{"who": "rhee", "text": "One woman's scruples against forty thousand jobs. I did the arithmetic. I always do the arithmetic.", "when": ["guilty"]},
@@ -85,5 +130,25 @@
 	},
 	"idle": [
 		{"when": [], "text": "Thursday, Detective."}
-	]
+	],
+	"interview": {
+		"c_catch_first": {
+			"caught": "caught_call",
+			"prompt": "If you mean to put something in front of me, Detective, put it where counsel can read it too.",
+			"deflect": [
+				"I'm sure that is of great interest to someone. Counsel will take a note of it.",
+				"You'll forgive me if I don't see the connection. I find it best not to invent one.",
+				"That belongs to a different conversation, Detective. Possibly a different Thursday."
+			]
+		},
+		"c_catch_keystone": {
+			"caught": "caught_token",
+			"prompt": "A document, Detective? Then let us both read it, slowly, and agree on what it says.",
+			"deflect": [
+				"I don't believe that concerns the board. I should know; I am most of what concerns the board.",
+				"Interesting. Not, I think, mine to explain.",
+				"You have brought the wrong paper to the right person. It happens. Do try again."
+			]
+		}
+	}
 }

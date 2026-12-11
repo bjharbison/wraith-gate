@@ -16,9 +16,9 @@ extends RefCounted
 const CANON_PATH := "res://story/text/canon_clues.json"  # {clue id: {title, body}}; M2-3 writes it
 const CLUES_PATH := "res://story/text/clues.json"        # {clue id: {"<fact>": {title, body}, "default": {...}}}; M3-1
 const BEATS_PATH := "res://story/text/beats.json"          # {beat id: {card, objective}}; every case (M2-3)
-const EPILOGUES_PATH := "res://story/text/epilogues.json"  # {outcome: {title, body}, "canon": {outcome[:accused]: {...}}}
+const EPILOGUES_PATH := "res://story/text/epilogues.json"  # {outcome: {title, body}, "canon": {outcome[:accused]: {...}}, "new": {outcome:accused: {...}}}
 const HINTS_PATH := "res://story/text/hints.json"          # {key: line}; Story-mode hints (M2-11 shows them)
-const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}}; the notebook page per beat
+const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}, "new": {beat id: {"<fact>" | "default": {title, body}}}}
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
 
@@ -126,18 +126,24 @@ static func beat(beat_id: String, path: String = BEATS_PATH) -> Dictionary:
 
 
 ## The epilogue for an outcome ("proven", "unproven", "wrong"). The Canon Case
-## has its own, and for a wrong name one per person named ("wrong:kade"); the
-## accused is the player's own choice, and the Canon text was written for the
-## Canon truth, so nothing here reads the truth. Every other case gets the three
-## general ones. {"title": "", "body": ""} for an unknown key.
+## has its own, and for a wrong name one per person named ("wrong:kade"). A New
+## Case has one per outcome and person named ("proven:rhee", "wrong:lin"; M3-1b):
+## the accused is the player's own choice and the outcome is what the accusation
+## screen was told, so the page can say the name the player said. Nothing here
+## reads the truth, which is why a New Case "wrong" page never says who did it.
+## A case with no page for that name gets the three general ones.
+## {"title": "", "body": ""} for an unknown key.
 static func epilogue(key: String, case: Dictionary = {}, accused: String = "", path: String = EPILOGUES_PATH) -> Dictionary:
 	var table := load_table(path)
 	var entry := {}
-	if String(case.get("mode", "")) == "canon" and table.get("canon") is Dictionary:
+	var mode := String(case.get("mode", ""))
+	if mode == "canon" and table.get("canon") is Dictionary:
 		if accused != "":
 			entry = _entry(table["canon"].get("%s:%s" % [key, accused], null))
 		if entry.is_empty():
 			entry = _entry(table["canon"].get(key, null))
+	elif mode == "new" and accused != "" and table.get("new") is Dictionary:
+		entry = _entry(table["new"].get("%s:%s" % [key, accused], null))
 	if entry.is_empty():
 		entry = _entry(table.get(key, null))
 	return entry if not entry.is_empty() else {"title": "", "body": ""}
@@ -151,18 +157,63 @@ static func hint(key: String, path: String = HINTS_PATH) -> String:
 
 
 ## Clay's notebook page for a beat: what the night looks like once that beat is
-## reached. The Canon Case has an authored page for each of the fifteen; any
-## other case gets the beat card's title and line (M3-1 may write more).
-## Never empty for a beat of the sheet.
+## reached. The Canon Case has an authored page for each of the fifteen. A New
+## Case reads the "new" block (M3-1b): per beat, pages keyed by a fact, and the
+## page shown is the first whose key a required clue of an earlier beat reveals
+## (prefix rule), else the beat's "default" page. So a page is chosen by what
+## the walk to that beat must already have found (which first sighting, which
+## early trace) and never by the truth block. A beat with no page gets the beat
+## card's title and line. Never empty for a beat of the sheet.
 static func journal(case: Dictionary, beat_id: String, path: String = JOURNAL_PATH, beats_path: String = BEATS_PATH) -> Dictionary:
-	if String(case.get("mode", "")) == "canon":
+	var mode := String(case.get("mode", ""))
+	if mode == "canon":
 		var pages = load_table(path).get("canon", null)
 		if pages is Dictionary:
 			var entry := _entry(pages.get(beat_id, null))
 			if not entry.is_empty():
 				return entry
+	elif mode == "new":
+		var block = load_table(path).get("new", null)
+		var variants = block.get(beat_id, null) if block is Dictionary else null
+		if variants is Dictionary:
+			var known := facts_before(case, beat_id)
+			for key in variants.keys():
+				if String(key) != "default" and _reveals(known, String(key)):
+					var entry := _entry(variants[key])
+					if not entry.is_empty():
+						return entry
+			var plain := _entry(variants.get("default", null))
+			if not plain.is_empty():
+				return plain
 	var card := beat(beat_id, beats_path)
 	return {"title": card["title"], "body": card["card"]}
+
+
+## Every fact a required clue of an earlier beat reveals: what Clay must know
+## when the beat with this id starts, whatever optional clues were skipped.
+## [] for a beat the case does not have.
+static func facts_before(case: Dictionary, beat_id: String) -> Array:
+	var n := 0
+	for b in case.get("beats", []):
+		if b is Dictionary and String(b.get("id", "")) == beat_id:
+			n = int(b.get("n", 0))
+	var out: Array = []
+	for c in case.get("clues", []):
+		if c is Dictionary and bool(c.get("required", false)) and int(c.get("beat", 0)) < n:
+			for f in c.get("reveals", []):
+				out.append(String(f))
+	return out
+
+
+## True when one of the facts is the key or sits below it ("seen:lin" is met by
+## "seen:lin:shuttle_stop:after_0200"). A key that names the truth never matches.
+static func _reveals(facts: Array, key: String) -> bool:
+	if key == "truth" or key.begins_with("truth:"):
+		return false
+	for f in facts:
+		if f == key or String(f).begins_with(key + ":"):
+			return true
+	return false
 
 
 ## The authored fallback line for a clue: FALLBACK[source][kind], else
