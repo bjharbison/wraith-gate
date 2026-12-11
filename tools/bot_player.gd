@@ -30,6 +30,11 @@ var story: StoryDirector
 var clear_all := false
 ## opts["use_hack"] (M3-7, default true): false plays exactly as before the Cyberdeck.
 var use_hack := true
+## opts["use_perks"] (M3-8, default true): false never picks a perk, so the
+## run plays exactly as before level-up choices existed.
+var use_perks := true
+## M3-8: fixed, not seeded; it favours survival.
+const PERK_PRIORITY := ["thick_coat", "vital", "hot_cell", "quick_step", "second_wind", "keen_edge", "long_stride", "finders_fee"]
 
 var _path: Array = []
 var _path_goal := Vector2(INF, INF)
@@ -65,6 +70,7 @@ func _init(p_combat: CombatSystem, p_grid: WorldGrid, p_story: StoryDirector, p_
 	clear_all = bool(p_opts.get("clear_all", false))
 	accuse = bool(p_opts.get("case", false))
 	use_hack = bool(p_opts.get("use_hack", true))
+	use_perks = bool(p_opts.get("use_perks", true))
 
 
 ## Generation 2 (M2-9): the runner hands over the world's spaces and CaseWorld.
@@ -156,8 +162,28 @@ func _choose() -> Dictionary:
 	return {"kind": "done", "target": p["pos"], "id": ""}
 
 
-## Raw input; the runner quantizes it.
+## Raw input; the runner quantizes it. Adds the level-up pick (M3-8): the
+## runner never pauses for an offer.
 func next_input() -> Dictionary:
+	var input := _next_move()
+	input["pick"] = pick_slot()
+	return input
+
+
+## The slot of the offered perk that comes first in PERK_PRIORITY; 0 when
+## nothing is pending (or use_perks is off).
+func pick_slot() -> int:
+	if not use_perks or combat.pending_choices() == 0:
+		return 0
+	var offer := combat.current_offer()
+	for id in PERK_PRIORITY:
+		var i := offer.find(id)
+		if i >= 0:
+			return i + 1
+	return 1 if not offer.is_empty() else 0
+
+
+func _next_move() -> Dictionary:
 	var g := goal()
 	match g["kind"]:
 		"survive":

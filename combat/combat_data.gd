@@ -120,6 +120,120 @@ const HITSTOP_MAX := 6  # 0.1 s cap so no input window is lost
 
 const LEVEL_XP := [0, 100, 250, 450, 700, 1000]
 
+## Level-up perks (M3-8). Picks are stored; every stat is derived from the
+## ordered pick list by player_stats, which clamps last. stat is a key of
+## player_stats() (max_hp_base feeds max_hp); amount is added per pick, up to max.
+const OFFER_SIZE := 3
+const PERK_ORDER := ["vital", "thick_coat", "second_wind", "quick_step", "hot_cell", "keen_edge", "long_stride", "finders_fee"]
+const PERKS := {
+	"vital": {"label": "Stubborn", "text": "Doctors keep saying I should be dead. I keep missing the appointment.", "stat": "max_hp_base", "amount": 15.0, "max": 3},
+	"thick_coat": {"label": "Lined Coat", "text": "Ballistic weave in the lining. Ruins the drape. Worth it.", "stat": "damage_taken_mult", "amount": -0.08, "max": 3},
+	"second_wind": {"label": "Second Wind", "text": "Quit smoking. Mostly.", "stat": "stamina_regen", "amount": 5.0, "max": 3},
+	"quick_step": {"label": "Quick Step", "text": "The phase coil cools faster if you stop babying it.", "stat": "dash_cooldown", "amount": -4.0, "max": 3},
+	"hot_cell": {"label": "Hot Cell", "text": "Overcharged pulse cells. The warranty was never real anyway.", "stat": "pulse_damage_mult", "amount": 0.12, "max": 3},
+	"keen_edge": {"label": "Keen Edge", "text": "Retuned the plasma edge. It hums a half-step sharp now.", "stat": "katana_damage_mult", "amount": 0.10, "max": 3},
+	"long_stride": {"label": "Long Stride", "text": "Twenty years walking this beat. I know where the puddles are.", "stat": "speed", "amount": 0.25, "max": 2},
+	"finders_fee": {"label": "Finder's Fee", "text": "Everybody down here is carrying. I just check more pockets.", "stat": "credits_mult", "amount": 0.15, "max": 3},
+}
+
+## [min, max] for every derived stat. player_stats clamps to these last.
+const STAT_CLAMPS := {
+	"max_hp": [50.0, 450.0],
+	"stamina_regen": [10.0, 45.0],
+	"dash_cooldown": [14.0, 30.0],  # must stay above DASH.iframes (12): no permanent i-frames
+	"pulse_damage_mult": [0.5, 1.5],
+	"katana_damage_mult": [0.5, 1.4],
+	"damage_taken_mult": [DAMAGE_TAKEN_MULT_MIN, DAMAGE_TAKEN_MULT_MAX],
+	"speed": [3.5, 7.5],  # spec said 6.0 (written for base 5.0); base is 6.25 since the 2026-12-05 playtest, so 6.0 x 1.25
+	"credits_mult": [1.0, 1.6],
+}
+## Character Sheet order and names (M3-8).
+const STAT_ORDER := ["max_hp", "damage_taken_mult", "stamina_regen", "dash_cooldown", "pulse_damage_mult", "katana_damage_mult", "speed", "credits_mult"]
+const STAT_NAMES := {
+	"max_hp": "Max HP", "damage_taken_mult": "Damage taken", "stamina_regen": "Stamina regen",
+	"dash_cooldown": "Dash cooldown", "pulse_damage_mult": "Pulse damage", "katana_damage_mult": "Katana damage",
+	"speed": "Speed", "credits_mult": "Credits found",
+}
+
+
+## The stat key a perk's stat feeds (max_hp_base -> max_hp).
+static func perk_stat_key(perk_id: String) -> String:
+	var s := String(PERKS.get(perk_id, {}).get("stat", ""))
+	return "max_hp" if s == "max_hp_base" else s
+
+
+## How many of id are in choices, capped at the perk's max. perks: a test may
+## pass another table (see player_stats).
+static func perk_count(choices: Array, id: String, perks: Dictionary = PERKS) -> int:
+	if not perks.has(id):
+		return 0
+	var n := 0
+	for c in choices:
+		if typeof(c) == TYPE_STRING and c == id:
+			n += 1
+	return mini(n, int(perks[id]["max"]))
+
+
+## Pure. Unknown ids and picks beyond a perk's max are ignored. Returns every
+## key of STAT_CLAMPS, each clamped last. max_hp = (PLAYER.max_hp + vital *
+## 15) * (1 + 0.5 * health_steps). No picks and 0 steps: today's numbers.
+## perks is PERKS in play; a test passes an absurd table to prove the clamps hold
+## (PERKS at its own max never reaches them).
+static func player_stats(level_choices: Array, health_steps: int = 0, perks: Dictionary = PERKS) -> Dictionary:
+	var hp_base := float(PLAYER["max_hp"])
+	var out := {
+		"stamina_regen": float(PLAYER["stamina_regen"]),
+		"dash_cooldown": float(DASH["cooldown"]),
+		"pulse_damage_mult": 1.0,
+		"katana_damage_mult": 1.0,
+		"damage_taken_mult": 1.0,
+		"speed": float(PLAYER["speed"]),
+		"credits_mult": 1.0,
+	}
+	for id in perks:
+		var n := perk_count(level_choices, id, perks)
+		if n == 0:
+			continue
+		var P: Dictionary = perks[id]
+		var add := float(P["amount"]) * n
+		if P["stat"] == "max_hp_base":
+			hp_base += add
+		else:
+			out[P["stat"]] = float(out[P["stat"]]) + add
+	out["max_hp"] = hp_base * (1.0 + HEALTH_STEP * clampi(health_steps, 0, HEALTH_STEPS_MAX))
+	for k in STAT_CLAMPS:
+		out[k] = clampf(float(out[k]), float(STAT_CLAMPS[k][0]), float(STAT_CLAMPS[k][1]))
+	return out
+
+
+## Pure. Up to OFFER_SIZE perk ids for the pick that follows choices: PERK_ORDER
+## minus perks already at max, sorted by hash of seed, level, earlier picks and
+## id, ties by PERK_ORDER index. No RNG stream is consumed.
+static func perk_offer(seed: String, level: int, choices: Array) -> Array:
+	var joined: Array = []
+	for c in choices:
+		joined.append(String(c))
+	var key := ",".join(PackedStringArray(joined))
+	var cands: Array = []
+	for i in PERK_ORDER.size():
+		var id: String = PERK_ORDER[i]
+		if perk_count(choices, id) >= int(PERKS[id]["max"]):
+			continue
+		cands.append([hash("%s|perk|%d|%s|%s" % [seed, level, key, id]), i, id])
+	cands.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	var out: Array = []
+	for i in mini(OFFER_SIZE, cands.size()):
+		out.append(cands[i][2])
+	return out
+
+
+## XP still needed for the next level; 0 at the level cap.
+static func xp_to_next(xp: int) -> int:
+	var lvl := level_for_xp(xp)
+	if lvl >= LEVEL_XP.size():
+		return 0
+	return int(LEVEL_XP[lvl]) - xp
+
 ## Difficulty (M1-13): how hard the fight presses, never the world. Enemy hp,
 ## enemy damage numbers, rewards, rosters and positions are the same on every
 ## level. damage_taken_mult multiplies any other source and the product is

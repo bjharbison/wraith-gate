@@ -61,6 +61,7 @@ extends Node3D
 ##                        --screenshot (M2-9) the N ticks are played first, unrendered
 ##   --quality=deck|pc    quality preset for this run only (not saved); default is the
 ##                        stored setting, or auto-detect. --fixture=pause opens the menu.
+##                        M3-8: --fixture=levelup (the offer), --fixture=sheet (the Character Sheet).
 ##   --difficulty=story|normal|hard  difficulty for this run only (not saved); default
 ##                        is the stored setting. Recorded in replay headers.
 ##   --health=N           Clay's health steps for this run only (0..4, +50% each)
@@ -96,6 +97,10 @@ var board_screen: BoardScreen
 var accusation_screen: AccusationScreen  # M2-8
 var beat_card: BeatCard  # M2-8: not a story screen; the game keeps running under it
 var title_screen: TitleScreen  # M3-6
+var level_menu: LevelUpMenu  # M3-8: the level-up choice; the world holds while it is open
+var character_sheet: CharacterSheet  # M3-8: opened from the pause menu
+var choosing := false  # M3-8: the level-up offer is up
+var _pick := 0  # M3-8: the slot chosen, passed as the "pick" input on the next tick
 var at_title := false  # M3-6: the title is up; the simulation holds as when paused
 var _cast := {}  # the cast file, read once (M3-6: case labels, the canon seed, the seed check)
 ## M2-8: the story's beat runs the region's gates (BeatGate) in plain play only.
@@ -209,7 +214,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	BeatGate.run_pending(Story, City)
 	combat = CombatSystem.new()
 	combat.set_tuning(active_difficulty(), active_health_steps())  # before setup: Clay starts at the tuned max
-	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
+	combat.setup(grid, Iso.cell_center(district["player_spawn"]), seed)
 	Region.spawn_world(world, combat, Story.rng)
 	combat.impact.connect(func(s): rig.shake(s))
 	combat.player_hurt.connect(func(_a): hud.hurt())
@@ -229,6 +234,10 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	MaterialLibrary.set_motion(not bool(Settings.get_value("reduced_motion")))
 	view.set_reduced_motion(bool(Settings.get_value("reduced_motion")))
 	downed = false
+	if level_menu != null:
+		level_menu.close()
+	choosing = false
+	_pick = 0
 	_set_paused(false)
 	hud.show_center("")
 	_apply_accusation_state()
@@ -309,6 +318,11 @@ func _physics_process(_delta: float) -> void:
 		return
 	if story_screen != "":
 		return  # a story screen holds the world still (M2-5)
+	# M3-8: a pending level-up choice stops the action until one is taken. This
+	# also covers a load with a choice pending. The pick reaches combat only as input.
+	if _pick == 0 and combat.pending_choices() > 0:
+		_open_level_up()
+		return
 	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	playtime_ticks += 1
 	var input := {
@@ -319,7 +333,9 @@ func _physics_process(_delta: float) -> void:
 		"sprint": Input.is_action_pressed("sprint"),  # held, not just-pressed (M1-14)
 		"interact": Input.is_action_just_pressed("interact"),  # doors (M1-9), clues (M2-5)
 		"hack": Input.is_action_just_pressed("hack"),  # the Cyberdeck (M3-7)
+		"pick": _pick,  # M3-8: 0, or the slot just chosen
 	}
+	_pick = 0
 	if _swallow_interact:
 		input["interact"] = false
 		_swallow_interact = false
@@ -719,12 +735,50 @@ func _setup_pause_menu() -> void:
 	pause_menu.load_requested.connect(_on_menu_load)
 	pause_menu.quit_requested.connect(func(): get_tree().quit())
 	pause_menu.setting_changed.connect(_on_setting_changed)
+	# M3-8: the level-up offer under the pause menu's input (suspended while
+	# paused), the sheet in the menu's place.
+	level_menu = LevelUpMenu.new()
+	layer.add_child(level_menu)
+	layer.move_child(level_menu, pause_menu.get_index())  # drawn under the pause menu
+	level_menu.chosen.connect(_on_level_chosen)
+	character_sheet = CharacterSheet.new()
+	layer.add_child(character_sheet)
+	character_sheet.closed.connect(_on_sheet_closed)
+	pause_menu.sheet_requested.connect(_open_sheet)
+
+
+## M3-8: shows the offer for the next pending choice (once).
+func _open_level_up() -> void:
+	if level_menu.visible:
+		return
+	choosing = true
+	level_menu.health_steps = combat.health_steps
+	level_menu.open(combat.player["level_choices"].size() + 2, combat.current_offer(), combat.player["level_choices"], text_scale())
+
+
+func _on_level_chosen(slot: int) -> void:
+	_pick = slot
+	choosing = false
+	level_menu.close()
+
+
+func _open_sheet() -> void:
+	pause_menu.close()
+	character_sheet.open(combat.player, combat.stats, text_scale())
+
+
+func _on_sheet_closed() -> void:
+	if paused:
+		pause_menu.open(_menu_settings())
 
 
 func _set_paused(on: bool) -> void:
 	paused = on
 	if pause_menu == null:
 		return
+	level_menu.suspended = on
+	if not on:
+		character_sheet.close()
 	if on:
 		hud.show_center("")
 		pause_menu.open(_menu_settings())
@@ -1276,6 +1330,10 @@ func _apply_fixture(name: String) -> void:
 		"pause":
 			_set_paused(true)
 			pause_menu.select(2)  # difficulty (the board row is 1 since M2-6)
+		"levelup":
+			_apply_levelup_fixture()
+		"sheet":
+			_apply_sheet_fixture()
 	if name != "":
 		view.sync(0.0)
 		rig.snap_to_target()
@@ -1849,3 +1907,22 @@ func _apply_hack_fixture(still: bool) -> void:
 		if swarm.is_empty() or not swarm["alive"] or (CombatSystem.is_turned(swarm) and swarm["state"] == "windup"):
 			break
 	p["hp"] = p["max_hp"]  # the shot is about the Hack, not Clay's bar
+
+
+## M3-8: --fixture=levelup: the slice street, 100 XP granted, the offer open
+## with the middle card selected.
+func _apply_levelup_fixture() -> void:
+	combat.grant_xp(100)
+	_open_level_up()
+	level_menu.select(1)
+
+
+## M3-8: --fixture=sheet: 260 XP, slot 1 picked twice through step, the pause
+## menu open on the sheet.
+func _apply_sheet_fixture() -> void:
+	combat.grant_xp(260)
+	for i in 2:
+		combat.step({"pick": 1})
+	_set_paused(true)
+	pause_menu.select(PauseMenu.ITEMS.find("sheet"))
+	_open_sheet()

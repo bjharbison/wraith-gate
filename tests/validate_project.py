@@ -53,6 +53,7 @@ REQUIRED = [
     "story/case_hints.gd",
     "story/new_game.gd", "ui/title_screen.gd",
     "assets/materials/shaders/glitch.gdshader",
+    "ui/level_up_menu.gd", "ui/character_sheet.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -573,6 +574,27 @@ for path in sorted(ROOT.rglob("*.gd")):
         continue
     if re.search(r"\bNarrative\.rephrase\b", path.read_text(encoding="utf-8")):
         errors.append(f"{rel}: only ui/dialogue_screen.gd may call Narrative.rephrase")
+
+# M3-8: every perk's stat maps to a STAT_CLAMPS key (max_hp_base -> max_hp),
+# and PERK_ORDER and PERKS hold the same ids.
+cd_path = ROOT / "combat/combat_data.gd"
+if cd_path.exists():
+    cd = cd_path.read_text(encoding="utf-8")
+    perks_m = re.search(r"^const PERKS := \{(.*?)^\}", cd, re.M | re.S)
+    clamps_m = re.search(r"^const STAT_CLAMPS := \{(.*?)^\}", cd, re.M | re.S)
+    order_m = re.search(r"^const PERK_ORDER := \[(.*?)\]", cd, re.M)
+    if not (perks_m and clamps_m and order_m):
+        errors.append("combat/combat_data.gd: PERKS, STAT_CLAMPS or PERK_ORDER not found")
+    else:
+        clamp_keys = set(re.findall(r'^\s*"(\w+)":', clamps_m.group(1), re.M))
+        perk_rows = re.findall(r'^\s*"(\w+)": \{[^\n]*"stat": "(\w+)"', perks_m.group(1), re.M)
+        for pid, stat in perk_rows:
+            key = "max_hp" if stat == "max_hp_base" else stat
+            if key not in clamp_keys:
+                errors.append(f"combat/combat_data.gd: perk {pid} raises {stat}, which has no STAT_CLAMPS row")
+        order = re.findall(r'"(\w+)"', order_m.group(1))
+        if sorted(order) != sorted(pid for pid, _ in perk_rows) or len(order) != len(set(order)):
+            errors.append("combat/combat_data.gd: PERK_ORDER and PERKS do not hold the same ids")
 
 # Backlog and specs: an [O] item marked "spec: yes" must have docs/specs/<id>.md.
 backlog = (ROOT / "docs/BACKLOG.md").read_text(encoding="utf-8") if (ROOT / "docs/BACKLOG.md").exists() else ""

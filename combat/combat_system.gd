@@ -21,6 +21,10 @@ signal projectile_ended(pos: Vector2, dir: Vector2, reason: String)
 signal pickup_dropped(id: String, kind: String, pos: Vector2)
 ## Clay took it. healed is the hp actually gained (after the clamp to max hp).
 signal pickup_collected(id: String, kind: String, pos: Vector2, healed: float)
+## A level-up choice is waiting (M3-8): level is the level being chosen for,
+## offer the perk ids. Emitted when pending_choices() goes from 0 to above 0,
+## and again after a pick while another choice is still pending.
+signal level_up_ready(level: int, offer: Array)
 
 const DT := 1.0 / CombatData.FPS
 
@@ -53,12 +57,18 @@ var drop_salt := 0
 ## The space being simulated (M1-9): "" is the street (the region grid),
 ## anything else an interior id. Only WorldSpaces changes it, through enter_space.
 var space := ""
+## The run's seed (M3-8), read only by CombatData.perk_offer.
+var seed_text := ""
+## CombatData.player_stats(level_choices, health_steps) (M3-8). Read-only
+## outside _recompute_stats; every derived number Clay has comes from here.
+var stats := CombatData.player_stats([])
 
 
-func setup(world_grid: WorldGrid, spawn: Vector2) -> void:
+func setup(world_grid: WorldGrid, spawn: Vector2, p_seed: String = "") -> void:
 	grid = world_grid
+	seed_text = p_seed
 	player = new_player(spawn)
-	player["max_hp"] = CombatData.max_hp_for(health_steps)
+	_recompute_stats()
 	player["hp"] = player["max_hp"]
 	enemies.clear()
 	projectiles.clear()
@@ -78,15 +88,73 @@ func set_tuning(p_difficulty: String, p_health_steps: int) -> void:
 	health_steps = clampi(p_health_steps, 0, CombatData.HEALTH_STEPS_MAX)
 	if player.is_empty():
 		return
-	var new_max := CombatData.max_hp_for(health_steps)
-	if is_equal_approx(new_max, float(player["max_hp"])):
+	_recompute_stats()
+
+
+## Sets stats, max hp and damage_taken_mult from the pick list and the health
+## option (M3-8). When max hp moves, hp keeps its fraction (at least 1 unless
+## Clay is already down), so neither a pick nor the setting is a free heal.
+func _recompute_stats() -> void:
+	stats = CombatData.player_stats(player.get("level_choices", []), health_steps)
+	if player.is_empty():
 		return
-	var frac: float = player["hp"] / player["max_hp"]
+	player["damage_taken_mult"] = stats["damage_taken_mult"]
+	var new_max: float = stats["max_hp"]
+	var old_max := float(player.get("max_hp", new_max))
+	if is_equal_approx(new_max, old_max):
+		player["max_hp"] = new_max
+		return
 	player["max_hp"] = new_max
 	if player["hp"] <= 0.0:
 		player["hp"] = 0.0
 	else:
-		player["hp"] = clampf(frac * new_max, 1.0, new_max)
+		player["hp"] = clampf(float(player["hp"]) * new_max / old_max, 1.0, new_max)
+
+
+# --- Levels and perks (M3-8) ---------------------------------------------------
+
+## The one place xp and level change. Emits level_up_ready when a choice
+## becomes pending.
+func grant_xp(amount: int) -> void:
+	var before := pending_choices()
+	player["xp"] = int(player["xp"]) + amount
+	player["level"] = CombatData.level_for_xp(player["xp"])
+	if before == 0 and pending_choices() > 0:
+		level_up_ready.emit(_choices().size() + 2, current_offer())
+
+
+## Choices owed: one per level above 1, minus the picks made. 0 when nothing
+## is left to offer.
+func pending_choices() -> int:
+	var n := maxi(0, int(player.get("level", 1)) - 1 - _choices().size())
+	if n == 0 or CombatData.perk_offer(seed_text, _choices().size() + 2, _choices()).is_empty():
+		return 0
+	return n
+
+
+## The perk ids on offer for the next pick, or [] when none is pending.
+func current_offer() -> Array:
+	if pending_choices() == 0:
+		return []
+	return CombatData.perk_offer(seed_text, _choices().size() + 2, _choices())
+
+
+func _choices() -> Array:
+	return player.get("level_choices", [])
+
+
+## The pick input: 1..OFFER_SIZE takes that slot of current_offer(); anything
+## else, or nothing pending, changes nothing.
+func _apply_pick(slot: int) -> void:
+	if slot <= 0 or pending_choices() == 0:
+		return
+	var offer := current_offer()
+	if slot > offer.size():
+		return
+	_choices().append(String(offer[slot - 1]))
+	_recompute_stats()
+	if pending_choices() > 0:
+		level_up_ready.emit(_choices().size() + 2, current_offer())
 
 
 func attack_tokens() -> int:
@@ -106,7 +174,7 @@ static func new_player(spawn: Vector2) -> Dictionary:
 		"pos": spawn, "facing": Vector2(0, 1),
 		"hp": P["max_hp"], "max_hp": P["max_hp"],
 		"stamina": P["max_stamina"], "max_stamina": P["max_stamina"],
-		"xp": 0, "credits": 0, "level": 1,
+		"xp": 0, "credits": 0, "level": 1, "level_choices": [],  # M3-8: the only stored perk state
 		"weapon": "pulse", "action": {}, "cooldowns": {},
 		"dash_frames": 0, "dash_dir": Vector2.ZERO, "dash_cd": 0,
 		"iframes": 0, "flash": 0, "damage_taken_mult": 1.0,
@@ -203,8 +271,11 @@ static func _new_enemy(id: String, role: String, index: int, home: Vector2, zone
 # --- Frame step --------------------------------------------------------------
 
 ## input: {move: Vector2 (tile-space, length <= 1), attack: bool, dash: bool, swap: bool,
-## sprint: bool (held), interact: bool, hack: bool (M3-7)}
+## sprint: bool (held), interact: bool, hack: bool (M3-7), pick: int (M3-8; 0 none, 1..3 a slot)}
 func step(input: Dictionary) -> void:
+	# A pick comes first (M3-8): before hit-stop and the dead check, so a
+	# choice made on this tick shapes this tick.
+	_apply_pick(int(input.get("pick", 0)))
 	frame += 1
 	if hitstop > 0:
 		hitstop -= 1
@@ -296,7 +367,7 @@ func _step_player(input: Dictionary) -> void:
 		p["dash_dir"] = dir.normalized()
 		p["dash_frames"] = D["frames"]
 		p["iframes"] = D["iframes"]
-		p["dash_cd"] = D["cooldown"]
+		p["dash_cd"] = int(stats["dash_cooldown"])
 		p["stamina"] -= D["cost"]
 		if was:
 			p["sprint_wait"] = CombatData.SPRINT["regen_delay"]
@@ -312,7 +383,7 @@ func _step_player(input: Dictionary) -> void:
 		_start_action(p["weapon"])
 
 	var S := CombatData.SPRINT
-	var speed: float = P["speed"]
+	var speed: float = stats["speed"]
 	var moving := move.length_squared() > 0.01
 	if not p["action"].is_empty():
 		speed *= P["action_move_factor"]
@@ -332,7 +403,7 @@ func _step_player(input: Dictionary) -> void:
 	if not p["action"].is_empty():
 		_advance_action()
 	if not p["sprinting"] and p["sprint_wait"] == 0:
-		p["stamina"] = minf(p["max_stamina"], p["stamina"] + P["stamina_regen"] * DT)
+		p["stamina"] = minf(p["max_stamina"], p["stamina"] + float(stats["stamina_regen"]) * DT)
 
 
 ## Input: {move, attack, dash, swap, sprint: bool (held, not just-pressed)}.
@@ -378,7 +449,7 @@ func _advance_action() -> void:
 	var active_end: int = startup + int(V["active"])
 	if a["verb"] == "pulse" and f == startup + 1:
 		_spawn_projectile("player", p["pos"] + a["dir"] * 0.4, a["dir"],
-			V["projectile_speed"], V["damage"], V["projectile_frames"], V["projectile_radius"])
+			V["projectile_speed"], float(V["damage"]) * float(stats["pulse_damage_mult"]), V["projectile_frames"], V["projectile_radius"])
 	elif a["verb"] == "katana" and f > startup and f <= active_end:
 		_katana_contact(a, V)
 	elif a["verb"] == "cyberdeck" and f == startup + 1:
@@ -407,7 +478,7 @@ func _katana_contact(a: Dictionary, V: Dictionary) -> void:
 		if d.length() > 0.4 and rad_to_deg(absf(a["dir"].angle_to(d))) > V["arc_deg"] * 0.5:
 			continue
 		a["hit_ids"].append(e["id"])  # each swing hits each target once
-		_damage_enemy(e, V["damage"])
+		_damage_enemy(e, float(V["damage"]) * float(stats["katana_damage_mult"]))
 		hit_landed.emit(e["pos"], a["dir"], "katana", not e["alive"])
 		if e["alive"]:
 			e["pos"] = grid.move_and_slide(e["pos"], d.normalized() * V["knockback"], CombatData.ENEMY_RADIUS)
@@ -782,10 +853,10 @@ func _defeat(e: Dictionary) -> void:
 		return
 	e["rewarded"] = true  # rewards apply exactly once
 	var R: Dictionary = CombatData.ROLES[e["role"]]
-	player["xp"] += int(R["xp"])
-	player["credits"] += int(R["credits"])
-	player["level"] = CombatData.level_for_xp(player["xp"])
-	enemy_defeated.emit(e["id"], int(R["xp"]), int(R["credits"]))
+	var credits := roundi(float(R["credits"]) * float(stats["credits_mult"]))
+	player["credits"] += credits
+	grant_xp(int(R["xp"]))
+	enemy_defeated.emit(e["id"], int(R["xp"]), credits)
 	var kind := CombatData.drop_for(drop_salt, e["id"], e["role"])
 	if kind != "":
 		drop_pickup(e["id"], kind, _drop_pos(e))
@@ -978,6 +1049,8 @@ func to_save() -> Dictionary:
 		"enemies": snap,
 		"pickups": pickups_to_save(),
 	}
+	if not _choices().is_empty():
+		out["player"]["level_choices"] = _choices().duplicate()  # M3-8 (written only when set, like hack_cd)
 	var hack_cd := int(p["cooldowns"].get("cyberdeck", 0))
 	if hack_cd > 0:
 		out["player"]["hack_cd"] = hack_cd  # M3-7: a load is not a free recharge (written only when set)
@@ -1090,17 +1163,25 @@ func apply_save(data: Dictionary) -> void:
 		var pos := _vec(sp.get("pos", null), player["pos"])
 		player["pos"] = pos if grid.is_walkable_point(pos) else player["pos"]
 		player["facing"] = _vec(sp.get("facing", null), Vector2(0, 1))
+		player["xp"] = int(sp.get("xp", 0))
+		player["level"] = CombatData.level_for_xp(player["xp"])
+		# M3-8: strings only, unknown ids dropped, cut to level - 1; stats are
+		# derived (the saved damage_taken_mult is no longer read).
+		var picks: Array = []
+		var raw = sp.get("level_choices", [])
+		if typeof(raw) == TYPE_ARRAY:
+			for v in raw:
+				if typeof(v) == TYPE_STRING and CombatData.PERKS.has(v) and picks.size() < int(player["level"]) - 1:
+					picks.append(String(v))
+		player["level_choices"] = picks
+		_recompute_stats()
 		if sp.has("hp_frac"):  # keeps the fraction across a different health step
 			player["hp"] = maxf(1.0, clampf(float(sp["hp_frac"]), 0.0, 1.0) * player["max_hp"])
 		else:
 			player["hp"] = clampf(float(sp.get("hp", player["max_hp"])), 1.0, player["max_hp"])
 		player["stamina"] = clampf(float(sp.get("stamina", player["max_stamina"])), 0.0, player["max_stamina"])
-		player["xp"] = int(sp.get("xp", 0))
 		player["credits"] = int(sp.get("credits", 0))
-		player["level"] = CombatData.level_for_xp(player["xp"])
 		player["weapon"] = String(sp.get("weapon", "pulse"))
-		player["damage_taken_mult"] = clampf(float(sp.get("damage_taken_mult", 1.0)),
-			CombatData.DAMAGE_TAKEN_MULT_MIN, CombatData.DAMAGE_TAKEN_MULT_MAX)
 		var cd = sp.get("hack_cd", 0)
 		var hack_cd := clampi(int(cd) if _is_number(cd) else 0, 0, int(CombatData.VERBS["cyberdeck"]["cooldown"]))
 		if hack_cd > 0:

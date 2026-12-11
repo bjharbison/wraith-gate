@@ -13,8 +13,10 @@ extends RefCounted
 ## Replays carry story commands, never UI input. Older files load with [].
 ## M2-9 retired "grant" (the bot's find with no reach check): BotRunner.refusal
 ## refuses a file that carries one.
-const REPLAY_VERSION := 3
-const REPLAY_VERSIONS_READ := [1, 2, 3]
+## 4 (M3-8): bits 16 and 32 carry the level-up pick (0 none, 1..3 a slot).
+## Older files load: their bits 16 and 32 are never set.
+const REPLAY_VERSION := 4
+const REPLAY_VERSIONS_READ := [1, 2, 3, 4]
 const MOVE_STEPS := 127  # move components are stored as ints in [-127, 127]
 
 
@@ -28,7 +30,7 @@ static func quantize(input: Dictionary) -> Dictionary:
 
 
 ## [mx, my, bits]; bits: attack 1, dash 2, swap 4, interact 8 (M1-9),
-## (pick 16 and 32, M3-8), sprint 64, hack 128 (M3-7). An older row has bit
+## pick << 4 (16, 32, 48: slot 1 to 3; M3-8), sprint 64, hack 128 (M3-7). An older row has bit
 ## 128 clear, so it plays back with no Hack pressed.
 static func pack(input: Dictionary) -> Array:
 	var m = input.get("move", Vector2.ZERO)
@@ -47,6 +49,9 @@ static func pack(input: Dictionary) -> Array:
 		bits |= 64
 	if bool(input.get("hack", false)):
 		bits |= 128
+	var pick = input.get("pick", 0)
+	if typeof(pick) == TYPE_INT or typeof(pick) == TYPE_FLOAT:
+		bits |= (clampi(int(pick), 0, 3) << 4)
 	return [_q(m.x), _q(m.y), bits]
 
 
@@ -58,6 +63,7 @@ static func unpack(row: Array) -> Dictionary:
 		"move": Vector2(float(mx) / MOVE_STEPS, float(my) / MOVE_STEPS),
 		"attack": bits & 1 != 0, "dash": bits & 2 != 0, "swap": bits & 4 != 0,
 		"interact": bits & 8 != 0, "sprint": bits & 64 != 0, "hack": bits & 128 != 0,
+		"pick": (bits >> 4) & 3,
 	}
 
 

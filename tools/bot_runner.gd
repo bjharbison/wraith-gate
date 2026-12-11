@@ -115,7 +115,7 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	# Tuning is an input: the replay's header, else the options, else normal / 0. Never Settings.
 	var tune: Dictionary = replay if not replay.is_empty() else o
 	combat.set_tuning(String(tune.get("difficulty", CombatData.DIFFICULTY_DEFAULT)), int(tune.get("health_steps", 0)))
-	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
+	combat.setup(grid, Iso.cell_center(district["player_spawn"]), seed)
 	Region.spawn_world(world, combat, story.rng)
 	var src
 	if replay.is_empty():
@@ -420,6 +420,9 @@ func result() -> Dictionary:
 		"state_hash": h,
 		"difficulty": combat.difficulty,
 		"health_steps": combat.health_steps,
+		"level": int(combat.player["level"]),  # M3-8
+		"level_choices": combat.player["level_choices"].duplicate(),
+		"pending_choices": combat.pending_choices(),
 		"beat": story.state.beat if story.state != null else 0,
 		"open_clues": open_clues(),
 		"case": case_mode or (gated and source is ReplaySource),  # a gated playback is a case run
@@ -500,7 +503,7 @@ func _take_checkpoint() -> void:
 func _restore() -> void:
 	var region: Region = combat.region
 	story.generate(seed_text, district, story.generation_version)
-	combat.setup(grid, Iso.cell_center(district["player_spawn"]))
+	combat.setup(grid, Iso.cell_center(district["player_spawn"]), seed_text)
 	Region.spawn_world({"district": district, "grid": grid, "region": region}, combat, story.rng)
 	apply_checkpoint(combat, _checkpoint["combat"])
 	if spaces != null:

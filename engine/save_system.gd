@@ -234,7 +234,12 @@ static func _pack_common(seed: String, generation_version: int, mode: String, pl
 	var player: Dictionary = player_save.duplicate(true)
 	var prev_player: Dictionary = out.get("player", {})
 	player["zone"] = zone_id
-	player["level_choices"] = prev_player.get("level_choices", []).duplicate(true)
+	# M3-8: the combat save's picks when it has them (written only once there
+	# is one), else the previous payload's.
+	if typeof(player_save.get("level_choices")) == TYPE_ARRAY:
+		player["level_choices"] = player_save["level_choices"].duplicate(true)
+	else:
+		player["level_choices"] = prev_player.get("level_choices", []).duplicate(true)
 	for k in prev_player.keys():
 		if not player.has(k):
 			player[k] = prev_player[k]

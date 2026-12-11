@@ -9,8 +9,10 @@ extends Control
 ## M3-6: "Quit to title" between load and quit (two presses, never saves), and
 ## the case line ("Case: New Case  EMBER-QUAY-41") under the note, from
 ## settings["case_label"]: this is where the seed is shown.
+## M3-8: "Character sheet" directly above load; accept emits sheet_requested
+## and main shows the read-only CharacterSheet in the menu's place.
 
-const ITEMS := ["resume", "board", "difficulty", "health", "quality", "reduced_motion", "load", "title", "quit"]
+const ITEMS := ["resume", "board", "difficulty", "health", "quality", "reduced_motion", "sheet", "load", "title", "quit"]
 const VALUE_ITEMS := ["difficulty", "health", "quality", "reduced_motion"]
 const NOTE := "Difficulty and health change the fight, never the case."
 const TITLE_LABEL := "Quit to title"
@@ -31,6 +33,7 @@ signal board_requested  # M2-6
 signal load_requested
 signal quit_requested
 signal title_requested  # M3-6: the second press on "Quit to title"
+signal sheet_requested  # M3-8
 signal setting_changed(key: String, value)
 
 var index := 0
@@ -72,6 +75,8 @@ static func item_label(item: String, settings: Dictionary) -> String:
 			return "Quality   < %s >" % QualityPresets.LABELS[id]
 		"reduced_motion":
 			return "Reduced motion   < %s >" % ("On" if bool(settings.get("reduced_motion", false)) else "Off")
+		"sheet":
+			return "Character sheet"
 		"load":
 			return "Load last save"
 		"title":
@@ -199,6 +204,8 @@ func handle_action(action: String) -> void:
 				"board":
 					if bool(_settings.get("has_case", false)):
 						board_requested.emit()
+				"sheet":
+					sheet_requested.emit()
 				"load":
 					load_requested.emit()
 				"quit":

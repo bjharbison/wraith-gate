@@ -10,9 +10,11 @@ const SEED := "HELIX-ALPHA-2049"
 ## and talks instead of the retired "grant"; the saved region ledger is sorted).
 ## Re-recorded with M3-7: the bot uses the Hack (664, 784, 15627 and 17054 ticks);
 ## the pre-M3-7 hashes are BOT_HASHES_NO_HACK, which a bot without the Hack keeps.
+## Re-recorded with M3-8: the bot picks perks on the region runs (the two slice
+## runs never reach level 2); the pre-M3-8 hashes are BOT_HASHES_NO_PERKS.
 const BOT_HASHES := {
 	"HELIX-ALPHA-2049": [1, 2520760332], "BOT-3": [1, 2756931013],
-	"REGION-0": [2, 2808828414], "REGION-1": [2, 3273517779],
+	"REGION-0": [2, 3271411960], "REGION-1": [2, 1410491492],
 }
 
 var _fails := 0
@@ -160,6 +162,12 @@ func _init() -> void:
 		"test_turned_attacks_enemy_never_clay", "test_turned_kill_rewards_once", "test_status_save_roundtrip",
 		"test_replay_codec_hack_bit", "test_hack_replay_deterministic", "test_no_hack_changes_nothing",
 		"test_bot_uses_hack", "test_hack_action_on_controller", "test_glitch_overlay_shared",
+		"test_player_stats_base", "test_player_stats_clamped", "test_health_steps_compose",
+		"test_perk_offer_deterministic", "test_pick_applies_and_keeps_hp_fraction", "test_level_up_signal",
+		"test_pending_derived_after_load", "test_level_choices_save_roundtrip", "test_stats_drive_combat",
+		"test_replay_codec_pick", "test_replay_with_choice_reproduces", "test_bot_never_stalls_on_offer",
+		"test_no_perks_changes_nothing", "test_level_up_menu_navigation", "test_level_up_menu_fits_1280x800",
+		"test_character_sheet_fits_1280x800", "test_character_sheet_rows", "test_pause_menu_sheet_row",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -1187,7 +1195,7 @@ func test_settings_roundtrip() -> void:
 func test_pause_menu_navigation() -> void:
 	check(PauseMenu.next_index(0, -1, 7) == 6, "up from the top wraps")
 	check(PauseMenu.next_index(6, 1, 7) == 0, "down from the bottom wraps")
-	check(PauseMenu.ITEMS.size() == 9, "nine rows (the board under Resume, difficulty and health above quality, Quit to title M3-6)")
+	check(PauseMenu.ITEMS.size() == 10, "ten rows (the board under Resume, difficulty and health above quality, Quit to title M3-6, Character sheet M3-8)")
 	check(PauseMenu.item_label("quality", {"quality": "pc"}).contains("PC"), "quality label names PC")
 	var auto_label: String = QualityPresets.LABELS[QualityPresets.detect_default()]
 	check(PauseMenu.item_label("quality", {"quality": ""}).contains(auto_label), "auto shows the detected preset")
@@ -5211,7 +5219,7 @@ func test_replay_codec_interact_bit() -> void:
 	check(ReplayCodec.pack(q)[2] == 8, "interact is bit 8")
 	check(ReplayCodec.unpack(ReplayCodec.pack(q)) == q, "pack/unpack keeps interact")
 	check(ReplayCodec.quantize({})["interact"] == false, "a missing key is false")
-	check(ReplayCodec.REPLAY_VERSION == 3, "replay version 3 (M2-5: story commands)")
+	check(ReplayCodec.REPLAY_VERSION >= 3, "replay version 3 or later (M2-5: story commands; 4 since M3-8)")
 	var path := "user://test_replay_v1.json"
 	var rep := {"replay_version": 1, "seed": "X", "generation_version": 1, "ticks": 2, "deaths": 0,
 		"result": "done", "state_hash": 5, "inputs": [[2, 0, 0, 1]]}
@@ -6771,7 +6779,7 @@ func test_replay_codec_story_list() -> void:
 	var path := "user://m2_5_replay.json"
 	var rep := {"replay_version": ReplayCodec.REPLAY_VERSION, "seed": SEED, "inputs": [[3, 0, 0, 0]],
 		"story": [[1, "find", "c_call"], [40, "present", "okafor|c_herring_first"]]}
-	check(ReplayCodec.REPLAY_VERSION == 3 and ReplayCodec.REPLAY_VERSIONS_READ == [1, 2, 3], "version 3, reads 1 to 3")
+	check(ReplayCodec.REPLAY_VERSION == 4 and ReplayCodec.REPLAY_VERSIONS_READ == [1, 2, 3, 4], "version 4 (M3-8), reads 1 to 4")
 	ReplayCodec.save(path, rep)
 	var back := ReplayCodec.load(path)
 	check(back["story"] == rep["story"], "a version 3 round trip keeps the story list")
@@ -10333,10 +10341,10 @@ func test_hints_change_nothing() -> void:
 	check(runs[0] == runs[1], "the case state is the same with every hint asked at every step")
 	# Recorded before M2-11 (Build B 2026-12-09): the canon walk on Story.
 	# Re-recorded with M2-9 (Build A 2026-12-10): the bot walks into the precinct
-	# and talks instead of the retired "grant" (was 9538 / 3230348178). Re-recorded with M3-7: the bot hacks (was 13923 / 3558462316).
+	# and talks instead of the retired "grant" (was 9538 / 3230348178). Re-recorded with M3-7: the bot hacks (was 13923 / 3558462316). Re-recorded with M3-8: the bot picks perks (was 14018 / 4003689684).
 	var r := BotRunner.run_headless(SEED, {"generation_version": 2, "difficulty": "story"})
 	print("  BOT canon walk difficulty=story: ticks=%d hash=%d" % [int(r["ticks"]), int(r["state_hash"])])
-	check(String(r["result"]) == "done" and int(r["state_hash"]) == 4003689684 and int(r["ticks"]) == 14018, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])
+	check(String(r["result"]) == "done" and int(r["state_hash"]) == 1395214850 and int(r["ticks"]) == 13974, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])
 
 
 ## The board at beat 10 of the Canon Case with nothing linked: Kade's page.
@@ -11155,7 +11163,7 @@ const BOT_HASHES_NO_HACK := {
 func test_no_hack_changes_nothing() -> void:
 	for s in BOT_HASHES_NO_HACK:
 		var gen: int = BOT_HASHES_NO_HACK[s][0]
-		var opts := {"use_hack": false}
+		var opts := {"use_hack": false, "use_perks": false}  # M3-8: level-up picks came after these hashes
 		if gen == 2:
 			opts["generation_version"] = 2
 		var r := BotRunner.run_headless(s, opts)
@@ -11257,3 +11265,444 @@ func test_glitch_overlay_shared() -> void:
 	v.set_status(e, false)
 	check((meshes[0] as MeshInstance3D).material_overlay == null and v.ring_color() == Palette.RED, "and it all goes back")
 	v.free()
+
+
+# --- M3-8: level-up choices and the Character Sheet ------------------------------
+
+## A world whose combat has seed_text set (perk_offer reads it).
+func _perk_world(seed: String = SEED) -> Dictionary:
+	var w := make_world(seed)
+	w["combat"].seed_text = seed
+	return w
+
+
+## The first seed "PERK-n" whose level-2 offer holds id.
+func _seed_offering(id: String) -> String:
+	for i in 500:
+		var s := "PERK-%d" % i
+		if CombatData.perk_offer(s, 2, []).has(id):
+			return s
+	return ""
+
+
+func test_player_stats_base() -> void:
+	var s := CombatData.player_stats([], 0)
+	check(s["max_hp"] == float(CombatData.PLAYER["max_hp"]) and s["stamina_regen"] == float(CombatData.PLAYER["stamina_regen"])
+		and s["speed"] == float(CombatData.PLAYER["speed"]) and s["dash_cooldown"] == float(CombatData.DASH["cooldown"]),
+		"no picks: PLAYER and DASH numbers exactly (%s)" % [s])
+	for k in ["pulse_damage_mult", "katana_damage_mult", "damage_taken_mult", "credits_mult"]:
+		check(s[k] == 1.0, "no picks: %s is 1.0" % k)
+	check(s.keys().size() == CombatData.STAT_CLAMPS.size(), "every STAT_CLAMPS key and no other")
+	var picks := ["vital", "hot_cell", "vital"]
+	var copy := picks.duplicate()
+	check(CombatData.player_stats(picks, 1) == CombatData.player_stats(picks, 1), "pure: same input, same output")
+	check(picks == copy, "the input list is not mutated")
+	var c := CombatSystem.new()
+	c.setup(WorldGrid.new(), Vector2(1, 1))
+	check(c.stats == s and c.player["max_hp"] == 100.0 and c.player["damage_taken_mult"] == 1.0, "a fresh system starts at the base stats")
+
+
+func test_player_stats_clamped() -> void:
+	var all: Array = []
+	for id in CombatData.PERK_ORDER:
+		var fifty: Array = []
+		fifty.resize(50)
+		fifty.fill(id)
+		var at_max: Array = []
+		at_max.resize(int(CombatData.PERKS[id]["max"]))
+		at_max.fill(id)
+		check(CombatData.player_stats(fifty) == CombatData.player_stats(at_max), "50 x %s is the same as max copies" % id)
+		all.append_array(fifty)
+	for steps in [0, 4, 99, -3]:
+		var st := CombatData.player_stats(all, steps)
+		for k in CombatData.STAT_CLAMPS:
+			var r: Array = CombatData.STAT_CLAMPS[k]
+			check(st[k] >= float(r[0]) and st[k] <= float(r[1]), "%s inside its clamp with every perk x50, steps %d (%s)" % [k, steps, st[k]])
+		check(st["dash_cooldown"] > float(CombatData.DASH["iframes"]), "dash cooldown stays above the i-frames (steps %d)" % steps)
+	check(CombatData.player_stats(["nope", "", "VITAL"]) == CombatData.player_stats([]), "unknown ids ignored")
+	check(CombatData.player_stats([7, null, {}, "vital"]) == CombatData.player_stats(["vital"]), "non-strings ignored")
+	check(CombatData.STAT_CLAMPS["dash_cooldown"][0] > CombatData.DASH["iframes"], "the dash floor is above the i-frames")
+	# An absurd table (every amount x100 either way, max 50): every stat still lands
+	# inside its clamp. This is the check that fails when a clamp is removed.
+	for sign in [1.0, -1.0]:
+		var wild := {}
+		var picks: Array = []
+		for id in CombatData.PERKS:
+			var row: Dictionary = CombatData.PERKS[id].duplicate()
+			row["amount"] = absf(float(row["amount"])) * 100.0 * sign
+			row["max"] = 50
+			wild[id] = row
+			for n in 50:
+				picks.append(id)
+		var st := CombatData.player_stats(picks, 99, wild)
+		for k in CombatData.STAT_CLAMPS:
+			var r: Array = CombatData.STAT_CLAMPS[k]
+			check(st[k] >= float(r[0]) and st[k] <= float(r[1]), "%s inside its clamp with an absurd table (sign %d, %s)" % [k, sign, st[k]])
+
+
+func test_health_steps_compose() -> void:
+	check(is_equal_approx(CombatData.player_stats(["vital", "vital", "vital"], 2)["max_hp"], 290.0), "3 vital + 2 steps = (100 + 45) x 2.0")
+	check(is_equal_approx(CombatData.player_stats([], 4)["max_hp"], 300.0), "0 picks + 4 steps = 300")
+	check(is_equal_approx(CombatData.player_stats([], 4)["max_hp"], CombatData.max_hp_for(4)), "agrees with max_hp_for")
+
+
+func test_perk_offer_deterministic() -> void:
+	var a := CombatData.perk_offer("EMBER-QUAY-41", 3, ["vital"])
+	check(a == CombatData.perk_offer("EMBER-QUAY-41", 3, ["vital"]), "same seed, level and choices: same offer")
+	var distinct := {}
+	for id in a:
+		distinct[id] = true
+	check(a.size() == 3 and distinct.size() == 3, "three distinct ids (%s)" % [a])
+	var differ := false
+	for lvl in range(2, 7):
+		differ = differ or CombatData.perk_offer("SEED-A", lvl, []) != CombatData.perk_offer("SEED-B", lvl, [])
+	check(differ, "two seeds differ somewhere across levels 2 to 6")
+	var bad := 0
+	for i in 200:
+		var seed := "OFFER-%d" % i
+		var choices: Array = []
+		for lvl in range(2, 7):
+			var offer := CombatData.perk_offer(seed, lvl, choices)
+			var avail := 0
+			for id in CombatData.PERK_ORDER:
+				if CombatData.perk_count(choices, id) < int(CombatData.PERKS[id]["max"]):
+					avail += 1
+			if offer.size() != mini(3, avail):
+				bad += 1
+			for id in offer:
+				if CombatData.perk_count(choices, id) >= int(CombatData.PERKS[id]["max"]):
+					bad += 1
+			for id in BotPlayer.PERK_PRIORITY:
+				if offer.has(id):
+					choices.append(id)
+					break
+	check(bad == 0, "no maxed perk offered and full offers over 200 seeds of bot picking (%d bad)" % bad)
+	var nearly: Array = []
+	for id in CombatData.PERK_ORDER.slice(0, CombatData.PERK_ORDER.size() - 2):
+		for n in int(CombatData.PERKS[id]["max"]):
+			nearly.append(id)
+	check(CombatData.perk_offer("X", 6, nearly).size() == 2, "two perks left: an offer of two")
+	var full: Array = nearly.duplicate()
+	for id in CombatData.PERK_ORDER.slice(CombatData.PERK_ORDER.size() - 2):
+		for n in int(CombatData.PERKS[id]["max"]):
+			full.append(id)
+	check(CombatData.perk_offer("X", 6, full).is_empty(), "nothing left: an empty offer")
+	check(CombatData.xp_to_next(0) == 100 and CombatData.xp_to_next(260) == 190 and CombatData.xp_to_next(1000) == 0
+		and CombatData.xp_to_next(5000) == 0, "xp_to_next")
+
+
+func test_pick_applies_and_keeps_hp_fraction() -> void:
+	var seed := _seed_offering("vital")
+	check(seed != "", "a seed offers vital at level 2")
+	var w := _perk_world(seed)
+	var c: CombatSystem = w["combat"]
+	c.step({"pick": 1})
+	check(c.player["level_choices"].is_empty(), "a pick with nothing pending changes nothing")
+	c.grant_xp(100)
+	c.player["hp"] = 50.0
+	c.step({"pick": 0})
+	c.step({"pick": 9})
+	check(c.player["level_choices"].is_empty() and c.pending_choices() == 1, "slot 0 and slot 9 change nothing")
+	var slot: int = c.current_offer().find("vital") + 1
+	c.step({"pick": slot})
+	check(c.player["level_choices"] == ["vital"], "the pick is stored (%s)" % [c.player["level_choices"]])
+	check(c.player["max_hp"] == 115.0 and is_equal_approx(c.player["hp"], 57.5), "max hp 115, hp keeps its fraction (%s)" % c.player["hp"])
+	check(c.stats["max_hp"] == 115.0 and c.pending_choices() == 0, "stats follow; nothing pending")
+	c.step({"pick": 1})
+	check(c.player["level_choices"] == ["vital"], "a second pick with nothing pending is ignored")
+	# Effective on the tick of the pick: a dash on the same tick as a quick_step pick.
+	var s2 := _seed_offering("quick_step")
+	var w2 := _perk_world(s2)
+	var c2: CombatSystem = w2["combat"]
+	c2.grant_xp(100)
+	c2.step({"pick": c2.current_offer().find("quick_step") + 1, "dash": true, "move": Vector2(1, 0)})
+	check(c2.player["dash_cd"] == 26, "a dash on the pick's own tick uses the new cooldown (%d)" % c2.player["dash_cd"])
+	w["story"].free()
+	w2["story"].free()
+
+
+func test_level_up_signal() -> void:
+	var w := _perk_world()
+	var c: CombatSystem = w["combat"]
+	var got: Array = []
+	c.level_up_ready.connect(func(lvl, offer): got.append([lvl, offer]))
+	c.grant_xp(100)
+	check(got.size() == 1 and got[0][0] == 2 and got[0][1] == c.current_offer(), "one signal for level 2 with the offer (%s)" % [got])
+	c.grant_xp(10)
+	check(got.size() == 1, "more xp with a choice already pending: no new signal")
+	var w2 := _perk_world()
+	var c2: CombatSystem = w2["combat"]
+	var got2: Array = []
+	c2.level_up_ready.connect(func(lvl, offer): got2.append([lvl, offer]))
+	c2.grant_xp(250)
+	check(c2.pending_choices() == 2 and got2.size() == 1 and got2[0][0] == 2, "250 xp: two pending, one signal so far")
+	c2.step({"pick": 1})
+	check(got2.size() == 2 and got2[1][0] == 3 and got2[1][1] == c2.current_offer(), "the second signal follows the first pick (%s)" % [got2])
+	c2.step({"pick": 1})
+	check(got2.size() == 2 and c2.pending_choices() == 0, "no signal once nothing is pending")
+	w["story"].free()
+	w2["story"].free()
+
+
+func test_pending_derived_after_load() -> void:
+	var w := _perk_world()
+	var c: CombatSystem = w["combat"]
+	c.grant_xp(250)
+	c.step({"pick": 2})
+	var offer := c.current_offer()
+	check(c.pending_choices() == 1, "level 3 with one pick: one pending")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(c.to_save()))
+	var w2 := _perk_world()
+	var c2: CombatSystem = w2["combat"]
+	c2.apply_save(data)
+	check(c2.pending_choices() == 1 and c2.current_offer() == offer, "after a load: the same pending choice and offer")
+	check(c2.player["level_choices"] == c.player["level_choices"], "the picks come back")
+	var cut := data.duplicate(true)
+	cut["player"]["xp"] = 100
+	cut["player"]["level_choices"] = ["vital", "vital", "keen_edge"]
+	var w3 := _perk_world()
+	var c3: CombatSystem = w3["combat"]
+	c3.apply_save(cut)
+	check(c3.player["level_choices"] == ["vital"], "more picks than level - 1 are cut (%s)" % [c3.player["level_choices"]])
+	cut["player"]["xp"] = 250
+	cut["player"]["level_choices"] = ["bogus", 5, "hot_cell", null]
+	c3.apply_save(cut)
+	check(c3.player["level_choices"] == ["hot_cell"], "unknown ids and non-strings dropped (%s)" % [c3.player["level_choices"]])
+	cut["player"]["level_choices"] = "vital"
+	c3.apply_save(cut)
+	check(c3.player["level_choices"] == [] and c3.player["max_hp"] == 100.0, "a malformed list loads as no picks")
+	cut["player"]["damage_taken_mult"] = 0.25
+	c3.apply_save(cut)
+	check(c3.player["damage_taken_mult"] == 1.0, "a saved damage_taken_mult is not read: derived wins")
+	for x in [w, w2, w3]:
+		x["story"].free()
+
+
+func test_level_choices_save_roundtrip() -> void:
+	var w := _perk_world()
+	var c: CombatSystem = w["combat"]
+	c.set_tuning("normal", 1)
+	c.grant_xp(450)
+	for i in 3:
+		c.step({"pick": 1})
+	var picks: Array = c.player["level_choices"].duplicate()
+	check(picks.size() == 3, "three picks made")
+	var packed := SaveStore.pack(SEED, 1, "new", 10, SaveStore.DEFAULT_ZONE, c.to_save(), {}, {}, {})
+	var back: Dictionary = JSON.parse_string(JSON.stringify(packed))
+	check(back["player"]["level_choices"] == picks, "pack writes the picks (%s)" % [back["player"]["level_choices"]])
+	var w2 := _perk_world()
+	var c2: CombatSystem = w2["combat"]
+	c2.set_tuning("normal", 1)
+	c2.apply_save(SaveStore.combat_view(back, SaveStore.DEFAULT_ZONE))
+	check(c2.player["level_choices"] == picks and c2.stats == c.stats and c2.player["max_hp"] == c.player["max_hp"],
+		"choices, stats and max hp equal after the round trip")
+	c.grant_xp(250)
+	c.step({"pick": 1})
+	var again := SaveStore.pack(SEED, 1, "new", 20, SaveStore.DEFAULT_ZONE, c.to_save(), {}, {}, back)
+	check(again["player"]["level_choices"] == c.player["level_choices"] and again["player"]["level_choices"].size() == 4,
+		"a second pack over the previous payload keeps the newer list")
+	var none := SaveStore.pack(SEED, 1, "new", 30, SaveStore.DEFAULT_ZONE, {"player": {}}, {}, {}, back)
+	check(none["player"]["level_choices"] == picks, "a combat save without picks keeps the previous payload's")
+	var region := SaveStore.pack_region(SEED, 2, "new", 10, "precinct_row", c.to_save()["player"], {}, {}, {}, {})
+	check(region["player"]["level_choices"] == c.player["level_choices"], "pack_region writes them too")
+	w["story"].free()
+	w2["story"].free()
+
+
+func test_stats_drive_combat() -> void:
+	var w := _perk_world()
+	var c: CombatSystem = w["combat"]
+	c.player["level_choices"] = ["quick_step", "quick_step", "quick_step"]
+	c._recompute_stats()
+	for e in c.enemies:
+		e["alive"] = false
+	c.step({"dash": true, "move": Vector2(1, 0)})
+	check(c.player["dash_cd"] == 18, "quick_step x3: dash cooldown 18 frames (%d)" % c.player["dash_cd"])
+	w["story"].free()
+	var d := duel("bruiser", Vector2(3, 0))
+	var dc: CombatSystem = d["combat"]
+	dc.player["level_choices"] = ["hot_cell"]
+	dc._recompute_stats()
+	var e: Dictionary = d["enemy"]
+	var hp0: float = e["hp"]
+	dc.step({"attack": true})
+	for i in 40:
+		if e["hp"] < hp0:
+			break
+		dc.step({})
+	check(is_equal_approx(hp0 - e["hp"], 12.0 * 1.12), "hot_cell: a pulse hit deals 12 x 1.12 (%s)" % (hp0 - e["hp"]))
+	d["story"].free()
+	var f := duel("bruiser", Vector2(3, 0))
+	var fc: CombatSystem = f["combat"]
+	fc.player["level_choices"] = ["finders_fee"]
+	fc._recompute_stats()
+	var paid: Array = []
+	fc.enemy_defeated.connect(func(_id, _xp, cr): paid.append(cr))
+	f["enemy"]["hp"] = 1.0
+	fc.step({"attack": true})
+	for i in 60:
+		fc.step({})
+	check(paid == [17] and fc.player["credits"] == 17, "finders_fee: a Bruiser pays 17 credits, once (%s, %d)" % [paid, fc.player["credits"]])
+	fc.player["level_choices"] = ["thick_coat", "thick_coat", "thick_coat"]
+	fc._recompute_stats()
+	check(is_equal_approx(fc.player["damage_taken_mult"], 0.76), "thick_coat x3: damage taken 0.76")
+	fc.set_tuning("story", 0)
+	fc.player["damage_taken_mult"] = -50.0  # hand-set absurd
+	var before: float = fc.player["hp"]
+	fc.player["iframes"] = 0
+	fc._hurt_player(10.0)
+	check(is_equal_approx(before - fc.player["hp"], 10.0 * CombatData.DAMAGE_TAKEN_MULT_MIN), "an absurd multiplier still lands inside the damage clamp")
+	f["story"].free()
+
+
+func test_replay_codec_pick() -> void:
+	var ok := true
+	for pick in 4:
+		for bits in 256:
+			if bits & 48 != 0:
+				continue
+			var row := [5, -7, bits | (pick << 4)]
+			var u := ReplayCodec.unpack(row)
+			ok = ok and int(u["pick"]) == pick and ReplayCodec.pack(u) == row
+	check(ok, "pick 0 to 3 round-trips with every other bit")
+	check(ReplayCodec.pack({"pick": 9})[2] == 48 and ReplayCodec.pack({"pick": -2})[2] == 0, "pick clamps to 0..3")
+	check(int(ReplayCodec.unpack([0, 0, 1 | 2 | 4 | 8])["pick"]) == 0, "a v1 row decodes with pick 0")
+	check(ReplayCodec.REPLAY_VERSION == 4 and ReplayCodec.REPLAY_VERSIONS_READ.has(3), "version 4 reads 1 to 3")
+	for v in [1, 2, 3, 4]:
+		var path := "user://test_replay_v%d.json" % v
+		ReplayCodec.save(path, {"replay_version": v, "seed": SEED, "inputs": [[3, 0, 0, 1]]})
+		check(not ReplayCodec.load(path).is_empty(), "load accepts version %d" % v)
+		_remove(path)
+
+
+func test_replay_with_choice_reproduces() -> void:
+	var rec := BotRunner.run_headless(SEED, {"clear_all": true})
+	check(rec["ok"] and rec["level_choices"].size() >= 1, "the clear-all run picks a perk (%s, %s)" % [rec["result"], rec["level_choices"]])
+	var back := BotRunner.run_headless("ignored", {"replay": rec["replay"]})
+	check(back["result"] == "done" and back["state_hash"] == rec["state_hash"] and back["level_choices"] == rec["level_choices"],
+		"the replay gives the same state hash and picks")
+
+
+func test_bot_never_stalls_on_offer() -> void:
+	for s in BOT_SEEDS:
+		var r := BotRunner.run_headless(s, {"clear_all": true})
+		check(r["ok"] and int(r["pending_choices"]) == 0 and r["level_choices"].size() == int(r["level"]) - 1,
+			"%s clear-all: done with nothing pending (%s, level %d, %s)" % [s, r["result"], r["level"], r["level_choices"]])
+
+
+## Same hashes as before M3-8 when the bot makes no pick.
+func test_no_perks_changes_nothing() -> void:
+	for s in BOT_HASHES_NO_PERKS:
+		var gen: int = BOT_HASHES_NO_PERKS[s][0]
+		var opts := {"use_perks": false}
+		if gen == 2:
+			opts["generation_version"] = 2
+		var r := BotRunner.run_headless(s, opts)
+		var clear := true
+		for row in r["replay"]["inputs"]:
+			clear = clear and (int(row[3]) & 48) == 0
+		check(clear and int(r["state_hash"]) == int(BOT_HASHES_NO_PERKS[s][1]), "%s with no picks keeps its pre-M3-8 hash (%d)" % [s, r["state_hash"]])
+
+
+## Recorded on main 55f2166 before M3-8 (the BOT_HASHES of M3-7).
+const BOT_HASHES_NO_PERKS := {
+	"HELIX-ALPHA-2049": [1, 2520760332], "BOT-3": [1, 2756931013],
+	"REGION-0": [2, 2808828414], "REGION-1": [2, 3273517779],
+}
+
+
+func test_level_up_menu_navigation() -> void:
+	var m := LevelUpMenu.new()
+	var got: Array = []
+	m.chosen.connect(func(slot): got.append(slot))
+	m.open(2, ["vital", "hot_cell", "keen_edge"], [])
+	check(m.visible and m.index == 0, "opens on the first card")
+	m.handle_action("left")
+	check(m.index == 2, "left from the first wraps to the last")
+	m.handle_action("right")
+	m.handle_action("right")
+	check(m.index == 1, "right moves on and wraps")
+	m.handle_action("cancel")
+	check(got.is_empty() and m.visible, "cancel emits nothing and the menu stays open")
+	m.handle_action("accept")
+	check(got == [2], "accept emits chosen(index + 1) (%s)" % [got])
+	var t := LevelUpMenu.card_text("vital", [])
+	check(t["label"] == "Stubborn" and t["effect"] == "Max HP 100 -> 115" and t["rank"] == "1 / 3", "card text from player_stats (%s)" % [t])
+	check(LevelUpMenu.card_text("vital", ["vital"], 2)["effect"] == "Max HP 230 -> 260", "card effect counts the health option")
+	check(LevelUpMenu.card_text("thick_coat", ["thick_coat"])["rank"] == "2 / 3", "rank counts earlier picks")
+	m.free()
+
+
+func test_level_up_menu_fits_1280x800() -> void:
+	var room := Vector2(1280.0 - 2.0 * LevelUpMenu.MARGIN, 800.0 - 2.0 * LevelUpMenu.MARGIN)
+	var font := ThemeDB.fallback_font
+	for s in [1.0, 1.5]:
+		var worst := Vector2.ZERO
+		for i in 30:
+			var choices: Array = []
+			var offer := CombatData.perk_offer("FIT-%d" % i, 2, choices)
+			var size := LevelUpMenu.layout_size(offer, choices, s)
+			worst = Vector2(maxf(worst.x, size.x), maxf(worst.y, size.y))
+		var every := LevelUpMenu.layout_size(["vital", "thick_coat", "finders_fee"], [], s)
+		worst = Vector2(maxf(worst.x, every.x), maxf(worst.y, every.y))
+		var every2 := LevelUpMenu.layout_size(["quick_step", "long_stride", "second_wind"], [], s)
+		worst = Vector2(maxf(worst.x, every2.x), maxf(worst.y, every2.y))
+		var every3 := LevelUpMenu.layout_size(["hot_cell", "keen_edge", "vital"], [], s)
+		worst = Vector2(maxf(worst.x, every3.x), maxf(worst.y, every3.y))
+		check(worst.x <= room.x and worst.y <= room.y, "the level-up screen fits at scale %.1f (%s of %s)" % [s, worst, room])
+		for id in CombatData.PERK_ORDER:
+			var t := LevelUpMenu.card_text(id, [])
+			var lw := font.get_string_size(LevelUpMenu.MARKER + String(t["label"]), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(LevelUpMenu.LABEL_SIZE * s)).x
+			check(lw <= LevelUpMenu.CARD_W - 2.0 * LevelUpMenu.CARD_PAD, "%s's label fits one line at %.1f" % [id, s])
+
+
+func test_character_sheet_fits_1280x800() -> void:
+	var room := Vector2(1280.0 - 2.0 * CharacterSheet.MARGIN, 800.0 - 2.0 * CharacterSheet.MARGIN)
+	var all: Array = []
+	for id in CombatData.PERK_ORDER:
+		for n in int(CombatData.PERKS[id]["max"]):
+			all.append(id)
+	var player := {"xp": 1000, "credits": 99999, "level_choices": all.slice(0, 5)}
+	for s in [1.0, 1.5]:
+		var size := CharacterSheet.layout_size(player, CombatData.player_stats(all, 4), s)
+		check(size.x <= room.x and size.y <= room.y, "the sheet fits at scale %.1f (%s of %s)" % [s, size, room])
+
+
+func test_character_sheet_rows() -> void:
+	var base := CombatData.player_stats([])
+	var rows := CharacterSheet.rows({"level_choices": []}, base)
+	check(rows.size() == 8, "eight stat rows")
+	var arrows := false
+	for r in rows:
+		arrows = arrows or String(r[2]) != "" or CharacterSheet.row_text(r).contains("->")
+	check(not arrows, "no picks: no arrows")
+	var picked := CharacterSheet.rows({"level_choices": ["vital"]}, CombatData.player_stats(["vital"]))
+	check(CharacterSheet.row_text(picked[0]) == "Max HP   100 -> 115", "after vital the Max HP row reads 100 -> 115 (%s)" % CharacterSheet.row_text(picked[0]))
+	check(CharacterSheet.picks_text({"level_choices": ["vital", "hot_cell"]}) == "Picks: Stubborn, Hot Cell", "pick labels in order")
+	check(CharacterSheet.picks_text({"level_choices": []}) == CharacterSheet.NO_PICKS, "no picks yet")
+	check(CharacterSheet.level_text({"xp": 260}) == "Level 3   XP 260 / 450", "level line (%s)" % CharacterSheet.level_text({"xp": 260}))
+	check(CharacterSheet.level_text({"xp": 1200}).ends_with("MAX"), "MAX at the cap")
+	var sheet := CharacterSheet.new()
+	var closed := [0]
+	sheet.closed.connect(func(): closed[0] += 1)
+	sheet.open({"xp": 100, "credits": 3, "level_choices": ["vital"]}, CombatData.player_stats(["vital"]))
+	check(sheet.visible and sheet.shown_rows()[0].contains("-> 115"), "the open sheet shows the arrow")
+	sheet.handle_action("left")
+	check(sheet.visible and closed[0] == 0, "read-only: moving does nothing")
+	sheet.handle_action("cancel")
+	check(not sheet.visible and closed[0] == 1, "cancel closes it")
+	sheet.free()
+
+
+func test_pause_menu_sheet_row() -> void:
+	var i := PauseMenu.ITEMS.find("sheet")
+	check(i >= 0 and PauseMenu.ITEMS[i + 1] == "load", "sheet sits directly above load")
+	check(PauseMenu.item_label("sheet", {}) == "Character sheet", "labelled Character sheet")
+	var m := PauseMenu.new()
+	var got := [0]
+	m.sheet_requested.connect(func(): got[0] += 1)
+	m.open({})
+	m.select(i)
+	m.handle_action("accept")
+	check(got[0] == 1, "accept emits sheet_requested")
+	m.free()
