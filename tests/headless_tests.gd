@@ -148,6 +148,10 @@ func _init() -> void:
 		"test_weak_pillar_matches_deduce", "test_contradicted_lines_gate", "test_failed_checks_saved",
 		"test_hints_change_nothing", "test_board_shows_hint_only_on_story", "test_interview_mark_on_story",
 		"test_hint_line_fits_1280x800", "test_pause_note_on_story",
+		"test_new_game_seed_roundtrip", "test_new_game_words", "test_new_game_seed_from", "test_new_game_step_wraps",
+		"test_new_game_playable", "test_new_game_labels", "test_launch_args_wants_title", "test_title_rows",
+		"test_title_flow_no_save", "test_title_flow_with_save", "test_title_seed_edit", "test_title_refuses_unplayable",
+		"test_title_fits_1280x800", "test_pause_title_row", "test_started_case_is_the_seeds_case",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -1175,7 +1179,7 @@ func test_settings_roundtrip() -> void:
 func test_pause_menu_navigation() -> void:
 	check(PauseMenu.next_index(0, -1, 7) == 6, "up from the top wraps")
 	check(PauseMenu.next_index(6, 1, 7) == 0, "down from the bottom wraps")
-	check(PauseMenu.ITEMS.size() == 8, "eight rows (the board under Resume, difficulty and health above quality)")
+	check(PauseMenu.ITEMS.size() == 9, "nine rows (the board under Resume, difficulty and health above quality, Quit to title M3-6)")
 	check(PauseMenu.item_label("quality", {"quality": "pc"}).contains("PC"), "quality label names PC")
 	var auto_label: String = QualityPresets.LABELS[QualityPresets.detect_default()]
 	check(PauseMenu.item_label("quality", {"quality": ""}).contains(auto_label), "auto shows the detected preset")
@@ -1217,7 +1221,7 @@ func test_pause_menu_fits_1280x800() -> void:
 	check(nw < room_w, "the note fits (%d of %d)" % [nw, room_w])
 	check(PauseMenu.footer_text(true).contains("Back") and PauseMenu.footer_text(false).contains("R"), "footer names the load button")
 	var h := font.get_height(PauseMenu.TITLE_SIZE) + PauseMenu.ITEMS.size() * (font.get_height(PauseMenu.ROW_SIZE) + PauseMenu.ROW_GAP) \
-		+ 2.0 * (font.get_height(PauseMenu.FOOTER_SIZE) + PauseMenu.ROW_GAP) + 2.0 * PauseMenu.SECTION_GAP
+		+ 3.0 * (font.get_height(PauseMenu.FOOTER_SIZE) + PauseMenu.ROW_GAP) + 2.0 * PauseMenu.SECTION_GAP  # footer, note, case line (M3-6)
 	check(h < room_h, "menu height fits (%d of %d)" % [h, room_h])
 
 
@@ -10023,3 +10027,294 @@ func test_pause_note_on_story() -> void:
 	var nw := font.get_string_size(CaseText.hint("menu_note"), HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.FOOTER_SIZE).x
 	check(nw < 1280.0 - 2.0 * PauseMenu.MARGIN, "it fits (%d)" % nw)
 	m.free()
+
+
+# --- M3-6: New Game flow ---------------------------------------------------------
+
+func _title_open(save_info: Dictionary, offer: String = "EMBER-QUAY-41", check_fn = null) -> TitleScreen:
+	var t := TitleScreen.new()
+	var fn: Callable = check_fn if check_fn != null else func(_s: String) -> bool: return true
+	t.open(save_info, offer, fn)
+	return t
+
+
+func _title_record(t: TitleScreen) -> Array:
+	var got: Array = []
+	t.continue_requested.connect(func(): got.append("continue"))
+	t.canon_requested.connect(func(): got.append("canon"))
+	t.new_case_requested.connect(func(s): got.append("new:" + String(s)))
+	t.quit_requested.connect(func(): got.append("quit"))
+	return got
+
+
+func test_new_game_seed_roundtrip() -> void:
+	var bad := 0
+	for f in NewGame.FIRST.size():
+		for s in NewGame.SECOND.size():
+			for n in [0, 7, 99]:
+				var parts := {"first": f, "second": s, "number": n}
+				var text := NewGame.seed_text(parts)
+				if NewGame.parse(text) != parts or text.get_slice("-", 2).length() != 2:
+					bad += 1
+	check(bad == 0, "every pair round-trips with numbers 0, 7, 99 (%d bad)" % bad)
+	check(NewGame.seed_text({"first": 8, "second": 23, "number": 7}) == "EMBER-QUAY-07", "numbers are two digits")
+	check(NewGame.seed_text({"first": 40, "second": -1, "number": 141}) == "EMBER-ZENITH-41", "indices wrap")
+	for t in ["HELIX-ALPHA-2049", "", "EMBER-QUAY", "EMBER-QUAY-100", "ember-quay-41", "EMBER-NOPE-41"]:
+		check(NewGame.parse(t).is_empty(), "parse(%s) is {}" % t)
+
+
+func test_new_game_words() -> void:
+	var cast := StoryDirector.load_cast()
+	var banned := {"HELIX": true}
+	for group in ["core", "side"]:
+		for p in cast.get(group, []):
+			banned[String(p.get("id", "")).to_upper()] = true
+			for w in String(p.get("name", "")).split(" "):
+				banned[w.to_upper()] = true
+	for k in CaseData.PLACES.keys():
+		banned[String(k).to_upper()] = true
+	for list in [NewGame.FIRST, NewGame.SECOND]:
+		var seen := {}
+		for w in list:
+			var ok: bool = w == w.to_upper() and w.length() >= 3 and w.length() <= 7 and not seen.has(w)
+			check(ok, "%s: upper case, 3 to 7 letters, distinct" % w)
+			seen[w] = true
+			check(not banned.has(w), "%s is not a cast name, place id or HELIX" % w)
+		check(list.size() == 32 and seen.size() == 32, "32 distinct words")
+	for w in NewGame.FIRST:
+		check(not NewGame.SECOND.has(w), "%s is in one list only" % w)
+	var canon := NewGame.canon_seed(cast)
+	check(canon != "" and NewGame.parse(canon).is_empty(), "no seed the lists can make is the canon seed")
+
+
+func test_new_game_seed_from() -> void:
+	check(NewGame.seed_from(123456) == NewGame.seed_from(123456), "same integer, same seed")
+	var seen := {}
+	var all_parse := true
+	for i in 1000:
+		var s := NewGame.seed_from(5000000 + i)
+		seen[s] = true
+		all_parse = all_parse and not NewGame.parse(s).is_empty()
+	check(seen.size() >= 900, "1000 integers give at least 900 seeds (%d)" % seen.size())
+	for n in [-1, -32, -1025, -9223372036854775807]:
+		check(not NewGame.parse(NewGame.seed_from(n)).is_empty(), "negative %d gives a seed" % n)
+	check(all_parse, "every result parses")
+
+
+func test_new_game_step_wraps() -> void:
+	var size := {"first": 32, "second": 32, "number": 100}
+	for slot in NewGame.SLOTS:
+		var low := {"first": 0, "second": 0, "number": 0}
+		var down := NewGame.step(low, slot, -1)
+		check(int(down[slot]) == int(size[slot]) - 1, "%s wraps down" % slot)
+		var high := low.duplicate()
+		high[slot] = int(size[slot]) - 1
+		check(int(NewGame.step(high, slot, 1)[slot]) == 0, "%s wraps up" % slot)
+		var mid := {"first": 5, "second": 6, "number": 7}
+		var moved := NewGame.step(mid, slot, 1)
+		for other in NewGame.SLOTS:
+			if other != slot:
+				check(moved[other] == mid[other], "step on %s leaves %s" % [slot, other])
+		check(int(moved[slot]) == int(mid[slot]) + 1, "step on %s moves it by one" % slot)
+
+
+func test_new_game_playable() -> void:
+	var cast := StoryDirector.load_cast()
+	var counts: Dictionary = Region.downtown().as_district()["site_counts"]
+	var bad: Array = []
+	for i in 40:
+		var s := NewGame.seed_from(i * 7919)
+		var case := CaseGenerator.generate(s, cast, counts)
+		if not NewGame.playable(s, cast, counts) or String(case.get("mode", "")) != "new":
+			bad.append(s)
+	check(bad.is_empty(), "40 offered seeds are playable New Cases (%s)" % [bad])
+	check(not NewGame.playable(NewGame.canon_seed(cast), cast, counts), "the canon seed is not a New Case")
+	check(not NewGame.playable("EMBER-QUAY-41", {}, counts), "a broken cast file starts nothing")
+
+
+func test_new_game_labels() -> void:
+	var cast := StoryDirector.load_cast()
+	var canon := NewGame.canon_seed(cast)
+	check(NewGame.case_label(canon, cast) == "Canon Case", "the canon label")
+	check(NewGame.case_label("EMBER-QUAY-41", cast) == "New Case  EMBER-QUAY-41", "a New Case label, two spaces")
+	check(NewGame.mode_for(canon, cast) == "canon" and NewGame.mode_for("EMBER-QUAY-41", cast) == "new", "save modes")
+
+
+func test_launch_args_wants_title() -> void:
+	check(LaunchArgs.wants_title({}), "a plain launch shows the title")
+	for key in ["fixture", "screenshot", "capture", "perf", "bot", "replay", "seed", "load", "gen", "beat", "bot-sweep"]:
+		check(not LaunchArgs.wants_title({key: "x"}), "--%s starts in the world" % key)
+	check(LaunchArgs.wants_title({"quality": "deck", "difficulty": "story"}), "run settings still show the title")
+
+
+func test_title_rows() -> void:
+	var parts := NewGame.parse("EMBER-QUAY-41")
+	check(not String(TitleScreen.rows_for("root", {}, parts, "")[0]).begins_with("Continue"), "no save, no Continue row")
+	check(TitleScreen.rows_for("root", {"label": "Canon Case"}, parts, "")[0] == "Continue  Canon Case", "with a save Continue leads")
+	check(TitleScreen.rows_for("root", {}, parts, "") == ["Canon Case", "New Case", "Quit"], "the root rows")
+	check(TitleScreen.rows_for("new", {}, parts, "")[0] == "Start  EMBER-QUAY-41", "New Case shows the offered seed")
+	check(TitleScreen.rows_for("seed", {}, parts, "") == ["First   < EMBER >", "Second   < QUAY >", "Number   < 41 >", "Use this seed"], "the three parts between < and >")
+	check(TitleScreen.rows_for("confirm", {}, parts, "new") == ["Start", "Not yet"], "the confirm rows")
+
+
+func test_title_flow_no_save() -> void:
+	var t := _title_open({})
+	var got := _title_record(t)
+	check(t.mode == "root" and t.index == 0 and t.rows_shown()[0] == "Canon Case", "opens on the root, cursor on the first row")
+	t.select_row(TitleScreen.row_ids("root", {}).find("canon"))
+	t.handle_action("ui_accept")
+	check(got == ["canon"], "Canon Case asks for the canon case once (%s)" % [got])
+	got.clear()
+	t.open({}, "EMBER-QUAY-41", func(_s): return true)
+	t.select_row(TitleScreen.row_ids("root", {}).find("new"))
+	t.handle_action("ui_accept")
+	check(t.mode == "new" and t.body_shown() == TitleScreen.NEW_BODY, "New Case opens its page")
+	t.handle_action("ui_accept")
+	check(got == ["new:EMBER-QUAY-41"], "Start asks for the offered seed and nothing else (%s)" % [got])
+	t.free()
+
+
+func test_title_flow_with_save() -> void:
+	var save := {"label": "Canon Case"}
+	var t := _title_open(save)
+	var got := _title_record(t)
+	t.select_row(TitleScreen.row_ids("root", save).find("canon"))
+	t.handle_action("accept")
+	check(t.mode == "confirm" and t.index == 1 and t.rows_shown()[1] == "Not yet", "Canon Case asks first, cursor on Not yet")
+	t.handle_action("accept")
+	check(t.mode == "root" and got.is_empty(), "Not yet goes back with no signal")
+	t.select_row(TitleScreen.row_ids("root", save).find("canon"))
+	t.handle_action("accept")
+	t.handle_action("cancel")
+	check(t.mode == "root" and got.is_empty(), "cancel goes back with no signal")
+	t.select_row(TitleScreen.row_ids("root", save).find("canon"))
+	t.handle_action("accept")
+	t.handle_action("up")
+	t.handle_action("accept")
+	check(got == ["canon"], "Start emits the canon case once (%s)" % [got])
+	got.clear()
+	t.open(save, "EMBER-QUAY-41", func(_s): return true)
+	t.select_row(TitleScreen.row_ids("root", save).find("new"))
+	t.handle_action("accept")
+	t.handle_action("accept")
+	check(t.mode == "confirm" and t.index == 1 and got.is_empty(), "New Case Start asks first too")
+	t.handle_action("cancel")
+	check(t.mode == "new" and got.is_empty(), "and goes back to New Case")
+	t.handle_action("accept")
+	t.select_row(0)
+	t.handle_action("accept")
+	check(got == ["new:EMBER-QUAY-41"], "Start emits the seed once (%s)" % [got])
+	t.free()
+
+
+func test_title_seed_edit() -> void:
+	var t := _title_open({}, "EMBER-QUAY-00")
+	t.select_row(1)
+	t.handle_action("accept")
+	t.select_row(2)
+	t.handle_action("accept")
+	check(t.mode == "seed" and t.index == 0, "Set the seed opens on the first part")
+	t.handle_action("ui_right")
+	check(NewGame.seed_text(t.parts) == "FERRO-QUAY-00", "right on First changes only the first word (%s)" % NewGame.seed_text(t.parts))
+	t.select_row(2)
+	t.handle_action("left")
+	check(NewGame.seed_text(t.parts) == "FERRO-QUAY-99", "left on Number from 00 gives 99")
+	check(t.index == 2, "the cursor stays on the row")
+	t.select_row(3)
+	t.handle_action("accept")
+	check(t.mode == "new" and t.rows_shown()[0] == "Start  FERRO-QUAY-99", "Use this seed returns with the edited seed")
+	t.select_row(2)
+	t.handle_action("accept")
+	t.handle_action("right")
+	t.handle_action("down")
+	t.handle_action("right")
+	t.handle_action("cancel")
+	check(t.mode == "new" and t.rows_shown()[0] == "Start  FERRO-QUAY-99", "cancel keeps the seed as it was")
+	t.free()
+
+
+func test_title_refuses_unplayable() -> void:
+	var t := _title_open({}, "EMBER-QUAY-41", func(s: String) -> bool: return s != "EMBER-QUAY-41")
+	var got := _title_record(t)
+	t.select_row(1)
+	t.handle_action("accept")
+	t.handle_action("accept")
+	check(got.is_empty() and t.mode == "new" and t.body_shown() == TitleScreen.REFUSED_BODY, "an unplayable seed never starts (%s)" % [got])
+	t.select_row(1)
+	t.handle_action("accept")
+	check(t.offered_seed() != "EMBER-QUAY-41" and t.body_shown() == TitleScreen.NEW_BODY, "Roll another offers a seed the check accepts (%s)" % t.offered_seed())
+	var picky := _title_open({}, "EMBER-QUAY-41", func(s: String) -> bool: return s.ends_with("-50"))
+	picky.select_row(1)
+	picky.handle_action("accept")
+	picky.select_row(1)
+	picky.handle_action("accept")
+	check(picky.offered_seed().ends_with("-50"), "Roll another steps the number until the check passes (%s)" % picky.offered_seed())
+	t.free()
+	picky.free()
+
+
+func test_title_fits_1280x800() -> void:
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var font := ThemeDB.fallback_font
+	var s := SettingsStore.TEXT_SCALE_MAX
+	var widest_parts := {"first": NewGame.FIRST.find("YARROW"), "second": NewGame.SECOND.find("CULVERT"), "number": 88}
+	for mode in ["root", "new", "seed", "confirm"]:
+		for refused in [false, true]:
+			var content := TitleScreen.content_for(mode, {"label": "New Case  YARROW-CULVERT-88"}, widest_parts, refused)
+			for pad in [false, true]:
+				var size := CasePanel.panel_size(content, s, pad)
+				check(size.x <= room.x and size.y <= room.y, "%s fits at the largest text size (%s)" % [mode, size])
+				var hw := font.get_string_size(CasePanel.hint_text(content["hints"], pad), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.FOOTER_SIZE * s)).x
+				check(hw <= size.x - 2.0 * CasePanel.PAD, "%s hints fit" % mode)
+			check(CasePanel.body_fits(content, s), "%s body shows whole" % mode)
+			for r in content["rows"]:
+				var w := font.get_string_size("> " + String(r), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * s)).x
+				check(w <= CasePanel.panel_width(s) - 2.0 * CasePanel.PAD, "row '%s' fits (%d)" % [r, w])
+
+
+func test_pause_title_row() -> void:
+	var i := PauseMenu.ITEMS.find("title")
+	check(i == PauseMenu.ITEMS.find("load") + 1 and i == PauseMenu.ITEMS.find("quit") - 1, "Quit to title sits between load and quit")
+	var m := PauseMenu.new()
+	var got: Array = []
+	m.title_requested.connect(func(): got.append("title"))
+	m.quit_requested.connect(func(): got.append("quit"))
+	m.open({"case_label": "New Case  EMBER-QUAY-41"})
+	m.select(i)
+	check(m.title_label() == PauseMenu.TITLE_LABEL, "the plain label")
+	m.handle_action("accept")
+	check(got.is_empty() and m.title_label() == PauseMenu.TITLE_ARMED, "one press changes the label and emits nothing")
+	m.handle_action("accept")
+	check(got == ["title"], "the second press asks for the title once (%s)" % [got])
+	got.clear()
+	m.handle_action("accept")
+	m.handle_action("up")
+	m.handle_action("down")
+	check(m.title_label() == PauseMenu.TITLE_LABEL, "moving away resets it")
+	m.handle_action("accept")
+	check(got.is_empty(), "so one press is not enough again")
+	m.handle_action("accept")
+	check(got == ["title"], "two presses again")
+	check(PauseMenu.case_line("Canon Case") == "Case: Canon Case", "case_line")
+	check(m.case_line_shown() == "Case: New Case  EMBER-QUAY-41", "the menu shows the case line (%s)" % m.case_line_shown())
+	var font := ThemeDB.fallback_font
+	var w := font.get_string_size("> " + PauseMenu.TITLE_ARMED, HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.ROW_SIZE).x
+	check(w < 1280.0 - 2.0 * PauseMenu.MARGIN, "the armed label fits (%d)" % w)
+	m.free()
+
+
+func test_started_case_is_the_seeds_case() -> void:
+	var district := Region.downtown().as_district()
+	var cast := StoryDirector.load_cast()
+	var s := NewGame.seed_from(424242)
+	var a := StoryDirector.new()
+	a.generate(s, district, 2)
+	check(String(a.case.get("seed", "")) == s and a.case.get("mode") == "new" and bool(a.case.get("ok", false)), "a started New Case is the seed's case")
+	var b := StoryDirector.new()
+	b.generate(s, district, 2)
+	check(JSON.stringify(a.case) == JSON.stringify(b.case), "the same seed twice gives the same case")
+	var c := StoryDirector.new()
+	c.generate(NewGame.canon_seed(cast), district, 2)
+	check(JSON.stringify(c.case) == JSON.stringify(CaseGenerator.frozen(cast, district["site_counts"])), "the canon seed plays the frozen case")
+	var bound := Callable(NewGame, "playable").bind(cast, district["site_counts"])
+	check(bool(bound.call(s)) and not bool(bound.call(NewGame.canon_seed(cast))), "the bound check main passes works")

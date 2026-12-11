@@ -6,10 +6,15 @@ extends Control
 ## orchestrator stores and applies the value. M4-2 extends this menu.
 ## M2-6: "Investigation Board" under Resume; dim and inert with no case
 ## (settings["has_case"] false), so ITEMS never changes shape.
+## M3-6: "Quit to title" between load and quit (two presses, never saves), and
+## the case line ("Case: New Case  EMBER-QUAY-41") under the note, from
+## settings["case_label"]: this is where the seed is shown.
 
-const ITEMS := ["resume", "board", "difficulty", "health", "quality", "reduced_motion", "load", "quit"]
+const ITEMS := ["resume", "board", "difficulty", "health", "quality", "reduced_motion", "load", "title", "quit"]
 const VALUE_ITEMS := ["difficulty", "health", "quality", "reduced_motion"]
 const NOTE := "Difficulty and health change the fight, never the case."
+const TITLE_LABEL := "Quit to title"
+const TITLE_ARMED := "Quit to title: unsaved progress is lost. Press again."
 
 ## Layout is authored for 1280x800 (Steam Deck), like the HUD.
 const MARGIN := 24.0
@@ -25,6 +30,7 @@ signal resume_requested
 signal board_requested  # M2-6
 signal load_requested
 signal quit_requested
+signal title_requested  # M3-6: the second press on "Quit to title"
 signal setting_changed(key: String, value)
 
 var index := 0
@@ -33,6 +39,8 @@ var _rows: Array[Label] = []
 var _markers: Array[Label] = []
 var _footer: Label
 var _note: Label
+var _case_line: Label  # M3-6
+var _title_armed := false  # M3-6: "Quit to title" pressed once
 var _pad := false
 
 
@@ -66,6 +74,8 @@ static func item_label(item: String, settings: Dictionary) -> String:
 			return "Reduced motion   < %s >" % ("On" if bool(settings.get("reduced_motion", false)) else "Off")
 		"load":
 			return "Load last save"
+		"title":
+			return TITLE_LABEL
 		"quit":
 			return "Quit to desktop"
 	return item
@@ -80,6 +90,21 @@ static func note_text(settings: Dictionary) -> String:
 		if line != "":
 			return line
 	return NOTE
+
+
+## M3-6: the second note line, naming the case and its seed.
+static func case_line(label: String) -> String:
+	return "Case: %s" % label
+
+
+## The title row's label now (tests): armed after one press.
+func title_label() -> String:
+	return TITLE_ARMED if _title_armed else TITLE_LABEL
+
+
+## What the case line shows now (tests).
+func case_line_shown() -> String:
+	return _case_line.text if _case_line.visible else ""
 
 
 ## What the note shows now (tests).
@@ -127,11 +152,14 @@ func _init() -> void:
 	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_note = _label(col, NOTE, FOOTER_SIZE, Color("#7f8aa8"))
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_case_line = _label(col, "", FOOTER_SIZE, Color("#7f8aa8"))
+	_case_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func open(settings: Dictionary) -> void:
 	_settings = settings.duplicate()
 	_pad = not Input.get_connected_joypads().is_empty()
+	_title_armed = false
 	visible = true
 	_refresh()
 
@@ -148,6 +176,7 @@ func update_settings(settings: Dictionary) -> void:
 
 func select(i: int) -> void:
 	index = posmod(i, ITEMS.size())
+	_title_armed = false
 	_refresh()
 
 
@@ -156,8 +185,10 @@ func handle_action(action: String) -> void:
 	match action:
 		"up":
 			index = next_index(index, -1, ITEMS.size())
+			_title_armed = false
 		"down":
 			index = next_index(index, 1, ITEMS.size())
+			_title_armed = false
 		"left", "right":
 			if item in VALUE_ITEMS:
 				_change(item, -1 if action == "left" else 1)
@@ -172,6 +203,12 @@ func handle_action(action: String) -> void:
 					load_requested.emit()
 				"quit":
 					quit_requested.emit()
+				"title":
+					if _title_armed:
+						_title_armed = false
+						title_requested.emit()
+					else:
+						_title_armed = true
 				_:
 					_change(item, 1)
 		"cancel":
@@ -215,13 +252,16 @@ func _refresh() -> void:
 	for i in ITEMS.size():
 		var selected := i == index
 		_markers[i].modulate.a = 1.0 if selected else 0.0
-		_rows[i].text = item_label(ITEMS[i], _settings)
+		_rows[i].text = title_label() if ITEMS[i] == "title" else item_label(ITEMS[i], _settings)
 		var col := Palette.CYAN if selected else ROW_COLOR
 		if ITEMS[i] == "board" and not bool(_settings.get("has_case", false)):
 			col = DIM_COLOR
 		_rows[i].add_theme_color_override("font_color", col)
 	_footer.text = footer_text(_pad)
 	_note.text = note_text(_settings)
+	var label := String(_settings.get("case_label", ""))
+	_case_line.text = case_line(label) if label != "" else ""
+	_case_line.visible = label != ""
 
 
 func _spacer(parent: Control) -> void:

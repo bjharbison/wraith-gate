@@ -52,6 +52,22 @@ static func story_gated(args: Dictionary) -> bool:
 	return true
 
 
+## Arguments that ask for something other than the title screen (M3-6).
+## "bot-sweep" is not in the spec's list; a sweep is a bot run too (M3-6 as built).
+const NOT_TITLE := ["fixture", "screenshot", "capture", "perf", "bot", "bot-sweep", "replay", "seed", "load", "gen", "beat"]
+
+
+## A launch shows the title screen only when it asks for nothing else: none of
+## fixture, screenshot, capture, perf, bot, replay, seed, load, gen, beat
+## (M3-6). --fixture=title[:step] shows it on purpose (main handles that as a
+## fixture), so every fixture, bot run, replay and test keeps starting in the world.
+static func wants_title(args: Dictionary) -> bool:
+	for key in NOT_TITLE:
+		if args.has(key):
+			return false
+	return true
+
+
 ## --beat=N as a Region beat: "all" (or anything not a number) is Region.OPEN_ALL.
 static func beat_arg(args: Dictionary) -> int:
 	var v := String(args.get("beat", "all")) if typeof(args.get("beat", "all")) == TYPE_STRING else "all"

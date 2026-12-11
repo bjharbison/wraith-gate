@@ -64,6 +64,10 @@ extends Node3D
 ##   --difficulty=story|normal|hard  difficulty for this run only (not saved); default
 ##                        is the stored setting. Recorded in replay headers.
 ##   --health=N           Clay's health steps for this run only (0..4, +50% each)
+##
+## A plain launch (none of fixture, screenshot, capture, perf, bot, bot-sweep, replay,
+## seed, load, gen, beat) opens the title screen over the default seed's world,
+## held still (M3-6). --fixture=title[:new|:seed|:confirm] shows it on purpose.
 
 const DEFAULT_SEED := "HELIX-ALPHA-2049"
 const NEW_GAME_VERSION := LaunchArgs.NEW_GAME_VERSION
@@ -91,6 +95,9 @@ var board_panel: CasePanel  # the Investigation Board's own panel (M2-6)
 var board_screen: BoardScreen
 var accusation_screen: AccusationScreen  # M2-8
 var beat_card: BeatCard  # M2-8: not a story screen; the game keeps running under it
+var title_screen: TitleScreen  # M3-6
+var at_title := false  # M3-6: the title is up; the simulation holds as when paused
+var _cast := {}  # the cast file, read once (M3-6: case labels, the canon seed, the seed check)
 ## M2-8: the story's beat runs the region's gates (BeatGate) in plain play only.
 var gated := false
 var _named_after := ""  # M2-8: the suspect whose named answer is showing; the epilogue follows
@@ -119,6 +126,7 @@ func _ready() -> void:
 	InputSetup.register()
 	_args = _parse_args()
 	seed_text = String(_args.get("seed", DEFAULT_SEED))
+	_cast = StoryDirector.load_cast()
 	rig = CameraRig.new()
 	add_child(rig)
 	hud = Hud.new()
@@ -154,6 +162,8 @@ func _ready() -> void:
 		_bot_sweep(int(_args["bot-sweep"]))
 	elif _args.has("bot") or _args.has("replay"):
 		_start_bot()
+	if LaunchArgs.wants_title(_args):
+		_show_title()
 
 
 func get_story() -> StoryDirector:
@@ -235,11 +245,11 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 func save_game() -> void:
 	var payload: Dictionary
 	if region != null:
-		payload = SaveStore.pack_region(seed_text, Story.generation_version, "new", playtime_ticks,
+		payload = SaveStore.pack_region(seed_text, Story.generation_version, NewGame.mode_for(seed_text, _cast), playtime_ticks,
 			zone_id, _player_save(), combat.zones_to_save(),
 			Story.to_save(), City.to_save(), _last_save)
 	else:
-		payload = SaveStore.pack(seed_text, Story.generation_version, "new", playtime_ticks,
+		payload = SaveStore.pack(seed_text, Story.generation_version, NewGame.mode_for(seed_text, _cast), playtime_ticks,
 			SaveStore.DEFAULT_ZONE, combat.to_save(), Story.to_save(), City.to_save(), _last_save)
 	var ok := SaveSystem.write(payload)
 	if ok:
@@ -292,7 +302,7 @@ func load_game() -> void:
 func _physics_process(_delta: float) -> void:
 	# Screenshot runs freeze the simulation: software rendering is slow and
 	# physics catch-up would otherwise fast-forward the fight.
-	if paused or downed or _shot_path != "" or _capture_dir != "" or _perf_path != "":
+	if paused or downed or at_title or _shot_path != "" or _capture_dir != "" or _perf_path != "":
 		return
 	if _bot:
 		_bot_step()
@@ -557,6 +567,8 @@ func _capture_step() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if at_title:
+		return  # the title screen owns input (pause refused)
 	if story_screen != "":
 		return  # the panel owns input while a story screen is open (pause refused)
 	if event.is_action_pressed("pause") and not downed:
@@ -583,6 +595,77 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					hud.toast("No save on file.")
 				return
+
+
+# --- title screen (M3-6) ----------------------------------------------------------
+
+## The canon seed from the cast file (DEFAULT_SEED if the file has none).
+func _canon_seed() -> String:
+	var c := NewGame.canon_seed(_cast)
+	return c if c != "" else DEFAULT_SEED
+
+
+## The title over the world already built, held still. save_info and offer
+## default to the save on file and a seed from the clock; fixtures pass both.
+func _show_title(save_info = null, offer: String = "") -> void:
+	at_title = true
+	hud.visible = false
+	if save_info == null:
+		save_info = {}
+		var data := SaveSystem.read()  # {} when empty or from a newer build
+		if not data.is_empty():
+			save_info = {"label": NewGame.case_label(String(data.get("seed", DEFAULT_SEED)), _cast)}
+	if offer == "":
+		# The clock only picks which seed to offer; the case is the seed's.
+		offer = NewGame.seed_from(int(Time.get_unix_time_from_system()) + Time.get_ticks_usec())
+	var counts: Dictionary = district.get("site_counts", {})
+	title_screen.open(save_info, offer, Callable(NewGame, "playable").bind(_cast, counts), text_scale())
+
+
+func _hide_title() -> void:
+	at_title = false
+	if title_screen != null:
+		title_screen.hide_panel()
+	hud.visible = true
+
+
+## Canon Case or a New Case from the title: a fresh game on that seed, gated as
+## any plain new game is. The save on file is left alone until the player saves.
+func start_case(seed: String) -> void:
+	_hide_title()
+	_last_save = {}
+	playtime_ticks = 0
+	new_game(seed, LaunchArgs.NEW_GAME_VERSION)
+
+
+func _on_title_continue() -> void:
+	_hide_title()
+	load_game()
+
+
+## Pause menu, "Quit to title" pressed twice: nothing is saved or deleted.
+func quit_to_title() -> void:
+	_set_paused(false)
+	_close_story_screen()
+	if beat_card != null:
+		beat_card.dismiss()
+	_show_title()
+
+
+## --fixture=title[:new|:seed|:confirm]: a save on file faked as the Canon Case,
+## a fixed offer so the shots repeat.
+func _apply_title_fixture(step: String) -> void:
+	var faked := {"label": "Canon Case"}
+	_show_title(faked, "EMBER-QUAY-41")
+	if step in ["new", "seed", "confirm"]:
+		title_screen.select_row(TitleScreen.row_ids("root", faked).find("new"))
+		title_screen.handle_action("accept")
+	if step == "seed":
+		title_screen.select_row(TitleScreen.row_ids("new", faked).find("set"))
+		title_screen.handle_action("accept")
+	elif step == "confirm":
+		title_screen.select_row(TitleScreen.row_ids("new", faked).find("start"))
+		title_screen.handle_action("accept")
 
 
 # --- pause menu and quality (M0-8) ------------------------------------------------
@@ -612,6 +695,13 @@ func _setup_pause_menu() -> void:
 	accusation_screen.cancelled.connect(_on_panel_done)
 	beat_card = BeatCard.new()
 	hud.add_child(beat_card)  # under the pause menu and the story screens
+	title_screen = TitleScreen.new()  # M3-6: on the same layer as the story panels
+	layer.add_child(title_screen)
+	title_screen.continue_requested.connect(_on_title_continue)
+	title_screen.canon_requested.connect(func(): start_case(_canon_seed()))
+	title_screen.new_case_requested.connect(start_case)
+	title_screen.quit_requested.connect(func(): get_tree().quit())
+	pause_menu.title_requested.connect(quit_to_title)
 	pause_menu.resume_requested.connect(func(): _set_paused(false))
 	pause_menu.board_requested.connect(_on_menu_board)
 	pause_menu.load_requested.connect(_on_menu_load)
@@ -638,6 +728,7 @@ func _menu_settings() -> Dictionary:
 	shown["difficulty"] = active_difficulty()
 	shown["health_steps"] = active_health_steps()
 	shown["has_case"] = Story.state != null  # the board row (M2-6)
+	shown["case_label"] = NewGame.case_label(seed_text, _cast)  # the case line (M3-6)
 	return shown
 
 
@@ -1019,6 +1110,9 @@ func _on_player_died() -> void:
 
 
 func _apply_fixture(name: String) -> void:
+	if name == "title" or name.begins_with("title:"):
+		_apply_title_fixture(name.get_slice(":", 1) if name.contains(":") else "")
+		return
 	if name == "kits" or name.begins_with("kits:"):
 		_apply_kit_showcase(name.trim_prefix("kits").trim_prefix(":"))
 		return

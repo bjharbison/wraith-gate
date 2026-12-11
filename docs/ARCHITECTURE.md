@@ -21,7 +21,7 @@ engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              rain box over the view, steam at district["steam_vents"] on the slice street, makes the street wet;
              in the region each ZoneView builds its own layout steam_vents, M1-17)
              launch_args.gd (LaunchArgs: argument parsing, NEW_GAME_VERSION, which
-             fixtures pin the slice street)
+             fixtures pin the slice street, wants_title: only a plain launch shows the title, M3-6)
              input_setup.gd, palette.gd (named colours, get_color), save_system.gd
              quality.gd (QualityPresets: Deck and PC as data, apply), settings_store.gd
              (autoload Settings, class SettingsStore: user://settings.json, not the save;
@@ -41,6 +41,8 @@ assets/      asset_table.gd (role -> file; the only place with asset paths)
 combat/      combat_data.gd (all numbers, frame data), combat_system.gd
 story/       story_director.gd      (autoload Story; generation 2 on the region also holds the
              case and the progress through it, find_clue(id) is the one way a clue is found)
+             new_game.gd (NewGame, M3-6: New Case seeds as three pad-set parts, EMBER-QUAY-41;
+             labels; playable(seed) runs the generator once before play; pure, no RNG)
              case_data.gd (CaseData: every table a case is rolled from), beat_sheet.gd (BeatSheet:
              the 15 beats as data, open_at(beat)), case_generator.gd (CaseGenerator: seed -> truth ->
              beats and clues), case_state.gd (CaseState: beat, known facts, found clues, accusation,
@@ -67,6 +69,9 @@ ui/          hud.gd, pause_menu.gd (pause screen = settings menu, ui_* actions)
              session on the panel, docked at the foot; effects go to main.story_command),
              board_screen.gd (BoardScreen, M2-6: pages, links and the theory on its own
              CasePanel; holds no rules, sends link and theory to main.story_command)
+             title_screen.gd (TitleScreen, M3-6: a CasePanel over the default seed's world, held
+             still; Continue, Canon Case, New Case with a pad-set seed, Quit; emits what was
+             chosen; main.start_case / quit_to_title). Pause menu: "Quit to title", case line
              region.gd (Region: five zones on one 160x120 grid, gates set from the story
              beat, wanted_zones / active_zones, world_for(version)); zones/downtown_region.gd
              and zones/zone_<id>.gd (authored layout data); region_view.gd + zone_view.gd

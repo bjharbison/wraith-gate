@@ -50,6 +50,7 @@ REQUIRED = [
     "story/case_flow.gd", "engine/beat_gate.gd", "ui/accusation_screen.gd", "ui/beat_card.gd",
     "docs/specs/M2-8.md", "story/text/epilogues.json",
     "story/case_hints.gd",
+    "story/new_game.gd", "ui/title_screen.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -388,7 +389,7 @@ CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator
               "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd",
               "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
               "story/interview.gd", "story/interview_templates.gd", "story/board_logic.gd",
-              "story/case_flow.gd", "story/case_hints.gd"]
+              "story/case_flow.gd", "story/case_hints.gd", "story/new_game.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():
@@ -443,6 +444,24 @@ if case_hints.exists():
         errors.append("story/case_hints.gd: uses an RNG (hints are computed, never rolled)")
     if re.search(r"\b(Story|City|Narrative|SaveSystem|Settings)\.", text):
         errors.append("story/case_hints.gd: names an autoload (the screens pass hints_on in)")
+# M3-6: New Game never sees the case's answer (not even the word) and rolls
+# nothing; its seed words are the bible's (section 2, "New Case seeds").
+new_game = ROOT / "story/new_game.gd"
+if new_game.exists():
+    text = new_game.read_text(encoding="utf-8")
+    if "truth" in text:
+        errors.append("story/new_game.gd: contains the word truth (it asks the generator only whether a seed is playable)")
+    if GLOBAL_RNG.search(text) or re.search(r"\bRandomNumberGenerator\b", text):
+        errors.append("story/new_game.gd: uses an RNG (the clock reading main passes in only picks the offer)")
+    bible = (ROOT / "docs/story/BIBLE.md").read_text(encoding="utf-8")
+    for name in ("FIRST", "SECOND"):
+        m = re.search(r"const " + name + r" := \[(.*?)\]", text, re.S)
+        words = re.findall(r'"([A-Z]+)"', m.group(1)) if m else []
+        if len(words) != 32:
+            errors.append(f"story/new_game.gd: {name} should hold 32 words (found {len(words)})")
+        for w in words:
+            if not re.search(r"\b" + w + r"\b", bible):
+                errors.append(f"story/new_game.gd: seed word {w} is not in docs/story/BIBLE.md")
 # M2-6: the board screen shows what BoardLogic returns; it never deduces or reads the truth.
 board_screen = ROOT / "ui/board_screen.gd"
 if board_screen.exists():
