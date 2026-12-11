@@ -662,3 +662,23 @@ One entry per scheduled run, appended at the bottom. Format:
 - Screenshots (looked at): `docs/screenshots/m2-10-cp2-launch.png` (the exported build, plain launch at 1280x800: Clay outside the precinct, "Answer the phone. Evidence 0/38") and `m2-10-cp2-accuse.png` (`--fixture=accuse`: the five suspects, readable).
 - For Brian's playtest: whether the case can be followed without help, the story screens on the Deck's controls at 1280x800, whether interviews feel fair, whether fights between beats get in the way.
 - Next: Build B takes M3-6 (New Game flow), then M3-7 to M3-10. 40 of 59 backlog items done.
+
+
+## 2026-12-10 Build B
+- Item: M3-6 (New Game flow), the top unblocked `[O]` item with a spec. No unmerged `run/*` branch needs work (only the old ones from before main was re-rooted on 2026-12-03, content on main; today's Design, Build A and Build C branches are merged). Main green at start (25848 checks). Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access, as in earlier runs.
+- Done: on main at 866ecc0 (branch `run/20261210-buildB-M3-6`, fast-forward).
+  - `NewGame` (`story/new_game.gd`, pure, in `CASE_FILES`): seed words, `seed_text` / `parse` / `seed_from` / `step`, `playable` (runs the generator; never the canon seed, never with a broken cast file), `case_label`, `mode_for`, `canon_seed`.
+  - `TitleScreen` (`ui/title_screen.gd`, a `CasePanel`): root, New Case, Set the seed, confirm, with the spec's strings; refuses an unplayable seed with "That seed has no case in it. Roll another."
+  - `LaunchArgs.wants_title`; `main`: title over the default seed's world with the sim held (as paused), `start_case`, `quit_to_title`, save mode `canon` / `new`, fixtures `title[:new|:seed|:confirm]`. `PauseMenu`: "Quit to title" (two presses, never saves) and the case line ("Case: New Case  EMBER-QUAY-41").
+  - Docs: spec section 8 "As built", `ARCHITECTURE.md`, `INSTALL.md` (the title screen in "Playing the case").
+- Decisions (spec section 8):
+  - **`--bot-sweep` also skips the title** (not in the spec's list; a sweep is a bot run).
+  - **"Roll another"** moves a prime stride (7919) through the 102,400 seeds, then steps the number until the check passes; the spec only said "next offer".
+  - Fixtures use a fixed offer (`EMBER-QUAY-41`) and a faked save, so the shots repeat.
+  - `test_pause_menu_navigation` now expects nine rows and the menu-fit test counts the case line: changes the spec asks for.
+- Order of work: code was written just before its tests (not strict red-first); all 363 new and touched checks passed first time. To see them bite, three things were broken on purpose (seed numbers not zero-padded, confirm cursor on Start, Quit to title on one press): ten failures naming each; a `# truth` comment in `new_game.gd` made `validate_project` fail. All restored from copies.
+- Tests: 26169 passed, 0 failed (was 25848). New: spec tests 1 to 15. Static: the two files required, `new_game.gd` pure with no "truth" and no RNG, every seed word in the bible. No recorded hash moved (canon walk 13923 / 3558462316, slice 3228797212).
+- Bot sweep (main 866ecc0): `SWEEP done=11 of 11 worst_ticks=12724` (canon done 10405 lin proven, hash 1304431419; WG-SWEEP-1..10 all proven, 0 deaths). Date seeds, `--bot --bot-case`: WG-20261210-1 done 12051 castellan proven; -2 done 10738 lin proven; -3 done 12573 lin proven; 0 deaths. No stall or dead end, so no new backlog item.
+- Screenshots (looked at, `docs/screenshots/m3-6-*.png`): the title with a save (Continue first, readable over the dark office backdrop), New Case, Set the seed (`< EMBER >` rows whole), confirm (cursor on "Not yet"), the Deck preset, and the pause menu on `EMBER-QUAY-41` with "Case: New Case  EMBER-QUAY-41" under the note.
+- Not done here: a plain windowed launch can't be screenshotted (`--screenshot` skips the title by rule); the fixtures cover the screen. No export was run.
+- Next: Build runs take M3-7 (Cyberdeck), then M3-8 to M3-10. The spec buffer is five (M3-7 to M3-10, M4-8), so tomorrow's Design run writes specs first, then M3-2 (side cast, which unlocks the M3-4 spec) or M3-1b. 41 of 59 backlog items done.
