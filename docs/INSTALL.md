@@ -46,10 +46,11 @@ The game is laid out for the Deck's 1280x800 screen and scales up on larger disp
 | Dash (dodge, brief invulnerability) | A | Space or Shift |
 | Sprint (drains stamina) | LT (hold) | Ctrl (hold) |
 | Swap Pulse Gun / Plasma Katana | Y | Q |
+| Hack (Cyberdeck: stuns and burns one enemy; a weak one, or a Swarm, fights for you for 5 s) | LB | K or right click |
 | Interact (doors, people, evidence, the accusation) | B | E |
 | In a conversation, the examine view, the board or the accusation: choose, pick, close | D-pad, A, B | Up / Down, Enter, Esc |
 | Investigation Board | R3 (press the right stick) | Tab |
-| Zoom | LB / RB | Mouse wheel |
+| Zoom | Right stick up / down | Mouse wheel |
 | Pause | Start | Esc |
 | Save | Back (during play) | F5 |
 | Load last save | Start, then Back (or Back when Clay is down) | F9, or R while paused |

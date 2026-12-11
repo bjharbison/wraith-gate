@@ -264,10 +264,10 @@ const ANIMATIONS := {
 const CHARACTERS := {
 	"char.clay": {
 		"model": "char.model.rogue", "scale": 0.82, "tint": "COAT_LIGHT",
-		"accessories": ["hat_fedora", "coat_tails", "visor_cyan", "pulse_gun", "katana"],
+		"accessories": ["hat_fedora", "coat_tails", "visor_cyan", "pulse_gun", "katana", "deck_cyan"],
 		"ring": "CYAN",
 		"anims": {"idle": "idle", "move": "run", "dash": "dash", "pulse": "shoot",
-			"katana": "slash", "hurt": "hurt", "down": "die"},
+			"katana": "slash", "cyberdeck": "cast", "hurt": "hurt", "down": "die"},
 	},
 	"char.bruiser": {
 		"model": "char.model.barbarian", "scale": 1.05, "tint": "ROLE_BRUISER",

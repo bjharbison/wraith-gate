@@ -318,6 +318,7 @@ func _physics_process(_delta: float) -> void:
 		"swap": Input.is_action_just_pressed("swap_weapon"),
 		"sprint": Input.is_action_pressed("sprint"),  # held, not just-pressed (M1-14)
 		"interact": Input.is_action_just_pressed("interact"),  # doors (M1-9), clues (M2-5)
+		"hack": Input.is_action_just_pressed("hack"),  # the Cyberdeck (M3-7)
 	}
 	if _swallow_interact:
 		input["interact"] = false
@@ -566,6 +567,9 @@ func _capture_step() -> void:
 	rig._process(1.0 / 30.0)
 
 
+var _stick_zoom := ""  # the zoom action the right stick is holding (M3-7)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if at_title:
 		return  # the title screen owns input (pause refused)
@@ -575,6 +579,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_paused(not paused)
 	elif event.is_action_pressed("board"):
 		_try_open_board()
+	elif event is InputEventJoypadMotion and event.axis == JOY_AXIS_RIGHT_Y:
+		# Zoom on the right stick (M3-7): one push past the deadzone is one step.
+		var a := "zoom_in" if event.axis_value < 0.0 else "zoom_out"
+		if absf(event.axis_value) < InputSetup.TRIGGER_DEADZONE:
+			_stick_zoom = ""
+		elif _stick_zoom != a and event.is_action_pressed(a):
+			_stick_zoom = a
+			rig.zoom_by(-1.5 if a == "zoom_in" else 1.5)
 	elif event.is_action_pressed("zoom_in"):
 		rig.zoom_by(-1.5)
 	elif event.is_action_pressed("zoom_out"):
@@ -1257,6 +1269,10 @@ func _apply_fixture(name: String) -> void:
 			_apply_sprint_fixture(true)
 		"pickups":
 			_apply_pickups_fixture()
+		"hack":
+			_apply_hack_fixture(false)
+		"hack:still":
+			_apply_hack_fixture(true)
 		"pause":
 			_set_paused(true)
 			pause_menu.select(2)  # difficulty (the board row is 1 since M2-6)
@@ -1762,3 +1778,74 @@ func _apply_kit_showcase(category: String) -> void:
 
 func _parse_args() -> Dictionary:
 	return LaunchArgs.parse(OS.get_cmdline_user_args())
+
+
+## M3-7: --fixture=hack (":still" with reduced motion, for this view only; the
+## settings file is untouched). Generation 1 street: Clay at (14.5, 12.5), a
+## Sniper 6 tiles west in windup, a Swarm at (+2, -3) and a Bruiser 2 tiles
+## north of the Swarm. The first Hack lands on the Sniper (the nearest windup);
+## 20 ticks on, the cooldown is zeroed and a second Hack turns the Swarm; then
+## the world steps until the Swarm winds up at the Bruiser. 6 view frames, then
+## the effects freeze.
+func _apply_hack_fixture(still: bool) -> void:
+	if still:
+		MaterialLibrary.set_motion(false)
+		view.set_reduced_motion(true)
+	view.hold_effects_after(6)
+	var p := combat.player
+	p["pos"] = Vector2(14.5, 12.5)
+	# The spec put the Swarm 3 tiles due north; that tile is inside a building on
+	# the slice street, so it stands 2 east of that (in sight), and the Bruiser 2
+	# north of it, behind it from the camera (2 east hid the Swarm behind the Bruiser).
+	var spots := {"sniper": p["pos"] + Vector2(-6, 0), "swarm": p["pos"] + Vector2(2, -3), "bruiser": p["pos"] + Vector2(2, -5)}
+	var picked := {}
+	for e in combat.enemies:
+		var r := String(e["role"])
+		if spots.has(r) and not picked.has(r):
+			picked[r] = e
+			e["pos"] = spots[r]
+			e["home"] = e["pos"]
+			e["aggro"] = true
+			var to_p: Vector2 = (p["pos"] - e["pos"]).normalized()
+			e["attack_dir"] = to_p
+			e["facing"] = to_p
+			if r == "sniper":
+				e["state"] = "windup"
+				e["windup_frames"] = CombatSystem.windup_frames_of(e)
+				e["state_frame"] = int(e["windup_frames"] * 0.4)
+			else:
+				e["state"] = "pursue"
+				e["state_frame"] = 0
+		else:
+			e["alive"] = false
+			e["pos"] = Vector2(-40, -40)  # parked out of frame
+	p["facing"] = Vector2(-1, 0)
+	combat.step({"hack": true})
+	for i in 40:
+		if p["action"].is_empty():
+			break
+		combat.step({})
+	for i in 20:
+		combat.step({})
+	# The Swarm and the Bruiser go back to their marks, so the second Hack's
+	# target is the Swarm (the nearest, with nothing winding up) on every run.
+	for r in ["swarm", "bruiser"]:
+		if picked.has(r):
+			var e: Dictionary = picked[r]
+			e["pos"] = spots[r]
+			e["has_token"] = false
+			e["path"] = []
+			e["state"] = "pursue"
+			e["state_frame"] = 0
+	p["pos"] = Vector2(14.5, 12.5)
+	p["cooldowns"]["cyberdeck"] = 0
+	p["stamina"] = p["max_stamina"]
+	combat.step({"hack": true})
+	var swarm: Dictionary = picked.get("swarm", {})
+	for i in 120:
+		combat.step({})
+		if not p["action"].is_empty():
+			continue
+		if swarm.is_empty() or not swarm["alive"] or (CombatSystem.is_turned(swarm) and swarm["state"] == "windup"):
+			break
+	p["hp"] = p["max_hp"]  # the shot is about the Hack, not Clay's bar

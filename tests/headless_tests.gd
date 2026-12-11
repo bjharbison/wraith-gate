@@ -8,9 +8,11 @@ const SEED := "HELIX-ALPHA-2049"
 ## test_no_sprint_changes_nothing and test_bot_case_off_changes_nothing.
 ## The region runs were re-recorded with M2-9 (the bot walks into the precinct
 ## and talks instead of the retired "grant"; the saved region ledger is sorted).
+## Re-recorded with M3-7: the bot uses the Hack (664, 784, 15627 and 17054 ticks);
+## the pre-M3-7 hashes are BOT_HASHES_NO_HACK, which a bot without the Hack keeps.
 const BOT_HASHES := {
-	"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
-	"REGION-0": [2, 2795100584], "REGION-1": [2, 4293951569],
+	"HELIX-ALPHA-2049": [1, 2520760332], "BOT-3": [1, 2756931013],
+	"REGION-0": [2, 2808828414], "REGION-1": [2, 3273517779],
 }
 
 var _fails := 0
@@ -153,6 +155,11 @@ func _init() -> void:
 		"test_new_game_playable", "test_new_game_labels", "test_launch_args_wants_title", "test_title_rows",
 		"test_title_flow_no_save", "test_title_flow_with_save", "test_title_seed_edit", "test_title_refuses_unplayable",
 		"test_title_fits_1280x800", "test_pause_title_row", "test_started_case_is_the_seeds_case",
+		"test_hack_data_complete", "test_hack_stuns_and_frees_token", "test_hack_target_rule",
+		"test_burn_total_exact", "test_stagger_never_shortens", "test_turn_rule",
+		"test_turned_attacks_enemy_never_clay", "test_turned_kill_rewards_once", "test_status_save_roundtrip",
+		"test_replay_codec_hack_bit", "test_hack_replay_deterministic", "test_no_hack_changes_nothing",
+		"test_bot_uses_hack", "test_hack_action_on_controller", "test_glitch_overlay_shared",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -2446,6 +2453,7 @@ func _shader_materials() -> Array:
 	out.append(MaterialLibrary.fog_card(Palette.LAMP_LIGHT, 0.2))
 	out.append(MaterialLibrary.light_shaft(Palette.LAMP_LIGHT, "cards", 3.4))
 	out.append(MaterialLibrary.backdrop())
+	out.append(MaterialLibrary.glitch_overlay("CYAN", false))  # M3-7
 	var kit := AssetTable.spawn("building.block_a")
 	out.append(_first_override(kit))
 	kit.free()
@@ -2927,9 +2935,11 @@ func test_bot_finishes_each_difficulty() -> void:
 			check(r["result"] == "done", "bot finishes %s on %s (%s)" % [seed, id, _bot_line(r)])
 			check(r["difficulty"] == id and r["replay"]["difficulty"] == id, "result names the level")
 	# The plain sweep rarely takes a hit; a clear-all run does, so the level must show in its state.
+	# M3-7: with the Hack the clear-all bot is no longer hit on this seed, so this
+	# check runs it without the Hack (it is about the runner passing the level on).
 	var hashes := {}
 	for id in ["story", "hard"]:
-		var r := BotRunner.run_headless(SEED, {"difficulty": id, "clear_all": true})
+		var r := BotRunner.run_headless(SEED, {"difficulty": id, "clear_all": true, "use_hack": false})
 		print("  BOT clear difficulty=%s %s" % [id, _bot_line(r)])
 		check(r["result"] == "done", "clear-all bot finishes on %s (%s)" % [id, r["result"]])
 		hashes[id] = r["state_hash"]
@@ -3115,9 +3125,10 @@ func test_signals_do_not_change_sim() -> void:
 	check(_scripted_fight(true) == _scripted_fight(false), "listening to every signal changes nothing")
 	# Hashes recorded with M1-15 (to_save() gained "pickups"; the tick counts did not move).
 	var r := BotRunner.run_headless(SEED)
-	check(r["state_hash"] == 3228797212 and r["ticks"] == 635, "the default bot run is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
+	# Re-recorded with M3-7 (the bot hacks): 635 -> 664 and 776 -> 784 ticks.
+	check(r["state_hash"] == 2520760332 and r["ticks"] == 664, "the default bot run is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
 	r = BotRunner.run_headless("BOT-3")
-	check(r["state_hash"] == 2203253136 and r["ticks"] == 776, "BOT-3 is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
+	check(r["state_hash"] == 2756931013 and r["ticks"] == 784, "BOT-3 is unchanged (%d, %d)" % [r["state_hash"], r["ticks"]])
 
 
 func test_fx_pool_is_fixed() -> void:
@@ -3126,7 +3137,7 @@ func test_fx_pool_is_fixed() -> void:
 	var expected := 0
 	for k in FxLibrary.EFFECTS:
 		expected += int(FxLibrary.EFFECTS[k]["pool"])
-	check(expected == 51, "the table adds up to 51 emitters (%d)" % expected)
+	check(expected == 63, "the table adds up to 63 emitters (%d)" % expected)  # 51 + spark_hack 4 + burn_tick 8 (M3-7)
 	check(pool.total_nodes() == expected, "setup builds every emitter (%d)" % pool.total_nodes())
 	var names: Array = FxLibrary.EFFECTS.keys()
 	for i in 1000:
@@ -3284,7 +3295,7 @@ func test_view_wires_fx() -> void:
 	var w := _fx_view()
 	var view: WorldView3D = w["view"]
 	var c: CombatSystem = w["combat"]
-	check(view.fx != null and view.fx.total_nodes() == 51, "the view owns a full pool")
+	check(view.fx != null and view.fx.total_nodes() == 63, "the view owns a full pool")  # 51 + 12 (M3-7)
 	check(view.weather != null and view.weather.steam.size() == 6, "the view owns the weather")
 	var before := {}
 	for k in FxLibrary.EFFECTS:
@@ -10322,10 +10333,10 @@ func test_hints_change_nothing() -> void:
 	check(runs[0] == runs[1], "the case state is the same with every hint asked at every step")
 	# Recorded before M2-11 (Build B 2026-12-09): the canon walk on Story.
 	# Re-recorded with M2-9 (Build A 2026-12-10): the bot walks into the precinct
-	# and talks instead of the retired "grant" (was 9538 / 3230348178).
+	# and talks instead of the retired "grant" (was 9538 / 3230348178). Re-recorded with M3-7: the bot hacks (was 13923 / 3558462316).
 	var r := BotRunner.run_headless(SEED, {"generation_version": 2, "difficulty": "story"})
 	print("  BOT canon walk difficulty=story: ticks=%d hash=%d" % [int(r["ticks"]), int(r["state_hash"])])
-	check(String(r["result"]) == "done" and int(r["state_hash"]) == 3558462316 and int(r["ticks"]) == 13923, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])
+	check(String(r["result"]) == "done" and int(r["state_hash"]) == 4003689684 and int(r["ticks"]) == 14018, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])
 
 
 ## The board at beat 10 of the Canon Case with nothing linked: Kade's page.
@@ -10748,3 +10759,501 @@ func test_started_case_is_the_seeds_case() -> void:
 	check(JSON.stringify(c.case) == JSON.stringify(CaseGenerator.frozen(cast, district["site_counts"])), "the canon seed plays the frozen case")
 	var bound := Callable(NewGame, "playable").bind(cast, district["site_counts"])
 	check(bool(bound.call(s)) and not bool(bound.call(NewGame.canon_seed(cast))), "the bound check main passes works")
+
+
+# --- M3-7: the Cyberdeck's Hack ---------------------------------------------------------
+
+## A slice world with only the listed enemies alive: [[role, offset from Clay], ...].
+## Clay stands at (14.5, 12.5). Returns the world plus "list" (the enemies in order).
+func hack_arena(placements: Array) -> Dictionary:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	c.player["pos"] = Vector2(14.5, 12.5)
+	var used := {}
+	var list: Array = []
+	for pl in placements:
+		for e in c.enemies:
+			if e["role"] == pl[0] and not used.has(e["id"]):
+				used[e["id"]] = true
+				e["pos"] = c.player["pos"] + Vector2(pl[1])
+				e["home"] = e["pos"]
+				list.append(e)
+				break
+	for e in c.enemies:
+		if not used.has(e["id"]):
+			c._mark_defeated(e)  # in the ledger too, so a save and load agree
+			c.defeated.append(e["id"])
+	w["list"] = list
+	return w
+
+
+## Steps until the cast started by a Hack press lands (or 40 ticks). Returns the tick count.
+func _cast_hack(c: CombatSystem) -> int:
+	var landed := [false]
+	var cb := func(_p, _d, kind, _l): if kind == "hack": landed[0] = true
+	c.hit_landed.connect(cb)
+	c.step({"hack": true})
+	var n := 1
+	while not landed[0] and n < 40:
+		c.step({})
+		n += 1
+	c.hit_landed.disconnect(cb)
+	return n
+
+
+func test_hack_data_complete() -> void:
+	var V: Dictionary = CombatData.VERBS.get("cyberdeck", {})
+	for k in ["startup", "active", "recovery", "cooldown", "cost", "damage", "range"]:
+		check(V.has(k), "cyberdeck has %s" % k)
+	var S := CombatData.STATUS
+	for pair in [["stun", "frames"], ["stun", "boss_mult"], ["burn", "interval"], ["burn", "ticks"], ["burn", "damage"],
+			["turn", "frames"], ["turn", "hp_fraction"], ["turn", "always_roles"], ["turn", "seek_range"]]:
+		check(S.has(pair[0]) and S[pair[0]].has(pair[1]), "STATUS.%s.%s" % pair)
+	check(int(V["cooldown"]) > int(S["stun"]["frames"]), "the cooldown outlasts the stun: no stun lock on one target")
+	var total: float = float(V["damage"]) + int(S["burn"]["ticks"]) * float(S["burn"]["damage"])
+	check(total < float(CombatData.VERBS["katana"]["damage"]), "a whole Hack (%d) does less than one katana swing" % total)
+	check(CombatData.hack_stun_frames({"boss": true}) == int(int(S["stun"]["frames"]) * float(S["stun"]["boss_mult"])), "a boss gets half the stun")
+
+
+func test_hack_stuns_and_frees_token() -> void:
+	var w := duel("bruiser", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	e["aggro"] = true
+	c._set_state(e, "pursue")
+	e["state_frame"] = CombatData.MIN_DWELL
+	c.step({})
+	check(e["state"] == "windup" and e["has_token"], "the bruiser commits and holds a token")
+	_cast_hack(c)
+	check(e["state"] == "stagger", "the Hack staggers it out of the windup (%s)" % e["state"])
+	check(c.tokens_in_use() == 0, "and its token is free")
+	check(int(e["stun"]) > 0 and int(e["burn_ticks"]) > 0, "it is stunned and burning")
+	var frames := int(CombatData.STATUS["stun"]["frames"])
+	var hp0: float = c.player["hp"]
+	var back := -1
+	for t in frames + 2:
+		c.step({})
+		if e["state"] == "pursue" and back < 0:
+			back = t + 2  # ticks since the hit, counting the hit's own tick as 1
+	check(c.player["hp"] == hp0, "Clay takes nothing while it is stunned")
+	# The stun counts the hit's own tick, as every stagger does: stunned for 75 ticks, free on the 75th.
+	check(back == frames, "it is back in pursue as the stun runs out (tick %d)" % back)
+
+
+func test_hack_target_rule() -> void:
+	var w := hack_arena([["swarm", Vector2(0, 2)], ["sniper", Vector2(-6, 0)]])
+	var c: CombatSystem = w["combat"]
+	var swarm: Dictionary = w["list"][0]
+	var sniper: Dictionary = w["list"][1]
+	check(c.grid.line_of_sight(c.player["pos"], sniper["pos"]), "the arena has a clear line west")
+	sniper["state"] = "windup"
+	var t = c.hack_target()
+	check(t != null and t["id"] == sniper["id"], "a windup beats a nearer idle enemy")
+	sniper["state"] = "idle"
+	t = c.hack_target()
+	check(t != null and t["id"] == swarm["id"], "with no windup, the nearest")
+	swarm["turned"] = 100
+	t = c.hack_target()
+	check(t != null and t["id"] == sniper["id"], "a turned enemy is never the target")
+	# Beyond range, and behind a wall.
+	var w2 := hack_arena([["bruiser", Vector2(-10, 0)]])
+	var c2: CombatSystem = w2["combat"]
+	check(c2.hack_target() == null, "beyond range: no target")
+	var hidden := Vector2.INF
+	for dx in range(-8, 9):
+		for dy in range(-8, 9):
+			var p: Vector2 = c2.player["pos"] + Vector2(dx, dy)
+			if p.distance_to(c2.player["pos"]) <= 8.0 and c2.grid.is_walkable_point(p, CombatData.ENEMY_RADIUS) \
+					and not c2.grid.line_of_sight(c2.player["pos"], p) and hidden == Vector2.INF:
+				hidden = p
+	check(hidden != Vector2.INF, "found a spot behind a wall")
+	w2["list"][0]["pos"] = hidden
+	check(c2.hack_target() == null, "behind a wall: no target")
+	var st: float = c2.player["stamina"]
+	c2.step({"hack": true})
+	check(c2.player["stamina"] == st and c2.player["action"].is_empty() and int(c2.player["cooldowns"].get("cyberdeck", 0)) == 0,
+		"a press with no target costs nothing and starts nothing")
+
+
+func test_burn_total_exact() -> void:
+	var w := duel("bruiser", Vector2(4.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	var B: Dictionary = CombatData.STATUS["burn"]
+	var hits := []  # [frame, kind, hp lost]
+	var last := [e["hp"]]
+	c.hit_landed.connect(func(_p, _d, kind, _l):
+		hits.append([c.frame, kind, last[0] - e["hp"]])
+		last[0] = e["hp"])
+	_cast_hack(c)
+	check(hits.size() == 1 and hits[0][1] == "hack" and _near(hits[0][2], 6.0), "the Hack itself removes exactly 6 (%s)" % [hits])
+	var h: int = hits[0][0]
+	for t in 400:
+		c.player["hp"] = c.player["max_hp"]
+		c.step({})
+	var burns := hits.filter(func(x): return x[1] == "burn")
+	var frames_ok := burns.size() == int(B["ticks"])
+	var total := 0.0
+	for i in burns.size():
+		total += burns[i][2]
+		frames_ok = frames_ok and burns[i][0] - h == int(B["interval"]) * (i + 1) - 1
+	check(frames_ok, "six burns, every 30 ticks counting the hit's own tick (%s)" % [burns.map(func(x): return x[0] - h)])
+	check(_near(total, 24.0) and _near(float(e["max_hp"]) - e["hp"], 30.0), "30 in total (%f burn, %f lost)" % [total, e["max_hp"] - e["hp"]])
+	# Two Hacks 60 frames apart: 2 + 6 burns, never 12.
+	var w2 := duel("bruiser", Vector2(4.0, 0))
+	var c2: CombatSystem = w2["combat"]
+	var kinds := []
+	c2.hit_landed.connect(func(_p, _d, kind, _l): kinds.append([c2.frame, kind]))
+	_cast_hack(c2)
+	var h1: int = c2.frame
+	while c2.frame < h1 + 60 - int(CombatData.VERBS["cyberdeck"]["startup"]) - 1:
+		c2.player["hp"] = c2.player["max_hp"]
+		c2.step({})
+	c2.player["cooldowns"]["cyberdeck"] = 0
+	c2.player["stamina"] = c2.player["max_stamina"]
+	_cast_hack(c2)
+	for t in 500:
+		c2.player["hp"] = c2.player["max_hp"]
+		c2.step({})
+	var hacks := kinds.filter(func(x): return x[1] == "hack")
+	var nburn := kinds.filter(func(x): return x[1] == "burn").size()
+	check(hacks.size() == 2 and hacks[1][0] - hacks[0][0] == 60, "two Hacks land 60 frames apart (%s)" % [hacks])
+	check(nburn == 2 + int(B["ticks"]), "a second Hack resets the burn: %d ticks, not 12" % nburn)
+
+
+func test_stagger_never_shortens() -> void:
+	var w := duel("bruiser", Vector2(1.0, 0))
+	var c: CombatSystem = w["combat"]
+	var e: Dictionary = w["enemy"]
+	c._apply_hack(e)
+	run(c, 10)
+	var remaining: int = e["stagger_frames"] - e["state_frame"]
+	check(remaining > int(CombatData.VERBS["katana"]["stagger"]), "a long stun is running (%d)" % remaining)
+	c.player["weapon"] = "katana"
+	c.player["facing"] = Vector2(1, 0)
+	var hit := [false]
+	c.hit_landed.connect(func(_p, _d, kind, _l): if kind == "katana": hit[0] = true)
+	c.step({"attack": true})
+	var n := 1
+	while not hit[0] and n < 20:
+		c.step({})
+		n += 1
+	check(hit[0], "the katana lands")
+	var left: int = e["stagger_frames"] - e["state_frame"]
+	check(e["state"] == "stagger" and left >= remaining - n, "the katana's 20 frames do not cut the stun short (%d left, at least %d)" % [left, remaining - n])
+
+
+func test_turn_rule() -> void:
+	var w := hack_arena([["bruiser", Vector2(2, 0)], ["bruiser", Vector2(-2, 0)], ["swarm", Vector2(0, 2)], ["drifter", Vector2(0, -2)]])
+	var c: CombatSystem = w["combat"]
+	var full: Dictionary = w["list"][0]
+	var weak: Dictionary = w["list"][1]
+	var swarm: Dictionary = w["list"][2]
+	var drifter: Dictionary = w["list"][3]
+	weak["hp"] = 45.0
+	for e in w["list"]:
+		c._apply_hack(e)
+	check(int(full["turned"]) == 0 and int(full["stun"]) > 0, "a full-health Bruiser is stunned, not turned")
+	check(int(weak["turned"]) == int(CombatData.STATUS["turn"]["frames"]) and int(weak["stun"]) == 0 and weak["state"] == "pursue",
+		"a Bruiser at half health is turned and acts at once")
+	check(int(swarm["turned"]) > 0, "a full-health Swarm is turned")
+	check(int(drifter["turned"]) == 0 and int(drifter["stun"]) > 0 and drifter["aggro"], "the Drifter is stunned and woken, never turned")
+	var boss := {"passive": false, "boss": true}
+	check(not CombatData.hack_turns(boss, "warden", 1.0, 420.0), "a boss is never turned")
+	check(CombatData.hack_stun_frames(boss) * 2 <= int(CombatData.STATUS["stun"]["frames"]), "and gets half the stun")
+	check(CombatData.hack_turns(CombatData.ROLES["bruiser"], "bruiser", 45.0, 90.0) and not CombatData.hack_turns(CombatData.ROLES["bruiser"], "bruiser", 46.0, 90.0),
+		"the line is at half health")
+
+
+func test_turned_attacks_enemy_never_clay() -> void:
+	var w := hack_arena([["swarm", Vector2(1, 0)], ["bruiser", Vector2(2.0, 0.6)]])
+	var c: CombatSystem = w["combat"]
+	var swarm: Dictionary = w["list"][0]
+	var bruiser: Dictionary = w["list"][1]
+	swarm["turned"] = int(CombatData.STATUS["turn"]["frames"])
+	swarm["aggro"] = true
+	c._set_state(swarm, "pursue")
+	var from_swarm := [0]
+	var turned_hits := [0]
+	c.player_hurt.connect(func(a): if is_equal_approx(a, float(CombatData.ROLES["swarm"]["damage"])): from_swarm[0] += 1)
+	c.hit_landed.connect(func(_p, _d, kind, _l): if kind == "turned": turned_hits[0] += 1)
+	var token := false
+	for t in int(CombatData.STATUS["turn"]["frames"]):
+		c.player["hp"] = c.player["max_hp"]
+		c.step({})
+		token = token or swarm["has_token"]
+	check(bruiser["hp"] < bruiser["max_hp"] and turned_hits[0] > 0, "the turned Swarm hurts the Bruiser (%d hits, hp %d)" % [turned_hits[0], bruiser["hp"]])
+	check(from_swarm[0] == 0, "and never Clay")
+	check(not token, "it never holds an attack token")
+	check(int(swarm["turned"]) == 0 and swarm["aggro"] and swarm["state"] == "pursue", "afterwards it is aggro and hunting Clay (%s)" % swarm["state"])
+	check(bruiser["aggro"], "the Bruiser kept hunting Clay")
+	# A turned Sniper's shot passes through Clay and hits an enemy.
+	var w2 := hack_arena([["sniper", Vector2(-3, 0)], ["swarm", Vector2(3, 0)]])
+	var c2: CombatSystem = w2["combat"]
+	var sn: Dictionary = w2["list"][0]
+	var sw: Dictionary = w2["list"][1]
+	sn["turned"] = int(CombatData.STATUS["turn"]["frames"])
+	sn["aggro"] = true
+	c2._set_state(sn, "pursue")
+	sw["aggro"] = true
+	c2._stagger(sw, 400)  # hold the target still
+	var hp_sw: float = sw["hp"]
+	var shot_hit := [false]
+	c2.hit_landed.connect(func(_p, _d, kind, _l): if kind == "turned": shot_hit[0] = true)
+	for t in 200:
+		c2.step({})
+	check(shot_hit[0] and sw["hp"] < hp_sw, "the turned Sniper's shot hits the Swarm (hp %d)" % sw["hp"])
+	check(c2.player["hp"] == c2.player["max_hp"], "it passed through Clay")
+
+
+func test_turned_kill_rewards_once() -> void:
+	var w := hack_arena([["swarm", Vector2(1, 0)], ["bruiser", Vector2(2.0, 0.6)]])
+	var c: CombatSystem = w["combat"]
+	var swarm: Dictionary = w["list"][0]
+	var bruiser: Dictionary = w["list"][1]
+	swarm["turned"] = int(CombatData.STATUS["turn"]["frames"])
+	swarm["aggro"] = true
+	c._set_state(swarm, "pursue")
+	bruiser["hp"] = 1.0
+	var fired := []
+	c.enemy_defeated.connect(func(id, _x, _c): fired.append(id))
+	var xp: int = c.player["xp"]
+	var cr: int = c.player["credits"]
+	for t in 300:
+		c.player["hp"] = c.player["max_hp"]
+		c.step({})
+		if not bruiser["alive"]:
+			break
+	run(c, 30)
+	var R: Dictionary = CombatData.ROLES["bruiser"]
+	check(not bruiser["alive"], "the turned Swarm finishes the Bruiser")
+	check(c.player["xp"] - xp == int(R["xp"]) and c.player["credits"] - cr == int(R["credits"]), "Clay gets its reward once")
+	check(c.defeated.count(bruiser["id"]) == 1 and fired.count(bruiser["id"]) == 1, "one ledger entry, one signal")
+	# A burn kill.
+	var w2 := hack_arena([["swarm", Vector2(2, 0)]])
+	var c2: CombatSystem = w2["combat"]
+	var s2: Dictionary = w2["list"][0]
+	s2["hp"] = 8.0
+	var fired2 := []
+	c2.enemy_defeated.connect(func(id, _x, _c): fired2.append(id))
+	var xp2: int = c2.player["xp"]
+	c2._apply_hack(s2)
+	run(c2, 120)
+	check(not s2["alive"] and c2.player["xp"] - xp2 == int(CombatData.ROLES["swarm"]["xp"]), "a burn kill rewards once")
+	check(c2.defeated.count(s2["id"]) == 1 and fired2.size() == 1, "one ledger entry, one signal")
+
+
+func test_status_save_roundtrip() -> void:
+	var w := hack_arena([["bruiser", Vector2(4, 0)], ["swarm", Vector2(-3, 1)], ["sniper", Vector2(0, -5)]])
+	var c: CombatSystem = w["combat"]
+	var bruiser: Dictionary = w["list"][0]
+	var swarm: Dictionary = w["list"][1]
+	c._apply_hack(bruiser)
+	c._apply_hack(swarm)
+	c.player["cooldowns"]["cyberdeck"] = 200
+	run(c, 20)
+	var data := c.to_save()
+	var snap := {}
+	for s in data["enemies"]:
+		snap[s["id"]] = s
+	check(int(snap[bruiser["id"]].get("stun", 0)) == int(bruiser["stun"]) and int(snap[bruiser["id"]].get("burn_ticks", 0)) == int(bruiser["burn_ticks"]),
+		"stun and burn are saved")
+	check(int(snap[swarm["id"]].get("turned", 0)) == int(swarm["turned"]) and not snap[w["list"][2]["id"]].has("stun"), "turned is saved; zeros are not written")
+	check(int(data["player"].get("hack_cd", 0)) == int(c.player["cooldowns"]["cyberdeck"]), "the Hack cooldown is saved")
+	var json: Dictionary = JSON.parse_string(JSON.stringify(data))
+	var loaded := []
+	for i in 2:
+		var w2 := make_world()
+		var c2: CombatSystem = w2["combat"]
+		c2.apply_save(json)
+		loaded.append(c2)
+	var b2: Dictionary = {}
+	for e in loaded[0].enemies:
+		if e["id"] == bruiser["id"]:
+			b2 = e
+	check(int(b2["stun"]) == int(bruiser["stun"]) and int(b2["burn_ticks"]) == int(bruiser["burn_ticks"]) and int(b2["burn_wait"]) == int(bruiser["burn_wait"]),
+		"the countdowns come back")
+	check(b2["state"] == "stagger" and int(b2["stagger_frames"]) == int(bruiser["stun"]), "a stunned enemy loads staggered for what is left")
+	check(int(loaded[0].player["cooldowns"].get("cyberdeck", 0)) == 200 - 20, "the cooldown comes back (no free recharge)")
+	for t in 400:
+		var inp := {"move": Vector2(cos(t * 0.05), sin(t * 0.07)).normalized(), "hack": t % 90 == 0, "attack": t % 23 == 0}
+		c.step(inp)
+		loaded[0].step(inp)
+		loaded[1].step(inp)
+	check(JSON.stringify(loaded[0].to_save()) == JSON.stringify(loaded[1].to_save()), "two loads of one save step the same")
+	var sa := JSON.stringify(c.to_save())
+	var sb := JSON.stringify(loaded[0].to_save())
+	if sa != sb:
+		print("  A ", sa.substr(0, 900))
+		print("  B ", sb.substr(0, 900))
+	check(sa == sb, "and the same as the world that saved it")
+	# Missing keys load as zeros; a wild value is clamped.
+	var raw: Dictionary = JSON.parse_string(JSON.stringify(data))
+	for s in raw["enemies"]:
+		s.erase("stun")
+		s.erase("burn_ticks")
+		s.erase("burn_wait")
+		s["turned"] = 99999
+	raw["player"]["hack_cd"] = 99999
+	var w3 := make_world()
+	var c3: CombatSystem = w3["combat"]
+	c3.apply_save(raw)
+	var ok := true
+	for e in c3.enemies:
+		if e["alive"] and e["id"] in snap:
+			ok = ok and int(e["stun"]) == 0 and int(e["burn_ticks"]) == 0 and int(e["turned"]) == int(CombatData.STATUS["turn"]["frames"])
+	check(ok, "missing keys load as zero, turned is clamped")
+	check(int(c3.player["cooldowns"].get("cyberdeck", 0)) == int(CombatData.VERBS["cyberdeck"]["cooldown"]), "hack_cd is clamped")
+
+
+func test_replay_codec_hack_bit() -> void:
+	check(bool(ReplayCodec.unpack(ReplayCodec.pack({"hack": true}))["hack"]), "hack survives pack and unpack")
+	check(int(ReplayCodec.pack({"hack": true})[2]) == 128, "hack is bit 128")
+	var clear := true
+	for b in 128:
+		clear = clear and not bool(ReplayCodec.unpack([0, 0, b])["hack"])
+	check(clear, "a row with bits 0..127 has no hack")
+
+
+func _hack_fight(inputs: Array) -> String:
+	var w := hack_arena([["bruiser", Vector2(4, 0)], ["swarm", Vector2(-3, 1)], ["sniper", Vector2(-6, 0)], ["swarm", Vector2(0, 3)]])
+	var c: CombatSystem = w["combat"]
+	c.set_tuning("story", CombatData.HEALTH_STEPS_MAX)  # Clay lives through the script
+	for inp in inputs:
+		c.step(ReplayCodec.quantize(inp))
+	return JSON.stringify(c.to_save())
+
+
+func test_hack_replay_deterministic() -> void:
+	var inputs: Array = []
+	for t in 1200:
+		var inp := {"move": Vector2(cos(t * 0.03), sin(t * 0.05)).normalized() * 0.15}
+		inp["hack"] = t in [70, 420, 770, 1120]
+		inp["attack"] = t % 97 == 0
+		inp["dash"] = t % 211 == 100
+		inputs.append(inp)
+	var w := hack_arena([["bruiser", Vector2(4, 0)], ["swarm", Vector2(-3, 1)], ["sniper", Vector2(-6, 0)], ["swarm", Vector2(0, 3)]])
+	var c: CombatSystem = w["combat"]
+	c.set_tuning("story", CombatData.HEALTH_STEPS_MAX)  # Clay lives through the script
+	var hacks := [0]
+	c.hit_landed.connect(func(_p, _d, kind, _l): if kind == "hack": hacks[0] += 1)
+	for inp in inputs:
+		c.step(ReplayCodec.quantize(inp))
+	check(hacks[0] >= 3, "the scripted fight lands Hacks (%d)" % hacks[0])
+	var a := _hack_fight(inputs)
+	check(a == JSON.stringify(c.to_save()), "the same inputs give the same state")
+	check(a == _hack_fight(ReplayCodec.decode(ReplayCodec.encode(inputs))), "and so does the encoded replay")
+
+
+## Recorded on main 778abfe before M3-7: the bot without Hack keeps these.
+const BOT_HASHES_NO_HACK := {
+	"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
+	"REGION-0": [2, 2795100584], "REGION-1": [2, 4293951569],
+}
+
+
+func test_no_hack_changes_nothing() -> void:
+	for s in BOT_HASHES_NO_HACK:
+		var gen: int = BOT_HASHES_NO_HACK[s][0]
+		var opts := {"use_hack": false}
+		if gen == 2:
+			opts["generation_version"] = 2
+		var r := BotRunner.run_headless(s, opts)
+		var clear := true
+		for row in r["replay"]["inputs"]:
+			clear = clear and (int(row[3]) & 128) == 0
+		check(clear and int(r["state_hash"]) == int(BOT_HASHES_NO_HACK[s][1]), "%s with no Hack keeps its pre-M3-7 hash (%d)" % [s, r["state_hash"]])
+
+
+func test_bot_uses_hack() -> void:
+	var w := hack_arena([["sniper", Vector2(-6, 0)], ["bruiser", Vector2(4, 1)], ["bruiser", Vector2(5, -1)]])
+	var c: CombatSystem = w["combat"]
+	var sniper: Dictionary = w["list"][0]
+	w["list"][2]["hp"] = 60.0
+	for e in w["list"]:
+		e["aggro"] = true
+		c._set_state(e, "pursue")
+	var bot := BotPlayer.new(c, w["grid"], w["story"])
+	var first := {}
+	var presses := 0
+	for t in 900:
+		if c.player["hp"] <= 0.0:
+			break
+		var inp := bot.next_input()
+		if t == 0:
+			check(inp.has("hack"), "the bot's input carries hack")
+		if bool(inp.get("hack", false)):
+			presses += 1
+			if first.is_empty():
+				var tgt = c.hack_target()
+				first = {"target": tgt["id"] if tgt != null else "", "sniper_windup": sniper["alive"] and sniper["state"] == "windup"}
+				var best = null
+				for e in w["list"]:
+					if e["alive"] and e["aggro"] and c.player["pos"].distance_to(e["pos"]) <= float(CombatData.VERBS["cyberdeck"]["range"]) \
+							and c.grid.line_of_sight(c.player["pos"], e["pos"]) and (best == null or e["hp"] > best["hp"]):
+						best = e
+				first["best"] = best["id"] if best != null else ""
+		c.step(ReplayCodec.quantize(inp))
+	check(presses >= 1, "the bot presses Hack (%d times)" % presses)
+	check(not first.is_empty() and ((first["target"] == sniper["id"] and first["sniper_windup"]) or first["target"] == first["best"]),
+		"its first press is on a winding-up Sniper or the toughest enemy in reach (%s)" % [first])
+
+
+func test_hack_action_on_controller() -> void:
+	InputSetup.register()
+	check("hack" in InputSetup.ACTIONS and InputMap.has_action("hack"), "hack is a registered action")
+	check(_has_pad_button("hack", JOY_BUTTON_LEFT_SHOULDER), "Hack is on LB")
+	var key := false
+	var mouse := false
+	for ev in InputMap.action_get_events("hack"):
+		key = key or (ev is InputEventKey and ev.physical_keycode == KEY_K)
+		mouse = mouse or (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT)
+	check(key and mouse, "and on K and the right mouse button")
+	for z in ["zoom_in", "zoom_out"]:
+		var axis := false
+		for ev in _pad_events(z):
+			axis = axis or (ev is InputEventJoypadMotion and ev.axis == JOY_AXIS_RIGHT_Y)
+		check(axis and not _has_pad_button(z, JOY_BUTTON_LEFT_SHOULDER) and not _has_pad_button(z, JOY_BUTTON_RIGHT_SHOULDER), "%s moved to the right stick" % z)
+		check(_near(InputMap.action_get_deadzone(z), InputSetup.TRIGGER_DEADZONE), "%s needs a firm push" % z)
+	check(Hud.hint_text(true).contains("Hack LB") and Hud.hint_text(true).contains("Zoom R-stick") and Hud.hint_text(false).contains("Hack K"), "the hint line names the Hack")
+	check(Hud.hack_text({"cooldowns": {}}) == "HACK" and Hud.hack_text({"cooldowns": {"cyberdeck": 300}}) == "HACK 5s" \
+		and Hud.hack_text({"cooldowns": {"cyberdeck": 121}}) == "HACK 3s", "the stats line counts whole seconds, rounded up")
+	# No two actions share a pad event, except Back (quick_save / restart).
+	var seen := {}
+	var clash := []
+	for action in InputSetup.ACTIONS:
+		for ev in _pad_events(action):
+			var k := ("b%d" % ev.button_index) if ev is InputEventJoypadButton else ("a%d:%d" % [ev.axis, signf(ev.axis_value)])
+			if seen.has(k) and not (k == "b%d" % JOY_BUTTON_BACK and [seen[k], action].has("quick_save") and [seen[k], action].has("restart")):
+				clash.append([seen[k], action])
+			seen[k] = action
+	check(clash.is_empty(), "no two actions share a pad input (%s)" % [clash])
+
+
+func test_glitch_overlay_shared() -> void:
+	var a := MaterialLibrary.glitch_overlay("CYAN", false)
+	check(a is ShaderMaterial and a == MaterialLibrary.glitch_overlay("CYAN", false), "one shared overlay per colour")
+	check(a != MaterialLibrary.glitch_overlay("CYAN", true) and a != MaterialLibrary.glitch_overlay("GREEN", false), "and per reduced-motion flag")
+	check(float(MaterialLibrary.glitch_overlay("CYAN", true).get_shader_parameter("motion")) == 0.0, "reduced motion holds the bands still")
+	var v := ActorView.create("char.bruiser")
+	var e := {"stun": 0, "burn_ticks": 0, "turned": 0}
+	v.set_status(e, false)
+	var meshes := v.status_meshes()
+	check(not meshes.is_empty(), "the actor has body meshes")
+	var none := true
+	for m in meshes:
+		none = none and (m as MeshInstance3D).material_overlay == null
+	check(none, "no status, no overlay")
+	e["stun"] = 30
+	v.set_status(e, false)
+	check((meshes[0] as MeshInstance3D).material_overlay == a, "stunned: cyan bands")
+	e["turned"] = 30
+	v.set_status(e, false)
+	check((meshes[0] as MeshInstance3D).material_overlay == MaterialLibrary.glitch_overlay("GREEN", false), "turned wins: green")
+	check(v.ring_color() == Palette.GREEN, "and the ring is green")
+	check(not v.get_meta("flash_materials", []).has(a) and not v.get_meta("flash_materials", []).has(MaterialLibrary.glitch_overlay("GREEN", false)),
+		"the overlay never joins the flash materials")
+	e = {"stun": 0, "burn_ticks": 0, "turned": 0}
+	v.set_status(e, false)
+	check((meshes[0] as MeshInstance3D).material_overlay == null and v.ring_color() == Palette.RED, "and it all goes back")
+	v.free()

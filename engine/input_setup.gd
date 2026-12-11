@@ -4,13 +4,13 @@ extends RefCounted
 ## place and testable without the editor. Steam Deck layout first.
 
 const DEADZONE := 0.2
-const TRIGGER_DEADZONE := 0.5  # LT counts as held past half travel (sprint, M1-14)
+const TRIGGER_DEADZONE := 0.5  # LT counts as held past half travel (sprint, M1-14); zoom on the right stick needs a firm push (M3-7)
 
 ## Every action the game registers. Tests check each one is on a controller.
 const ACTIONS := [
 	"move_left", "move_right", "move_up", "move_down", "attack", "dash", "sprint",
 	"swap_weapon", "interact", "pause", "zoom_in", "zoom_out", "quick_save", "quick_load", "restart",
-	"board",
+	"board", "hack",
 ]
 ## Actions with no pad binding of their own, and the controller path instead.
 const KEYBOARD_ONLY := {
@@ -31,8 +31,9 @@ static func register() -> void:
 	# Interact (M1-9): doors now, dialogue later (M2-4).
 	_action("interact", [_key(KEY_E), _joy(JOY_BUTTON_B)])
 	_action("pause", [_key(KEY_ESCAPE), _joy(JOY_BUTTON_START)])
-	_action("zoom_in", [_mouse(MOUSE_BUTTON_WHEEL_UP), _joy(JOY_BUTTON_RIGHT_SHOULDER)])
-	_action("zoom_out", [_mouse(MOUSE_BUTTON_WHEEL_DOWN), _joy(JOY_BUTTON_LEFT_SHOULDER)])
+	# Zoom (M3-7): the right stick, up in and down out, so LB is free for Hack; RB stays free.
+	_action("zoom_in", [_mouse(MOUSE_BUTTON_WHEEL_UP), _axis(JOY_AXIS_RIGHT_Y, -1.0)], TRIGGER_DEADZONE)
+	_action("zoom_out", [_mouse(MOUSE_BUTTON_WHEEL_DOWN), _axis(JOY_AXIS_RIGHT_Y, 1.0)], TRIGGER_DEADZONE)
 	# Back is the case-file button: saves during play, loads when paused or down.
 	_action("quick_save", [_key(KEY_F5), _joy(JOY_BUTTON_BACK)])
 	_action("quick_load", [_key(KEY_F9)])
@@ -40,6 +41,8 @@ static func register() -> void:
 	# The Investigation Board (M2-6): R3 is the one button nothing else uses, and it
 	# stays free when M3-7 moves zoom to the right stick's axis.
 	_action("board", [_key(KEY_TAB), _joy(JOY_BUTTON_RIGHT_STICK)])
+	# The Cyberdeck's Hack (M3-7): LB, K or the right mouse button.
+	_action("hack", [_key(KEY_K), _mouse(MOUSE_BUTTON_RIGHT), _joy(JOY_BUTTON_LEFT_SHOULDER)])
 
 
 ## Routes a save/load/restart press to a command: "save", "load" or "" (ignored).

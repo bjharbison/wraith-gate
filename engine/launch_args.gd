@@ -8,7 +8,7 @@ extends RefCounted
 ## tests keep their default; the story generator proper arrives in M2-1.
 const NEW_GAME_VERSION := 2
 ## Fixtures framed on the slice street: they pin generation 1.
-const SLICE_FIXTURES := ["combat", "evidence", "lowhp", "occlusion", "demo", "pause", "kits", "fx", "cast", "sprint", "pickups"]
+const SLICE_FIXTURES := ["combat", "evidence", "lowhp", "occlusion", "demo", "pause", "kits", "fx", "cast", "sprint", "pickups", "hack"]
 
 
 ## "--key=value" -> {key: "value"}, "--flag" -> {flag: true}.

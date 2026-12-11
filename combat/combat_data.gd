@@ -41,6 +41,22 @@ const VERBS := {
 		"damage": 34.0, "reach": 1.5, "arc_deg": 110.0, "hitstop": 5,
 		"knockback": 0.55, "stagger": 20,
 	},
+	# The Cyberdeck's Hack (M3-7): its own button, an instant hit at one target
+	# (CombatSystem.hack_target) with line of sight. No projectile.
+	"cyberdeck": {
+		"startup": 12, "active": 1, "recovery": 14, "cooldown": 300, "cost": 15.0,
+		"damage": 6.0, "range": 9.0,
+	},
+}
+
+## Statuses the Cyberdeck applies (M3-7). Frames at 60 Hz. Durations refresh,
+## never add; a load clamps each countdown to the maximum here. One Hack on a
+## full-health Bruiser: 6 + 6 x 4 = 30 damage over 3 s and 1.25 s of stun,
+## once every 5 s (a katana swing does 34).
+const STATUS := {
+	"stun": {"frames": 75, "boss_mult": 0.5},
+	"burn": {"interval": 30, "ticks": 6, "damage": 4.0},
+	"turn": {"frames": 300, "hp_fraction": 0.5, "always_roles": ["swarm"], "seek_range": 10.0},
 }
 
 ## Enemy archetypes. windup is the telegraph; nothing lands before it ends.
@@ -214,3 +230,22 @@ static func heal_amount(kind: String, max_hp: float) -> float:
 	if String(row.get("effect", "")) != "heal":
 		return 0.0
 	return clampf(float(row["amount"]), PICKUP_HEAL_MIN, PICKUP_HEAL_MAX) * max_hp
+
+
+## Stun frames a Hack gives a role (M3-7): half for a role with "boss": true.
+## Takes the role row so a test can pass a role that is not in ROLES.
+static func hack_stun_frames(R: Dictionary) -> int:
+	var f := int(STATUS["stun"]["frames"])
+	if bool(R.get("boss", false)):
+		f = int(f * float(STATUS["stun"]["boss_mult"]))
+	return f
+
+
+## Whether a Hack turns this enemy (M3-7), from its state before the hit: never
+## a passive role or a boss; always an "always_roles" role; otherwise at or
+## below hp_fraction of its max hp.
+static func hack_turns(R: Dictionary, role: String, hp: float, max_hp: float) -> bool:
+	if bool(R.get("passive", false)) or bool(R.get("boss", false)):
+		return false
+	var T: Dictionary = STATUS["turn"]
+	return role in T["always_roles"] or hp <= max_hp * float(T["hp_fraction"])

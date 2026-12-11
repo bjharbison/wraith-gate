@@ -28,7 +28,8 @@ static func quantize(input: Dictionary) -> Dictionary:
 
 
 ## [mx, my, bits]; bits: attack 1, dash 2, swap 4, interact 8 (M1-9),
-## (pick 16 and 32, M3-8), sprint 64, (hack 128, M3-7).
+## (pick 16 and 32, M3-8), sprint 64, hack 128 (M3-7). An older row has bit
+## 128 clear, so it plays back with no Hack pressed.
 static func pack(input: Dictionary) -> Array:
 	var m = input.get("move", Vector2.ZERO)
 	if typeof(m) != TYPE_VECTOR2:
@@ -44,6 +45,8 @@ static func pack(input: Dictionary) -> Array:
 		bits |= 8
 	if bool(input.get("sprint", false)):
 		bits |= 64
+	if bool(input.get("hack", false)):
+		bits |= 128
 	return [_q(m.x), _q(m.y), bits]
 
 
@@ -54,7 +57,7 @@ static func unpack(row: Array) -> Dictionary:
 	return {
 		"move": Vector2(float(mx) / MOVE_STEPS, float(my) / MOVE_STEPS),
 		"attack": bits & 1 != 0, "dash": bits & 2 != 0, "swap": bits & 4 != 0,
-		"interact": bits & 8 != 0, "sprint": bits & 64 != 0,
+		"interact": bits & 8 != 0, "sprint": bits & 64 != 0, "hack": bits & 128 != 0,
 	}
 
 

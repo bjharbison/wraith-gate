@@ -28,6 +28,8 @@ var combat: CombatSystem
 var grid: WorldGrid
 var story: StoryDirector
 var clear_all := false
+## opts["use_hack"] (M3-7, default true): false plays exactly as before the Cyberdeck.
+var use_hack := true
 
 var _path: Array = []
 var _path_goal := Vector2(INF, INF)
@@ -62,6 +64,7 @@ func _init(p_combat: CombatSystem, p_grid: WorldGrid, p_story: StoryDirector, p_
 	story = p_story
 	clear_all = bool(p_opts.get("clear_all", false))
 	accuse = bool(p_opts.get("case", false))
+	use_hack = bool(p_opts.get("use_hack", true))
 
 
 ## Generation 2 (M2-9): the runner hands over the world's spaces and CaseWorld.
@@ -164,8 +167,8 @@ func next_input() -> Dictionary:
 		"case":
 			return _case_input(g)
 		"heal", "collect", "clear":
-			return {"move": _follow(g["target"]), "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false}
-	return {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false}
+			return {"move": _follow(g["target"]), "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false, "hack": false}
+	return {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false, "hack": false}
 
 
 # --- the case (M2-9) ------------------------------------------------------------
@@ -401,7 +404,7 @@ func _move_target(pt: Dictionary) -> Vector2:
 ## Walk to the target; at the door (or exit) it leads through, press Interact
 ## for one tick (an ordinary recorded input) and stand still.
 func _case_input(g: Dictionary) -> Dictionary:
-	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false}
+	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false, "hack": false}
 	var pos: Vector2 = combat.player["pos"]
 	var here := spaces.current
 	if String(g["space"]) != here:
@@ -444,7 +447,7 @@ func next_command() -> Array:
 ## dash out of a melee windup aimed at Clay once it is past half its frames.
 func _survive(threat: Dictionary) -> Dictionary:
 	var p: Dictionary = combat.player
-	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false}
+	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false, "hack": false}
 	var away: Vector2 = (p["pos"] - threat["pos"]).normalized()
 	if away == Vector2.ZERO:
 		away = -p["facing"]
@@ -459,6 +462,7 @@ func _survive(threat: Dictionary) -> Dictionary:
 			best_dot = dot
 			best = dir
 	input["move"] = best
+	input["hack"] = _want_hack()
 	for e in combat.enemies:
 		if not e["alive"] or e["state"] != "windup":
 			continue
@@ -480,7 +484,7 @@ func _fight(target: Dictionary) -> Dictionary:
 	var p: Dictionary = combat.player
 	var to_t: Vector2 = target["pos"] - p["pos"]
 	var dist := to_t.length()
-	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false}
+	var input := {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false, "hack": false}
 
 	# Dodge a melee windup aimed at Clay, sideways to the attack.
 	for e in combat.enemies:
@@ -490,6 +494,7 @@ func _fight(target: Dictionary) -> Dictionary:
 			input["move"] = e["attack_dir"].orthogonal()
 			return input
 
+	input["hack"] = _want_hack()
 	var want := "katana" if dist < 2.0 else "pulse"
 	if p["weapon"] != want and p["action"].is_empty():
 		input["swap"] = true
@@ -503,6 +508,30 @@ func _fight(target: Dictionary) -> Dictionary:
 	else:
 		input["move"] = _follow(target["pos"])
 	return input
+
+
+## The Hack (M3-7): when it is ready and the target it would hit is a Sniper
+## winding up, or the toughest aggro enemy in reach (highest hp, ties to the
+## lower index). Asks the simulation's own hack_target, as the HUD does.
+func _want_hack() -> bool:
+	if not use_hack or not combat.hack_ready():
+		return false
+	var t = combat.hack_target()
+	if t == null:
+		return false
+	if t["role"] == "sniper" and t["state"] == "windup":
+		return true
+	var p: Dictionary = combat.player
+	var reach: float = CombatData.VERBS["cyberdeck"]["range"]
+	var best = null
+	for e in combat.enemies:
+		if not e["alive"] or not e["aggro"] or CombatSystem.is_turned(e) or String(e.get("space", "")) != combat.space:
+			continue
+		if p["pos"].distance_to(e["pos"]) > reach or not grid.line_of_sight(p["pos"], e["pos"]):
+			continue
+		if best == null or e["hp"] > best["hp"]:
+			best = e
+	return best != null and best["id"] == t["id"]
 
 
 ## DemoPilot's path following: re-path every 20 ticks or when the path is

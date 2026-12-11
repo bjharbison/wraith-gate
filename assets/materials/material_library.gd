@@ -82,7 +82,7 @@ const SHADER_DIR := "res://assets/materials/shaders/"
 ## with a "_fade" twin can be faded by the camera (set_fade, faded).
 const SHADERS := [
 	"wet_street", "grime", "grime_fade", "neon_sign", "neon_sign_fade",
-	"fog_card", "light_shaft", "backdrop",
+	"fog_card", "light_shaft", "backdrop", "glitch",
 ]
 const SHADER_INCLUDES := ["noise", "grime", "neon_sign"]  # SHADER_DIR/name.gdshaderinc
 const GRIME_COLOR := "BG"  # dirt is the night's own colour, darkened
@@ -500,6 +500,17 @@ static func light_shaft(col: Color, mode: String, height: float) -> ShaderMateri
 	if not _shader_mats.has(key):
 		_shader_mats[key] = shader_material("light_shaft", {
 			"color": col, "strength": float(SHAFT_STRENGTH.get(mode, SHAFT_STRENGTH["cards"])), "height": height})
+	return _shader_mats[key]
+
+
+## Shared Cyberdeck status overlay (M3-7) per (Palette colour name, reduced
+## motion): glitch bands, set as an actor's material_overlay. Never mutate it,
+## and never put it in flash_materials.
+static func glitch_overlay(color_name: String, reduced_motion: bool) -> ShaderMaterial:
+	var key := "glitch|%s|%s" % [color_name, reduced_motion]
+	if not _shader_mats.has(key):
+		_shader_mats[key] = shader_material("glitch", {
+			"tint": Palette.get_color(color_name), "motion": 0.0 if reduced_motion else 1.0, "strength": 0.8})
 	return _shader_mats[key]
 
 

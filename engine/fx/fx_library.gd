@@ -27,6 +27,11 @@ const EFFECTS := {
 		"gravity": 0.0, "size": 0.12, "color": "CYAN", "energy": 1.5, "light": 0.0},
 	"pickup_heal":   {"pool": 2, "amount": 12, "lifetime": 0.5, "speed": [0.8, 2.2], "spread": 40.0,
 		"gravity": 2.0, "size": 0.06, "color": "HEALTH", "energy": 2.5, "light": 0.0},
+	# The Cyberdeck (M3-7): the Hack landing, and each burn tick.
+	"spark_hack":    {"pool": 4, "amount": 12, "lifetime": 0.3, "speed": [1.0, 3.0], "spread": 180.0,
+		"gravity": 0.0, "size": 0.05, "color": "CYAN", "energy": 3.0, "light": 0.8},
+	"burn_tick":     {"pool": 8, "amount": 4, "lifetime": 0.25, "speed": [0.5, 1.5], "spread": 60.0,
+		"gravity": 2.0, "size": 0.04, "color": "GREEN", "energy": 2.0, "light": 0.0},
 }
 
 ## Effects that emit over their lifetime instead of in one burst, so an emitter

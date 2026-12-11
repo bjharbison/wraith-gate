@@ -56,11 +56,20 @@ static func prompt_text(action: String, pad: bool) -> String:
 	return "%s: %s" % ["B" if pad else "E", action]
 
 
+## The Cyberdeck on the stats line (M3-7): "HACK" when off cooldown, else
+## "HACK 3s" (whole seconds left, rounded up).
+static func hack_text(p: Dictionary) -> String:
+	var cd := int(p.get("cooldowns", {}).get("cyberdeck", 0))
+	if cd <= 0:
+		return "HACK"
+	return "HACK %ds" % ceili(float(cd) / float(CombatData.FPS))
+
+
 ## Control hints for the bottom line: controller names when a pad is connected.
 static func hint_text(pad: bool) -> String:
 	if pad:
-		return "Move L-stick / D-pad   Sprint LT   Attack X / RT   Dash A   Swap Y   Interact B   Zoom LB / RB   Board R3   Pause Start   Save Back"
-	return "Move WASD   Sprint Ctrl   Attack J / click   Dash Space   Swap Q   Interact E   Zoom wheel   Board Tab   Save F5   Load F9   Pause Esc"
+		return "Move L-stick / D-pad   Sprint LT   Attack X / RT   Dash A   Swap Y   Hack LB   Interact B   Zoom R-stick   Board R3   Pause Start   Save Back"
+	return "Move WASD   Sprint Ctrl   Attack J / click   Dash Space   Swap Q   Hack K   Interact E   Zoom wheel   Board Tab   Save F5   Load F9   Pause Esc"
 
 
 func setup(orchestrator) -> void:
@@ -139,8 +148,8 @@ func _process(delta: float) -> void:
 	_hp_fill.size.x = hp_w * clampf(p["hp"] / p["max_hp"], 0.0, 1.0)
 	_st_fill.size.x = BAR_W * clampf(p["stamina"] / p["max_stamina"], 0.0, 1.0)
 	_st_fill.color = stamina_color(p)
-	_stats.text = "%s   LVL %d   XP %d   %d cr\nSeed %s" % [
-		"PULSE GUN" if p["weapon"] == "pulse" else "PLASMA KATANA",
+	_stats.text = "%s   %s   LVL %d   XP %d   %d cr\nSeed %s" % [
+		"PULSE GUN" if p["weapon"] == "pulse" else "PLASMA KATANA", hack_text(p),
 		p["level"], p["xp"], p["credits"], game.seed_text]
 	var st = game.get_story()
 	_objective.text = objective_text(st)

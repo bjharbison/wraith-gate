@@ -135,7 +135,7 @@ func sync(delta: float) -> void:
 		tiles_per_sec = p["pos"].distance_to(_last_player_pos) / delta
 	_last_player_pos = p["pos"]
 	player_view.apply(ActorView.pick_player(p, tiles_per_sec), delta)
-	player_view.show_weapon(p["weapon"] == "katana")
+	player_view.show_weapon(p["weapon"] == "katana", String(p["action"].get("verb", "")) == "cyberdeck")
 	_flash(player_view, p["flash"] > 0, p["dash_frames"] > 0)
 	_pose_body(player_view, p["facing"], p["flash"], 0.0, Vector3.ZERO)
 	_sync_trail(p)
@@ -147,6 +147,7 @@ func sync(delta: float) -> void:
 		if _hold_after == 0:
 			fx.hold()
 			_held = true
+	_sync_hack_link(delta)  # after the hold check, so a frozen fixture keeps the link
 
 	var cam_basis := camera_rig.camera.global_transform.basis if camera_rig and camera_rig.camera else Basis()
 	if region != null and not inside:
@@ -285,6 +286,7 @@ func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0
 		v.get_node("Telegraph").visible = false
 		v.get_node("Bar").visible = false
 		v.get_node("Ring").visible = false
+		v.set_status({}, reduced_motion)  # a body keeps no glitch
 		if v.anim == null:
 			v.get_node("Body").rotation.x = -1.35  # primitive: knocked flat
 			v.get_node("Body").position.y = 0.15
@@ -296,6 +298,7 @@ func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0
 		hover = sin(_time * 3.0 + e["index"]) * 0.08
 	_place_actor(v, e["pos"], e["facing"], hover)
 	_flash(v, e["flash"] > 0, false)
+	v.set_status(e, reduced_motion)  # Cyberdeck glitch bands (M3-7)
 	var lean: float = v.get_meta("lean", 0.0)
 	if not _held:
 		lean = maxf(0.0, lean - delta * LEAN_DECAY)
@@ -461,6 +464,44 @@ func _pose_body(v: Node3D, facing: Vector2, flash: int, lean: float, lean_dir: V
 	body.transform.basis = b
 
 
+## The Hack's link (M3-7): one thin cyan bar from Clay's hand to the target,
+## shown for HACK_LINK_FRAMES rendered frames. One mesh, built on first use.
+const HACK_LINK_FRAMES := 6
+const HACK_LINK_WIDTH := 0.035  # thinner than a telegraph
+var hack_link: MeshInstance3D = null
+var _hack_link_frames := 0
+
+
+func _show_hack_link(from: Vector2, to: Vector2) -> void:
+	if hack_link == null:
+		hack_link = MeshInstance3D.new()
+		hack_link.name = "HackLink"
+		var box := BoxMesh.new()
+		box.size = Vector3(HACK_LINK_WIDTH, HACK_LINK_WIDTH, 1.0)
+		hack_link.mesh = box
+		hack_link.material_override = MaterialLibrary.emissive(Palette.CYAN, 4.0)
+		hack_link.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(hack_link)
+	var a := Iso.to_world(from, 1.05)
+	var b := Iso.to_world(to, 1.0)
+	var length := a.distance_to(b)
+	if length < 0.01:
+		hack_link.visible = false
+		return
+	hack_link.position = (a + b) * 0.5
+	hack_link.basis = Basis.looking_at(b - a, Vector3.UP).scaled(Vector3(1.0, 1.0, length))
+	hack_link.visible = true
+	_hack_link_frames = HACK_LINK_FRAMES
+
+
+func _sync_hack_link(delta: float) -> void:
+	if hack_link == null:
+		return
+	hack_link.visible = _hack_link_frames > 0
+	if delta > 0.0 and not _held and _hack_link_frames > 0:
+		_hack_link_frames -= 1
+
+
 func set_reduced_motion(on: bool) -> void:
 	reduced_motion = on
 	fx.flashes_enabled = not on
@@ -491,6 +532,13 @@ func _on_hit_landed(pos: Vector2, dir: Vector2, kind: String, _lethal: bool) -> 
 					v.set_meta("lean_dir", Vector3(dir.x, 0.0, dir.y).normalized())
 					break
 		"enemy_melee", "enemy_shot":
+			fx.play("hurt_burst", Iso.to_world(pos, 1.0), Vector3.UP)
+		"hack":
+			fx.play("spark_hack", Iso.to_world(pos, 1.0), Vector3.UP)
+			_show_hack_link(combat.player["pos"], pos)
+		"burn":
+			fx.play("burn_tick", Iso.to_world(pos, 1.0), Vector3.UP)
+		"turned":
 			fx.play("hurt_burst", Iso.to_world(pos, 1.0), Vector3.UP)
 
 

@@ -12,6 +12,8 @@ signal shot_fired(owner: String)
 ## Positional events for effects and, later, audio (M1-7). Emitted once per
 ## damage application; never when i-frames absorb a hit.
 ## kind: "pulse" | "katana" (pos = the enemy) | "enemy_melee" | "enemy_shot" (pos = Clay).
+## M3-7: "hack" (the Hack lands; pos = the target), "burn" (a burn tick; pos =
+## the burning enemy), "turned" (a turned enemy's strike or shot; pos = the enemy struck).
 signal hit_landed(pos: Vector2, dir: Vector2, kind: String, lethal: bool)
 ## reason: "wall" | "expired" | "hit".
 signal projectile_ended(pos: Vector2, dir: Vector2, reason: String)
@@ -192,13 +194,16 @@ static func _new_enemy(id: String, role: String, index: int, home: Vector2, zone
 		"has_token": false, "attack_dir": Vector2(0, 1),
 		"hit_this_attack": false, "leash": 0, "stagger_frames": 0, "flash": 0,
 		"windup_frames": R["windup"],
+		# Cyberdeck statuses (M3-7), countdowns in frames; saved only when non-zero.
+		"stun": 0, "burn_ticks": 0, "burn_wait": 0, "turned": 0,
 		"space": "",  # every roster enemy is on the street (M1-9); never saved, derived from the spawn
 	}
 
 
 # --- Frame step --------------------------------------------------------------
 
-## input: {move: Vector2 (tile-space, length <= 1), attack: bool, dash: bool, swap: bool}
+## input: {move: Vector2 (tile-space, length <= 1), attack: bool, dash: bool, swap: bool,
+## sprint: bool (held), interact: bool, hack: bool (M3-7)}
 func step(input: Dictionary) -> void:
 	frame += 1
 	if hitstop > 0:
@@ -235,6 +240,7 @@ func enter_space(space_id: String, p_grid: WorldGrid, pos: Vector2) -> void:
 			e["path"] = []
 			e["leash"] = 0
 			e["stagger_frames"] = 0
+			_clear_statuses(e)
 			_set_state(e, "idle")
 	space = space_id
 	grid = p_grid
@@ -296,6 +302,12 @@ func _step_player(input: Dictionary) -> void:
 			p["sprint_wait"] = CombatData.SPRINT["regen_delay"]
 		return
 
+	# The Hack (M3-7): its own button, with either weapon out. No target, no cost.
+	if input.get("hack", false) and hack_ready():
+		var target = hack_target()
+		if target != null:
+			_start_action("cyberdeck", target)
+
 	if input.get("attack", false) and p["action"].is_empty():
 		_start_action(p["weapon"])
 
@@ -333,7 +345,8 @@ func can_sprint() -> bool:
 		and (bool(player.get("sprinting", false)) or float(player.get("stamina", 0.0)) >= CombatData.SPRINT["min_start"])
 
 
-func _start_action(verb: String) -> bool:
+## hack_at: the Hack's target (M3-7); the cast faces it and remembers its id.
+func _start_action(verb: String, hack_at = null) -> bool:
 	var p := player
 	var V: Dictionary = CombatData.VERBS[verb]
 	if int(p["cooldowns"].get(verb, 0)) > 0 or p["stamina"] < V["cost"]:
@@ -344,8 +357,14 @@ func _start_action(verb: String) -> bool:
 		var target = nearest_visible_enemy(V["auto_aim_range"])
 		if target != null:
 			dir = (target["pos"] - p["pos"]).normalized()
+	elif verb == "cyberdeck" and hack_at != null:
+		var d: Vector2 = hack_at["pos"] - p["pos"]
+		if d.length_squared() > 0.0001:
+			dir = d.normalized()
 	p["facing"] = dir
 	p["action"] = {"verb": verb, "frame": 0, "dir": dir, "hit_ids": []}
+	if hack_at != null:
+		p["action"]["target"] = String(hack_at["id"])
 	return true
 
 
@@ -362,6 +381,8 @@ func _advance_action() -> void:
 			V["projectile_speed"], V["damage"], V["projectile_frames"], V["projectile_radius"])
 	elif a["verb"] == "katana" and f > startup and f <= active_end:
 		_katana_contact(a, V)
+	elif a["verb"] == "cyberdeck" and f == startup + 1:
+		_land_hack(a, V)
 	if f >= active_end + int(V["recovery"]):
 		p["cooldowns"][a["verb"]] = V["cooldown"]
 		p["action"] = {}
@@ -395,15 +416,154 @@ func _katana_contact(a: Dictionary, V: Dictionary) -> void:
 		impact.emit(0.6)
 
 
+## Pulse auto-aim. Prefers an enemy that is not turned (M3-7); a turned one
+## only when nothing else is in range.
 func nearest_visible_enemy(max_range: float):
 	var best = null
 	var best_d := max_range
+	var fallback = null
+	var fallback_d := max_range
 	for e in enemies:
 		if not e["alive"] or not _here(e):
 			continue
 		var d: float = player["pos"].distance_to(e["pos"])
-		if d <= best_d and grid.line_of_sight(player["pos"], e["pos"]):
+		if is_turned(e):
+			if d <= fallback_d and grid.line_of_sight(player["pos"], e["pos"]):
+				fallback = e
+				fallback_d = d
+		elif d <= best_d and grid.line_of_sight(player["pos"], e["pos"]):
 			best = e
+			best_d = d
+	return best if best != null else fallback
+
+
+# --- The Cyberdeck (M3-7) -------------------------------------------------------
+
+## True when a Hack press would start a cast (given a target): no action, not
+## dashing, off cooldown, enough stamina.
+func hack_ready() -> bool:
+	var p := player
+	if p.is_empty() or p["hp"] <= 0.0:
+		return false
+	var V: Dictionary = CombatData.VERBS["cyberdeck"]
+	return p["action"].is_empty() and int(p["dash_frames"]) == 0 \
+		and int(p["cooldowns"].get("cyberdeck", 0)) == 0 and float(p["stamina"]) >= float(V["cost"])
+
+
+## The enemy a Hack pressed now would hit, or null. Among living, not-turned
+## enemies here within range and line of sight: the nearest one in "windup";
+## if none is winding up, the nearest. Ties go to the lower index. The bot and
+## the HUD ask this same function.
+func hack_target():
+	var reach: float = CombatData.VERBS["cyberdeck"]["range"]
+	var near = null
+	var near_d := INF
+	var wind = null
+	var wind_d := INF
+	for e in enemies:
+		if not e["alive"] or not _here(e) or is_turned(e):
+			continue
+		var d: float = player["pos"].distance_to(e["pos"])
+		if d > reach or not grid.line_of_sight(player["pos"], e["pos"]):
+			continue
+		if d < near_d:
+			near = e
+			near_d = d
+		if e["state"] == "windup" and d < wind_d:
+			wind = e
+			wind_d = d
+	return wind if wind != null else near
+
+
+static func is_turned(e: Dictionary) -> bool:
+	return int(e.get("turned", 0)) > 0
+
+
+## The cast's hit frame: the target, looked up by id, must still be alive, here,
+## within range x 1.2 and in sight, or the cast fizzles.
+func _land_hack(a: Dictionary, V: Dictionary) -> void:
+	var id := String(a.get("target", ""))
+	for e in enemies:
+		if e["id"] != id:
+			continue
+		if e["alive"] and _here(e) and player["pos"].distance_to(e["pos"]) <= float(V["range"]) * 1.2 \
+				and grid.line_of_sight(player["pos"], e["pos"]):
+			_apply_hack(e)
+		return
+
+
+## Damage, then stun and burn; a weak enemy (or a Swarm) is turned instead of
+## stunned. Whether it turns is decided from its state before this hit.
+func _apply_hack(e: Dictionary) -> void:
+	if not e["alive"]:
+		return
+	var R: Dictionary = CombatData.ROLES[e["role"]]
+	var S := CombatData.STATUS
+	var will_turn := CombatData.hack_turns(R, String(e["role"]), float(e["hp"]), float(e["max_hp"]))
+	var dir: Vector2 = e["pos"] - player["pos"]
+	dir = dir.normalized() if dir.length_squared() > 0.0001 else player["facing"]
+	_damage_enemy(e, float(CombatData.VERBS["cyberdeck"]["damage"]))
+	hit_landed.emit(e["pos"], dir, "hack", not e["alive"])
+	if not e["alive"]:
+		return
+	e["aggro"] = true  # any strike wakes it
+	e["stun"] = maxi(int(e.get("stun", 0)), CombatData.hack_stun_frames(R))
+	_stagger(e, int(e["stun"]))
+	e["burn_ticks"] = int(S["burn"]["ticks"])  # refresh, never add
+	e["burn_wait"] = int(S["burn"]["interval"])
+	if will_turn:
+		e["turned"] = int(S["turn"]["frames"])  # refresh, never add
+		e["stun"] = 0
+		e["stagger_frames"] = 0
+		e["path"] = []
+		_set_state(e, "pursue")
+
+
+## Counts the statuses down; called first in _step_enemy. Burn damage does not
+## stagger. When turning ends the enemy hunts Clay again.
+func _step_statuses(e: Dictionary) -> void:
+	if int(e.get("stun", 0)) > 0:
+		e["stun"] -= 1
+	if int(e.get("turned", 0)) > 0:
+		e["turned"] -= 1
+		if e["turned"] == 0:
+			e["aggro"] = true
+			e["path"] = []
+			_set_state(e, "pursue")
+	if int(e.get("burn_ticks", 0)) > 0:
+		e["burn_wait"] -= 1
+		if e["burn_wait"] <= 0:
+			var B: Dictionary = CombatData.STATUS["burn"]
+			e["burn_ticks"] -= 1
+			e["burn_wait"] = int(B["interval"]) if e["burn_ticks"] > 0 else 0
+			var flash: int = e["flash"]
+			_damage_enemy(e, float(B["damage"]))
+			e["flash"] = flash  # a burn tick does not flash white: the glitch bands show it
+			hit_landed.emit(e["pos"], e["facing"], "burn", not e["alive"])
+
+
+func _clear_statuses(e: Dictionary) -> void:
+	e["stun"] = 0
+	e["burn_ticks"] = 0
+	e["burn_wait"] = 0
+	e["turned"] = 0
+
+
+## A turned enemy's target: the nearest living enemy here that is not e, not
+## turned and not a calm passive role, within seek_range and in its sight.
+## Ties to the lower index. No RNG.
+func _turned_target(e: Dictionary):
+	var seek: float = CombatData.STATUS["turn"]["seek_range"]
+	var best = null
+	var best_d := INF
+	for o in enemies:
+		if is_same(o, e) or not o["alive"] or not _here(o) or is_turned(o):
+			continue
+		if bool(CombatData.ROLES[o["role"]]["passive"]) and not o["aggro"]:
+			continue
+		var d: float = e["pos"].distance_to(o["pos"])
+		if d <= seek and d < best_d and grid.line_of_sight(e["pos"], o["pos"]):
+			best = o
 			best_d = d
 	return best
 
@@ -413,37 +573,56 @@ func nearest_visible_enemy(max_range: float):
 func _step_enemy(e: Dictionary) -> void:
 	if not e["alive"] or not _here(e):
 		return
+	_step_statuses(e)
+	if not e["alive"]:
+		return  # burned out (M3-7)
 	e["state_frame"] += 1
 	e["flash"] = maxi(0, e["flash"] - 1)
 	if is_dormant(e):
 		return  # the counters above still run, so a dormant tick equals an idle one
 	last_stepped += 1
 	var R: Dictionary = CombatData.ROLES[e["role"]]
-	var to_p: Vector2 = player["pos"] - e["pos"]
+	# A turned enemy (M3-7) aims at another enemy; with none in sight it holds.
+	var turned := is_turned(e)
+	var foe = _turned_target(e) if turned else null
+	var aim: Vector2 = player["pos"]
+	if turned:
+		aim = foe["pos"] if foe != null else e["pos"]
+	var to_p: Vector2 = aim - e["pos"]
 	var dist := to_p.length()
-	var los := grid.line_of_sight(e["pos"], player["pos"])
+	var los := grid.line_of_sight(e["pos"], aim)
 
 	match e["state"]:
 		"idle":
-			if _perceives(e, R, dist, los):
+			if turned:
+				_set_state(e, "pursue")
+			elif _perceives(e, R, dist, los):
 				e["aggro"] = true
 				_set_state(e, "pursue")
 		"pursue":
-			_pursue(e, R, to_p, dist, los)
+			if turned and foe == null:
+				return  # stands still, facing where it faced
+			_pursue(e, R, to_p, dist, los, aim)
 		"windup":
 			# Fair telegraph: the aim can only drift slowly during windup.
-			var max_turn: float = R["turn_rate"] * DT * 0.25
-			var ang: float = e["attack_dir"].angle_to(to_p)
-			e["attack_dir"] = e["attack_dir"].rotated(clampf(ang, -max_turn, max_turn))
+			if not turned or foe != null:
+				var max_turn: float = R["turn_rate"] * DT * 0.25
+				var ang: float = e["attack_dir"].angle_to(to_p)
+				e["attack_dir"] = e["attack_dir"].rotated(clampf(ang, -max_turn, max_turn))
 			e["facing"] = e["attack_dir"]
 			if e["state_frame"] >= windup_frames_of(e):
 				_set_state(e, "attack")
 				e["hit_this_attack"] = false
 				if R["kind"] == "ranged":
-					_spawn_projectile("enemy", e["pos"] + e["attack_dir"] * 0.4, e["attack_dir"],
-						R["projectile_speed"], R["damage"], R["projectile_frames"], 0.25)
+					_spawn_projectile("turned" if turned else "enemy", e["pos"] + e["attack_dir"] * 0.4, e["attack_dir"],
+						R["projectile_speed"], R["damage"], R["projectile_frames"], 0.25, String(e["id"]) if turned else "")
 		"attack":
-			if R["kind"] == "melee" and not e["hit_this_attack"] and _in_melee_arc(e, R, to_p, dist):
+			if turned:
+				if R["kind"] == "melee" and foe != null and not e["hit_this_attack"] and _in_melee_arc(e, R, to_p, dist):
+					_damage_enemy(foe, R["damage"])
+					hit_landed.emit(foe["pos"], e["attack_dir"], "turned", not foe["alive"])
+					e["hit_this_attack"] = true
+			elif R["kind"] == "melee" and not e["hit_this_attack"] and _in_melee_arc(e, R, to_p, dist):
 				if _hurt_player(R["damage"]):
 					hit_landed.emit(player["pos"], e["attack_dir"], "enemy_melee", player["hp"] <= 0.0)
 					e["hit_this_attack"] = true
@@ -457,6 +636,9 @@ func _step_enemy(e: Dictionary) -> void:
 			if e["state_frame"] >= e["stagger_frames"]:
 				_set_state(e, "pursue")
 		"return":
+			if turned:
+				_set_state(e, "pursue")  # no leash while turned
+				return
 			_move_along_path(e, R, e["home"])
 			if e["pos"].distance_to(e["home"]) < 0.3:
 				e["aggro"] = false
@@ -469,9 +651,10 @@ func _perceives(e: Dictionary, R: Dictionary, dist: float, los: bool) -> bool:
 	return dist <= R["aggro"] and los  # radius AND line of sight, no x-ray
 
 
-func _pursue(e: Dictionary, R: Dictionary, to_p: Vector2, dist: float, los: bool) -> void:
+## aim: where it is heading (Clay, or a turned enemy's target).
+func _pursue(e: Dictionary, R: Dictionary, to_p: Vector2, dist: float, los: bool, aim: Vector2) -> void:
 	var leash_range: float = maxf(R["aggro"], 6.0) * 2.0
-	e["leash"] = e["leash"] + 1 if (dist > leash_range and not los) else 0
+	e["leash"] = e["leash"] + 1 if (dist > leash_range and not los and not is_turned(e)) else 0
 	if e["leash"] > CombatData.LEASH_FRAMES:
 		e["leash"] = 0
 		_set_state(e, "return")
@@ -491,7 +674,7 @@ func _pursue(e: Dictionary, R: Dictionary, to_p: Vector2, dist: float, los: bool
 	elif dist <= CombatData.DIRECT_STEER_RANGE and los:
 		dir = to_p.normalized()
 	else:
-		_move_along_path(e, R, player["pos"])
+		_move_along_path(e, R, aim)
 		e["facing"] = to_p.normalized() if dist > 0.01 else e["facing"]
 		return
 	_move_enemy(e, R, dir)
@@ -544,6 +727,8 @@ func _set_state(e: Dictionary, s: String) -> void:
 
 
 func _take_token(e: Dictionary) -> bool:
+	if is_turned(e):
+		return true  # tokens ration pressure on Clay; a turned enemy is not pressing him (M3-7)
 	if e["has_token"]:
 		return true
 	if tokens_in_use() >= attack_tokens():
@@ -564,9 +749,13 @@ func tokens_in_use() -> int:
 	return n
 
 
+## A shorter stagger never cuts a longer one short (M3-7).
 func _stagger(e: Dictionary, frames: int) -> void:
 	_release_token(e)  # interrupts a windup or attack
-	e["stagger_frames"] = frames
+	var remaining := 0
+	if e["state"] == "stagger":
+		remaining = maxi(0, int(e["stagger_frames"]) - int(e["state_frame"]))
+	e["stagger_frames"] = maxi(frames, remaining)
 	_set_state(e, "stagger")
 
 
@@ -716,12 +905,16 @@ func _hurt_player(amount: float) -> bool:
 
 # --- Projectiles ---------------------------------------------------------------
 
-func _spawn_projectile(owner: String, pos: Vector2, dir: Vector2, speed: float, damage: float, frames: int, radius: float) -> void:
+## owner "turned" (M3-7): a turned enemy's shot; source is its id.
+func _spawn_projectile(owner: String, pos: Vector2, dir: Vector2, speed: float, damage: float, frames: int, radius: float, source := "") -> void:
 	_next_projectile += 1
-	projectiles.append({
+	var pr := {
 		"id": _next_projectile, "owner": owner, "pos": pos, "dir": dir.normalized(),
 		"speed": speed, "damage": damage, "frames": frames, "radius": radius,
-	})
+	}
+	if owner == "turned":
+		pr["source"] = source
+	projectiles.append(pr)
 	shot_fired.emit(owner)
 
 
@@ -740,6 +933,15 @@ func _step_projectiles() -> void:
 					_damage_enemy(e, pr["damage"])
 					hit_landed.emit(e["pos"], pr["dir"], "pulse", not e["alive"])
 					impact.emit(0.25)
+					hit = true
+					break
+		elif pr["owner"] == "turned":
+			# A turned enemy's shot hits the first enemy other than its source, never Clay.
+			for e in enemies:
+				if e["alive"] and _here(e) and e["id"] != pr.get("source", "") \
+						and e["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.ENEMY_RADIUS:
+					_damage_enemy(e, pr["damage"])
+					hit_landed.emit(e["pos"], pr["dir"], "turned", not e["alive"])
 					hit = true
 					break
 		elif player["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.PLAYER["radius"]:
@@ -776,13 +978,39 @@ func to_save() -> Dictionary:
 		"enemies": snap,
 		"pickups": pickups_to_save(),
 	}
+	var hack_cd := int(p["cooldowns"].get("cyberdeck", 0))
+	if hack_cd > 0:
+		out["player"]["hack_cd"] = hack_cd  # M3-7: a load is not a free recharge (written only when set)
 	if region != null:
 		out["zones"] = zones_to_save()
 	return out
 
 
+## Cyberdeck statuses (M3-7) are written only when non-zero.
+const STATUS_KEYS := ["stun", "burn_ticks", "burn_wait", "turned"]
+
+
 static func _snapshot(e: Dictionary) -> Dictionary:
-	return {"id": e["id"], "pos": [e["pos"].x, e["pos"].y], "hp": e["hp"], "aggro": e["aggro"]}
+	var s := {"id": e["id"], "pos": [e["pos"].x, e["pos"].y], "hp": e["hp"], "aggro": e["aggro"]}
+	for k in STATUS_KEYS:
+		if int(e.get(k, 0)) != 0:
+			s[k] = int(e[k])
+	return s
+
+
+## The most a status countdown can hold (M3-7); a load clamps to it.
+static func status_max(key: String) -> int:
+	var S := CombatData.STATUS
+	match key:
+		"stun":
+			return int(S["stun"]["frames"])
+		"burn_ticks":
+			return int(S["burn"]["ticks"])
+		"burn_wait":
+			return int(S["burn"]["interval"])
+		"turned":
+			return int(S["turn"]["frames"])
+	return 0
 
 
 ## Region (M1-8): {"<zone id>": {"defeated": [ids], "enemies": [live snapshots]}}
@@ -846,6 +1074,13 @@ func _apply_snapshot(e: Dictionary, s: Dictionary) -> void:
 	e["aggro"] = bool(s.get("aggro", false))
 	if e["aggro"]:
 		_set_state(e, "pursue")
+	for k in STATUS_KEYS:
+		var v = s.get(k, 0)
+		e[k] = clampi(int(v) if _is_number(v) else 0, 0, status_max(k))
+	if e["burn_ticks"] > 0 and e["burn_wait"] == 0:
+		e["burn_wait"] = int(CombatData.STATUS["burn"]["interval"])
+	if e["stun"] > 0:
+		_stagger(e, e["stun"])
 
 
 ## Call after spawn_roster(): the ledger and snapshot overlay the seeded roster.
@@ -866,6 +1101,10 @@ func apply_save(data: Dictionary) -> void:
 		player["weapon"] = String(sp.get("weapon", "pulse"))
 		player["damage_taken_mult"] = clampf(float(sp.get("damage_taken_mult", 1.0)),
 			CombatData.DAMAGE_TAKEN_MULT_MIN, CombatData.DAMAGE_TAKEN_MULT_MAX)
+		var cd = sp.get("hack_cd", 0)
+		var hack_cd := clampi(int(cd) if _is_number(cd) else 0, 0, int(CombatData.VERBS["cyberdeck"]["cooldown"]))
+		if hack_cd > 0:
+			player["cooldowns"]["cyberdeck"] = hack_cd
 		# Sprint state is transient (M1-14): a load starts from "not sprinting".
 		player["sprinting"] = false
 		player["sprint_wait"] = 0

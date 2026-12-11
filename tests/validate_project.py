@@ -52,6 +52,7 @@ REQUIRED = [
     "docs/specs/M2-8.md", "story/text/epilogues.json",
     "story/case_hints.gd",
     "story/new_game.gd", "ui/title_screen.gd",
+    "assets/materials/shaders/glitch.gdshader",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 

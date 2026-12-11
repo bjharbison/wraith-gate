@@ -177,21 +177,89 @@ func _pose(clip: String, time: float) -> void:
 	anim.seek(time, true)
 
 
-## Clay: the katana or the pulse gun, never both.
-func show_weapon(katana: bool) -> void:
+## Clay: the katana or the pulse gun, never both. deck (M3-7): during a Hack
+## cast only the Cyberdeck shows, and neither weapon.
+func show_weapon(katana: bool, deck := false) -> void:
 	for proxy in ["Body/Gun", "Body/Blade"]:
 		var n := get_node_or_null(proxy)
 		if n:
-			n.visible = katana == (proxy == "Body/Blade")
+			n.visible = not deck and katana == (proxy == "Body/Blade")
 	if accessories.has("pulse_gun"):
-		accessories["pulse_gun"].visible = not katana
+		accessories["pulse_gun"].visible = not katana and not deck
 	if accessories.has("katana"):
-		accessories["katana"].visible = katana
+		accessories["katana"].visible = katana and not deck
+	if accessories.has("deck_cyan"):
+		accessories["deck_cyan"].visible = deck
 
 
 func weapon_visible(verb: String) -> bool:
+	if verb == "cyberdeck":
+		return accessories.has("deck_cyan") and accessories["deck_cyan"].visible
 	var acc := "katana" if verb == "katana" else "pulse_gun"
 	if accessories.has(acc):
 		return accessories[acc].visible
 	var n := get_node_or_null("Body/Blade" if verb == "katana" else "Body/Gun")
 	return n != null and n.visible
+
+
+
+# --- Cyberdeck statuses (M3-7) ---------------------------------------------------
+
+static var _ring_turned: StandardMaterial3D = null
+var _status_key := ""
+var _status_meshes: Array = []
+var _ring_base: Material = null
+
+
+## The body's meshes: every mesh under Body that wears a flash material.
+func status_meshes() -> Array:
+	if _status_meshes.is_empty():
+		var flash: Array = get_meta("flash_materials", [])
+		var body := get_node_or_null("Body")
+		if body != null:
+			for mi in body.find_children("*", "MeshInstance3D", true, false):
+				var m := mi as MeshInstance3D
+				var mat: Material = m.material_override
+				if mat == null and m.mesh != null and m.mesh.get_surface_count() > 0:
+					mat = m.get_surface_override_material(0)
+				if mat != null and flash.has(mat):
+					_status_meshes.append(m)
+	return _status_meshes
+
+
+## Glitch bands for an enemy's statuses: cyan while stunned or burning, green
+## while turned (turned wins), none otherwise; a turned enemy's ring is green.
+## Reads the enemy dictionary, writes only nodes; changes nothing when the
+## wanted look is the one showing.
+func set_status(e: Dictionary, reduced_motion: bool) -> void:
+	var want := ""
+	if int(e.get("turned", 0)) > 0:
+		want = "GREEN"
+	elif int(e.get("stun", 0)) > 0 or int(e.get("burn_ticks", 0)) > 0:
+		want = "CYAN"
+	var key := "" if want == "" else "%s|%s" % [want, reduced_motion]
+	if key == _status_key:
+		return
+	_status_key = key
+	var overlay: Material = null if want == "" else MaterialLibrary.glitch_overlay(want, reduced_motion)
+	for m in status_meshes():
+		(m as MeshInstance3D).material_overlay = overlay
+	var ring := get_node_or_null("Ring") as MeshInstance3D
+	if ring == null:
+		return
+	if _ring_base == null:
+		_ring_base = ring.material_override
+	if want == "GREEN":
+		if _ring_turned == null:
+			_ring_turned = MaterialLibrary.emissive(Palette.GREEN, 1.2)
+		ring.material_override = _ring_turned
+	else:
+		ring.material_override = _ring_base
+
+
+## The ring's colour as drawn (tests).
+func ring_color() -> Color:
+	var ring := get_node_or_null("Ring") as MeshInstance3D
+	if ring == null or not (ring.material_override is BaseMaterial3D):
+		return Color.BLACK
+	return (ring.material_override as BaseMaterial3D).albedo_color
