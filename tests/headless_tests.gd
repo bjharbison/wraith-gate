@@ -12,9 +12,13 @@ const SEED := "HELIX-ALPHA-2049"
 ## the pre-M3-7 hashes are BOT_HASHES_NO_HACK, which a bot without the Hack keeps.
 ## Re-recorded with M3-8: the bot picks perks on the region runs (the two slice
 ## runs never reach level 2); the pre-M3-8 hashes are BOT_HASHES_NO_PERKS.
+## Re-recorded with M3-9 (region runs only): Sublevel Seven exists, so the
+## beat-14 records lie at its override console and the bot goes in to find
+## them. With the room left out of DowntownRegion.interiors() every old region
+## hash here and in the two tables below comes back exactly (checked 2026-12-11).
 const BOT_HASHES := {
 	"HELIX-ALPHA-2049": [1, 2520760332], "BOT-3": [1, 2756931013],
-	"REGION-0": [2, 3271411960], "REGION-1": [2, 1410491492],
+	"REGION-0": [2, 328998953], "REGION-1": [2, 608323411],
 }
 
 var _fails := 0
@@ -3481,9 +3485,11 @@ func test_swarm_packs() -> void:
 	var r: Region = w["region"]
 	var swarm := 0
 	for e in c.enemies:
+		if CombatSystem.is_room_enemy(e):
+			continue  # M3-9: the boss room's enemies are on its own grid (test_boss_data_shape)
 		check(w["grid"].is_walkable_point(e["home"], CombatData.ENEMY_RADIUS), "%s stands on a walkable point" % e["id"])
 		for o in c.enemies:
-			if not is_same(o, e):
+			if not is_same(o, e) and not CombatSystem.is_room_enemy(o):
 				check(o["home"] != e["home"], "%s and %s do not share a spot" % [e["id"], o["id"]])
 		if e["role"] != "swarm":
 			continue
@@ -3505,6 +3511,8 @@ func test_region_enemies_reachable_and_safe() -> void:
 		var c: CombatSystem = w["combat"]
 		var spawn: Vector2 = c.player["pos"]
 		for e in c.enemies:
+			if CombatSystem.is_room_enemy(e):
+				continue  # M3-9: on the boss room's own grid (test_boss_data_shape checks those points)
 			check(spawn.distance_to(e["home"]) >= 12.0, "%s starts 12+ tiles from the spawn" % e["id"])
 			check(w["grid"].is_walkable_point(e["home"], CombatData.ENEMY_RADIUS), "%s starts on a walkable point" % e["id"])
 			check(not w["grid"].find_path(spawn, e["home"]).is_empty(), "%s is reachable with every gate open" % e["id"])
@@ -3760,7 +3768,7 @@ func test_region_bot_death_keeps_ledger() -> void:
 	check(runner.deaths == 1, "one death counted")
 	check(not is_same(again, victim) and again["id"] == victim["id"], "the region was rebuilt, not patched")
 	check(not again["alive"] and again["rewarded"] and c.defeated.has(victim["id"]), "the kill survives the retry")
-	check(c.region != null and c.enemies.size() == 56, "the retry respawns the region's rosters")
+	check(c.region != null and c.enemies.size() == 56 + 8, "the retry respawns the region's rosters and the boss room")
 	story.free()
 
 
@@ -10362,7 +10370,7 @@ func test_hints_change_nothing() -> void:
 	# and talks instead of the retired "grant" (was 9538 / 3230348178). Re-recorded with M3-7: the bot hacks (was 13923 / 3558462316). Re-recorded with M3-8: the bot picks perks (was 14018 / 4003689684).
 	var r := BotRunner.run_headless(SEED, {"generation_version": 2, "difficulty": "story"})
 	print("  BOT canon walk difficulty=story: ticks=%d hash=%d" % [int(r["ticks"]), int(r["state_hash"])])
-	check(String(r["result"]) == "done" and int(r["state_hash"]) == 1395214850 and int(r["ticks"]) == 13974, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])
+	check(String(r["result"]) == "done" and int(r["state_hash"]) == 761929489 and int(r["ticks"]) == 14091, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])  # M3-9 (was 13974 / 1395214850: the Finale's records are inside the room now)
 
 
 ## The board at beat 10 of the Canon Case with nothing linked: Kade's page.
@@ -11174,7 +11182,7 @@ func test_hack_replay_deterministic() -> void:
 ## Recorded on main 778abfe before M3-7: the bot without Hack keeps these.
 const BOT_HASHES_NO_HACK := {
 	"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
-	"REGION-0": [2, 2795100584], "REGION-1": [2, 4293951569],
+	"REGION-0": [2, 595368788], "REGION-1": [2, 3721207653],  # M3-9 (was 2795100584, 4293951569)
 }
 
 
@@ -11625,7 +11633,7 @@ func test_no_perks_changes_nothing() -> void:
 ## Recorded on main 55f2166 before M3-8 (the BOT_HASHES of M3-7).
 const BOT_HASHES_NO_PERKS := {
 	"HELIX-ALPHA-2049": [1, 2520760332], "BOT-3": [1, 2756931013],
-	"REGION-0": [2, 2808828414], "REGION-1": [2, 3273517779],
+	"REGION-0": [2, 1188452751], "REGION-1": [2, 208963853],  # M3-9 (was 2808828414, 3273517779)
 }
 
 
