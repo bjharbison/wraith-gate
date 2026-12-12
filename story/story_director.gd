@@ -69,6 +69,8 @@ var flags := {}
 
 
 ## Call before generate(). null unbinds.
+var _cast_ids: Array = []  # core then side ids, read once (gone_people)
+
 func bind_world(p_world: CaseWorld) -> void:
 	world = p_world
 
@@ -474,6 +476,23 @@ func is_gone(person: String) -> bool:
 		if person == String(acc.get("suspect", "")) or person == String(case["truth"]["culprit"]):
 			return true
 	return false
+
+
+## Everyone is_gone() is true for, core and side, in cast order (M3-4). M3-5
+## adds fates here.
+func gone_people() -> Array:
+	var out: Array = []
+	if state == null:
+		return out
+	if _cast_ids.is_empty():
+		var cast := load_cast()
+		for group in ["core", "side"]:
+			for c in cast.get(group, []):
+				_cast_ids.append(String(c["id"]))
+	for id in _cast_ids:
+		if is_gone(id):
+			out.append(id)
+	return out
 
 
 func is_case_closed() -> bool:

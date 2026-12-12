@@ -15,6 +15,11 @@ const EXAMINE_SOURCES := ["site", "record", "board"]
 
 var region: Region
 var interiors := {}  # id -> Interior (pass WorldSpaces.interiors)
+## M3-4: who is where now. When valid, person_in_reach (and so talk_row) asks
+## it for the rows instead of people_rows(case, state): main hands in its
+## per-frame rows with the side roster and the city's moods. Unset (tests,
+## the bot) keeps the old rule.
+var rows_source: Callable
 
 
 func setup(p_region: Region, p_interiors: Dictionary) -> void:
@@ -175,26 +180,89 @@ static func interact_point(world: CaseWorld, story: StoryDirector, combat: Comba
 
 
 ## CasePeople.where with each row placed: "space" and "cell" added. Rows whose
-## place has no cell are dropped (M2-4).
-func people_rows(case: Dictionary, state: CaseState) -> Array:
-	var out: Array = []
-	for r in CasePeople.where(case, state):
+## place has no cell are dropped (M2-4). side and more go to CasePeople.where
+## (M3-4). Then every row after the first on one space and cell gets its own
+## cell from stand_cells, in row order, and gains "stand": true. A row with a
+## clue is placed first on its cell and never moves (its clue is found from
+## there); two clue holders on one place still share it (the view sets them
+## apart, as before M3-4).
+func people_rows(case: Dictionary, state: CaseState, side: Array = [], more: Dictionary = {}) -> Array:
+	var placed: Array = []
+	for r in CasePeople.where(case, state, side, more):
 		var at := place_cell(String(r["zone"]), String(r["place"]))
 		if at.is_empty():
 			continue
 		var row: Dictionary = r.duplicate()
 		row["space"] = at["space"]
 		row["cell"] = at["cell"]
-		out.append(row)
+		placed.append(row)
+	if side.is_empty():
+		return placed  # the old rule, byte for byte
+	var taken := {}  # [space, cell] -> true
+	var anchors := {}  # [space, cell] -> true: someone already stands on the place
+	for row in placed:
+		if String(row["clue"]) != "":
+			taken[[row["space"], row["cell"]]] = true
+			anchors[[row["space"], row["cell"]]] = true
+	for row in placed:
+		var key := [row["space"], row["cell"]]
+		if String(row["clue"]) != "":
+			continue
+		if not anchors.has(key):
+			anchors[key] = true
+			taken[key] = true
+			continue
+		for c in stand_cells(String(row["space"]), row["cell"], 24):
+			if not taken.has([row["space"], c]):
+				row["cell"] = c
+				row["stand"] = true
+				taken[[row["space"], c]] = true
+				break
+	return placed
+
+
+## n free tiles for people around a landmark cell (M3-4): walkable, in the
+## same space, not the cell itself, not a door or exit tile, nearest first
+## (Chebyshev rings 1, 2, 3; inside a ring by y, then x). Fewer than n when
+## the rings run out.
+func stand_cells(space: String, cell: Vector2i, n: int) -> Array:
+	var out: Array = []
+	var grid: WorldGrid = null
+	var room: Interior = null
+	if space == "":
+		grid = region.grid if region != null else null
+	elif interiors.has(space):
+		room = interiors[space]
+		grid = room.grid
+	if grid == null or n <= 0:
+		return out
+	var doors := {}
+	if room == null:
+		for d in region.data.get("doors", []):
+			doors[Vector2i(d["cell"])] = true
+	for ring in range(1, 4):
+		var cells: Array = []
+		for dy in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) == ring:
+					cells.append(cell + Vector2i(dx, dy))
+		cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+		for c in cells:
+			if not grid.is_walkable(c) or doors.has(c) or (room != null and room.is_exit(c)):
+				continue
+			out.append(c)
+			if out.size() >= n:
+				return out
 	return out
 
 
 ## The nearest placed person in reach in this space, {} if none. On a tie the
-## earlier row wins.
+## earlier row wins. Reads rows_source when it is set (M3-4).
 func person_in_reach(case: Dictionary, state: CaseState, space: String, pos: Vector2) -> Dictionary:
 	var best := {}
 	var best_d := INF
-	for r in people_rows(case, state):
+	var rows: Array = rows_source.call() if rows_source.is_valid() else people_rows(case, state)
+	for r in rows:
 		if not in_reach(r, space, pos):
 			continue
 		var d := pos.distance_to(Iso.cell_center(r["cell"]))

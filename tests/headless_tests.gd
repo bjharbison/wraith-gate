@@ -194,6 +194,7 @@ func _init() -> void:
 		"test_beat_parts", "test_people_routine_by_beat", "test_clue_holder_stands_at_the_clue",
 		"test_frightened_people_go_home", "test_fallen_zone_empties",
 		"test_city_model_two", "test_city_model_one_unchanged", "test_city_gates_and_save",
+		"test_stand_cells", "test_people_rows_do_not_share_a_cell", "test_gone_people",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -8063,6 +8064,107 @@ func test_city_gates_and_save() -> void:
 	check(losses.size() == 1 and toasts.size() == 2, "model 2 warns of a zone once, then its fall (%s)" % [toasts])
 	for n in [c, back, old, once]:
 		n.free()
+
+
+func test_stand_cells() -> void:
+	var cw := _case_world()
+	var cart: Dictionary = cw.place_cell("neon_arcade", "seo_cart")
+	var cells := cw.stand_cells("", cart["cell"], 6)
+	check(cells.size() == 6, "six cells around Seo's cart (%s)" % [cells])
+	var distinct := {}
+	var ok := true
+	for c in cells:
+		distinct[c] = true
+		ok = ok and cw.region.grid.is_walkable(c) and c != cart["cell"]
+	check(ok and distinct.size() == 6, "walkable, distinct, never the cart's own cell")
+	check(cw.stand_cells("", cart["cell"], 6) == cells, "the same list twice")
+	var r1: int = cells.map(func(c): return maxi(absi(c.x - cart["cell"].x), absi(c.y - cart["cell"].y))).max()
+	check(r1 <= 3, "inside three rings")
+	var desk: Dictionary = cw.place_cell("clay_office", "greaves_desk")
+	var room: Interior = cw.interiors["clay_office"]
+	var inside := cw.stand_cells("clay_office", desk["cell"], 4)
+	var in_room := not inside.is_empty()
+	for c in inside:
+		in_room = in_room and room.grid.is_walkable(c) and not room.is_exit(c)
+	check(in_room, "around Greaves's desk: cells in the room's grid (%s)" % [inside])
+	var boxed := Vector2i(-1, -1)
+	for y in range(1, cw.region.grid.size.y - 1):
+		for x in range(1, cw.region.grid.size.x - 1):
+			var all_wall := true
+			for dy in range(-3, 4):
+				for dx in range(-3, 4):
+					if cw.region.grid.is_walkable(Vector2i(x + dx, y + dy)):
+						all_wall = false
+			if all_wall:
+				boxed = Vector2i(x, y)
+				break
+		if boxed.x >= 0:
+			break
+	check(boxed.x >= 0 and cw.stand_cells("", boxed, 4) == [], "a cell boxed in by walls gives [] (%s)" % [boxed])
+
+
+func _rows_share_ok(cw: CaseWorld, rows: Array, label: String) -> void:
+	var by_cell := {}
+	for r in rows:
+		var key := [r["space"], r["cell"]]
+		if not by_cell.has(key):
+			by_cell[key] = []
+		by_cell[key].append(r)
+	for key in by_cell:
+		var on: Array = by_cell[key]
+		var clue_rows := on.filter(func(r): return String(r["clue"]) != "")
+		# Two clue holders on one place still share it (their clues are found from there).
+		check(on.size() == 1 or clue_rows.size() == on.size(), "%s: nobody shares %s (%s)" % [label, key, on.map(func(r): return r["person"])])
+	for r in rows:
+		var grid: WorldGrid = cw.region.grid if String(r["space"]) == "" else cw.interiors[String(r["space"])].grid
+		if String(r["clue"]) != "":
+			var c := CaseState.clue(_case(), String(r["clue"])) if label.begins_with("canon") else {}
+			if not c.is_empty():
+				var pt := cw.point(c)
+				check(pt["cell"] == r["cell"] and pt["space"] == r["space"], "%s: %s stands on the clue's cell" % [label, r["person"]])
+		check(bool(r["phone"]) or grid.is_walkable(r["cell"]) or not r.get("stand", false), "%s: %s's stand cell is walkable" % [label, r["person"]])
+		var reachable := false
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				var c2: Vector2i = r["cell"] + Vector2i(dx, dy)
+				if grid.is_walkable(c2) and Iso.cell_center(c2).distance_to(Iso.cell_center(r["cell"])) <= CaseWorld.REACH:
+					reachable = true
+		check(reachable, "%s: %s can be talked to from a walkable tile" % [label, r["person"]])
+
+
+func test_people_rows_do_not_share_a_cell() -> void:
+	var cw := _case_world()
+	var case := _case()
+	var side: Array = _cast()["side"]
+	var rooms: Array = cw.interiors.keys()
+	for beat in [4, 7, 9, 13]:
+		var rows := cw.people_rows(case, _case_reaching(case, beat), side, {"rooms": rooms})
+		check(rows.size() >= 6, "canon beat %d: people placed (%d)" % [beat, rows.size()])
+		_rows_share_ok(cw, rows, "canon beat %d" % beat)
+	var at7 := _rows_by_person(cw.people_rows(case, _case_reaching(case, 7), side, {"rooms": rooms}))
+	check(at7.has("seo") and at7.has("ansah") and at7["seo"]["cell"] != at7["ansah"]["cell"], "beat 7: Seo and Ansah at the cart, apart (%s %s)" % [at7.get("seo"), at7.get("ansah")])
+	check(at7.has("finch") and at7.has("marsh") and at7["finch"]["cell"] != at7["marsh"]["cell"], "beat 7: Finch and Marsh at the shuttle stop, apart")
+	var plain := cw.people_rows(case, _case_reaching(case, 7))
+	var old := true
+	for r in plain:
+		old = old and not r.has("stand")
+	check(old, "without the roster nobody is moved (the old rule)")
+
+
+func test_gone_people() -> void:
+	var story := _bound_story()
+	check(story.gone_people() == [], "nobody is gone at beat 1 (%s)" % [story.gone_people()])
+	_story_played_to(story, 11)
+	check(story.gone_people().has("varga"), "Varga from beat 11 (%s)" % [story.gone_people()])
+	_story_at_finale(story)
+	story.accuse("kade", {})
+	var gone := story.gone_people()
+	check(gone.has("kade") and gone.has("lin") and gone.has("varga"), "after a wrong accusation: the person named and the culprit (%s)" % [gone])
+	var cw := _case_world()
+	var rows := cw.people_rows(story.case, story.state, _cast()["side"], {"gone": gone, "rooms": cw.interiors.keys()})
+	for r in rows:
+		check(not gone.has(String(r["person"])), "%s is gone and has no row" % r["person"])
+	story.free()
 
 
 func test_trust_clamped_and_saved() -> void:
