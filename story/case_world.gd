@@ -223,7 +223,8 @@ func people_rows(case: Dictionary, state: CaseState, side: Array = [], more: Dic
 
 ## n free tiles for people around a landmark cell (M3-4): walkable, in the
 ## same space, not the cell itself, not a door or exit tile, nearest first
-## (Chebyshev rings 1, 2, 3; inside a ring by y, then x). Fewer than n when
+## (Chebyshev rings 1, 2, 3; inside a ring the nearer tiles first, then by y,
+## then x). Fewer than n when
 ## the rings run out.
 func stand_cells(space: String, cell: Vector2i, n: int) -> Array:
 	var out: Array = []
@@ -246,7 +247,14 @@ func stand_cells(space: String, cell: Vector2i, n: int) -> Array:
 			for dx in range(-ring, ring + 1):
 				if maxi(absi(dx), absi(dy)) == ring:
 					cells.append(cell + Vector2i(dx, dy))
-		cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+		# Side tiles before corners (a corner behind the place hides the person
+		# from the camera), then by y, then x. M3-4 spec said y then x only.
+		cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			var da := (a - cell).length_squared()
+			var db := (b - cell).length_squared()
+			if da != db:
+				return da < db
+			return a.y < b.y or (a.y == b.y and a.x < b.x))
 		for c in cells:
 			if not grid.is_walkable(c) or doors.has(c) or (room != null and room.is_exit(c)):
 				continue

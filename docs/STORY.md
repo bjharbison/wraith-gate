@@ -205,8 +205,8 @@ A lie breaks when every fact its interview clue `requires` is known and the clue
 | `trust:<n>` | this person's trust is at least n (-3 to 3) |
 | `accused` | someone has been named |
 | `mark:<id>` | that mark has been set (M3-2; section 11) |
-| `at:home` / `at:work` / `at:haunt` | the person is met in that slot of their routine (M3-2; never holds until M3-4 places people by routine) |
-| `mood:afraid` / `mood:hopeful` | the zone the person is in is frightened, or hopeful (M3-2; neither holds until M3-4) |
+| `at:home` / `at:work` / `at:haunt` | the person is met in that slot of their routine (M3-2; filled since M3-4 by `main.person_slot`) |
+| `mood:afraid` / `mood:hopeful` | the zone the person is in is frightened, or hopeful (M3-2; filled since M3-4 by `main.person_mood` from `City.mood_of`) |
 
 A leading `!` negates. Effects: `find:<clue id>`, `trust:+n` / `trust:-n` (1 to 3), `quest:<id>`, `mark:<id>` (M3-2). Text: whole lines of at most 240 characters; the only slots are `{name:<cast id>}` and `{time:<hhmm>}`.
 
@@ -313,7 +313,7 @@ Fourteen side characters, twenty files in all. The core six talk when the case g
 
 A **mark** is something said once and remembered: `mark:<id>` as an effect sets it, as a condition reads it (ids: a to z, digits, underscores, 40 at most). Marks live in `StoryDirector.marks`, are set only through the story command `mark` (`Story.apply_command`, the same door as `trust` and `quest`, so a replay records them), are saved in `flags["marks"]` once there is one, and are never unset. `Dialogue.context(case, state, person, trust, more)` takes them in `more["marks"]`; the screen passes the director's own list, so a mark set by a node is seen by the next node of the same conversation. Nothing but dialogue reads a mark. Two families exist: `met_<id>` (Clay has spoken to this person) and `want_<id>` (he has heard what they want; M3-3's quests open on these). `brandt_report` makes the Captain's easy report a thing he offers once.
 
-`more` also carries `at` (`home`, `work`, `haunt` or `""`) and `mood` (`afraid`, `hopeful` or `""`), which M3-4 fills from the routine and the city. Until then both are `""`, so every `at:` or `mood:` line has a plain line beside it and the files play correctly today.
+`more` also carries `at` (`home`, `work`, `haunt` or `""`) and `mood` (`afraid`, `hopeful` or `""`), which main fills from the routine and the city since M3-4 (`person_slot`, `person_mood`). Every `at:` or `mood:` line still has a plain line beside it, for screens opened without a game (tests) and for a person met holding a clue somewhere their routine does not name.
 
 ### The shape of a side file
 
@@ -341,4 +341,4 @@ Rules, held by `test_side_cast_trees`, `test_side_cast_meetings` and `test_side_
 
 ### Routines
 
-`story/data/cast.json` gives each side character a `routine` (day-part -> `{zone, place, as, inside?}`; `place` is a landmark of the zone, `as` is `home`, `work` or `haunt`, `inside` names a room and a landmark in it for when that interior exists) and a `home_at`. The older `schedule` (day-part -> zone) stays and must agree. Day-parts follow beats, so the routine needs no clock and no saved state; the table and the three exceptions are in the bible (section 8), and the rules that place people are specified in `docs/specs/M3-4.md`.
+`story/data/cast.json` gives each side character a `routine` (day-part -> `{zone, place, as, inside?}`; `place` is a landmark of the zone, `as` is `home`, `work` or `haunt`, `inside` names a room and a landmark in it for when that interior exists) and a `home_at`. The older `schedule` (day-part -> zone) stays and must agree. Day-parts follow beats, so the routine needs no clock and no saved state; the table and the three exceptions are in the bible (section 8), and the rules that place people are built by M3-4 (`CasePeople.where` with the roster and `more`; `docs/specs/M3-4.md`).

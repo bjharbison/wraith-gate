@@ -61,6 +61,10 @@ The Stacks has the most draw items: 104 painted-code labels and 69 door-hardware
 
 `test_combat_step_timing`, 56 enemies at the spawn, 3600 ticks: 0.11 ms a tick with tiering (far, calm enemies dormant), 1.04 ms without, on the cloud CPU. A whole `--bot` region run (2346 ticks) takes about 3 s of wall time including start-up. Tiering is left as it is.
 
+### People placed per beat (M3-4)
+
+`CaseWorld.people_rows` is computed once a frame in main (`_people_rows_now`, cached on the frame, beat, clues found, accusation and city turn) and shared by `PeopleView`, the prompt and Interact. The most people in one zone: the Arcade at beat 7 of the Canon Case, 6 on the street (Seo, Ansah, Finch, Marsh, Moreau, Marchetti) and 5 in the Paper Lantern (Greaves, Auberon, Pim, Dragan, Okafor); 17 rows in the whole region. Bodies are still made and freed by distance (`PeopleView.SHOW_RADIUS`).
+
 ### Pooling
 
 Effects were pooled in M1-7 (`FxPool`, 51 fixed emitters; a fight allocates nothing). Enemy rigs are made and freed by distance (`Region.LOAD_MARGIN`); with at most about 20 in range that is a handful of instantiations as Clay crosses a zone, inside the streaming budget, so they are not pooled. Steam: 20 columns in the region, at most 6 a zone, only loaded zones draw theirs. Occlusion: at most 6 enemy rays a frame plus Clay's 6 probes (M1-12).

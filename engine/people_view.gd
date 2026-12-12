@@ -34,11 +34,14 @@ func setup(p_story: StoryDirector, p_case_world: CaseWorld) -> void:
 	case_world = p_case_world
 
 
-## Polls CasePeople.where (through CaseWorld.people_rows); never writes.
+## Polls CasePeople.where (through CaseWorld.people_rows, or the rows main
+## hands the world as rows_source since M3-4); never writes.
 func sync(space: String, player_pos: Vector2, delta: float = 0.0) -> void:
 	var want := {}
 	if story != null and story.state != null and case_world != null:
-		for r in case_world.people_rows(story.case, story.state):
+		var rows: Array = case_world.rows_source.call() if case_world.rows_source.is_valid() \
+			else case_world.people_rows(story.case, story.state)
+		for r in rows:
 			if String(r["space"]) != space:
 				continue
 			if player_pos.distance_to(Iso.cell_center(r["cell"])) > SHOW_RADIUS:
@@ -53,8 +56,10 @@ func sync(space: String, player_pos: Vector2, delta: float = 0.0) -> void:
 	var on_cell := {}  # two people on one place (Kade and Rhee at the gate) stand apart
 	for person in want:
 		var r: Dictionary = want[person]
-		var k := int(on_cell.get(r["cell"], 0))
-		on_cell[r["cell"]] = k + 1
+		var k := 0
+		if not bool(r.get("stand", false)):  # M3-4: a row moved to its own cell needs no offset
+			k = int(on_cell.get(r["cell"], 0))
+			on_cell[r["cell"]] = k + 1
 		var at := Iso.cell_center(r["cell"]) + SHARE_OFFSET * float((k + 1) / 2) * (1.0 if k % 2 == 1 else -1.0)
 		if bool(r["phone"]):
 			if not _phones.has(person):

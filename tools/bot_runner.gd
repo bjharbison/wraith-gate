@@ -61,6 +61,12 @@ var start_space := ""
 var reloads := 0
 var reload_mismatches := 0
 var on_beat: Callable  # opts["on_beat"]: called with the new beat (tests)
+## M3-4: gated region runs keep their own LivingCity (model 2), fed exactly as
+## main.gd feeds the autoload (CityData), so a replay's city agrees with play.
+## Not in the state hash: the city decides nothing the bot does.
+var city: LivingCity = null
+var _city_defeated := 0
+const TICK_SECONDS := 1.0 / 60.0
 
 var ticks := 0
 var deaths := 0
@@ -212,6 +218,7 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	if not replay_expect.is_empty():
 		# A playback may need as long as the run it reproduces (a case runs long).
 		max_ticks = maxi(max_ticks, int(replay_expect.get("ticks", 0)) + 1)
+	_setup_city()
 	world = null
 	if spaces != null:
 		world = story.world
@@ -237,6 +244,47 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	_progress = _progress_now()
 	_stall_clock = 0
 	_stall_anchor = combat.player["pos"]
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and city != null and is_instance_valid(city):
+		city.free()
+
+
+## M3-4: a city for gated region runs, as main.gd sets one up for a new game.
+func _setup_city() -> void:
+	if city != null and is_instance_valid(city):
+		city.free()
+	city = null
+	if not gated or spaces == null or combat == null or combat.region == null:
+		return
+	city = LivingCity.new()
+	var names := {}
+	for id in combat.region.zone_ids():
+		names[id] = combat.region.zone_name(id)
+	city.setup(seed_text, combat.region.zone_ids(), names, 2)
+	CityData.adopt_gates(city, story.flags.get("gates", []))
+	_city_defeated = combat.defeated.size()
+	CityData.feed(city, combat, combat.region.zone_ids())
+	combat.boss_ended.connect(_on_boss_ended)
+
+
+func _on_boss_ended(_id: String, won: bool) -> void:
+	if won and city != null:
+		city.set_gate("helix_plaza", "sealed")
+
+
+## One tick of the city, after the world's: defeats clear and feed, then a turn.
+func _city_tick() -> void:
+	if city == null:
+		return
+	var ledger: Array = combat.defeated
+	if ledger.size() != _city_defeated:
+		for i in range(mini(_city_defeated, ledger.size()), ledger.size()):
+			city.on_enemy_cleared(String(ledger[i]).get_slice("/", 0))
+		_city_defeated = ledger.size()
+		CityData.feed(city, combat, combat.region.zone_ids())
+	city.advance(TICK_SECONDS)
 
 
 ## The single pickup rule: every uncollected evidence within EVIDENCE_RADIUS
@@ -270,6 +318,7 @@ func tick() -> String:
 		collect_nearby(combat, story)  # generation 1: walk over a pickup
 	else:
 		_story_tick()  # generation 2: the case's clues (M2-5, M2-9)
+	_city_tick()
 
 	var beat_now := story.state.beat if story.state != null else 0
 	if story.collected_count() > _cp_counts[0] or combat.defeated.size() > _cp_counts[1] \
@@ -406,7 +455,7 @@ func _follow_beat() -> void:
 	if not gated or combat == null or combat.region == null:
 		return
 	BeatGate.sync(combat.region, story, true)
-	BeatGate.run_pending(story, null)
+	BeatGate.run_pending(story, city)
 	if combat.space == "":
 		combat.player["pos"] = BeatGate.eject(combat.region, combat.player["pos"])
 
@@ -445,6 +494,7 @@ func result() -> Dictionary:
 		"reloads": reloads,
 		"reload_mismatches": reload_mismatches,
 		"spaces_seen": _spaces_seen.duplicate(),
+		"city": city.to_save() if city != null else {},  # M3-4
 		"replay": {
 			"replay_version": ReplayCodec.REPLAY_VERSION,
 			"seed": seed_text,
@@ -509,6 +559,8 @@ func _finish(r: String) -> String:
 
 func _take_checkpoint() -> void:
 	_checkpoint = {"combat": combat.to_save(), "story": story.to_save()}
+	if city != null:
+		_checkpoint["city"] = city.to_save()
 	if spaces != null:
 		_checkpoint["combat"]["player"].merge(spaces.to_save(), true)
 	_cp_counts = [story.collected_count(), combat.defeated.size(), combat.pickups.size(),
@@ -529,6 +581,10 @@ func _restore() -> void:
 	story.apply_save(_checkpoint["story"])
 	if gated:
 		BeatGate.sync(combat.region, story, true)
+	if city != null and _checkpoint.has("city"):
+		city.apply_save(_checkpoint["city"])  # a load: the city comes back with the save, then is fed
+		_city_defeated = combat.defeated.size()
+		CityData.feed(city, combat, combat.region.zone_ids())
 	combat.player["hp"] = combat.player["max_hp"]
 	if source.has_method("reset"):
 		source.reset()

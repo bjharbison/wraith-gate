@@ -195,6 +195,7 @@ func _init() -> void:
 		"test_frightened_people_go_home", "test_fallen_zone_empties",
 		"test_city_model_two", "test_city_model_one_unchanged", "test_city_gates_and_save",
 		"test_stand_cells", "test_people_rows_do_not_share_a_cell", "test_gone_people",
+		"test_person_slot_and_mood", "test_city_feed_counts_rosters", "test_replay_agrees_with_city_v2",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -8165,6 +8166,78 @@ func test_gone_people() -> void:
 	for r in rows:
 		check(not gone.has(String(r["person"])), "%s is gone and has no row" % r["person"])
 	story.free()
+
+
+class PeopleStubGame:
+	extends StubGame
+	var slot := ""
+	var mood := ""
+	func person_slot(_person: String) -> String:
+		return slot
+	func person_mood(_person: String) -> String:
+		return mood
+
+
+func test_person_slot_and_mood() -> void:
+	var opened := func(slot: String, mood: String) -> String:
+		var game := PeopleStubGame.new()
+		game.story = _bound_story()
+		_story_played_to(game.story, 7)
+		game.story.apply_command("mark", "met_greaves")
+		game.slot = slot
+		game.mood = mood
+		var screen := DialogueScreen.new()
+		var ok := screen.open("greaves", game)
+		var node := screen.session._node_id if ok and screen.session != null else "(none)"
+		screen.free()
+		game.story.free()
+		return node
+	check(opened.call("haunt", "") == "off_duty", "Greaves in her haunt at beat 7 starts off duty (%s)" % opened.call("haunt", ""))
+	check(opened.call("haunt", "afraid") == "afraid", "an afraid zone comes first (%s)" % opened.call("haunt", "afraid"))
+	check(opened.call("", "") == "around", "with neither, around (%s)" % opened.call("", ""))
+
+
+func test_city_feed_counts_rosters() -> void:
+	var w := make_region_world()
+	var combat: CombatSystem = w["combat"]
+	var region: Region = w["region"]
+	var counts := CityData.roster_counts(combat, region.zone_ids())
+	var want := {"precinct_row": 6, "helix_plaza": 8, "neon_arcade": 14, "the_stacks": 16, "canal_edge": 12}
+	for z in want:
+		check(int(counts[z]["total"]) == want[z] and int(counts[z]["alive"]) == want[z], "%s: %d echoes, all standing (%s)" % [z, want[z], counts[z]])
+	var city := LivingCity.new()
+	city.setup(SEED, region.zone_ids(), {}, 2)
+	var downed := 0
+	for e in combat.enemies:
+		if downed < 2 and String(e["id"]).begins_with("neon_arcade/"):
+			e["alive"] = false
+			downed += 1
+	CityData.feed(city, combat, region.zone_ids())
+	check(int(city.rosters["neon_arcade"]["alive"]) == 12 and int(city.rosters["neon_arcade"]["total"]) == 14, "two down in the Arcade: 12 of 14 (%s)" % [city.rosters["neon_arcade"]])
+	var all := 0
+	for z in city.rosters:
+		all += int(city.rosters[z]["total"])
+	check(all == 56, "the Warden, its pylons and room enemies are not counted (%d)" % all)
+	CityData.adopt_gates(city, ["gate:the_stacks:open", "gate:helix_plaza:open"])
+	city.set_gate("helix_plaza", "sealed")
+	CityData.adopt_gates(city, ["gate:helix_plaza:open"])
+	check(city.gates == {"the_stacks": "open", "helix_plaza": "sealed"}, "story gate facts fill only what the city does not know (%s)" % [city.gates])
+	city.free()
+	w["story"].free()
+
+
+func test_replay_agrees_with_city_v2() -> void:
+	var opts := {"case": true, "max_ticks": 4000, "record": true}
+	var a := BotRunner.run_headless(SEED, opts)
+	var b := BotRunner.run_headless(SEED, opts)
+	var city_a: Dictionary = a.get("city", {})
+	check(int(city_a.get("model", 0)) == 2 and int(city_a.get("turn", 0)) > 0, "a gated region run keeps a model 2 city (%s)" % [city_a.keys()])
+	check(JSON.stringify(city_a) == JSON.stringify(b.get("city", {})), "the same run twice gives the same city")
+	var replayed := BotRunner.run_headless(SEED, {"replay": a["replay"]})
+	check(JSON.stringify(replayed.get("city", {})) == JSON.stringify(city_a), "and its replay gives the same again (%s vs %s)" % [replayed.get("city", {}).get("turn"), city_a.get("turn")])
+	check(int(replayed["state_hash"]) == int(a["state_hash"]), "the replay agrees on the state too")
+	var plain := BotRunner.run_headless("REGION-0", {"generation_version": 2, "max_ticks": 200})
+	check(plain.get("city", {}).is_empty(), "an ungated run keeps no city (its hashes do not see one)")
 
 
 func test_trust_clamped_and_saved() -> void:

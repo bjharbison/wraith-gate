@@ -27,7 +27,7 @@ extends Node3D
 ##                        is available, Clay one tile south of its point, enemies parked)
 ##                        | examine:<clue id> (the same, with the examine view open)
 ##                        | talk:<person>[:<beat>] (region, M2-4: the conversation open;
-##                        --fixture-step=choices|template|closed)
+##                        --fixture-step=choices|template|closed|met)
 ##                        | interview:<person>[:<beat>] (region, M2-7: as talk, interview clues
 ##                        left unfound, the evidence list open; --fixture-step=deflect|caught)
 ##                        | board[:<beat>[:<page>[:checked]]] (region, M2-6: the case played to
@@ -63,6 +63,9 @@ extends Node3D
 ##                        stored setting, or auto-detect. --fixture=pause opens the menu.
 ##                        M3-8: --fixture=levelup (the offer), --fixture=sheet (the Character Sheet).
 ##                        M3-10: --fixture=roles2 --fixture-step=shield|jam|vanish (the Hacker and the Stalker).
+##                        M3-4: --fixture=people:<beat>[:afraid|:hopeful] (the Canon Case at that beat, every
+##                        earlier clue found, every zone's mood forced; Clay at Mama Seo's cart;
+##                        --fixture-at=<landmark> puts him at another landmark instead).
 ##   --difficulty=story|normal|hard  difficulty for this run only (not saved); default
 ##                        is the stored setting. Recorded in replay headers.
 ##   --health=N           Clay's health steps for this run only (0..4, +50% each)
@@ -126,6 +129,10 @@ var _pilot: DemoPilot
 var _bot: BotRunner
 var playtime_ticks := 0
 var _last_save := {}  # the payload last loaded or saved; pack() keeps what it does not own
+var _cast_side: Array = []  # M3-4: cast.json "side", handed to CaseWorld.people_rows
+var _rows_cache: Array = []  # M3-4: people_rows of this frame (the view, the prompt and Interact share it)
+var _rows_key: Array = []
+var _forced_mood := ""  # M3-4: --fixture=people:<beat>:<mood>
 
 
 func _ready() -> void:
@@ -133,6 +140,7 @@ func _ready() -> void:
 	_args = _parse_args()
 	seed_text = String(_args.get("seed", DEFAULT_SEED))
 	_cast = StoryDirector.load_cast()
+	_cast_side = _cast.get("side", [])
 	rig = CameraRig.new()
 	add_child(rig)
 	hud = Hud.new()
@@ -199,13 +207,14 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 		spaces.setup(region, DowntownRegion.interiors())
 		case_world = CaseWorld.new()
 		case_world.setup(region, spaces.interiors)
+		case_world.rows_source = _people_rows_now  # M3-4: routines, moods and stand cells
 	Story.bind_world(case_world)  # before generate: the case's clues become points (M2-5)
 	Story.generate(seed, district, version)
 	if region != null:
 		var zone_names := {}
 		for id in region.zone_ids():
 			zone_names[id] = region.zone_name(id)
-		City.setup(seed, region.zone_ids(), zone_names)
+		City.setup(seed, region.zone_ids(), zone_names, 2)  # M3-4: model 2 in the region
 	else:
 		City.setup(seed)
 	# M2-8: gates follow the beat in plain play; --beat (applied above) wins
@@ -217,6 +226,9 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	combat.set_tuning(active_difficulty(), active_health_steps())  # before setup: Clay starts at the tuned max
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]), seed)
 	Region.spawn_world(world, combat, Story.rng)
+	_rows_key = []
+	_forced_mood = ""
+	_feed_city()
 	combat.impact.connect(func(s): rig.shake(s))
 	combat.player_hurt.connect(func(_a): hud.hurt())
 	combat.player_died.connect(_on_player_died)
@@ -295,6 +307,9 @@ func load_game() -> void:
 		combat.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
 	Story.apply_save(data.get("story", {}))
 	City.apply_save(data.get("city", {}))
+	if region != null:
+		CityData.adopt_gates(City, Story.flags.get("gates", []))  # M3-4: a save from before model 2
+	_feed_city()
 	# M2-8: a save from before gating stays open for good; beat effects are not
 	# re-run (flags.beats_applied came with the save). Then the gates, the
 	# accusation's consequences, and Clay out of any zone that is shut.
@@ -1170,6 +1185,7 @@ func _on_case_complete() -> void:
 func _on_enemy_defeated(id: String, xp: int, credits: int) -> void:
 	# Region: the enemy's zone is the id's prefix; slice: the one district.
 	City.on_enemy_cleared(id.get_slice("/", 0) if region != null else String(district["id"]))
+	_feed_city()
 	hud.toast("+%d XP   +%d cr" % [xp, credits])
 
 
@@ -1202,6 +1218,10 @@ func _apply_fixture(name: String) -> void:
 		rig.target = cast
 		view.sync(0.0)
 		rig.snap_to_target()
+		return
+	if name.begins_with("people:"):
+		_apply_people_fixture(int(name.get_slice(":", 1)) if name.get_slice(":", 1).is_valid_int() else 7,
+			name.get_slice(":", 2) if name.count(":") > 1 else "", String(_args.get("fixture-at", "seo_cart")))
 		return
 	if name.begins_with("talk:"):
 		_apply_talk_fixture(name.get_slice(":", 1), int(name.get_slice(":", 2)) if name.get_slice(":", 2).is_valid_int() else 1,
@@ -1617,6 +1637,46 @@ func _page_ids(page_id: String) -> Array:
 	return out
 
 
+## M3-4: --fixture=people:<beat>[:<mood>] (region). The case at that beat with
+## every clue of earlier beats found, every zone's mood forced when given
+## (afraid or hopeful), the street quiet, Clay beside a landmark (Mama Seo's
+## cart, or --fixture-at=<landmark>).
+func _apply_people_fixture(beat: int, mood: String, at: String) -> void:
+	if region == null or Story.state == null or case_world == null:
+		push_warning("Wraith Gate: --fixture=people: needs --gen=2.")
+		return
+	var moved := true
+	while moved and Story.state.beat < beat:
+		moved = false
+		for c in Story.state.available(Story.case):
+			if int(c["beat"]) < beat and Story.find_clue(c["id"]):
+				moved = true
+				break
+	_forced_mood = mood if mood in ["afraid", "hopeful"] else ""
+	_rows_key = []
+	for e in combat.enemies:
+		e["alive"] = false
+		e["aggro"] = false
+		e["pos"] = e["home"]
+	var mark := region.landmark(at)
+	if mark.is_empty():
+		push_warning("Wraith Gate: no landmark %s." % at)
+		return
+	var cell: Vector2i = mark["cell"]
+	var stand := Iso.cell_center(cell)
+	for d in [Vector2i(0, 2), Vector2i(1, 2), Vector2i(-1, 2), Vector2i(0, 1), Vector2i(2, 0), Vector2i(-2, 0)]:
+		if region.grid.is_walkable(cell + d):
+			stand = Iso.cell_center(cell + d)
+			break
+	combat.player["pos"] = stand
+	combat.player["facing"] = Vector2(0, -1)
+	_space_changed(false)
+	_enter_zone(false)
+	view.snap_streaming()
+	view.sync(0.0)
+	rig.snap_to_target()
+
+
 func _apply_talk_fixture(person: String, beat: int, step: String, interview: bool = false) -> void:
 	if region == null or Story.state == null or case_world == null:
 		push_warning("Wraith Gate: --fixture=talk: needs --gen=2.")
@@ -1639,7 +1699,7 @@ func _apply_talk_fixture(person: String, beat: int, step: String, interview: boo
 		e["aggro"] = false
 		e["pos"] = e["home"]
 	var row := {}
-	for r in case_world.people_rows(Story.case, Story.state):
+	for r in _people_rows_now():
 		if r["person"] == person:
 			row = r
 	if row.is_empty():
@@ -1668,6 +1728,8 @@ func _apply_talk_fixture(person: String, beat: int, step: String, interview: boo
 		return
 	if step == "template":
 		dialogue_screen.dir = TALK_FIXTURE_NO_FILES
+	if step == "met":
+		story_command("mark", "met_" + person)  # M3-4: past the first meeting, to the routine's line
 	_open_dialogue(person)
 	if step == "template" and story_screen == "dialogue":
 		dialogue_screen.handle_action("ui_accept")  # to the giving line
@@ -2015,6 +2077,69 @@ func _apply_sheet_fixture() -> void:
 func _on_boss_ended(_id: String, won: bool) -> void:
 	if won:
 		hud.toast("The aperture closes.")
+		if region != null:
+			City.set_gate("helix_plaza", "sealed")  # M3-4: the open Gate stops raising the Plaza's threat
+
+
+# --- the living city (M3-4) ------------------------------------------------------
+
+## The region's rosters into the city (CityData.feed; the runner does the same).
+func _feed_city() -> void:
+	if region != null and combat != null:
+		CityData.feed(City, combat, region.zone_ids())
+
+
+## What CasePeople.where needs to know beyond the case: who is gone, each
+## zone's mood, the zones that fell and the rooms that exist.
+func people_more() -> Dictionary:
+	var moods := {}
+	var failed: Array = []
+	if region != null:
+		for z in region.zone_ids():
+			moods[z] = _forced_mood if _forced_mood != "" else City.mood_of(z)
+		failed = City.failed_zones()
+	return {"gone": Story.gone_people(), "moods": moods, "failed": failed,
+		"rooms": spaces.interiors.keys() if spaces != null else []}
+
+
+## Who is where now, computed once a frame (and again when the story moved):
+## PeopleView, the prompt and Interact all read these rows.
+func _people_rows_now() -> Array:
+	if case_world == null or Story.state == null:
+		return []
+	var key := [Engine.get_process_frames(), Engine.get_physics_frames(), Story.state.beat, Story.state.found.size(),
+		Story.state.accused, City.turn]
+	if key != _rows_key:
+		_rows_key = key
+		_rows_cache = case_world.people_rows(Story.case, Story.state, _cast_side, people_more())
+	return _rows_cache
+
+
+func _row_of(person: String) -> Dictionary:
+	for r in _people_rows_now():
+		if String(r["person"]) == person:
+			return r
+	return {}
+
+
+## The routine slot this person is met in ("home", "work", "haunt" or "").
+## DialogueScreen asks for it (the `at:` lines).
+func person_slot(person: String) -> String:
+	return CasePeople.slot_of(_row_of(person))
+
+
+## The mood of the zone this person stands in (a room's mood is its street
+## door's zone). DialogueScreen asks for it (the `mood:` lines).
+func person_mood(person: String) -> String:
+	var r := _row_of(person)
+	if r.is_empty() or region == null:
+		return ""
+	var zone := String(r["zone"])
+	if not region.has_zone(zone):
+		zone = String(region.door(zone).get("zone", ""))
+	if zone == "":
+		return ""
+	return _forced_mood if _forced_mood != "" else City.mood_of(zone)
 
 
 ## M3-9: --fixture=boss[:nova|:fan|:wrong|:won] (region). Clay in Sublevel

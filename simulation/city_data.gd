@@ -33,7 +33,7 @@ static func roster_counts(combat: CombatSystem, zone_ids: Array) -> Dictionary:
 	if combat == null:
 		return out
 	for e in combat.enemies:
-		if String(e.get("space", "")) != "":
+		if String(e.get("space", "")) != "" or CombatSystem.is_room_enemy(e):
 			continue
 		if CombatData.is_boss_role(String(e.get("role", ""))):
 			continue
@@ -47,16 +47,26 @@ static func roster_counts(combat: CombatSystem, zone_ids: Array) -> Dictionary:
 
 
 ## Feeds a city what it may not ask for itself (M3-4: "rosters are fed, not
-## read"): each zone's standing echoes, and the gates the story has set
-## (story flags "gates", strings gate:<zone>:<state>). main.gd and BotRunner
-## both call this, so a replay's city agrees with play.
-static func feed(city: LivingCity, combat: CombatSystem, zone_ids: Array, gates: Array = []) -> void:
+## read"): each zone's standing echoes. main.gd and BotRunner both call this
+## after a new game, a load and a defeat, so a replay's city agrees with play.
+static func feed(city: LivingCity, combat: CombatSystem, zone_ids: Array) -> void:
 	if city == null:
 		return
 	var counts := roster_counts(combat, zone_ids)
 	for z in counts:
 		city.set_roster(z, int(counts[z]["alive"]), int(counts[z]["total"]))
-	for g in gates:
+
+
+## The story's gate facts (flags "gates": gate:<zone>:<state>, in the order
+## the beats set them) for a city that does not know a zone's gate yet: a
+## save from before M3-4 has no gates in its city. A city that already names
+## the zone keeps its own (it is newer: the Warden's fall seals the Plaza).
+## Beat effects reach the city directly through apply_beat_effect.
+static func adopt_gates(city: LivingCity, gate_facts: Array) -> void:
+	if city == null:
+		return
+	var known := city.gates.duplicate()
+	for g in gate_facts:
 		var parts := String(g).split(":")
-		if parts.size() == 3 and parts[0] == "gate":
+		if parts.size() == 3 and parts[0] == "gate" and not known.has(parts[1]):
 			city.set_gate(parts[1], parts[2])
