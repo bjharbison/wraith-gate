@@ -26,6 +26,7 @@ func setup(p_interior: Interior) -> void:
 		BuildingKit.build(self, b, i, budget_lights)
 		i += 1
 	rows = i
+	_build_water(layout.get("water", []))
 	var lamp := Palette.get_color(String(layout.get("mood", {}).get("lamp", "LAMP_LIGHT")))
 	for cell in layout.get("street_lights", []):
 		var light := OmniLight3D.new()
@@ -94,6 +95,34 @@ func _build_outer_walls(size: Vector2i) -> void:
 		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var west := PrimitiveKit.box(Vector3(-t * 0.5, WALL_HEIGHT * 0.5, size.y * 0.5), Vector3(t, WALL_HEIGHT, size.y), wall, self)
 	west.name = "WestWall"
+
+
+## Water rows (M3-9: Sublevel Seven's aperture well and pylon sockets): a
+## quad on the wet water surface just over the floor (the floor is one plane,
+## so a quad under it would not show) inside a thin dark rim, so the cells
+## Clay cannot stand on read as holes. View only.
+func _build_water(rects: Array) -> void:
+	if rects.is_empty():
+		return
+	var mat := MaterialLibrary.surface("water", Palette.MOOD_SUBLEVEL_LAMP)
+	var rim := MaterialLibrary.shared("office_trim")
+	for r in rects:
+		var x := float(r[0])
+		var y := float(r[1])
+		var w := float(r[2])
+		var d := float(r[3])
+		var lip := PrimitiveKit.box(Vector3(x + w * 0.5, 0.006, y + d * 0.5), Vector3(w + 0.16, 0.012, d + 0.16), rim, self)
+		lip.name = "WaterRim"
+		lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(w, d)
+		m.mesh = plane
+		m.material_override = mat
+		m.position = Vector3(x + w * 0.5, 0.014, y + d * 0.5)
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.name = "Water"
+		add_child(m)
 
 
 ## A warm strip on the floor at the exit cells, so the way out reads.

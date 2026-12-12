@@ -42,7 +42,8 @@ func point(c: Dictionary) -> Dictionary:
 
 
 ## Where a landmark of a zone or interior is: {"space", "cell"}. Place "" in an
-## interior with no layout gives that interior's street door (space ""). {} if
+## interior with no layout gives that interior's street door (space ""); in a
+## room with a "clue_place" that landmark, else one tile inside its exit. {} if
 ## unknown. point() is built on it; M2-4 uses it to stand people where they
 ## have no clue to give.
 func place_cell(zone: String, place: String) -> Dictionary:
@@ -53,6 +54,10 @@ func place_cell(zone: String, place: String) -> Dictionary:
 		if not interiors.has(zone):
 			return {"space": "", "cell": door["cell"]}
 		var room: Interior = interiors[zone]
+		# A room may name where its clues with no place lie (M3-9: Sublevel
+		# Seven's override console; M3-10 reads the same key for the Lantern).
+		if place == "":
+			place = String(room.layout.get("clue_place", ""))
 		if place != "":
 			var mark := room.landmark(place)
 			return {} if mark.is_empty() else {"space": zone, "cell": mark["cell"]}
@@ -240,8 +245,8 @@ static func run_theory(command: Callable, story: StoryDirector, arg: String) -> 
 
 
 ## Where the accusation is made (M2-8): the point of the clue that reveals a
-## fact the accusation opens on (the decisive trace). Until M3-9 builds
-## Sublevel Seven that is the tower outflow door. {} if the case has none.
+## fact the accusation opens on (the decisive trace). Since M3-9 that is the
+## override console in Sublevel Seven's antechamber. {} if the case has none.
 func accusation_point(case: Dictionary) -> Dictionary:
 	var opens: Array = case.get("accusation", {}).get("opens_on", [])
 	for c in case.get("clues", []):

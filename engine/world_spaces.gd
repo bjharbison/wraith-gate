@@ -152,3 +152,15 @@ func apply_save(data: Dictionary, combat: CombatSystem) -> void:
 		enter(combat, saved)
 	else:
 		combat.player["pos"] = Iso.cell_center(entered_from)
+
+
+## The arena position rule (M3-9), after a load has put Clay back in a room:
+## in Sublevel Seven with the Warden not defeated, a position in the arena or
+## the lock (y < trigger_y + 1) becomes the room's spawn, so a save made
+## mid-fight comes back in the antechamber with the fight fresh.
+func keep_out_of_arena(combat: CombatSystem) -> void:
+	var B := CombatData.BOSS
+	if current != String(B["interior"]) or combat.boss_defeated():
+		return
+	if float(combat.player["pos"].y) < float(B["trigger_y"]) + 1.0:
+		combat.player["pos"] = Iso.cell_center(interiors[current].spawn())

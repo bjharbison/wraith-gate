@@ -345,6 +345,14 @@ Inside the precinct (`clay_office`, M1-9; layout `engine/zones/interior_clay_off
 | `evidence_room` | the evidence room | Greaves keeps it; she is trapped in it at beat 11 |
 | `captain_office` | the Captain's office | where Clay's Helix access is suspended at beat 11 |
 
+Inside Sublevel Seven (`sublevel_seven`, M3-9; layout `engine/zones/interior_sublevel_seven.gd`). Under Helix Tower, in through the tower outflow: an antechamber, the lock, and the round chamber where the Aperture Warden hangs over the aperture:
+
+| Id | The text calls it | What it is for |
+| --- | --- | --- |
+| `override_console` | the override console | the antechamber; it still holds the override record at beat 14, and the accusation is made here |
+| `containment_lock` | the containment lock | the way from the antechamber to the aperture; it seals behind Clay when the Warden wakes and opens when it falls |
+| `aperture_well` | the aperture | the well the Warden hangs over; three pylons feed it |
+
 **Gates and beats.** The Row opens to the Plaza at beat 4, the Row and the Plaza open to the Arcade at 6, the Arcade to the Stacks at 9, the Arcade and the Stacks to the canal at 13. Both Plaza gates close at beat 11 and stay closed; the Finale goes in through the outflow.
 
 ### Signs (M1-3, M1-4)

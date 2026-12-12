@@ -168,6 +168,12 @@ func _init() -> void:
 		"test_replay_codec_pick", "test_replay_with_choice_reproduces", "test_bot_never_stalls_on_offer",
 		"test_no_perks_changes_nothing", "test_level_up_menu_navigation", "test_level_up_menu_fits_1280x800",
 		"test_character_sheet_fits_1280x800", "test_character_sheet_rows", "test_pause_menu_sheet_row",
+		"test_boss_data_shape", "test_boss_room_spawn_is_seed_free", "test_boss_starts_and_locks",
+		"test_warden_guarded_by_pylons", "test_pylon_shields", "test_boss_pattern_is_fixed", "test_boss_attack_frames",
+		"test_boss_difficulty", "test_boss_adds_release", "test_boss_immovable", "test_boss_radius",
+		"test_auto_aim_skips_guarded", "test_boss_pays_once", "test_boss_resets_on_death_and_load",
+		"test_boss_ledger_survives_pack", "test_boss_leaves_street_alone", "test_boss_cyberdeck",
+		"test_bot_beats_warden", "test_boss_view_and_hud", "test_boss_kit_contract",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -2260,6 +2266,8 @@ func test_actor_pick_enemy() -> void:
 	pk = ActorView.pick_enemy(_enemy_dict("swarm", "stagger", 10))
 	check(pk["logical"] == "stagger" and pk["mode"] == "seek" and _near(pk["t"], 0.5), "stagger seeks by its frames (%s)" % pk)
 	for role in CombatData.ROLES:
+		if CombatData.is_boss_role(role):
+			continue  # M3-9: no clips; pick_enemy gives them idle (checked in test_boss_kit_contract)
 		var R: Dictionary = CombatData.ROLES[role]
 		var wclip := ActorView.clip_for("char." + role, "windup")
 		pk = ActorView.pick_enemy(_enemy_dict(role, "windup", R["windup"]))
@@ -2305,7 +2313,8 @@ func test_action_fraction_monotonic() -> void:
 
 func test_character_table_complete() -> void:
 	for role in CombatData.ROLES:
-		if role != "drifter":
+		# M3-9: the Warden and the pylons are built by BossKit (test_boss_kit_contract).
+		if role != "drifter" and not CombatData.is_boss_role(role):
 			check(AssetTable.CHARACTERS.has("char." + role), "char.%s has a CHARACTERS entry" % role)
 	check(AssetTable.CHARACTERS.has("char.clay"), "Clay has a CHARACTERS entry")
 	for role in AssetTable.CHARACTERS:
@@ -2704,6 +2713,8 @@ func test_difficulty_data_shape() -> void:
 
 func test_windup_scales_with_floor() -> void:
 	for role in CombatData.ROLES:
+		if CombatData.is_boss_role(role):
+			continue  # M3-9: the Warden's telegraphs are boss_windup's (test_boss_data_shape); a pylon never attacks
 		var s := CombatData.windup_for(role, "story")
 		var nm := CombatData.windup_for(role, "normal")
 		var h := CombatData.windup_for(role, "hard")
@@ -3145,7 +3156,7 @@ func test_fx_pool_is_fixed() -> void:
 	var expected := 0
 	for k in FxLibrary.EFFECTS:
 		expected += int(FxLibrary.EFFECTS[k]["pool"])
-	check(expected == 63, "the table adds up to 63 emitters (%d)" % expected)  # 51 + spark_hack 4 + burn_tick 8 (M3-7)
+	check(expected == 68, "the table adds up to 68 emitters (%d)" % expected)  # 51 + spark_hack 4 + burn_tick 8 (M3-7) + nova_burst 2 + pylon_break 3 (M3-9)
 	check(pool.total_nodes() == expected, "setup builds every emitter (%d)" % pool.total_nodes())
 	var names: Array = FxLibrary.EFFECTS.keys()
 	for i in 1000:
@@ -3303,7 +3314,7 @@ func test_view_wires_fx() -> void:
 	var w := _fx_view()
 	var view: WorldView3D = w["view"]
 	var c: CombatSystem = w["combat"]
-	check(view.fx != null and view.fx.total_nodes() == 63, "the view owns a full pool")  # 51 + 12 (M3-7)
+	check(view.fx != null and view.fx.total_nodes() == 68, "the view owns a full pool")  # 51 + 12 (M3-7) + 5 (M3-9)
 	check(view.weather != null and view.weather.steam.size() == 6, "the view owns the weather")
 	var before := {}
 	for k in FxLibrary.EFFECTS:
@@ -3444,7 +3455,8 @@ func test_spawn_region_determinism() -> void:
 			differs = true
 		o["story"].free()
 	check(differs, "other seeds move the rosters")
-	check(ca.enemies.size() == 56, "56 enemies spawned (%d)" % ca.enemies.size())
+	# M3-9: the 56 street enemies, then the boss room's eight (in their own grid).
+	check(ca.enemies.size() == 56 + 8, "56 street enemies and the boss room's 8 spawned (%d)" % ca.enemies.size())
 	check(ca.region == a["region"], "the combat system knows its region")
 	var seen := {}
 	var r: Region = a["region"]
@@ -3453,7 +3465,9 @@ func test_spawn_region_determinism() -> void:
 		check(not seen.has(e["id"]), "id %s is unique" % e["id"])
 		seen[e["id"]] = true
 		check(String(e["id"]).begins_with(String(e["zone"]) + "/e"), "id %s starts with its zone" % e["id"])
-		check(e["zone"] == r.zone_of(e["home"]), "%s lives in its home zone" % e["id"])
+		check(CombatSystem.is_room_enemy(e) == (i >= 56), "%s: the room's enemies come last" % e["id"])
+		if not CombatSystem.is_room_enemy(e):
+			check(e["zone"] == r.zone_of(e["home"]), "%s lives in its home zone" % e["id"])
 		check(int(e["index"]) == i, "%s keeps its index" % e["id"])
 		check(int(e["windup_frames"]) == int(CombatData.ROLES[e["role"]]["windup"]), "%s starts with the role's telegraph" % e["id"])
 	check(ca.enemies[0]["id"] == "precinct_row/e00_drifter", "ids read zone/eNN_role (%s)" % ca.enemies[0]["id"])
@@ -6502,8 +6516,12 @@ func test_case_world_places_every_clue() -> void:
 				walk_ok = false
 				print("  %s: %s at %s in '%s' is not walkable" % [seed, pt["clue"], pt["cell"], pt["space"]])
 			var c := _case_clue(case, pt["clue"])
-			if c["zone"] in ["paper_lantern", "sublevel_seven"]:
+			if c["zone"] == "paper_lantern":
 				if not (pt["space"] == "" and pt["cell"] == cw.region.door(c["zone"])["cell"]):
+					door_ok = false
+			elif c["zone"] == "sublevel_seven":
+				# M3-9 built the room: its clues lie at the override console (its clue_place).
+				if not (pt["space"] == "sublevel_seven" and pt["cell"] == cw.interiors["sublevel_seven"].landmark("override_console")["cell"]):
 					door_ok = false
 			if pt["source"] == "site":
 				var key := "%s@%s" % [pt["space"], pt["cell"]]
@@ -6517,7 +6535,7 @@ func test_case_world_places_every_clue() -> void:
 			check(call["source"] == "talk" and call["person"] == "varga", "c_call is Varga's talk point")
 	check(all_ok, "every clue of %d cases has a point" % seeds.size())
 	check(walk_ok, "every point is walkable in its space")
-	check(door_ok, "clues in the Lantern and Sublevel Seven wait at their street doors")
+	check(door_ok, "clues in the Lantern wait at its street door; Sublevel Seven's at its override console")
 	check(share_ok, "no two site clues share a cell")
 	check(cw.point({}).is_empty() and cw.point({"id": "x", "zone": "neon_arcade", "place": "nowhere", "source": "record"}).is_empty(),
 		"an unknown landmark has no point")
@@ -11706,3 +11724,780 @@ func test_pause_menu_sheet_row() -> void:
 	m.handle_action("accept")
 	check(got[0] == 1, "accept emits sheet_requested")
 	m.free()
+
+
+# --- M3-9: Helix Sublevel Seven and the Aperture Warden -----------------------------
+
+const BOSS_ROOM := "sublevel_seven"
+
+
+## A region world with WorldSpaces, Clay inside Sublevel Seven's antechamber.
+func _boss_world(diff: String = "normal", shields: int = 0) -> Dictionary:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	c.set_tuning(diff, 0)
+	c.set_boss_shields(shields)
+	w["spaces"].enter(c, BOSS_ROOM)
+	return w
+
+
+## Walks the trigger: Clay just north of the lock, one tick.
+func _start_boss(w: Dictionary, pos: Vector2 = Vector2(14.5, 15.5)) -> void:
+	var c: CombatSystem = w["combat"]
+	c.player["pos"] = pos
+	c.step({})
+
+
+func _room(c: CombatSystem, suffix: String) -> Dictionary:
+	for e in c.enemies:
+		if e["id"] == BOSS_ROOM + "/" + suffix:
+			return e
+	return {}
+
+
+## Clay cannot die in a scripted fight.
+func _tough(c: CombatSystem) -> void:
+	c.player["max_hp"] = 1.0e9
+	c.player["hp"] = 1.0e9
+
+
+## Breaks n pylons (south, west, east) through _damage_enemy; adds sealed again when reseal.
+func _break_pylons(c: CombatSystem, n: int, reseal: bool = true) -> void:
+	for i in n:
+		var p := _room(c, "e%02d_pylon" % (i + 1))
+		c._damage_enemy(p, 1000.0)
+	if reseal:
+		for e in c.enemies:
+			if CombatSystem.is_room_enemy(e) and int(e.get("wave", -1)) >= 0:
+				e["sealed"] = true
+				e["has_token"] = false
+				e["aggro"] = false
+				e["state"] = "idle"
+
+
+func _room_hash(c: CombatSystem) -> int:
+	var parts: Array = []
+	for e in c.enemies:
+		if CombatSystem.is_room_enemy(e):
+			parts.append([e["id"], e["pos"].x, e["pos"].y, e["hp"], e["state"], e["state_frame"], e["alive"]])
+	return hash(JSON.stringify(parts))
+
+
+func test_boss_data_shape() -> void:
+	var B := CombatData.BOSS
+	check(float(CombatData.ROLES["warden"]["hp"]) == 420.0 and float(CombatData.ROLES["pylon"]["hp"]) == 70.0, "Warden 420, pylon 70")
+	check(B["pylon_pos"].size() == 3, "three pylons")
+	for pat in B["patterns"]:
+		for a in pat:
+			check(B["attacks"].has(a), "pattern entry %s is an attack" % a)
+	for a in B["attacks"]:
+		var A: Dictionary = B["attacks"][a]
+		check(int(A["windup"]) >= CombatData.WINDUP_FLOOR and int(A["active"]) >= 1 and int(A["recover"]) >= 1, "%s frames sane" % a)
+	var G: Array = B["guard"]
+	check(G.size() == 4 and float(G[0]) == 1.0 and float(G[3]) == 0.0, "guard 1.0 .. 0.0 (%s)" % [G])
+	for i in 3:
+		check(float(G[i]) >= float(G[i + 1]), "guard never rises with more pylons")
+	check(B["gap"].size() == 4, "four gaps")
+	for g in B["gap"]:
+		check(int(g) > 0, "gap positive")
+	var room := Interior.new()
+	room.build(InteriorSublevelSeven.LAYOUT)
+	var g: WorldGrid = room.grid
+	check(g.is_water(Iso.cell_of(B["warden_pos"])), "the Warden hangs over a water cell (the well)")
+	for p in B["pylon_pos"]:
+		check(g.is_water(Iso.cell_of(p)), "pylon %s stands on a socket (water)" % p)
+	for wave in B["adds"]:
+		for add in wave:
+			check(CombatData.ROLES.has(add[0]), "add %s is a role" % add[0])
+			check(g.is_walkable_point(add[1], CombatData.ENEMY_RADIUS), "add at %s is walkable" % add[1])
+	var lock: Rect2i = B["lock_rect"]
+	for x in range(lock.position.x, lock.end.x):
+		check(g.is_walkable(Vector2i(x, lock.position.y)), "lock cell %d walkable" % x)
+	check(not g.is_walkable(Vector2i(lock.position.x - 1, lock.position.y)) and not g.is_walkable(Vector2i(lock.end.x, lock.position.y)),
+		"the lock is the gap in the y 17 wall")
+	var want := {"bolt": [50, 40, 34], "fan": [63, 50, 43], "nova": [75, 60, 51]}
+	for a in want:
+		var got := [CombatData.boss_windup(a, "story"), CombatData.boss_windup(a, "normal"), CombatData.boss_windup(a, "hard")]
+		check(got == want[a], "%s telegraphs story / normal / hard %s (%s)" % [a, want[a], got])
+		for v in got:
+			check(int(v) >= CombatData.WINDUP_FLOOR, "%s never under the floor" % a)
+	check(g.walkable_cells().size() == 662, "662 walkable tiles (%d)" % g.walkable_cells().size())
+
+
+func test_boss_room_spawn_is_seed_free() -> void:
+	for seed in ["HELIX-ALPHA-2049", "BOSS-1", "BOSS-2"]:
+		var sigs: Array = []
+		var nexts: Array = []
+		for with_room in [false, true]:
+			var w := Region.world_for(2)
+			var story := StoryDirector.new()
+			story.generate(seed, w["district"], 2)
+			var c := CombatSystem.new()
+			c.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+			if with_room:
+				Region.spawn_world(w, c, story.rng)
+			else:
+				c.spawn_region(story.rng, w["region"])
+			var street: Array = []
+			for e in c.enemies:
+				if not CombatSystem.is_room_enemy(e):
+					street.append([e["id"], e["home"].x, e["home"].y])
+			sigs.append(JSON.stringify(street))
+			nexts.append(story.rng.randi())
+			if with_room:
+				var room: Array = []
+				for e in c.enemies:
+					if CombatSystem.is_room_enemy(e):
+						room.append(e["id"])
+						check(String(e["space"]) == BOSS_ROOM, "%s is in the room's space" % e["id"])
+						check(bool(e["sealed"]) == (int(e["wave"]) >= 0), "%s sealed only when an add" % e["id"])
+				check(room == ["sublevel_seven/e00_warden", "sublevel_seven/e01_pylon", "sublevel_seven/e02_pylon", "sublevel_seven/e03_pylon",
+					"sublevel_seven/e04_swarm", "sublevel_seven/e05_swarm", "sublevel_seven/e06_swarm", "sublevel_seven/e07_bruiser"],
+					"eight room enemies, ids as in the table (%s)" % [room])
+			story.free()
+		check(sigs[0] == sigs[1], "%s: the street is the same with the room" % seed)
+		check(nexts[0] == nexts[1], "%s: the room draws no rng" % seed)
+
+
+func test_boss_starts_and_locks() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	var g: WorldGrid = c.grid
+	var started := []
+	c.boss_started.connect(func(id): started.append(id))
+	var wd := _room(c, "e00_warden")
+	run(c, 300)
+	check(wd["state"] == "idle" and c.projectiles.is_empty() and not c.boss_active, "300 ticks in the antechamber: nothing")
+	check(g.is_walkable(Vector2i(14, 17)), "the lock is open")
+	var windup_at := -1
+	c.player["pos"] = Vector2(14.5, 18.5)
+	for i in 400:
+		if c.player["pos"].y > 16.5:
+			c.player["pos"].y -= 0.1
+		c.step({})
+		if windup_at < 0 and wd["state"] == "windup":
+			windup_at = i
+	check(started.size() == 1 and c.boss_active, "boss_started once (%d)" % started.size())
+	check(not g.is_walkable(Vector2i(14, 17)) and g.find_path(c.player["pos"], Iso.cell_center(Vector2i(14, 22))).is_empty(),
+		"the lock is shut: no path to the exit")
+	check(g.is_walkable_point(c.player["pos"]), "Clay stands on a walkable point")
+	check(windup_at > int(CombatData.BOSS["opening_frames"]), "no windup before the opening grace (%d)" % windup_at)
+	w["story"].free()
+
+
+func test_warden_guarded_by_pylons() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	var phases: Array = []
+	c.boss_phase_changed.connect(func(ph, st): phases.append([ph, st]))
+	var wd := _room(c, "e00_warden")
+	c._spawn_projectile("player", wd["pos"] + Vector2(0, 2.0), Vector2(0, -1), 16.0, 12.0, 45, 0.35)
+	var deflected := false
+	for i in 10:
+		c.step({})
+		deflected = deflected or int(wd["deflect"]) > 0
+	check(float(wd["hp"]) == 420.0 and deflected, "three pylons: no damage, deflect shows (%s)" % wd["hp"])
+	var losses: Array = []
+	for i in 3:
+		c._damage_enemy(_room(c, "e%02d_pylon" % (i + 1)), 1000.0)
+		var before: float = wd["hp"]
+		c._damage_enemy(wd, 100.0)
+		losses.append(roundi(before - float(wd["hp"])))
+	check(losses == [35, 70, 100], "the Warden loses 35, 70, 100 (%s)" % [losses])
+	check(phases == [[1, 2], [2, 1], [3, 0]], "boss_phase_changed (1,2) (2,1) (3,0): %s" % [phases])
+	w["story"].free()
+
+
+func test_pylon_shields() -> void:
+	var w := _boss_world("normal", 2)
+	var c: CombatSystem = w["combat"]
+	_start_boss(w)
+	for i in 3:
+		check(int(_room(c, "e%02d_pylon" % (i + 1))["shield"]) == 2, "pylon %d has two charges" % (i + 1))
+	var p := _room(c, "e01_pylon")
+	c._damage_enemy(p, 34.0)
+	check(int(p["shield"]) == 2 and float(p["hp"]) == 70.0, "34 damage: still two charges")
+	c._damage_enemy(p, 2.0)
+	check(int(p["shield"]) == 1, "36 in all: one charge")
+	c._damage_enemy(p, 100.0)
+	check(int(p["shield"]) == 0 and float(p["hp"]) == 70.0, "100 more: no charge, hp untouched (overflow discarded)")
+	c._damage_enemy(p, 70.0)
+	check(not p["alive"], "70 more: broken")
+	c.set_boss_shields(9)
+	check(c.boss_shields == 3, "shields clamp to 3")
+	c.set_boss_shields(-2)
+	check(c.boss_shields == 0, "and to 0")
+	w["story"].free()
+
+
+## Records each attack the Warden starts and the frames between a recover's
+## end and the next windup.
+func _boss_sequence(phase: int, clay: Vector2, ticks: int) -> Dictionary:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	_break_pylons(c, phase)
+	c.player["pos"] = clay
+	var wd := _room(c, "e00_warden")
+	var seq: Array = []
+	var gaps: Array = []
+	var recover_end := -1
+	var last := String(wd["state"])
+	for t in ticks:
+		c.step({})
+		c.player["pos"] = clay
+		var st := String(wd["state"])
+		if st != last:
+			if st == "windup":
+				seq.append(String(wd["attack"]))
+				if recover_end >= 0:
+					gaps.append(t - recover_end - 1)
+			elif st == "pursue" and last == "recover":
+				recover_end = t
+			last = st
+	var out := {"seq": seq, "gaps": gaps, "hash": _room_hash(c)}
+	w["story"].free()
+	return out
+
+
+func test_boss_pattern_is_fixed() -> void:
+	var B := CombatData.BOSS
+	var far := Vector2(8.5, 11.5)  # behind the west-centre pillar, past nova_skip_range
+	for phase in 4:
+		var r := _boss_sequence(phase, far, 1800)
+		var pat: Array = B["patterns"][phase]
+		var ok: bool = r["seq"].size() >= 6
+		for i in r["seq"].size():
+			var want := String(pat[i % pat.size()])
+			if want == "nova":
+				want = "bolt"
+			if r["seq"][i] != want:
+				ok = false
+		check(ok, "phase %d: the cycle is the pattern, novas as bolts far away (%s)" % [phase, r["seq"]])
+		var gaps_ok: bool = not r["gaps"].is_empty()
+		for g in r["gaps"]:
+			if int(g) != int(B["gap"][phase]):
+				gaps_ok = false
+		check(gaps_ok, "phase %d: %d frames between attacks (%s)" % [phase, B["gap"][phase], r["gaps"]])
+		var again := _boss_sequence(phase, far, 1800)
+		check(again["hash"] == r["hash"] and again["seq"] == r["seq"], "phase %d: two runs the same" % phase)
+	var near := _boss_sequence(1, Vector2(15.5, 9.0), 1200)
+	var pat1: Array = B["patterns"][1]
+	var ok1: bool = near["seq"].size() >= 3
+	for i in near["seq"].size():
+		if near["seq"][i] != pat1[i % pat1.size()]:
+			ok1 = false
+	check(ok1, "phase 1 close in: bolt, bolt, nova (%s)" % [near["seq"]])
+
+
+## A fresh fight at phase, Clay at pos, the Warden's cycle set so its next
+## choice is attack. Returns the world.
+func _boss_attack_world(attack: String, phase: int, pos: Vector2, diff: String = "normal") -> Dictionary:
+	var w := _boss_world(diff)
+	var c: CombatSystem = w["combat"]
+	_start_boss(w)
+	_break_pylons(c, phase)
+	c.player["pos"] = pos
+	var wd := _room(c, "e00_warden")
+	wd["cycle"] = CombatData.BOSS["patterns"][phase].find(attack)
+	wd["wait"] = 0
+	return w
+
+
+func test_boss_attack_frames() -> void:
+	# bolt and fan: nothing before the windup ends, then the shots.
+	for row in [["bolt", 0, 1], ["fan", 2, 3]]:
+		var w := _boss_attack_world(row[0], row[1], Vector2(8.5, 11.5))
+		var c: CombatSystem = w["combat"]
+		_tough(c)
+		var wd := _room(c, "e00_warden")
+		c.step({})
+		check(wd["state"] == "windup" and wd["attack"] == row[0], "%s winds up" % row[0])
+		var frames := CombatData.boss_windup(row[0], "normal")
+		var early := false
+		for i in frames - 1:
+			c.step({})
+			if not c.projectiles.is_empty():
+				early = true
+		check(not early and wd["state"] == "windup", "%s: nothing before %d frames" % [row[0], frames])
+		c.step({})
+		check(c.projectiles.size() == row[2], "%s: %d shot(s) on the last windup frame (%d)" % [row[0], row[2], c.projectiles.size()])
+		if row[0] == "fan" and c.projectiles.size() == 3:
+			var a0: float = rad_to_deg(c.projectiles[0]["dir"].angle_to(c.projectiles[1]["dir"]))
+			var a1: float = rad_to_deg(c.projectiles[1]["dir"].angle_to(c.projectiles[2]["dir"]))
+			check(absf(absf(a0) - 18.0) < 0.01 and absf(absf(a1) - 18.0) < 0.01, "fan shots 18 degrees apart (%.2f, %.2f)" % [a0, a1])
+		w["story"].free()
+	# nova: hit on the first active frame, once; not from 5.2 tiles; not through i-frames.
+	for row in [[4.0, true, false], [5.2, false, false], [4.0, false, true]]:
+		var pos := Vector2(15.0, 5.0 + float(row[0]))
+		var w := _boss_attack_world("nova", 1, pos)
+		var c: CombatSystem = w["combat"]
+		var wd := _room(c, "e00_warden")
+		c.player["max_hp"] = 1000.0
+		c.player["hp"] = 1000.0
+		var hp_at := {}
+		var fire_tick := -1
+		for t in 140:
+			c.step({})
+			c.player["pos"] = pos
+			if wd["state"] == "attack" and fire_tick < 0:
+				fire_tick = t
+				if row[2]:
+					c.player["iframes"] = CombatData.DASH["iframes"]
+			hp_at[t] = float(c.player["hp"])
+		check(fire_tick == CombatData.boss_windup("nova", "normal"), "nova fires after its windup (%d)" % fire_tick)
+		var lost := 1000.0 - float(hp_at[139])
+		if row[1]:
+			check(hp_at[fire_tick] == 1000.0, "nova: nothing on the fire frame (one before active)")
+			check(hp_at[fire_tick + 1] == 1000.0 - 22.0, "nova: 22 on the first active frame (%s)" % hp_at[fire_tick + 1])
+			check(is_equal_approx(lost, 22.0), "nova: hit once only (%s)" % lost)
+		else:
+			check(lost == 0.0, "nova at %.1f tiles%s: no hit (%s)" % [row[0], " with i-frames" if row[2] else "", lost])
+		w["story"].free()
+
+
+func test_boss_difficulty() -> void:
+	var want := {"story": 22.0 * 0.6, "hard": 22.0 * 1.4}
+	for diff in ["story", "hard"]:
+		var w := _boss_attack_world("nova", 1, Vector2(15.0, 9.0), diff)
+		var c: CombatSystem = w["combat"]
+		var wd := _room(c, "e00_warden")
+		check(float(wd["max_hp"]) == 420.0 and float(_room(c, "e02_pylon")["max_hp"]) == 70.0, "%s: hp unchanged" % diff)
+		c.player["max_hp"] = 1000.0
+		c.player["hp"] = 1000.0
+		c.step({})
+		check(int(wd["windup_frames"]) == CombatData.boss_windup("nova", diff), "%s: the windup is scaled" % diff)
+		run(c, 100)
+		check(is_equal_approx(1000.0 - float(c.player["hp"]), want[diff]), "%s: nova deals %.1f (%.1f)" % [diff, want[diff], 1000.0 - float(c.player["hp"])])
+		w["story"].free()
+	# The Warden never waits for a token.
+	var w2 := _boss_world("story")
+	var c2: CombatSystem = w2["combat"]
+	_tough(c2)
+	_start_boss(w2)
+	_break_pylons(c2, 1, false)
+	var sw := _room(c2, "e04_swarm")
+	sw["has_token"] = true
+	check(c2.tokens_in_use() >= c2.attack_tokens(), "a Swarm holds the only token on story")
+	var wd2 := _room(c2, "e00_warden")
+	wd2["wait"] = 0
+	var wound := false
+	for i in 10:
+		sw["has_token"] = true
+		c2.step({})
+		if wd2["state"] == "windup":
+			wound = true
+	check(wound, "the Warden winds up anyway")
+	w2["story"].free()
+
+
+func test_boss_adds_release() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	var adds: Array = []
+	for s in ["e04_swarm", "e05_swarm", "e06_swarm", "e07_bruiser"]:
+		adds.append(_room(c, s))
+	for a in adds:
+		check(a["sealed"], "%s sealed at the start" % a["id"])
+	c.player["pos"] = Vector2(12.5, 3.4)
+	c.player["facing"] = Vector2(0, -1)
+	var t = c.nearest_visible_enemy(20.0)
+	check(t == null or not bool(t.get("sealed", false)), "auto-aim never picks a sealed add")
+	c.player["weapon"] = "katana"
+	c.step({"attack": true})
+	run(c, 20)
+	check(float(adds[0]["hp"]) == 25.0, "a swing over a sealed Swarm hits nothing")
+	c._damage_enemy(_room(c, "e01_pylon"), 1000.0)
+	for i in 3:
+		check(not adds[i]["sealed"] and adds[i]["state"] == "pursue", "%s released by the first pylon" % adds[i]["id"])
+	check(adds[3]["sealed"], "the Bruiser still sealed")
+	c._damage_enemy(_room(c, "e02_pylon"), 1000.0)
+	check(not adds[3]["sealed"] and adds[3]["state"] == "pursue", "the Bruiser released by the second")
+	var cap_ok := true
+	for i in 400:
+		c.step({})
+		if c.tokens_in_use() > c.attack_tokens():
+			cap_ok = false
+	check(cap_ok, "tokens never exceed the level's cap")
+	var before := 0
+	for e in c.enemies:
+		if CombatSystem.is_room_enemy(e) and not e.get("sealed", false):
+			before += 1
+	c._damage_enemy(_room(c, "e03_pylon"), 1000.0)
+	var after := 0
+	for e in c.enemies:
+		if CombatSystem.is_room_enemy(e) and not e.get("sealed", false):
+			after += 1
+	check(before == after, "the third pylon releases nothing")
+	w["story"].free()
+
+
+func test_boss_immovable() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	_break_pylons(c, 3)
+	var wd := _room(c, "e00_warden")
+	wd["wait"] = 100000
+	# A pylon: a fresh fight, one pylon left standing.
+	var w2 := _boss_world()
+	var c2: CombatSystem = w2["combat"]
+	_tough(c2)
+	_start_boss(w2)
+	_room(c2, "e00_warden")["wait"] = 100000
+	var py := _room(c2, "e01_pylon")
+	for pair in [[c, wd, Vector2(15.0, 7.2)], [c2, py, Vector2(15.5, 14.7)]]:
+		var cs: CombatSystem = pair[0]
+		var e: Dictionary = pair[1]
+		cs.player["pos"] = pair[2]
+		cs.player["facing"] = Vector2(0, -1)
+		cs.player["weapon"] = "katana"
+		var pos0: Vector2 = e["pos"]
+		var hp0: float = e["hp"]
+		var stopped := false
+		cs.step({"attack": true})
+		for i in 25:
+			cs.step({})
+			if cs.hitstop > 0:
+				stopped = true
+		check(e["pos"] == pos0, "%s does not move" % e["role"])
+		check(e["state"] != "stagger", "%s is not staggered" % e["role"])
+		check(stopped, "%s: hit-stop applied" % e["role"])
+		check(is_equal_approx(hp0 - float(e["hp"]), float(CombatData.VERBS["katana"]["damage"])), "%s hit once by the swing (%s)" % [e["role"], hp0 - float(e["hp"])])
+	w["story"].free()
+	w2["story"].free()
+
+
+func test_boss_radius() -> void:
+	for row in [[1.3, true], [1.7, false]]:
+		var w := _boss_world()
+		var c: CombatSystem = w["combat"]
+		_tough(c)
+		_start_boss(w)
+		_break_pylons(c, 3)
+		var wd := _room(c, "e00_warden")
+		wd["wait"] = 100000
+		c._spawn_projectile("player", Vector2(15.0 + float(row[0]), 12.0), Vector2(0, -1), 16.0, 12.0, 45, 0.35)
+		run(c, 40)
+		check((float(wd["hp"]) < 420.0) == row[1], "a shot %.1f tiles from the centre %s" % [row[0], "hits" if row[1] else "misses"])
+		w["story"].free()
+	check(CombatSystem.radius_of({"role": "bruiser"}) == CombatData.ENEMY_RADIUS, "a Bruiser's hit radius is unchanged (0.35 + 0.3)")
+
+
+func test_auto_aim_skips_guarded() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	c.player["pos"] = Vector2(15.5, 9.0)
+	var t = c.nearest_visible_enemy(10.0)
+	check(t != null and t["role"] == "pylon", "the pylon, though the guarded Warden is nearer (%s)" % [t["id"] if t != null else "none"])
+	t = c.nearest_visible_enemy(4.2)
+	check(t != null and t["role"] == "warden", "only the guarded Warden in range: the Warden")
+	w["story"].free()
+
+
+func test_boss_pays_once() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	var ended: Array = []
+	c.boss_ended.connect(func(id, won): ended.append([id, won]))
+	var led0 := c.defeated.size()
+	var xp0 := int(c.player["xp"])
+	var cr0 := int(c.player["credits"])
+	_break_pylons(c, 2, false)
+	c._damage_enemy(_room(c, "e04_swarm"), 100.0)
+	c._damage_enemy(_room(c, "e05_swarm"), 100.0)
+	check(c.defeated.size() == led0 and int(c.player["xp"]) == xp0, "pylons and adds pay nothing and enter no ledger yet")
+	c._damage_enemy(_room(c, "e00_warden"), 5000.0)
+	check(int(c.player["xp"]) == xp0 + 300 and int(c.player["credits"]) == cr0 + 150, "the Warden pays 300 xp and 150 credits")
+	var all_in := true
+	for e in c.enemies:
+		if CombatSystem.is_room_enemy(e) and (e["alive"] or not c.defeated.has(e["id"])):
+			all_in = false
+	check(all_in and c.defeated.size() == led0 + 8, "all eight room ids enter the ledger at once")
+	check(c.grid.is_walkable(Vector2i(14, 17)) and not c.boss_active, "the lock opens")
+	check(ended == [[CombatData.BOSS_WARDEN_ID, true]], "boss_ended(id, true) once (%s)" % [ended])
+	check(c.projectiles.is_empty(), "no projectile left")
+	check(c.boss_view().is_empty(), "boss_view is {} after the win")
+	# Save, JSON, a fresh world, load.
+	var save := c.to_save()
+	save["player"].merge(w["spaces"].to_save(), true)
+	var back: Dictionary = JSON.parse_string(JSON.stringify(save))
+	var w2 := _spaces_world()
+	var c2: CombatSystem = w2["combat"]
+	BotRunner.apply_checkpoint(c2, back)
+	BotRunner.apply_spaces(w2["spaces"], c2, back["player"])
+	check(c2.space == BOSS_ROOM and c2.boss_defeated(), "loaded in the room, the Warden in the ledger")
+	var dead := true
+	for e in c2.enemies:
+		if CombatSystem.is_room_enemy(e) and e["alive"]:
+			dead = false
+	check(dead, "every room enemy stays defeated")
+	var xp1 := int(c2.player["xp"])
+	c2.player["pos"] = Vector2(14.5, 10.5)
+	run(c2, 30)
+	check(not c2.boss_active and int(c2.player["xp"]) == xp1, "the room is quiet: no fight, no xp again")
+	w["story"].free()
+	w2["story"].free()
+
+
+func test_boss_resets_on_death_and_load() -> void:
+	# (a) Clay dies mid-fight; the bot's restore regenerates the world.
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	var cp := c.to_save()
+	cp["player"].merge(sp.to_save(), true)
+	_start_boss(w)
+	_break_pylons(c, 2, false)
+	c._damage_enemy(_room(c, "e00_warden"), 220.0 / 0.7)  # one pylon standing: guard 0.7
+	check(is_equal_approx(float(_room(c, "e00_warden")["hp"]), 200.0), "the Warden at 200")
+	c.player["hp"] = 0.0
+	var story: StoryDirector = w["story"]
+	story.generate(SEED, w["district"], 2)
+	c.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]), SEED)
+	Region.spawn_world(w, c, story.rng)
+	BotRunner.apply_checkpoint(c, cp)
+	BotRunner.apply_spaces(sp, c, cp["player"])
+	var fresh := float(_room(c, "e00_warden")["hp"]) == 420.0
+	for i in 3:
+		fresh = fresh and float(_room(c, "e%02d_pylon" % (i + 1))["hp"]) == 70.0 and _room(c, "e%02d_pylon" % (i + 1))["alive"]
+	for s in ["e04_swarm", "e05_swarm", "e06_swarm", "e07_bruiser"]:
+		fresh = fresh and _room(c, s)["sealed"] and _room(c, s)["alive"]
+	check(fresh, "after a death: pylons 70, Warden 420, adds sealed")
+	check(c.grid.is_walkable(Vector2i(14, 17)) and not c.boss_active, "the lock open, no fight")
+	var room_ids := 0
+	for id in c.defeated:
+		if String(id).begins_with(BOSS_ROOM + "/"):
+			room_ids += 1
+	check(room_ids == 0, "no room id in the ledger")
+	# (b) a save made mid-fight.
+	_start_boss(w)
+	_break_pylons(c, 2, false)
+	c.player["pos"] = Vector2(15.0, 10.0)
+	c.player["hp"] = c.player["max_hp"] * 0.5
+	var save := c.to_save()
+	save["player"].merge(sp.to_save(), true)
+	var leaked := false
+	for e in save["enemies"]:
+		if String(e["id"]).begins_with(BOSS_ROOM):
+			leaked = true
+	for z in save["zones"]:
+		for e in save["zones"][z]["enemies"]:
+			if String(e["id"]).begins_with(BOSS_ROOM):
+				leaked = true
+	check(not leaked and not save["zones"].has(BOSS_ROOM), "no room enemy in any enemies list, no room ledger yet")
+	var back: Dictionary = JSON.parse_string(JSON.stringify(save))
+	var w2 := _spaces_world()
+	var c2: CombatSystem = w2["combat"]
+	BotRunner.apply_checkpoint(c2, back)
+	BotRunner.apply_spaces(w2["spaces"], c2, back["player"])
+	check(c2.space == BOSS_ROOM and c2.player["pos"] == Iso.cell_center(InteriorSublevelSeven.LAYOUT["spawn"]),
+		"loaded at the room's spawn (%s)" % [c2.player["pos"]])
+	check(is_equal_approx(float(c2.player["hp"]) / float(c2.player["max_hp"]), 0.5), "hp as saved")
+	check(not c2.boss_active and float(_room(c2, "e00_warden")["hp"]) == 420.0, "the fight is not running and fresh")
+	w["story"].free()
+	w2["story"].free()
+
+
+func test_boss_ledger_survives_pack() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	_break_pylons(c, 3)
+	c._damage_enemy(_room(c, "e00_warden"), 5000.0)
+	var out := SaveStore.pack_region(SEED, 2, "new", 10, "canal_edge", c.to_save()["player"],
+		c.zones_to_save(), w["story"].to_save(), {})
+	var zones := SaveStore.region_zones(out)
+	check(zones.has(BOSS_ROOM) and zones[BOSS_ROOM]["defeated"].size() == 8, "pack keeps the room's ledger")
+	var w2 := _spaces_world()
+	var c2: CombatSystem = w2["combat"]
+	c2.apply_zones(zones)
+	check(c2.boss_defeated() and not _room(c2, "e00_warden")["alive"], "and it loads")
+	var w3 := _spaces_world()
+	var c3: CombatSystem = w3["combat"]
+	var old := zones.duplicate(true)
+	old.erase(BOSS_ROOM)
+	c3.apply_zones(old)
+	check(not c3.boss_defeated() and _room(c3, "e00_warden")["alive"], "an old save without it: the room is fresh")
+	w["story"].free()
+	w2["story"].free()
+	w3["story"].free()
+
+
+func test_boss_leaves_street_alone() -> void:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	var h0 := _room_hash(c)
+	var stepped_room := false
+	for i in 3000:
+		c.player["pos"] = Vector2(15.0 + float(i % 7) * 0.1, 5.0)  # the street under the room's coordinates
+		c.step({})
+		if _room_hash(c) != h0:
+			stepped_room = true
+	check(not stepped_room, "no room enemy steps or changes while Clay is on the street")
+	check(c.zones_to_save().size() == w["region"].zone_ids().size(), "the street's save has no room entry")
+	w["story"].free()
+
+
+func test_boss_cyberdeck() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	var wd := _room(c, "e00_warden")
+	var py := _room(c, "e01_pylon")
+	# Guarded: the hack's damage and burn are multiplied by 0.
+	c._apply_hack(wd)
+	check(float(wd["hp"]) == 420.0, "a Hack on the guarded Warden deals nothing")
+	check(not CombatSystem.is_turned(wd), "the Warden is never turned")
+	check(int(wd["stun"]) == CombatData.hack_stun_frames(CombatData.ROLES["warden"]) and wd["state"] == "stagger", "the Warden is stunned for half time")
+	run(c, int(wd["stun"]) + 2)
+	check(wd["state"] == "pursue" and int(wd["stun_guard"]) > 0, "after the stun: back to its loop, stun-guarded")
+	c._apply_hack(wd)
+	check(wd["state"] != "stagger" and int(wd["stun"]) == 0, "a second Hack inside the guard does not stun")
+	run(c, 200)
+	check(float(wd["hp"]) == 420.0, "burn ticks on the guarded Warden do nothing")
+	c._apply_hack(py)
+	check(py["state"] != "stagger" and int(py["stun"]) == 0 and not CombatSystem.is_turned(py), "a pylon ignores stun and is never turned")
+	run(c, 200)
+	check(is_equal_approx(float(py["hp"]), 70.0 - 6.0 - 24.0), "a pylon takes the Hack and its burn in full (%s)" % py["hp"])
+	# hack_target skips sealed adds.
+	c.player["pos"] = Vector2(12.5, 3.6)
+	var t = c.hack_target()
+	check(t == null or not bool(t.get("sealed", false)), "hack_target never picks a sealed add")
+	w["story"].free()
+
+
+func test_bot_beats_warden() -> void:
+	var base := {"generation_version": 2, "start_space": BOSS_ROOM, "until_boss": true}
+	var runs := [["normal", 0, 2], ["story", 0, 1], ["normal", 2, 99], ["hard", 0, -1]]
+	var normal := {}
+	for row in runs:
+		var o := base.duplicate()
+		o["difficulty"] = row[0]
+		if int(row[1]) > 0:
+			o["boss_shields"] = row[1]
+		var r := BotRunner.run_headless(SEED, o)
+		print("  BOT boss difficulty=%s shields=%d: %s ticks=%d deaths=%d" % [row[0], row[1], r["result"], r["ticks"], r["deaths"]])
+		if int(row[2]) < 0:
+			continue  # Hard is run and printed, not asserted
+		check(r["result"] == "done" and bool(r["boss_defeated"]), "the bot beats the Warden on %s with %d shields (%s)" % [row[0], row[1], r["result"]])
+		check(int(r["deaths"]) <= int(row[2]), "%s: at most %d deaths (%d)" % [row[0], row[2], r["deaths"]])
+		if row[0] == "normal" and int(row[1]) == 0:
+			normal = r
+	if not normal.is_empty():
+		var rep := BotRunner.run_headless("ignored", {"replay": normal["replay"]})
+		check(rep["result"] == "done" and rep["state_hash"] == normal["state_hash"], "the boss run replays to the same hash (%s)" % rep["result"])
+
+
+func test_boss_view_and_hud() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	check(c.boss_view().is_empty(), "boss_view is {} before the start")
+	_start_boss(w)
+	var bv := c.boss_view()
+	var keys_ok := true
+	for k in ["name", "hp", "max_hp", "guard", "phase", "pylons"]:
+		if not bv.has(k):
+			keys_ok = false
+	check(keys_ok and bv["pylons"].size() == 3 and bv["guard"] == 0.0 and bv["name"] == "APERTURE WARDEN", "boss_view has the documented keys (%s)" % [bv])
+	var screen := Rect2(0, 0, 1280, 800)
+	var r := Hud.boss_rect()
+	check(screen.encloses(r), "the boss block is inside 1280x800 (%s)" % [r])
+	var hp_rect := Rect2(Hud.MARGIN, Hud.MARGIN, Hud.hp_bar_width(float(CombatData.STAT_CLAMPS["max_hp"][1])), 12)
+	check(not r.intersects(hp_rect), "clear of the widest health bar (%s, %s)" % [r, hp_rect])
+	var toast_rect := Rect2(Hud.MARGIN, Hud.TOAST_TOP, Hud.TOAST_W, 80)
+	check(not r.intersects(toast_rect), "clear of the toast column")
+	var hud := Hud.new()
+	var root := Control.new()
+	hud._build_boss(root)
+	hud._boss_root.get_parent().remove_child(hud._boss_root)
+	hud.add_child(hud._boss_root)
+	hud.set_boss(bv)
+	check(hud.boss_shown(), "set_boss shows the bar")
+	check(hud._boss_guard.visible, "GUARDED while the guard is 0")
+	_break_pylons(c, 1)
+	hud.set_boss(c.boss_view())
+	check(not hud._boss_guard.visible, "no GUARDED once a pylon is down")
+	hud.set_boss({})
+	check(not hud.boss_shown(), "{} hides it")
+	c._damage_enemy(_room(c, "e00_warden"), 5000.0)
+	check(c.boss_view().is_empty(), "boss_view is {} after the win")
+	root.free()
+	hud.free()
+	w["story"].free()
+
+
+func test_boss_kit_contract() -> void:
+	for role in ["warden", "pylon"]:
+		var n := BossKit.build(role)
+		check(n != null, "BossKit builds %s" % role)
+		for child in ["Body", "Ring", "Telegraph", "Bar"]:
+			check(n.get_node_or_null(child) != null, "%s has %s" % [role, child])
+		check(not n.get_node("Bar").visible, "%s: Bar hidden" % role)
+		n.free()
+	check(BossKit.build("bruiser") == null, "anything else: null")
+	var wv := ActorView.create("char.warden")
+	var bv := ActorView.create("char.bruiser")
+	var wa := BuildingKit.aabb_of(wv.get_node("Body"))
+	var ba := BuildingKit.aabb_of(bv.get_node("Body"))
+	check(wa.size.x > ba.size.x and wa.size.y > ba.size.y, "the Warden is wider and taller than a Bruiser (%s vs %s)" % [wa.size, ba.size])
+	var pv := ActorView.create("char.pylon")
+	check(pv != null and pv.get_node_or_null("Body/Top") != null, "ActorView.create returns the pylon")
+	check(ActorView.pick_enemy({"alive": true, "role": "warden", "state": "windup", "state_frame": 3})["logical"] == "idle", "pick_enemy: idle for the boss")
+	bv.free()
+	pv.free()
+	wv.free()
+	# _sync_boss shows only what the attack needs.
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	root.add_child(view)  # the telegraph is placed with global transforms
+	view.build(w["district"], c, w["story"], rig, w["region"], w["spaces"])
+	var wd := _room(c, "e00_warden")
+	var v: ActorView = view.enemy_views.get(wd["id"])
+	check(v != null, "the room's views exist once Clay is inside")
+	if v != null:
+		var tele: Node3D = v.get_node("Telegraph")
+		var shown := func() -> Array:
+			var out: Array = []
+			for n in ["Line0", "Line1", "Line2", "Disc"]:
+				if tele.visible and tele.get_node(n).visible:
+					out.append(n)
+			return out
+		view._sync_boss(v, wd, 0.0)
+		check(shown.call().is_empty(), "nothing outside a windup")
+		for row in [["bolt", ["Line0"]], ["fan", ["Line0", "Line1", "Line2"]], ["nova", ["Disc"]]]:
+			wd["attack"] = row[0]
+			wd["state"] = "windup"
+			wd["state_frame"] = 10
+			wd["windup_frames"] = 40
+			view._sync_boss(v, wd, 0.0)
+			check(shown.call() == row[1], "%s windup shows %s (%s)" % [row[0], row[1], shown.call()])
+		wd["state"] = "attack"
+		wd["state_frame"] = 2
+		view._sync_boss(v, wd, 0.0)
+		check(shown.call() == ["Disc"], "the disc stays through the nova's active frames")
+		wd["state"] = "recover"
+		view._sync_boss(v, wd, 0.0)
+		check(shown.call().is_empty(), "and goes in recover")
+	root.remove_child(view)
+	view.free()
+	rig.free()
+	w["story"].free()

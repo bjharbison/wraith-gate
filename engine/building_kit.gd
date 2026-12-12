@@ -15,10 +15,12 @@ const PROP_KINDS := ["car", "cart", "stop_shelter", "van", "truck", "shuttle", "
 ## Kinds built here in code (or from fixed vehicle roles) rather than from AssetTable.BUILDING_KINDS.
 const CODE_KINDS := ["container", "tower", "fence", "post", "overline", "tower_wall", "arcade_wall", "stacks_wall",
 	"car", "cart", "stop_shelter", "van", "truck", "shuttle", "crates", "ferry_hut",
-	"wall", "desk", "cabinet", "counter", "shelf"]
+	"wall", "desk", "cabinet", "counter", "shelf", "pillar", "rack"]
 ## Interior kinds (M1-9): a plain wall slab, and furniture as boxes of the row's
 ## height. Furniture at or above OCCLUDER_MIN is an occluder and fades.
-const INTERIOR_KINDS := ["wall", "desk", "cabinet", "counter", "shelf"]
+## M3-9: "pillar" (Sublevel Seven's cover: a wall slab with a cold strip at its
+## foot) and "rack" (the antechamber's equipment racks, built as a shelf).
+const INTERIOR_KINDS := ["wall", "desk", "cabinet", "counter", "shelf", "pillar", "rack"]
 const OCCLUDER_MIN := 2.0
 const KIT_PIECE_MAX := 7.0  # tiles: a longer lot side is split so no piece stretches past ~1.4x
 const SIGN_HEIGHT := 2.2  # board centre above the street
@@ -91,8 +93,12 @@ static func build(parent: Node3D, b: Array, key: int, lights: Array, opts := {})
 			return _stacks_wall(parent, b)
 		"wall":
 			return _interior_wall(parent, b)
+		"pillar":
+			return _pillar(parent, b)
 		"desk", "cabinet", "counter", "shelf":
 			return _furniture(parent, b, key, kind)
+		"rack":
+			return _furniture(parent, b, key, "shelf")
 	if AssetTable.BUILDING_KINDS.has(kind):
 		return _kit_building(parent, b, key, lights, opts)
 	return _facade(parent, b, key, lights)
@@ -988,6 +994,23 @@ static func _interior_wall(parent: Node3D, b: Array) -> StaticBody3D:
 	PrimitiveKit.box(Vector3(0, -height * 0.5 + 0.08, 0), Vector3(w + 0.04, 0.16, d + 0.04), trim, body).name = "Skirting"
 	PrimitiveKit.box(Vector3(0, height * 0.5 - 0.04, 0), Vector3(w + 0.04, 0.08, d + 0.04), trim, body).name = "Cap"
 	body.set_meta("fade_materials", [wall, trim])
+	return body
+
+
+## Sublevel Seven's cover (M3-9): a wall slab with a cold emissive strip at its
+## foot, so the pillars read against the dark floor. An occluder; it fades.
+static func _pillar(parent: Node3D, b: Array) -> StaticBody3D:
+	var body := _interior_wall(parent, b)
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var strip := MaterialLibrary.emissive(Palette.WARDEN_RING.darkened(0.55), 1.4)
+	var m := PrimitiveKit.box(Vector3(0, -height * 0.5 + 0.22, 0), Vector3(w + 0.06, 0.08, d + 0.06), strip, body)
+	m.name = "Strip"
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fade: Array = body.get_meta("fade_materials", [])
+	fade.append(strip)
+	body.set_meta("fade_materials", fade)
 	return body
 
 

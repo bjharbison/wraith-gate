@@ -32,6 +32,11 @@ const EFFECTS := {
 		"gravity": 0.0, "size": 0.05, "color": "CYAN", "energy": 3.0, "light": 0.8},
 	"burn_tick":     {"pool": 8, "amount": 4, "lifetime": 0.25, "speed": [0.5, 1.5], "spread": 60.0,
 		"gravity": 2.0, "size": 0.04, "color": "GREEN", "energy": 2.0, "light": 0.0},
+	# The Aperture Warden (M3-9): the nova's ring of sparks, a pylon breaking.
+	"nova_burst":    {"pool": 2, "amount": 40, "lifetime": 0.45, "speed": [6.0, 9.0], "spread": 90.0,
+		"gravity": 0.0, "size": 0.07, "color": "RED", "energy": 3.0, "light": 1.5},
+	"pylon_break":   {"pool": 3, "amount": 28, "lifetime": 0.6, "speed": [1.5, 5.0], "spread": 180.0,
+		"gravity": -4.0, "size": 0.07, "color": "PYLON_GLOW", "energy": 3.0, "light": 1.2},
 }
 
 ## Effects that emit over their lifetime instead of in one burst, so an emitter

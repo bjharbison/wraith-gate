@@ -47,7 +47,9 @@ var _loop_time := 0.0
 
 ## CharacterKit body, else the PrimitiveKit stand-in, else null.
 static func create(p_role: String) -> ActorView:
-	var inner := CharacterKit.build(p_role)
+	var inner := BossKit.build(p_role) if CombatData.is_boss_role(p_role.trim_prefix("char.")) else null  # M3-9
+	if inner == null:
+		inner = CharacterKit.build(p_role)
 	if inner == null:
 		inner = PrimitiveKit.build(p_role)
 	if inner == null:
@@ -108,6 +110,9 @@ static func pick_player(p: Dictionary, tiles_per_sec: float = 0.0) -> Dictionary
 static func pick_enemy(e: Dictionary) -> Dictionary:
 	if not e["alive"]:
 		return _pick("down", "hold", 1.0)
+	if CombatData.is_boss_role(String(e["role"])):
+		return _pick("idle", "loop")  # M3-9: BossKit bodies have no clips; WorldView3D poses them
+
 	var char_role := "char." + String(e["role"])
 	var R: Dictionary = CombatData.ROLES.get(e["role"], {})
 	var f := float(e["state_frame"])

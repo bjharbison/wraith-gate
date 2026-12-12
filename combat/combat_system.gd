@@ -25,6 +25,12 @@ signal pickup_collected(id: String, kind: String, pos: Vector2, healed: float)
 ## offer the perk ids. Emitted when pending_choices() goes from 0 to above 0,
 ## and again after a pick while another choice is still pending.
 signal level_up_ready(level: int, offer: Array)
+## The Aperture Warden's fight (M3-9): it started (the lock shut behind Clay).
+signal boss_started(enemy_id: String)
+## A pylon broke: phase = pylons destroyed (1..3), pylons_standing = 3 - phase.
+signal boss_phase_changed(phase: int, pylons_standing: int)
+## won = false when the fight was reset (death, load, leaving).
+signal boss_ended(enemy_id: String, won: bool)
 
 const DT := 1.0 / CombatData.FPS
 
@@ -62,6 +68,12 @@ var seed_text := ""
 ## CombatData.player_stats(level_choices, health_steps) (M3-8). Read-only
 ## outside _recompute_stats; every derived number Clay has comes from here.
 var stats := CombatData.player_stats([])
+## The boss room (M3-9). boss_active: the fight is running (the lock is shut).
+## boss_shields: pylon shield charges for the next start or reset; an input
+## like tuning (the story's wrong accusation sets it), never saved.
+var boss_active := false
+var boss_shields := 0
+var _lock_grid: WorldGrid = null  # the room grid whose lock this fight shut
 
 
 func setup(world_grid: WorldGrid, spawn: Vector2, p_seed: String = "") -> void:
@@ -78,6 +90,9 @@ func setup(world_grid: WorldGrid, spawn: Vector2, p_seed: String = "") -> void:
 	hitstop = 0
 	frame = 0
 	space = ""
+	if boss_active and _lock_grid != null:
+		_lock_grid.set_rect_blocked(CombatData.BOSS["lock_rect"], false)
+	boss_active = false
 
 
 ## The one way difficulty and the health option enter the simulation. Takes
@@ -286,6 +301,7 @@ func step(input: Dictionary) -> void:
 	_collect_pickups()
 	_active_zones = region.active_zones(player["pos"]) if region != null and tiering and space == "" else []
 	last_stepped = 0
+	_step_boss_room()
 	for e in enemies:
 		_step_enemy(e)
 	_step_projectiles()
@@ -295,6 +311,15 @@ func step(input: Dictionary) -> void:
 ## not stepped, cannot be hit and is never auto-aimed at.
 func _here(e: Dictionary) -> bool:
 	return String(e.get("space", "")) == space
+
+
+## Alive, here and in play (M3-9): a sealed add, and anything in the boss room
+## while the fight is not running, cannot be hit, targeted or auto-aimed. For
+## every street enemy this is alive and _here, as before.
+func _hittable(e: Dictionary) -> bool:
+	if not e["alive"] or not _here(e) or bool(e.get("sealed", false)):
+		return false
+	return boss_active or not is_room_enemy(e)
 
 
 ## Switches the simulated space (M1-9): the grid, and Clay to pos. Clears
@@ -313,9 +338,14 @@ func enter_space(space_id: String, p_grid: WorldGrid, pos: Vector2) -> void:
 			e["stagger_frames"] = 0
 			_clear_statuses(e)
 			_set_state(e, "idle")
+	var room := String(CombatData.BOSS["interior"])
+	if space == room:
+		reset_boss()  # leaving the room (M3-9): the fight resets whole
 	space = space_id
 	grid = p_grid
 	projectiles.clear()
+	if space == room:
+		reset_boss()  # entering it: a fresh fight, the lock open
 	hitstop = 0
 	var p := player
 	p["pos"] = pos
@@ -470,35 +500,35 @@ func is_katana_active() -> bool:
 func _katana_contact(a: Dictionary, V: Dictionary) -> void:
 	var p := player
 	for e in enemies:
-		if not e["alive"] or not _here(e) or a["hit_ids"].has(e["id"]):
+		if not _hittable(e) or a["hit_ids"].has(e["id"]):
 			continue
 		var d: Vector2 = e["pos"] - p["pos"]
-		if d.length() > V["reach"]:
+		if d.length() - (radius_of(e) - CombatData.ENEMY_RADIUS) > V["reach"]:
 			continue
 		if d.length() > 0.4 and rad_to_deg(absf(a["dir"].angle_to(d))) > V["arc_deg"] * 0.5:
 			continue
 		a["hit_ids"].append(e["id"])  # each swing hits each target once
 		_damage_enemy(e, float(V["damage"]) * float(stats["katana_damage_mult"]))
 		hit_landed.emit(e["pos"], a["dir"], "katana", not e["alive"])
-		if e["alive"]:
+		if e["alive"] and not bool(CombatData.ROLES[e["role"]].get("immovable", false)):
 			e["pos"] = grid.move_and_slide(e["pos"], d.normalized() * V["knockback"], CombatData.ENEMY_RADIUS)
 			_stagger(e, V["stagger"])
 		hitstop = mini(CombatData.HITSTOP_MAX, V["hitstop"])
 		impact.emit(0.6)
 
 
-## Pulse auto-aim. Prefers an enemy that is not turned (M3-7); a turned one
-## only when nothing else is in range.
+## Pulse auto-aim. Prefers an enemy that is not turned (M3-7) and can be hurt
+## (M3-9: the guarded Warden); those only when nothing else is in range.
 func nearest_visible_enemy(max_range: float):
 	var best = null
 	var best_d := max_range
 	var fallback = null
 	var fallback_d := max_range
 	for e in enemies:
-		if not e["alive"] or not _here(e):
+		if not _hittable(e):
 			continue
 		var d: float = player["pos"].distance_to(e["pos"])
-		if is_turned(e):
+		if is_turned(e) or guard_mult(e) == 0.0:
 			if d <= fallback_d and grid.line_of_sight(player["pos"], e["pos"]):
 				fallback = e
 				fallback_d = d
@@ -532,7 +562,7 @@ func hack_target():
 	var wind = null
 	var wind_d := INF
 	for e in enemies:
-		if not e["alive"] or not _here(e) or is_turned(e):
+		if not _hittable(e) or is_turned(e):
 			continue
 		var d: float = player["pos"].distance_to(e["pos"])
 		if d > reach or not grid.line_of_sight(player["pos"], e["pos"]):
@@ -557,7 +587,7 @@ func _land_hack(a: Dictionary, V: Dictionary) -> void:
 	for e in enemies:
 		if e["id"] != id:
 			continue
-		if e["alive"] and _here(e) and player["pos"].distance_to(e["pos"]) <= float(V["range"]) * 1.2 \
+		if _hittable(e) and player["pos"].distance_to(e["pos"]) <= float(V["range"]) * 1.2 \
 				and grid.line_of_sight(player["pos"], e["pos"]):
 			_apply_hack(e)
 		return
@@ -578,8 +608,10 @@ func _apply_hack(e: Dictionary) -> void:
 	if not e["alive"]:
 		return
 	e["aggro"] = true  # any strike wakes it
-	e["stun"] = maxi(int(e.get("stun", 0)), CombatData.hack_stun_frames(R))
-	_stagger(e, int(e["stun"]))
+	# M3-9: a pylon ignores stun; the Warden ignores it while its stun_guard runs.
+	if R["kind"] != "static" and int(e.get("stun_guard", 0)) == 0:
+		e["stun"] = maxi(int(e.get("stun", 0)), CombatData.hack_stun_frames(R))
+		_stagger(e, int(e["stun"]))
 	e["burn_ticks"] = int(S["burn"]["ticks"])  # refresh, never add
 	e["burn_wait"] = int(S["burn"]["interval"])
 	if will_turn:
@@ -628,7 +660,7 @@ func _turned_target(e: Dictionary):
 	var best = null
 	var best_d := INF
 	for o in enemies:
-		if is_same(o, e) or not o["alive"] or not _here(o) or is_turned(o):
+		if is_same(o, e) or not _hittable(o) or is_turned(o):
 			continue
 		if bool(CombatData.ROLES[o["role"]]["passive"]) and not o["aggro"]:
 			continue
@@ -642,13 +674,20 @@ func _turned_target(e: Dictionary):
 # --- Enemies ------------------------------------------------------------------
 
 func _step_enemy(e: Dictionary) -> void:
-	if not e["alive"] or not _here(e):
+	if not e["alive"] or not _here(e) or bool(e.get("sealed", false)):
 		return
 	_step_statuses(e)
 	if not e["alive"]:
 		return  # burned out (M3-7)
 	e["state_frame"] += 1
 	e["flash"] = maxi(0, e["flash"] - 1)
+	match String(CombatData.ROLES[e["role"]]["kind"]):
+		"static":
+			return  # a pylon only stands (M3-9)
+		"boss":
+			last_stepped += 1
+			_step_boss(e)
+			return
 	if is_dormant(e):
 		return  # the counters above still run, so a dormant tick equals an idle one
 	last_stepped += 1
@@ -772,7 +811,7 @@ func _move_enemy(e: Dictionary, R: Dictionary, dir: Vector2) -> void:
 	# Light separation so swarms don't stack on one tile.
 	var sep := Vector2.ZERO
 	for o in enemies:
-		if is_same(o, e) or not o["alive"]:
+		if is_same(o, e) or not o["alive"] or not _here(o) or bool(o.get("sealed", false)):
 			continue
 		var d: Vector2 = e["pos"] - o["pos"]
 		if d.length() < 0.6 and d.length() > 0.001:
@@ -834,13 +873,42 @@ func _damage_enemy(e: Dictionary, amount: float) -> void:
 	if not e["alive"]:
 		return
 	var R: Dictionary = CombatData.ROLES[e["role"]]
+	var in_room := is_room_enemy(e)
+	if in_room:
+		# M3-9: sealed adds and a room whose fight is not running take nothing;
+		# a shield charge is a layer, not a pool; the Warden's guard scales.
+		if bool(e.get("sealed", false)) or not boss_active:
+			return
+		if int(e.get("shield", 0)) > 0:
+			e["shield_hp"] = float(e["shield_hp"]) - amount
+			if e["shield_hp"] <= 0.0:
+				e["shield"] = int(e["shield"]) - 1
+				e["shield_hp"] = float(CombatData.BOSS["shield_hp"])
+			e["flash"] = 6
+			return
+		if bool(R.get("boss", false)):
+			amount *= guard_mult(e)
+			if amount <= 0.0:
+				e["deflect"] = 8
+				return
 	if R["passive"] and not e["aggro"]:
 		e["aggro"] = true
-		_set_state(e, "pursue")
+		if R["kind"] != "static":
+			_set_state(e, "pursue")
 	e["hp"] = maxf(0.0, e["hp"] - amount)
 	e["flash"] = 6
 	if e["hp"] <= 0.0:
-		_defeat(e)
+		if not in_room:
+			_defeat(e)
+		elif bool(R.get("boss", false)):
+			_finish_boss(e)
+		else:
+			# Provisional (M3-9): dead, no reward, no ledger until the Warden falls.
+			e["alive"] = false
+			_set_state(e, "defeated")
+			_release_token(e)
+			if R["kind"] == "static":
+				_on_pylon_broken(e)
 
 
 func _defeat(e: Dictionary) -> void:
@@ -860,6 +928,287 @@ func _defeat(e: Dictionary) -> void:
 	var kind := CombatData.drop_for(drop_salt, e["id"], e["role"])
 	if kind != "":
 		drop_pickup(e["id"], kind, _drop_pos(e))
+
+
+# --- The boss room (M3-9) --------------------------------------------------------
+
+## True for the room's eight enemies (their zone is the interior's id).
+static func is_room_enemy(e: Dictionary) -> bool:
+	return String(e.get("zone", "")) == String(CombatData.BOSS["interior"])
+
+
+## The enemy's body radius for hit tests: the role's "radius", else ENEMY_RADIUS.
+static func radius_of(e: Dictionary) -> float:
+	return float(CombatData.ROLES.get(e.get("role", ""), {}).get("radius", CombatData.ENEMY_RADIUS))
+
+
+## Appends the room's eight enemies after spawn_region (Region.spawn_world).
+## Consumes no rng: the street of every seed is unchanged.
+func spawn_boss_room() -> void:
+	var B := CombatData.BOSS
+	var room := String(B["interior"])
+	var rows: Array = [["warden", B["warden_pos"], -1]]
+	for pos in B["pylon_pos"]:
+		rows.append(["pylon", pos, -1])
+	for wave in B["adds"].size():
+		for add in B["adds"][wave]:
+			rows.append([String(add[0]), add[1], wave])
+	for i in rows.size():
+		var row: Array = rows[i]
+		var e := _new_enemy("%s/e%02d_%s" % [room, i, row[0]], String(row[0]), enemies.size(), row[1], room)
+		e["space"] = room
+		e["wave"] = int(row[2])  # -1: the Warden and the pylons; else the pylon break that releases it
+		_reset_room_enemy(e)
+		enemies.append(e)
+
+
+## Spawn state of one room enemy (also the reset).
+func _reset_room_enemy(e: Dictionary) -> void:
+	var R: Dictionary = CombatData.ROLES[e["role"]]
+	e["hp"] = R["hp"]
+	e["alive"] = true
+	e["rewarded"] = false
+	e["pos"] = e["home"]
+	e["facing"] = Vector2(0, 1)
+	e["aggro"] = false
+	e["path"] = []
+	e["has_token"] = false
+	e["attack_dir"] = Vector2(0, 1)
+	e["hit_this_attack"] = false
+	e["leash"] = 0
+	e["stagger_frames"] = 0
+	e["flash"] = 0
+	e["windup_frames"] = R["windup"]
+	_clear_statuses(e)
+	_set_state(e, "idle")
+	e["sealed"] = int(e.get("wave", -1)) >= 0
+	if e["role"] == "pylon":
+		e["shield"] = 0
+		e["shield_hp"] = 0.0
+	if e["role"] == "warden":
+		e["attack"] = ""
+		e["cycle"] = 0
+		e["wait"] = 0
+		e["deflect"] = 0
+		e["stun_guard"] = 0
+
+
+func _room_enemies() -> Array:
+	var out: Array = []
+	for e in enemies:
+		if is_room_enemy(e):
+			out.append(e)
+	return out
+
+
+func warden() -> Variant:
+	for e in enemies:
+		if e["id"] == CombatData.BOSS_WARDEN_ID:
+			return e
+	return null
+
+
+func set_boss_shields(n: int) -> void:
+	boss_shields = clampi(n, 0, 3)
+
+
+func boss_defeated() -> bool:
+	return defeated.has(CombatData.BOSS_WARDEN_ID)
+
+
+func pylons_standing() -> int:
+	var n := 0
+	for e in enemies:
+		if e["role"] == "pylon" and e["alive"] and is_room_enemy(e):
+			n += 1
+	return n
+
+
+## Pylons destroyed, 0..3.
+func boss_phase() -> int:
+	return clampi(3 - pylons_standing(), 0, 3)
+
+
+## The Warden's damage multiplier from the pylons standing; 1.0 for anything else.
+func guard_mult(e: Dictionary) -> float:
+	if not bool(CombatData.ROLES.get(e.get("role", ""), {}).get("boss", false)):
+		return 1.0
+	var G: Array = CombatData.BOSS["guard"]
+	return float(G[clampi(pylons_standing(), 0, G.size() - 1)])
+
+
+## The start trigger: in the room, Warden alive, Clay north of the lock.
+func _step_boss_room() -> void:
+	if boss_active or space != String(CombatData.BOSS["interior"]):
+		return
+	var w = warden()
+	if w == null or not w["alive"] or boss_defeated():
+		return
+	if float(player["pos"].y) < float(CombatData.BOSS["trigger_y"]):
+		start_boss_fight()
+
+
+func start_boss_fight() -> void:
+	var w = warden()
+	if boss_active or w == null or not w["alive"]:
+		return
+	var B := CombatData.BOSS
+	boss_active = true
+	if space == String(B["interior"]):
+		_lock_grid = grid
+	if _lock_grid != null:
+		_lock_grid.set_rect_blocked(B["lock_rect"], true)
+	for e in _room_enemies():
+		if e["role"] == "pylon":
+			e["shield"] = boss_shields
+			e["shield_hp"] = float(B["shield_hp"]) if boss_shields > 0 else 0.0
+	w["aggro"] = true
+	w["wait"] = int(B["opening_frames"])
+	_set_state(w, "pursue")
+	boss_started.emit(String(w["id"]))
+
+
+## Full reset unless the Warden is in the ledger: every room enemy back to its
+## spawn state, the lock open, room projectiles gone. Emits boss_ended(false)
+## when a fight was running.
+func reset_boss() -> void:
+	var was := boss_active
+	boss_active = false
+	if _lock_grid != null:
+		_lock_grid.set_rect_blocked(CombatData.BOSS["lock_rect"], false)
+	if space == String(CombatData.BOSS["interior"]) and grid != null:
+		grid.set_rect_blocked(CombatData.BOSS["lock_rect"], false)
+	if boss_defeated():
+		return
+	for e in _room_enemies():
+		_reset_room_enemy(e)
+	if space == String(CombatData.BOSS["interior"]):
+		projectiles.clear()
+	if was:
+		boss_ended.emit(CombatData.BOSS_WARDEN_ID, false)
+
+
+## The Warden's loop. Reuses the enemy state names so the view's rules hold;
+## never takes an attack token; a fixed cycle, no RNG.
+func _step_boss(e: Dictionary) -> void:
+	var B := CombatData.BOSS
+	e["deflect"] = maxi(0, int(e.get("deflect", 0)) - 1)
+	e["stun_guard"] = maxi(0, int(e.get("stun_guard", 0)) - 1)
+	var R: Dictionary = CombatData.ROLES[e["role"]]
+	var to_p: Vector2 = player["pos"] - e["pos"]
+	match String(e["state"]):
+		"idle":
+			return
+		"pursue":
+			if int(e["wait"]) > 0:
+				e["wait"] = int(e["wait"]) - 1
+				return
+			var pattern: Array = B["patterns"][boss_phase()]
+			var attack := String(pattern[int(e["cycle"]) % pattern.size()])
+			e["cycle"] = int(e["cycle"]) + 1
+			if attack == "nova" and to_p.length() > float(B["nova_skip_range"]):
+				attack = "bolt"  # a wasted nova would be free damage time and teaches nothing
+			e["attack"] = attack
+			if to_p.length_squared() > 0.0001:
+				e["attack_dir"] = to_p.normalized()
+			e["facing"] = e["attack_dir"]
+			e["windup_frames"] = CombatData.boss_windup(attack, difficulty)
+			_set_state(e, "windup")
+		"windup":
+			if String(e["attack"]) != "nova":
+				var max_turn: float = R["turn_rate"] * DT * 0.25
+				var ang: float = e["attack_dir"].angle_to(to_p)
+				e["attack_dir"] = e["attack_dir"].rotated(clampf(ang, -max_turn, max_turn))
+				e["facing"] = e["attack_dir"]
+			if e["state_frame"] >= int(e["windup_frames"]):
+				_set_state(e, "attack")
+				e["hit_this_attack"] = false
+				_boss_fire(e, String(e["attack"]))
+		"attack":
+			var A: Dictionary = B["attacks"][e["attack"]]
+			if String(e["attack"]) == "nova" and not e["hit_this_attack"] \
+					and to_p.length() <= float(A["radius"]) + float(CombatData.PLAYER["radius"]):
+				if _hurt_player(float(A["damage"])):
+					e["hit_this_attack"] = true
+					var away := to_p.normalized() if to_p.length_squared() > 0.0001 else Vector2(0, 1)
+					hit_landed.emit(player["pos"], away, "enemy_melee", player["hp"] <= 0.0)
+			if e["state_frame"] >= int(A["active"]):
+				_set_state(e, "recover")
+		"recover":
+			var A2: Dictionary = B["attacks"][e["attack"]]
+			if e["state_frame"] >= int(A2["recover"]):
+				e["wait"] = int(B["gap"][boss_phase()])
+				_set_state(e, "pursue")
+		"stagger":
+			# Only a Cyberdeck stun gets here (the Warden is immovable).
+			if e["state_frame"] >= e["stagger_frames"]:
+				e["stun_guard"] = int(B["stun_immunity"])
+				e["wait"] = int(B["gap"][boss_phase()])
+				e["attack"] = ""
+				_set_state(e, "pursue")
+
+
+func _boss_fire(e: Dictionary, attack: String) -> void:
+	var A: Dictionary = CombatData.BOSS["attacks"][attack]
+	if attack == "nova":
+		impact.emit(0.5)
+		return
+	var dir: Vector2 = e["attack_dir"]
+	var n := int(A["shots"])
+	var from: Vector2 = e["pos"] + dir * (radius_of(e) + 0.2)
+	for i in n:
+		var k := float(i) - float(n - 1) * 0.5
+		var d := dir.rotated(deg_to_rad(float(A["spread_deg"]) * k))
+		_spawn_projectile("enemy", from, d, float(A["projectile_speed"]), float(A["damage"]),
+			int(A["projectile_frames"]), float(A["projectile_radius"]))
+
+
+## A pylon fell: release the adds of this break and announce the phase.
+func _on_pylon_broken(_e: Dictionary) -> void:
+	var phase := boss_phase()
+	var wave := phase - 1  # pylons down before this one
+	for o in _room_enemies():
+		if int(o.get("wave", -1)) == wave and o["alive"]:
+			o["sealed"] = false
+			o["aggro"] = true
+			o["path"] = []
+			_set_state(o, "pursue")
+	boss_phase_changed.emit(phase, pylons_standing())
+
+
+## The Warden fell: it pays once (300 xp, 150 credits), every room id enters the
+## ledger at once, the lock opens.
+func _finish_boss(e: Dictionary) -> void:
+	_defeat(e)
+	for o in _room_enemies():
+		if is_same(o, e):
+			continue
+		o["alive"] = false
+		o["rewarded"] = true
+		_release_token(o)
+		_set_state(o, "defeated")
+		if not defeated.has(o["id"]):
+			defeated.append(o["id"])
+	projectiles.clear()
+	boss_active = false
+	if _lock_grid != null:
+		_lock_grid.set_rect_blocked(CombatData.BOSS["lock_rect"], false)
+	boss_ended.emit(String(e["id"]), true)
+
+
+## For the HUD. {} when no fight is running.
+func boss_view() -> Dictionary:
+	if not boss_active:
+		return {}
+	var w = warden()
+	if w == null:
+		return {}
+	var pylons: Array = []
+	for e in _room_enemies():
+		if e["role"] == "pylon":
+			pylons.append({"alive": bool(e["alive"]), "shield": int(e.get("shield", 0))})
+	return {"name": "APERTURE WARDEN", "hp": float(w["hp"]), "max_hp": float(w["max_hp"]),
+		"guard": guard_mult(w), "phase": boss_phase(), "pylons": pylons}
 
 
 # --- Pickups (M1-15) -------------------------------------------------------------
@@ -1000,7 +1349,7 @@ func _step_projectiles() -> void:
 		var hit := false
 		if pr["owner"] == "player":
 			for e in enemies:
-				if e["alive"] and _here(e) and e["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.ENEMY_RADIUS:
+				if _hittable(e) and e["pos"].distance_to(pr["pos"]) <= pr["radius"] + radius_of(e):
 					_damage_enemy(e, pr["damage"])
 					hit_landed.emit(e["pos"], pr["dir"], "pulse", not e["alive"])
 					impact.emit(0.25)
@@ -1009,8 +1358,8 @@ func _step_projectiles() -> void:
 		elif pr["owner"] == "turned":
 			# A turned enemy's shot hits the first enemy other than its source, never Clay.
 			for e in enemies:
-				if e["alive"] and _here(e) and e["id"] != pr.get("source", "") \
-						and e["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.ENEMY_RADIUS:
+				if _hittable(e) and e["id"] != pr.get("source", "") \
+						and e["pos"].distance_to(pr["pos"]) <= pr["radius"] + radius_of(e):
 					_damage_enemy(e, pr["damage"])
 					hit_landed.emit(e["pos"], pr["dir"], "turned", not e["alive"])
 					hit = true
@@ -1032,7 +1381,7 @@ func to_save() -> Dictionary:
 	var p := player
 	var snap: Array = []
 	for e in enemies:
-		if e["alive"]:
+		if e["alive"] and not is_room_enemy(e):  # M3-9: no half-fight is ever on disk
 			snap.append(_snapshot(e))
 	# Region: the ledger is a set kept per zone, and a load rebuilds it zone by
 	# zone, so the flat list is written sorted; a load then writes what it read (M2-9).
@@ -1095,12 +1444,18 @@ func zones_to_save() -> Dictionary:
 		return out
 	for id in region.zone_ids():
 		out[id] = {"defeated": [], "enemies": [], "pickups": pickups_to_save(id)}
+	# M3-9: the boss room is not a zone; its ledger is written only once the
+	# Warden has fallen (all eight ids at once), so no run that never won the
+	# fight writes a different save. Its enemies are never snapshotted.
+	var room := String(CombatData.BOSS["interior"])
+	if boss_defeated():
+		out[room] = {"defeated": [], "enemies": []}
 	for id in defeated:
 		var z := String(id).get_slice("/", 0)
 		if out.has(z):
 			out[z]["defeated"].append(id)
 	for e in enemies:
-		if e["alive"] and out.has(e["zone"]):
+		if e["alive"] and out.has(e["zone"]) and e["zone"] != room:
 			out[e["zone"]]["enemies"].append(_snapshot(e))
 	return out
 

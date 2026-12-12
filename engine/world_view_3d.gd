@@ -112,6 +112,8 @@ func build(p_district: Dictionary, p_combat: CombatSystem, p_story: StoryDirecto
 	combat.shot_fired.connect(_on_shot_fired)
 	combat.enemy_defeated.connect(_on_enemy_defeated_fx)
 	combat.pickup_collected.connect(_on_pickup_collected_fx)
+	combat.boss_phase_changed.connect(_on_boss_phase_changed)  # M3-9
+	combat.boss_ended.connect(_on_boss_ended)
 	_last_dash_frames = int(combat.player["dash_frames"])
 	sync(0.0)
 
@@ -155,9 +157,12 @@ func sync(delta: float) -> void:
 	for e in combat.enemies:
 		var v: ActorView = enemy_views.get(e["id"])
 		if v != null:
-			v.visible = String(e.get("space", "")) == _view_space
+			# M3-9: a sealed add is not there yet.
+			v.visible = String(e.get("space", "")) == _view_space and not bool(e.get("sealed", false))
 			if v.visible:
 				_sync_enemy(v, e, cam_basis, delta)
+	if inside:
+		_sync_tethers()
 
 	_sync_projectiles()
 	if people_view != null:
@@ -267,6 +272,8 @@ func _make_enemy_view(e: Dictionary) -> ActorView:
 ## zones so a view never flickers at a line. Reads simulation state only.
 func _stream_enemy_views(pos: Vector2) -> void:
 	for e in combat.enemies:
+		if String(e.get("space", "")) != "":
+			continue  # an interior's enemies (M3-9) are made when Clay goes in
 		var d: float = pos.distance_to(e["pos"])
 		var has: bool = enemy_views.has(e["id"])
 		if not has and d <= Region.LOAD_MARGIN:
@@ -280,6 +287,9 @@ func _stream_enemy_views(pos: Vector2) -> void:
 
 func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0.0) -> void:
 	var R: Dictionary = CombatData.ROLES[e["role"]]
+	if CombatData.is_boss_role(String(e["role"])):
+		_sync_boss(v, e, delta)  # M3-9: the generic pose, telegraph and bar code is skipped
+		return
 	v.apply(ActorView.pick_enemy(e), delta)
 	if not e["alive"]:
 		v.get_node("Body").transform.basis = Basis()  # drop any punch or lean
@@ -648,6 +658,10 @@ func _switch_space(to: String) -> void:
 	_view_space = to
 	_mood_zone = ""
 	var inside := to != ""
+	if inside:
+		for e in combat.enemies:  # M3-9: the room's own enemies (the boss room)
+			if String(e.get("space", "")) == to and not enemy_views.has(e["id"]):
+				_make_enemy_view(e)
 	if inside and not interior_views.has(to):
 		var iv := InteriorView.new()
 		add_child(iv)
@@ -923,3 +937,150 @@ func _showcase_label(parent: Node3D, text: String, pos: Vector3, zoom: float) ->
 	l.position = pos + Vector3(0, 0.05, 0) + Vector3(sin(deg_to_rad(Iso.YAW_DEG)), 0, cos(deg_to_rad(Iso.YAW_DEG))) * (zoom * 0.045)
 	l.no_depth_test = true
 	parent.add_child(l)
+
+
+# --- the Aperture Warden (M3-9) -------------------------------------------------------
+
+const BOSS_FALL_FRAMES := 40.0  # rendered frames for the fallen ring to sink into the well
+var _tethers: Array = []  # three thin emissive boxes, pylon top to the aperture
+
+
+## The Warden and its pylons. Reads the enemy dictionary; writes only nodes.
+func _sync_boss(v: ActorView, e: Dictionary, delta: float) -> void:
+	var body: Node3D = v.get_node("Body")
+	v.position = Iso.to_world(e["pos"])
+	v.get_node("Bar").visible = false
+	var tele: Node3D = v.get_node("Telegraph")
+	if e["role"] == "pylon":
+		tele.visible = false
+		var alive: bool = e["alive"]
+		body.get_node("Top").visible = alive
+		var band: StandardMaterial3D = v.get_meta("band_material")
+		band.emission_energy_multiplier = (0.4 + 2.6 * float(e["hp"]) / float(e["max_hp"])) if alive else 0.0
+		var sh := int(e.get("shield", 0)) if alive else 0
+		body.get_node("Shield1").visible = sh >= 1
+		body.get_node("Shield2").visible = sh >= 2
+		v.get_node("Ring").visible = alive
+		_flash(v, alive and e["flash"] > 0, false)
+		return
+	# The Warden.
+	var aperture: Node3D = body.get_node("Aperture")
+	var ring_mat: StandardMaterial3D = v.get_meta("aperture_material")
+	if not e["alive"]:
+		tele.visible = false
+		v.get_node("Ring").visible = false
+		var fall: float = minf(1.0, float(v.get_meta("fall", 0.0)) + (delta * 60.0 / BOSS_FALL_FRAMES if not _held else 0.0))
+		if delta == 0.0 and not v.has_meta("fall"):
+			fall = 1.0  # a load or a frozen shot: already down
+		v.set_meta("fall", fall)
+		aperture.position.y = lerpf(BossKit.RING_HEIGHT, -1.0, fall)
+		ring_mat.emission_energy_multiplier = lerpf(2.4, 0.0, fall)
+		aperture.get_node("Shimmer").visible = false
+		return
+	v.remove_meta("fall")
+	aperture.position.y = BossKit.RING_HEIGHT
+	ring_mat.emission_energy_multiplier = 2.4
+	_flash(v, e["flash"] > 0, false)
+	aperture.get_node("Shimmer").visible = int(e.get("deflect", 0)) > 0
+	# The locking bars swing outward as hp falls.
+	var open := 1.0 - float(e["hp"]) / float(e["max_hp"])
+	var bars: Node3D = aperture.get_node("Bars")
+	for i in bars.get_child_count():
+		(bars.get_child(i) as Node3D).get_child(0).position.y = BossKit.RING_DIAMETER * 0.5 - 0.05 + 0.45 * open
+	_sync_boss_telegraph(tele, e)
+	# The nova's burst, once per attack, on its first active frame.
+	if e["state"] == "attack" and String(e.get("attack", "")) == "nova":
+		var key := int(e.get("cycle", 0))
+		if int(v.get_meta("nova_cycle", -1)) != key and int(e["state_frame"]) >= 1:
+			v.set_meta("nova_cycle", key)
+			fx.play("nova_burst", Iso.to_world(e["pos"], 0.3), Vector3.UP)
+
+
+## Line0 for a bolt, Line0..2 for a fan, Disc for a nova, during the windup;
+## the disc stays at full strength through the nova's active frames.
+func _sync_boss_telegraph(tele: Node3D, e: Dictionary) -> void:
+	var attack := String(e.get("attack", ""))
+	var winding: bool = e["state"] == "windup"
+	var nova_live: bool = e["state"] == "attack" and attack == "nova"
+	tele.visible = (winding and attack != "") or nova_live
+	for n in ["Line0", "Line1", "Line2", "Disc"]:
+		tele.get_node(n).visible = false
+	if not tele.visible:
+		return
+	var progress := 1.0 if nova_live else float(e["state_frame"]) / maxf(1.0, float(CombatSystem.windup_frames_of(e)))
+	var a := 0.12 + 0.55 * clampf(progress, 0.0, 1.0)
+	if attack == "nova":
+		var disc: MeshInstance3D = tele.get_node("Disc")
+		disc.visible = true
+		var dm: StandardMaterial3D = disc.material_override
+		dm.albedo_color.a = a
+		disc.position = Vector3(0.0, 0.04, 0.0)  # the view stands at the Warden's point, unrotated
+		return
+	var dir: Vector2 = e["attack_dir"]
+	var spread := float(CombatData.BOSS["attacks"][attack].get("spread_deg", 0.0)) if CombatData.BOSS["attacks"].has(attack) else 0.0
+	var count := 3 if attack == "fan" else 1
+	for i in count:
+		var line: MeshInstance3D = tele.get_node("Line%d" % i)
+		var k := 0.0 if i == 0 else (-1.0 if i == 1 else 1.0)
+		var d := dir.rotated(deg_to_rad(spread * k))
+		line.visible = true
+		var lm: StandardMaterial3D = line.material_override
+		lm.albedo_color.a = a
+		# Local to the view, which stands at the Warden's point and never turns.
+		line.rotation = Vector3(0.0, atan2(d.x, d.y), 0.0)
+		line.position = Iso.to_world(d * (BossKit.LINE_LENGTH * 0.5), 0.04)
+
+
+## Three tethers from each standing pylon's top to the aperture, shown only
+## while the fight runs: how the player reads "the pylons protect it".
+func _sync_tethers() -> void:
+	var w = combat.warden()
+	var running: bool = combat.boss_active and w != null and _view_space == String(CombatData.BOSS["interior"])
+	if _tethers.is_empty():
+		if not running:
+			return
+		var mat := MaterialLibrary.emissive(Palette.PYLON_GLOW, 2.2)
+		for i in 3:
+			var t := PrimitiveKit.box(Vector3.ZERO, Vector3(0.05, 0.05, 1.0), mat, self)
+			t.name = "Tether%d" % i
+			t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_tethers.append(t)
+	var i := 0
+	for e in combat.enemies:
+		if e["role"] != "pylon" or not CombatSystem.is_room_enemy(e):
+			continue
+		if i >= _tethers.size():
+			break
+		var t: MeshInstance3D = _tethers[i]
+		i += 1
+		t.visible = running and bool(e["alive"])
+		if not t.visible:
+			continue
+		var a := Iso.to_world(e["pos"], BossKit.PYLON_HEIGHT)
+		var b := Iso.to_world(w["pos"], BossKit.RING_HEIGHT)
+		t.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
+		t.scale = Vector3(1.0, 1.0, maxf(0.01, a.distance_to(b)))
+
+
+func _on_boss_phase_changed(_phase: int, _standing: int) -> void:
+	# The pylon that just broke: the one dead pylon not yet marked.
+	for e in combat.enemies:
+		if e["role"] == "pylon" and CombatSystem.is_room_enemy(e) and not e["alive"] and enemy_views.has(e["id"]):
+			var v: Node3D = enemy_views[e["id"]]
+			if not v.has_meta("broken"):
+				v.set_meta("broken", true)
+				fx.play("pylon_break", Iso.to_world(e["pos"], 1.4), Vector3.UP)
+
+
+func _on_boss_ended(id: String, won: bool) -> void:
+	if not won:
+		for e in combat.enemies:
+			if CombatSystem.is_room_enemy(e) and enemy_views.has(e["id"]):
+				enemy_views[e["id"]].remove_meta("broken")
+		return
+	for e in combat.enemies:
+		if e["id"] == id:
+			for k in 3:
+				var off := Vector2(1.2, 0).rotated(TAU * k / 3.0)
+				fx.play("defeat_burst", Iso.to_world(e["pos"] + off, BossKit.RING_HEIGHT), Vector3.UP, Palette.WARDEN_RING)
+			return

@@ -35,6 +35,15 @@ var use_hack := true
 var use_perks := true
 ## M3-8: fixed, not seeded; it favours survival.
 const PERK_PRIORITY := ["thick_coat", "vital", "hot_cell", "quick_step", "second_wind", "keen_edge", "long_stride", "finders_fee"]
+## opts["until_boss"] (M3-9): the run is done once the Aperture Warden is in the
+## ledger, and in Sublevel Seven the bot fights it (the "boss" goal).
+var until_boss := false
+const BOSS_BAND := 6.5  # tiles from a pylon or the Warden: inside the pulse's reach, outside the nova
+const BOSS_START_CELL := Vector2i(14, 14)  # across the trigger
+const BOSS_SPOT_REFRESH := 30
+var _boss_spot := Vector2(INF, INF)
+var _boss_spot_for := ""
+var _boss_spot_refresh := 0
 
 var _path: Array = []
 var _path_goal := Vector2(INF, INF)
@@ -71,6 +80,7 @@ func _init(p_combat: CombatSystem, p_grid: WorldGrid, p_story: StoryDirector, p_
 	accuse = bool(p_opts.get("case", false))
 	use_hack = bool(p_opts.get("use_hack", true))
 	use_perks = bool(p_opts.get("use_perks", true))
+	until_boss = bool(p_opts.get("until_boss", false))
 
 
 ## Generation 2 (M2-9): the runner hands over the world's spaces and CaseWorld.
@@ -99,6 +109,8 @@ func reset() -> void:
 	_heal_refresh = 0
 	_case = {}
 	_case_refresh = 0
+	_boss_spot_for = ""
+	_boss_spot_refresh = 0
 	if case_mode:
 		_space_seen = spaces.current
 
@@ -192,6 +204,8 @@ func _next_move() -> Dictionary:
 			return _fight(_enemy(g["id"]))
 		"case":
 			return _case_input(g)
+		"boss":
+			return _boss_input()
 		"heal", "collect", "clear":
 			return {"move": _follow(g["target"]), "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false, "hack": false}
 	return {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false, "hack": false}
@@ -203,6 +217,8 @@ func _next_move() -> Dictionary:
 ## what is aggro or near the path, as before); heal; the case; else dead_end.
 func _choose_case() -> Dictionary:
 	var p: Dictionary = combat.player
+	if until_boss and combat.boss_defeated():
+		return {"kind": "done", "target": p["pos"], "id": ""}
 	if story.is_case_closed():
 		return {"kind": "done", "target": p["pos"], "id": ""}
 	if _blocked_id != "":
@@ -215,6 +231,8 @@ func _choose_case() -> Dictionary:
 		_surviving = true
 	if _surviving:
 		return {"kind": "survive", "target": threat["pos"], "id": threat["id"]}
+	if _boss_wanted():
+		return {"kind": "boss", "target": p["pos"], "id": CombatData.BOSS_WARDEN_ID}
 	var foe = _fight_target()
 	if foe != null:
 		return {"kind": "fight", "target": foe["pos"], "id": foe["id"]}
@@ -490,7 +508,7 @@ func _survive(threat: Dictionary) -> Dictionary:
 	input["move"] = best
 	input["hack"] = _want_hack()
 	for e in combat.enemies:
-		if not e["alive"] or e["state"] != "windup":
+		if not e["alive"] or e["state"] != "windup" or _ignored(e):
 			continue
 		var R: Dictionary = CombatData.ROLES[e["role"]]
 		if R["kind"] == "melee" and e["pos"].distance_to(p["pos"]) < float(R["range"]) + 1.0 \
@@ -514,7 +532,7 @@ func _fight(target: Dictionary) -> Dictionary:
 
 	# Dodge a melee windup aimed at Clay, sideways to the attack.
 	for e in combat.enemies:
-		if e["alive"] and e["state"] == "windup" and e["pos"].distance_to(p["pos"]) < 2.0 \
+		if e["alive"] and not _ignored(e) and e["state"] == "windup" and e["pos"].distance_to(p["pos"]) < 2.0 \
 				and e["state_frame"] > 20 and p["dash_cd"] == 0:
 			input["dash"] = true
 			input["move"] = e["attack_dir"].orthogonal()
@@ -551,7 +569,7 @@ func _want_hack() -> bool:
 	var reach: float = CombatData.VERBS["cyberdeck"]["range"]
 	var best = null
 	for e in combat.enemies:
-		if not e["alive"] or not e["aggro"] or CombatSystem.is_turned(e) or String(e.get("space", "")) != combat.space:
+		if not e["alive"] or not e["aggro"] or CombatSystem.is_turned(e) or String(e.get("space", "")) != combat.space or _ignored(e):
 			continue
 		if p["pos"].distance_to(e["pos"]) > reach or not grid.line_of_sight(p["pos"], e["pos"]):
 			continue
@@ -586,7 +604,7 @@ func _follow(goal_pos: Vector2) -> Vector2:
 func _fight_target():
 	var p: Dictionary = combat.player
 	var kept := _enemy(_fight_id)
-	if not kept.is_empty() and kept["alive"]:
+	if not kept.is_empty() and kept["alive"] and not _ignored(kept):
 		var KR: Dictionary = CombatData.ROLES[kept["role"]]
 		if kept["aggro"] or (not KR["passive"]
 				and p["pos"].distance_to(kept["pos"]) <= float(KR["aggro"]) + FIGHT_KEEP):
@@ -595,7 +613,7 @@ func _fight_target():
 	var best = null
 	var best_d := INF
 	for e in combat.enemies:
-		if not e["alive"]:
+		if not e["alive"] or _ignored(e):
 			continue
 		if case_mode and String(e.get("space", "")) != combat.space:
 			continue  # M2-9: a street enemy while Clay is inside is somewhere else
@@ -704,7 +722,7 @@ func _nearest_aggro(radius: float):
 	var best = null
 	var best_d := radius
 	for e in combat.enemies:
-		if e["alive"] and e["aggro"]:
+		if e["alive"] and e["aggro"] and not _ignored(e):
 			var d: float = combat.player["pos"].distance_to(e["pos"])
 			if d <= best_d:
 				best = e
@@ -716,7 +734,7 @@ func _nearest_hostile(radius: float):
 	var best = null
 	var best_d := radius
 	for e in combat.enemies:
-		if e["alive"] and not CombatData.ROLES[e["role"]]["passive"]:
+		if e["alive"] and not CombatData.ROLES[e["role"]]["passive"] and not _ignored(e):
 			var d: float = combat.player["pos"].distance_to(e["pos"])
 			if d <= best_d:
 				best = e
@@ -738,3 +756,173 @@ func _evidence(id: String) -> Dictionary:
 		if ev["id"] == id:
 			return ev
 	return {}
+
+
+
+# --- the Aperture Warden (M3-9) ---------------------------------------------------
+
+## An enemy the street's tactics leave alone: a sealed add, an enemy in a room
+## Clay is not in (the boss room's own, which sit in the room's coordinates),
+## and the Warden and its pylons (the boss goal handles those). Every street
+## enemy is false here, so no street run changes.
+func _ignored(e: Dictionary) -> bool:
+	if bool(e.get("sealed", false)) or CombatData.is_boss_role(String(e["role"])):
+		return true
+	var sp := String(e.get("space", ""))
+	return sp != "" and sp != combat.space
+
+
+## The boss goal applies in until_boss runs, in the room, while the Warden lives.
+func _boss_wanted() -> bool:
+	if not until_boss or combat.space != String(CombatData.BOSS["interior"]) or combat.boss_defeated():
+		return false
+	var w = combat.warden()
+	return w != null and w["alive"]
+
+
+func _blank() -> Dictionary:
+	return {"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false, "hack": false}
+
+
+## Spec tactics: walk over the trigger; dodge the telegraphs; adds within 6
+## tiles first (the street's _fight), then the nearest standing pylon, then the
+## Warden, with the pulse from 5.5 to 7.5 tiles and in sight.
+func _boss_input() -> Dictionary:
+	var p: Dictionary = combat.player
+	var input := _blank()
+	if not combat.boss_active:
+		input["move"] = _follow(Iso.cell_center(BOSS_START_CELL))
+		return input
+	var w: Dictionary = combat.warden()
+	var dodge := _boss_dodge(w)
+	if not dodge.is_empty():
+		return dodge
+	var add = null
+	var add_d := 6.0
+	for e in combat.enemies:
+		if e["alive"] and CombatSystem.is_room_enemy(e) and not CombatData.is_boss_role(String(e["role"])) \
+				and not bool(e.get("sealed", false)):
+			var d: float = p["pos"].distance_to(e["pos"])
+			if d <= add_d:
+				add = e
+				add_d = d
+	if add != null:
+		return _fight(add)
+	var target = null
+	var best := INF
+	for e in combat.enemies:
+		if e["alive"] and e["role"] == "pylon" and CombatSystem.is_room_enemy(e):
+			var d: float = p["pos"].distance_to(e["pos"])
+			if d < best:
+				target = e
+				best = d
+	if target == null:
+		target = w
+	if p["weapon"] != "pulse":
+		if p["action"].is_empty():
+			input["swap"] = true
+		return input
+	var dist: float = p["pos"].distance_to(target["pos"])
+	var sight := grid.line_of_sight(p["pos"], target["pos"])
+	if sight and dist >= BOSS_BAND - 1.0 and dist <= BOSS_BAND + 1.0:
+		input["attack"] = true
+		input["move"] = (target["pos"] - p["pos"]).normalized() * 0.05  # face it, stay put
+	else:
+		input["move"] = _follow(_boss_spot_near(target, w))
+		input["attack"] = sight and dist <= 9.0
+	if use_hack and combat.hack_ready():
+		var t = combat.hack_target()
+		if t != null and t["role"] == "pylon":
+			input["hack"] = true
+	return input
+
+
+## Away from a nova about to land; for a shot that will reach Clay within
+## BOSS_DASH_FRAMES, a dash across its line (the dash's i-frames outlast it);
+## for one coming within BOSS_HOLD_FRAMES, or a bolt or fan about to fire, a
+## step aside with the trigger let go, so no pulse recovery holds the dash
+## back. {} when nothing threatens.
+const BOSS_DASH_FRAMES := 5
+const BOSS_HOLD_FRAMES := 18
+func _boss_dodge(w: Dictionary) -> Dictionary:
+	var p: Dictionary = combat.player
+	var input := _blank()
+	var can_dash: bool = p["dash_cd"] == 0 and p["action"].is_empty() and float(p["stamina"]) >= float(CombatData.DASH["cost"])
+	if w["state"] == "windup" and String(w.get("attack", "")) == "nova":
+		var R: float = float(CombatData.BOSS["attacks"]["nova"]["radius"])
+		var away: Vector2 = p["pos"] - w["pos"]
+		var left := CombatSystem.windup_frames_of(w) - int(w["state_frame"])
+		if away.length() < R + 1.0:
+			input["move"] = away.normalized() if away.length() > 0.01 else Vector2(0, 1)
+			if away.length() < R + 0.4 and left <= 14 and can_dash:
+				input["dash"] = true
+			return input
+	var soonest := INF
+	var soonest_dir := Vector2.ZERO
+	for pr in combat.projectiles:
+		if pr["owner"] != "enemy":
+			continue
+		var to_c: Vector2 = p["pos"] - pr["pos"]
+		var along: float = to_c.dot(pr["dir"])
+		if along < 0.0:
+			continue
+		var miss: float = absf(to_c.cross(pr["dir"]))
+		if miss > float(pr["radius"]) + float(CombatData.PLAYER["radius"]) + 0.25:
+			continue
+		var frames: float = along / float(pr["speed"]) * CombatData.FPS
+		if frames < soonest:
+			soonest = frames
+			soonest_dir = pr["dir"]
+	if soonest <= BOSS_DASH_FRAMES and can_dash:
+		input["dash"] = true
+		input["move"] = _side_step(soonest_dir)
+		return input
+	if soonest <= BOSS_HOLD_FRAMES:
+		input["move"] = _side_step(soonest_dir)
+		return input
+	if w["state"] == "windup" and String(w.get("attack", "")) in ["bolt", "fan"]:
+		var left2 := CombatSystem.windup_frames_of(w) - int(w["state_frame"])
+		if left2 <= 12:
+			return input  # hold still with the trigger let go: the dash comes when the shot does
+	return {}
+
+
+## Along dir's orthogonal: the side with a walkable point 1.5 tiles out; left if both.
+func _side_step(dir: Vector2) -> Vector2:
+	var p: Dictionary = combat.player
+	var left: Vector2 = dir.orthogonal().normalized()
+	if grid.is_walkable_point(p["pos"] + left * 1.5):
+		return left
+	if grid.is_walkable_point(p["pos"] - left * 1.5):
+		return -left
+	return left
+
+
+## A walkable point BOSS_BAND from target, in the arena, in sight of it, and
+## (once the nova is in the cycle) outside the nova; the nearest to Clay.
+## Re-chosen every BOSS_SPOT_REFRESH ticks or when the target changes. Never
+## the target's own cell: a pylon stands on a socket (water).
+func _boss_spot_near(target: Dictionary, w: Dictionary) -> Vector2:
+	_boss_spot_refresh -= 1
+	if _boss_spot_for == String(target["id"]) and _boss_spot_refresh > 0 and _boss_spot != Vector2(INF, INF):
+		return _boss_spot
+	_boss_spot_for = String(target["id"])
+	_boss_spot_refresh = BOSS_SPOT_REFRESH
+	var p: Dictionary = combat.player
+	var nova_r: float = float(CombatData.BOSS["attacks"]["nova"]["radius"]) + 1.0
+	var best := Vector2(INF, INF)
+	var best_score := INF
+	for k in 24:
+		var c: Vector2 = target["pos"] + Vector2(BOSS_BAND, 0).rotated(TAU * k / 24.0)
+		if c.y >= float(CombatData.BOSS["trigger_y"]) - 0.3 or not grid.is_walkable_point(c, 0.35):
+			continue
+		if not grid.line_of_sight(c, target["pos"]):
+			continue
+		var score: float = c.distance_to(p["pos"])
+		if c.distance_to(w["pos"]) < nova_r:
+			score += 8.0
+		if score < best_score:
+			best_score = score
+			best = c
+	_boss_spot = best if best != Vector2(INF, INF) else Iso.cell_center(BOSS_START_CELL)
+	return _boss_spot

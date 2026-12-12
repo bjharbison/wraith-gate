@@ -51,6 +51,7 @@ static func world_for(version: int) -> Dictionary:
 static func spawn_world(world: Dictionary, combat: CombatSystem, rng: RandomNumberGenerator) -> void:
 	if world.get("region") != null:
 		combat.spawn_region(rng, world["region"])
+		combat.spawn_boss_room()  # M3-9: authored, consumes no rng
 	else:
 		combat.spawn_roster(rng, world["district"]["enemy_candidates"])
 

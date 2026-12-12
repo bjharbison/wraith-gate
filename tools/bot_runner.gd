@@ -56,6 +56,8 @@ var case_mode := false
 ## M2-9: opts["reload_each_beat"]. On every beat change the run goes through a
 ## checkpoint as JSON text and back, as a save file would.
 var reload_each_beat := false
+## M3-9: opts["start_space"]: the run began inside this interior (recorded in the replay).
+var start_space := ""
 var reloads := 0
 var reload_mismatches := 0
 var on_beat: Callable  # opts["on_beat"]: called with the new beat (tests)
@@ -117,6 +119,13 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	combat.set_tuning(String(tune.get("difficulty", CombatData.DIFFICULTY_DEFAULT)), int(tune.get("health_steps", 0)))
 	combat.setup(grid, Iso.cell_center(district["player_spawn"]), seed)
 	Region.spawn_world(world, combat, story.rng)
+	# M3-9: pylon shields are an input like tuning; a start inside a room (the
+	# boss room) is part of the run, so a replay carries both.
+	combat.set_boss_shields(int(tune.get("boss_shields", 0)))
+	var start_space := String(tune.get("start_space", ""))
+	if start_space != "" and spaces != null and spaces.interior(start_space) != null:
+		spaces.enter(combat, start_space)
+		combat.player["pos"] = Iso.cell_center(spaces.interior(start_space).spawn())
 	var src
 	if replay.is_empty():
 		src = BotPlayer.new(combat, grid, story, o)
@@ -197,6 +206,7 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	replay_expect = opts.get("replay", {})
 	gated = bool(replay_expect.get("gated", false)) if not replay_expect.is_empty() else bool(opts.get("gated", false))
 	case_mode = bool(opts.get("case", false))
+	start_space = String(replay_expect.get("start_space", "")) if not replay_expect.is_empty() else String(opts.get("start_space", ""))
 	reload_each_beat = bool(opts.get("reload_each_beat", false))
 	on_beat = opts.get("on_beat", Callable())
 	if not replay_expect.is_empty():
@@ -449,6 +459,12 @@ func result() -> Dictionary:
 	}
 	if gated:
 		out["replay"]["gated"] = true  # M2-8: only gated runs carry it, so old replays are unchanged
+	# M3-9: written only when used, so every older replay's header is unchanged.
+	if combat.boss_shields > 0:
+		out["replay"]["boss_shields"] = combat.boss_shields
+	if start_space != "":
+		out["replay"]["start_space"] = start_space
+	out["boss_defeated"] = combat.boss_defeated()
 	return out
 
 
@@ -561,6 +577,7 @@ static func apply_spaces(p_spaces: WorldSpaces, p_combat: CombatSystem, player: 
 	if p_spaces.grid().is_walkable_point(pos):
 		p_combat.player["pos"] = pos
 	p_combat.player["facing"] = CombatSystem._vec(player.get("facing", null), p_combat.player["facing"])
+	p_spaces.keep_out_of_arena(p_combat)  # M3-9: never back into a fight half-fought
 
 
 func _progress_now() -> Array:

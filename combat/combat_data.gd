@@ -82,7 +82,71 @@ const ROLES := {
 		"windup": 30, "active": 4, "recover": 36, "damage": 10.0, "arc_deg": 80.0,
 		"xp": 12, "credits": 6, "passive": true, "turn_rate": 2.0,
 	},
+	# The Aperture Warden and its pylons (M3-9): the one boss, in Sublevel Seven
+	# only (BOSS). Kinds "boss" and "static" have their own step and their own
+	# look (BossKit); loops over ROLES that mean the street's fighters skip them.
+	"warden": {
+		"hp": 420.0, "speed": 0.0, "aggro": 0.0, "range": 22.0, "kind": "boss", "radius": 1.2,
+		"windup": 40, "active": 1, "recover": 30, "damage": 14.0,
+		"xp": 300, "credits": 150, "passive": false, "turn_rate": 2.0,
+		"boss": true, "immovable": true,
+	},
+	"pylon": {
+		"hp": 70.0, "speed": 0.0, "aggro": 0.0, "range": 0.0, "kind": "static", "radius": 0.5,
+		"windup": 1, "active": 1, "recover": 1, "damage": 0.0,
+		"xp": 0, "credits": 0, "passive": true, "turn_rate": 0.0, "immovable": true,
+	},
 }
+
+## The Aperture Warden's room (M3-9). Positions are tile points in the
+## interior's own grid. Nothing here is rolled: the fight is the same on every
+## seed. HP, guard, pattern and adds never change with difficulty; difficulty
+## reaches the fight only through boss_windup and CombatSystem._hurt_player.
+const BOSS := {
+	"interior": "sublevel_seven",
+	"warden_pos": Vector2(15.0, 5.0),                       # centre of the well
+	"pylon_pos": [Vector2(15.5, 13.5), Vector2(5.5, 6.5), Vector2(24.5, 6.5)],   # south, west, east
+	"lock_rect": Rect2i(12, 17, 6, 1),
+	"trigger_y": 16.6,                                      # Clay's y below this (north of the lock) starts the fight
+	"opening_frames": 90,                                   # grace before the first windup
+	"guard": [1.0, 0.7, 0.35, 0.0],                         # Warden damage multiplier; index = pylons standing
+	"shield_hp": 35.0,                                      # one pylon shield charge
+	"wrong_accusation_shields": 2,
+	"stun_immunity": 600,                                   # frames a stunned Warden ignores the next stun (M3-7)
+	"gap": [50, 40, 30, 20],                                # idle frames between attacks; index = phase
+	"patterns": [                                           # the attack cycle; index = phase
+		["bolt"],
+		["bolt", "bolt", "nova"],
+		["fan", "bolt", "nova"],
+		["fan", "nova", "fan", "bolt"],
+	],
+	"attacks": {
+		"bolt": {"windup": 40, "active": 1, "recover": 30, "damage": 14.0, "shots": 1, "spread_deg": 0.0,
+			"projectile_speed": 11.0, "projectile_frames": 120, "projectile_radius": 0.3, "shape": "line"},
+		"fan": {"windup": 50, "active": 1, "recover": 36, "damage": 12.0, "shots": 3, "spread_deg": 18.0,
+			"projectile_speed": 10.0, "projectile_frames": 120, "projectile_radius": 0.3, "shape": "fan"},
+		"nova": {"windup": 60, "active": 4, "recover": 44, "damage": 22.0, "radius": 4.5, "shape": "ring"},
+	},
+	"nova_skip_range": 6.5,                                 # Clay farther than this from the Warden: a nova turn fires a bolt instead
+	"adds": [                                               # released when the 1st, 2nd, 3rd pylon breaks
+		[["swarm", Vector2(12.5, 2.5)], ["swarm", Vector2(17.5, 2.5)], ["swarm", Vector2(15.5, 8.5)]],
+		[["bruiser", Vector2(15.5, 8.5)]],
+		[],
+	],
+}
+## The ids the room's eight enemies get, in spawn order (CombatSystem.spawn_boss_room).
+const BOSS_WARDEN_ID := "sublevel_seven/e00_warden"
+
+
+## A Warden attack's telegraph on a level; same floor rule as windup_for.
+static func boss_windup(attack: String, difficulty_id: String) -> int:
+	var base: int = BOSS["attacks"][attack]["windup"]
+	return maxi(mini(base, WINDUP_FLOOR), roundi(base * float(difficulty(difficulty_id)["windup_mult"])))
+
+
+## True for a role the street's loops leave out: the boss and its pylons (M3-9).
+static func is_boss_role(role: String) -> bool:
+	return String(ROLES.get(role, {}).get("kind", "")) in ["boss", "static"]
 
 ## Fixed composition; positions come from the seeded story stream.
 const ROSTER := ["bruiser", "bruiser", "sniper", "sniper", "swarm", "swarm", "swarm", "drifter"]
@@ -316,6 +380,8 @@ const DROPS := {
 	"sniper": {"chance": 0.35, "kind": "health_small"},
 	"swarm": {"chance": 0.15, "kind": "health_small"},
 	"drifter": {"chance": 0.0, "kind": "health_small"},
+	"warden": {"chance": 0.0, "kind": "health_small"},  # M3-9: the room pays once, in xp and credits
+	"pylon": {"chance": 0.0, "kind": "health_small"},
 }
 const DROP_CHANCE_MAX := 0.75  # "not every time" is a clamp, not a habit
 

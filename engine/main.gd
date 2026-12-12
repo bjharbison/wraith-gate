@@ -221,6 +221,11 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	combat.player_died.connect(_on_player_died)
 	combat.enemy_defeated.connect(_on_enemy_defeated)
 	combat.pickup_collected.connect(_on_pickup_collected)
+	# M3-9: the Warden's fight. Plain text until the writing pass gives final lines.
+	combat.boss_started.connect(func(_id): hud.toast("The lock seals."))
+	combat.boss_ended.connect(_on_boss_ended)
+	if _args.has("boss-shields") and String(_args["boss-shields"]).is_valid_int():
+		combat.set_boss_shields(int(_args["boss-shields"]))  # until the story says otherwise (wrong accusation)
 	if view:
 		view.queue_free()
 	view = WorldView3D.new()
@@ -415,7 +420,7 @@ func _enter_zone(announce: bool) -> void:
 ## window: a runner drives the live world so a person can watch.
 func _start_bot() -> void:
 	var opts := {"clear_all": _args.has("bot-clear"), "generation_version": Story.generation_version,
-		"difficulty": active_difficulty(), "health_steps": active_health_steps()}
+		"difficulty": active_difficulty(), "health_steps": active_health_steps(), "boss_shields": combat.boss_shields}
 	if _args.has("bot-ticks"):
 		opts["max_ticks"] = int(_args["bot-ticks"])
 	if _args.has("bot-case") and not _args.has("replay"):
@@ -438,8 +443,10 @@ func _start_bot() -> void:
 		# A replay's tuning is part of its inputs: the header wins over settings and flags.
 		opts["difficulty"] = String(replay.get("difficulty", CombatData.DIFFICULTY_DEFAULT))
 		opts["health_steps"] = int(replay.get("health_steps", 0))
+		opts["boss_shields"] = int(replay.get("boss_shields", 0))
 		new_game(String(replay.get("seed", seed_text)), int(replay.get("generation_version", StoryDirector.GENERATION_VERSION_STABLE)))
 		combat.set_tuning(opts["difficulty"], opts["health_steps"])
+		combat.set_boss_shields(opts["boss_shields"])
 	if DisplayServer.get_name() == "headless":
 		var res := BotRunner.run_headless(seed_text, opts)
 		print(_bot_line(res))
@@ -517,6 +524,8 @@ func _process(delta: float) -> void:
 	# Door and clue prompt (M1-9, M2-5): a read-only query, set per rendered
 	# frame so frozen screenshot runs show it too.
 	hud.set_prompt(_prompt())
+	if combat != null:
+		hud.set_boss(combat.boss_view())  # M3-9: {} hides the bar
 	if _perf_path != "":
 		_perf_step()
 		return
@@ -1219,6 +1228,9 @@ func _apply_fixture(name: String) -> void:
 	if name.begins_with("epilogue:"):
 		_apply_epilogue_fixture(name.get_slice(":", 1))
 		return
+	if name == "boss" or name.begins_with("boss:"):
+		_apply_boss_fixture(name.get_slice(":", 1) if name.contains(":") else "")
+		return
 	if name.begins_with("in:"):
 		# Region fixture (M1-9): Clay inside an interior, at its spawn.
 		var room_id := name.trim_prefix("in:").get_slice(":", 0)
@@ -1518,6 +1530,15 @@ func _finale_fixture() -> bool:
 	if pt.is_empty() or not Story.state.can_accuse(Story.case):
 		push_warning("Wraith Gate: the accusation is not open (beat %d)." % Story.state.beat)
 		return false
+	if String(pt["space"]) != "":
+		# M3-9: the accusation point is the override console in Sublevel Seven.
+		spaces.enter(combat, String(pt["space"]))
+		combat.player["pos"] = Iso.cell_center(Vector2i(pt["cell"]) + Vector2i(0, 1))
+		combat.player["facing"] = Vector2(0, -1)
+		_space_changed(false)
+		view.sync(0.0)
+		rig.snap_to_target()
+		return true
 	_stand_near(Vector2i(pt["cell"]) + Vector2i(0, 1))
 	return true
 
@@ -1926,3 +1947,70 @@ func _apply_sheet_fixture() -> void:
 	_set_paused(true)
 	pause_menu.select(PauseMenu.ITEMS.find("sheet"))
 	_open_sheet()
+
+
+func _on_boss_ended(_id: String, won: bool) -> void:
+	if won:
+		hud.toast("The aperture closes.")
+
+
+## M3-9: --fixture=boss[:nova|:fan|:wrong|:won] (region). Clay in Sublevel
+## Seven, the fight started, then frozen (screenshot runs hold the simulation)
+## part-way into the attack each shot is about.
+func _apply_boss_fixture(which: String) -> void:
+	var room_id := String(CombatData.BOSS["interior"])
+	if spaces == null or spaces.interior(room_id) == null:
+		push_warning("Wraith Gate: --fixture=boss needs --gen=2.")
+		return
+	spaces.enter(combat, room_id)
+	_space_changed(false)
+	var p := combat.player
+	if which == "wrong":
+		combat.set_boss_shields(int(CombatData.BOSS["wrong_accusation_shields"]))
+	p["pos"] = Vector2(14.5, 12.0)
+	p["facing"] = Vector2(0, -1)
+	combat.start_boss_fight()
+	var w: Dictionary = combat.warden()
+	var attack := "bolt"
+	var phase := 0
+	var into := 45
+	match which:
+		"nova":
+			attack = "nova"
+			phase = 1
+			p["pos"] = Vector2(15.5, 8.5)
+		"fan":
+			attack = "fan"
+			phase = 2
+			into = 40
+			p["pos"] = Vector2(11.5, 12.5)
+	for i in phase:
+		for e in combat.enemies:
+			if e["id"] == "%s/e%02d_pylon" % [room_id, i + 1]:
+				combat._damage_enemy(e, 1000.0)
+	for e in combat.enemies:
+		if CombatSystem.is_room_enemy(e) and int(e.get("wave", -1)) >= 0:
+			e["sealed"] = true  # the adds are left out of the shot
+			e["aggro"] = false
+			e["state"] = "idle"
+	if which == "won":
+		combat._damage_enemy(w, 0.0)
+		for i in 3:
+			for e in combat.enemies:
+				if e["id"] == "%s/e%02d_pylon" % [room_id, i + 1] and e["alive"]:
+					combat._damage_enemy(e, 1000.0)
+		combat._damage_enemy(w, 10000.0)
+		p["pos"] = Vector2(14.5, 16.0)
+		p["facing"] = Vector2(0, 1)
+		view.hold_effects_after(20)
+	else:
+		var to_p: Vector2 = (p["pos"] - w["pos"]).normalized()
+		w["attack"] = attack
+		w["attack_dir"] = to_p
+		w["facing"] = to_p
+		w["windup_frames"] = CombatData.boss_windup(attack, combat.difficulty)
+		w["state"] = "windup"
+		w["state_frame"] = into
+		w["wait"] = 0
+	view.sync(0.0)
+	rig.snap_to_target()

@@ -73,4 +73,5 @@ static func layouts() -> Dictionary:
 static func interiors() -> Dictionary:
 	return {
 		"clay_office": InteriorClayOffice.LAYOUT,
+		"sublevel_seven": InteriorSublevelSeven.LAYOUT,
 	}

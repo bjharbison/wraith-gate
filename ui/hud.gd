@@ -33,6 +33,25 @@ const PROMPT_BOTTOM := 64.0  # px from the bottom edge to the prompt's top
 
 var _pad := false
 
+## The Aperture Warden's bar (M3-9): name above, fill, three pylon pips to its
+## right (lit = standing, a small 2 / 1 when shielded), GUARDED over the fill
+## while the guard is 0. Top of the screen, starting right of the widest health
+## bar the clamps allow (a centred bar would cross a 450-hp bar), clear of the
+## toast column.
+const BOSS_W := 520.0
+const BOSS_X := 540.0
+const BOSS_TOP := 24.0
+const BOSS_NAME_SIZE := 15
+const BOSS_BAR_H := 12.0
+const BOSS_PIP := 14.0
+const BOSS_PIP_GAP := 8.0
+var _boss_root: Control
+var _boss_name: Label
+var _boss_fill: ColorRect
+var _boss_guard: Label
+var _boss_pips: Array = []
+var _boss_pip_text: Array = []
+
 
 ## The health bar grows with Clay's max hp: 260 px at 100, 390 px at 300.
 static func hp_bar_width(max_hp: float) -> float:
@@ -105,10 +124,65 @@ func setup(orchestrator) -> void:
 	_prompt.offset_top = -PROMPT_BOTTOM
 	_prompt.offset_bottom = -PROMPT_BOTTOM + PROMPT_SIZE + 8
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_build_boss(root)
 	_center = _label(root, Vector2.ZERO, 28, Color("#ffffff"))
 	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
+## The whole boss block in 1280x800 pixels: name, bar and pips.
+static func boss_rect() -> Rect2:
+	return Rect2(BOSS_X, BOSS_TOP, BOSS_W + 3.0 * (BOSS_PIP + BOSS_PIP_GAP) + BOSS_PIP_GAP, BOSS_NAME_SIZE + 8.0 + BOSS_BAR_H)
+
+
+func _build_boss(root: Control) -> void:
+	_boss_root = Control.new()
+	_boss_root.position = Vector2(BOSS_X, BOSS_TOP)
+	_boss_root.size = boss_rect().size
+	_boss_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_root.visible = false
+	root.add_child(_boss_root)
+	_boss_name = _label(_boss_root, Vector2.ZERO, BOSS_NAME_SIZE, Palette.PANEL_TEXT)
+	_boss_fill = _bar(_boss_root, Vector2(0, BOSS_NAME_SIZE + 8.0), Palette.WARDEN_CORE)
+	var back: ColorRect = _boss_fill.get_parent()
+	back.size = Vector2(BOSS_W, BOSS_BAR_H)
+	_boss_fill.size = Vector2(BOSS_W, BOSS_BAR_H)
+	_boss_guard = _label(back, Vector2(BOSS_W * 0.5 - 34.0, -3.0), 12, Palette.PYLON_SHIELD)
+	_boss_guard.text = "GUARDED"
+	for i in 3:
+		var pip := ColorRect.new()
+		pip.position = Vector2(BOSS_W + BOSS_PIP_GAP + i * (BOSS_PIP + BOSS_PIP_GAP), BOSS_NAME_SIZE + 8.0 - 1.0)
+		pip.size = Vector2(BOSS_PIP, BOSS_PIP)
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_boss_root.add_child(pip)
+		_boss_pips.append(pip)
+		var t := _label(_boss_root, pip.position + Vector2(3.0, -17.0), 11, Palette.PYLON_SHIELD)
+		_boss_pip_text.append(t)
+
+
+## view: CombatSystem.boss_view(); {} hides the bar.
+func set_boss(view: Dictionary) -> void:
+	if _boss_root == null:
+		return
+	_boss_root.visible = not view.is_empty()
+	if view.is_empty():
+		return
+	_boss_name.text = String(view.get("name", ""))
+	var frac := clampf(float(view.get("hp", 0.0)) / maxf(1.0, float(view.get("max_hp", 1.0))), 0.0, 1.0)
+	_boss_fill.size.x = BOSS_W * frac
+	_boss_guard.visible = float(view.get("guard", 1.0)) == 0.0
+	var pylons: Array = view.get("pylons", [])
+	for i in _boss_pips.size():
+		var py: Dictionary = pylons[i] if i < pylons.size() else {}
+		var alive := bool(py.get("alive", false))
+		(_boss_pips[i] as ColorRect).color = Palette.PYLON_GLOW if alive else Color("#2a2d3a")
+		var sh := int(py.get("shield", 0))
+		(_boss_pip_text[i] as Label).text = str(sh) if alive and sh > 0 else ""
+
+
+func boss_shown() -> bool:
+	return _boss_root != null and _boss_root.visible
 
 
 func _on_joy_changed(_device: int, _connected: bool) -> void:

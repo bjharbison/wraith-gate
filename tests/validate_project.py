@@ -36,7 +36,7 @@ REQUIRED = [
     "engine/actor_view.gd", "assets/characters/character_kit.gd",
     "engine/facade_kit.gd", "docs/FACADES.md",
     "engine/interior.gd", "engine/world_spaces.gd", "engine/interior_view.gd",
-    "engine/zones/interior_clay_office.gd",
+    "engine/zones/interior_clay_office.gd", "engine/zones/interior_sublevel_seven.gd", "assets/primitives/boss_kit.gd",
     "story/case_data.gd", "story/beat_sheet.gd", "story/case_generator.gd", "story/case_state.gd",
     "story/case_validator.gd", "docs/STORY.md", "story/dialogue.gd", "story/dialogue/varga.json",
     "story/case_world.gd", "story/case_text.gd", "ui/case_panel.gd",
