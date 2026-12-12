@@ -191,6 +191,9 @@ func _init() -> void:
 		"test_stalker_vanishes_once_per_attack", "test_new_roles_meet_actor_contract",
 		"test_rosters_still_56", "test_new_roles_drop_and_save", "test_bot_fights_new_roles",
 		"test_new_roles_view",
+		"test_beat_parts", "test_people_routine_by_beat", "test_clue_holder_stands_at_the_clue",
+		"test_frightened_people_go_home", "test_fallen_zone_empties",
+		"test_city_model_two", "test_city_model_one_unchanged", "test_city_gates_and_save",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -6759,13 +6762,9 @@ func test_side_cast_reactions() -> void:
 
 
 ## The first beat whose day-part is `part` at which `zone` is open, or 99.
-## (Beats and day-parts: docs/specs/M3-4.md; kept here until BeatSheet has them.)
 func _first_beat_of_part(part: String, zone: String) -> int:
-	var parts := {1: "late_night", 2: "late_night", 3: "late_night", 4: "morning", 5: "morning", 6: "afternoon",
-		7: "evening", 8: "evening", 9: "late_night", 10: "late_night", 11: "late_night", 12: "late_night",
-		13: "late_night", 14: "late_night", 15: "morning"}
 	for n in range(1, 16):
-		if parts[n] == part and BeatSheet.is_open(zone, n):
+		if BeatSheet.part_at(n) == part and BeatSheet.is_open(zone, n):
 			return n
 	return 99
 
@@ -7841,6 +7840,229 @@ func test_people_where() -> void:
 	for r in CasePeople.where(case, st15):
 		accused = accused or r["person"] == st15.accused
 	check(st15.accused != "" and not accused, "the accused has no row")
+
+
+# --- M3-4: Living City v2 (spec docs/specs/M3-4.md) ------------------------------------
+
+func _rows_by_person(rows: Array) -> Dictionary:
+	var out := {}
+	for r in rows:
+		out[String(r["person"])] = r
+	return out
+
+
+func _all_zone_moods(mood: String) -> Dictionary:
+	var out := {}
+	for z in Region.downtown().zone_ids():
+		out[z] = mood
+	return out
+
+
+func test_beat_parts() -> void:
+	check(BeatSheet.PARTS == Array(_cast()["day_parts"]), "BeatSheet.PARTS is cast.json day_parts")
+	var want := {1: "late_night", 4: "morning", 6: "afternoon", 8: "evening", 9: "late_night", 14: "late_night", 15: "morning"}
+	for n in want:
+		check(BeatSheet.part_at(n) == want[n], "beat %d is %s (%s)" % [n, want[n], BeatSheet.part_at(n)])
+	check(BeatSheet.closed_at(10) == [], "nothing shut at beat 10 (%s)" % [BeatSheet.closed_at(10)])
+	check(BeatSheet.closed_at(11) == ["helix_plaza"], "the Plaza shut from beat 11 (%s)" % [BeatSheet.closed_at(11)])
+	check(BeatSheet.closed_at(3) == [], "a zone not yet open is not closed")
+	check(not _case()["beats"][0].has("part"), "a case's beats carry no day-part (cases stay byte-identical)")
+
+
+func test_people_routine_by_beat() -> void:
+	var case := _case()
+	var side: Array = _cast()["side"]
+	var at := func(beat: int, rooms: Array = ["clay_office"]) -> Dictionary:
+		return _rows_by_person(CasePeople.where(case, _case_reaching(case, beat), side, {"rooms": rooms}))
+	var is_at := func(rows: Dictionary, person: String, zone: String, place: String, slot: String = "?") -> bool:
+		if not rows.has(person):
+			return false
+		var r: Dictionary = rows[person]
+		return String(r["zone"]) == zone and String(r["place"]) == place and (slot == "?" or String(r["as"]) == slot)
+	var b1: Dictionary = at.call(1)
+	check(is_at.call(b1, "greaves", "clay_office", "greaves_desk", "work"), "beat 1: Greaves at her desk (%s)" % [b1.get("greaves")])
+	check(is_at.call(b1, "brandt", "clay_office", "captain_office"), "beat 1: Brandt in his office (%s)" % [b1.get("brandt")])
+	check(is_at.call(b1, "auberon", "precinct_row", "morgue"), "beat 1: Auberon at the morgue (%s)" % [b1.get("auberon")])
+	for p in b1:
+		check(BeatSheet.is_open(String(b1[p]["zone"]), 1), "beat 1: %s stands somewhere open (%s)" % [p, b1[p]["zone"]])
+	var b4: Dictionary = at.call(4)
+	check(is_at.call(b4, "marsh", "helix_plaza", "plaza_gate"), "beat 4: Marsh at the gate (%s)" % [b4.get("marsh")])
+	check(is_at.call(b4, "finch", "helix_plaza", "shuttle_dock") and is_at.call(b4, "ansah", "helix_plaza", "shuttle_dock"), "beat 4: Finch and Ansah at the dock (%s %s)" % [b4.get("finch"), b4.get("ansah")])
+	check(is_at.call(b4, "marchetti", "precinct_row", "precinct", "haunt"), "beat 4: Marchetti at the precinct, a haunt (%s)" % [b4.get("marchetti")])
+	var b7: Dictionary = at.call(7)
+	check(is_at.call(b7, "greaves", "neon_arcade", "paper_lantern", "haunt"), "beat 7: Greaves at the Lantern's door (%s)" % [b7.get("greaves")])
+	var b7r: Dictionary = at.call(7, ["clay_office", "paper_lantern"])
+	check(is_at.call(b7r, "greaves", "paper_lantern", "lantern_bar", "haunt"), "beat 7 with the room: Greaves at the bar (%s)" % [b7r.get("greaves")])
+	var b9: Dictionary = at.call(9)
+	check(is_at.call(b9, "amparo", "the_stacks", "stacks_shelter"), "beat 9: Amparo at the shelter (%s)" % [b9.get("amparo")])
+	check(is_at.call(b9, "ruk", "the_stacks", "cutter_shop"), "beat 9: Ruk at his shop (%s)" % [b9.get("ruk")])
+	check(is_at.call(b9, "seo", "neon_arcade", "seo_cart"), "beat 9: Seo at the cart (%s)" % [b9.get("seo")])
+	var b11: Dictionary = at.call(11)
+	check(is_at.call(b11, "marsh", "precinct_row", "row_corner", "home"), "beat 11: Marsh at home on the Row (%s)" % [b11.get("marsh")])
+	check(is_at.call(b11, "ansah", "the_stacks", "container_yard", "home"), "beat 11: Ansah at home in the yard (%s)" % [b11.get("ansah")])
+	check(not b11.has("finch"), "beat 11: Finch has no row (the canal is not open) (%s)" % [b11.get("finch")])
+	var b13: Dictionary = at.call(13)
+	check(is_at.call(b13, "tam", "canal_edge", "ferry_stage"), "beat 13: Tam at the ferry stage (%s)" % [b13.get("tam")])
+	check(is_at.call(b13, "finch", "canal_edge", "east_bridge"), "beat 13: Finch at the east bridge (%s)" % [b13.get("finch")])
+
+
+func test_clue_holder_stands_at_the_clue() -> void:
+	var side: Array = _cast()["side"]
+	var zones: Array = Region.downtown().zone_ids()
+	var harsh := {"moods": _all_zone_moods("afraid"), "failed": zones, "rooms": ["clay_office", "paper_lantern"]}
+	for seed in [SEED, "BOT-0", "BOT-1", "BOT-2", "BOT-3"]:
+		var case := _case(seed)
+		for beat in range(1, 16):
+			var state := _case_reaching(case, beat)
+			var rows := _rows_by_person(CasePeople.where(case, state, side, harsh))
+			var held := {}
+			for c in case["clues"]:
+				var person := CasePeople._person(c)
+				if person != "" and not held.has(person) and CasePeople._holds(state, c):
+					held[person] = c
+			for person in held:
+				var c: Dictionary = held[person]
+				var gone := CasePeople._gone(case, state).has(person)
+				var ok: bool = gone or (rows.has(person) and String(rows[person]["zone"]) == String(c["zone"]) and String(rows[person]["place"]) == String(c["place"]) and String(rows[person]["clue"]) == String(c["id"]))
+				check(ok, "%s beat %d: %s stands at %s whatever the city says (%s)" % [seed, beat, person, c["id"], rows.get(person)])
+			var plain := CasePeople.where(case, state)
+			var same := true
+			for r in plain:
+				same = same and String(r.get("as", "?")) == ""
+			check(same, "%s beat %d: rows without the roster carry as \"\"" % [seed, beat])
+
+
+func test_frightened_people_go_home() -> void:
+	var case := _case()
+	var side: Array = _cast()["side"]
+	var state := _case_reaching(case, 7)
+	var calm := _rows_by_person(CasePeople.where(case, state, side, {"rooms": ["clay_office"]}))
+	var rows := _rows_by_person(CasePeople.where(case, state, side, {"rooms": ["clay_office"], "moods": {"neon_arcade": "afraid"}}))
+	for person in ["greaves", "finch", "marsh", "ansah", "auberon"]:
+		var r: Dictionary = rows.get(person, {})
+		check(r.is_empty() or String(r["as"]) != "haunt", "afraid Arcade: %s has left the haunt (%s)" % [person, r])
+	check(rows.has("greaves") and rows["greaves"]["place"] == "precinct" and rows["greaves"]["as"] == "home", "Greaves is home at the precinct (%s)" % [rows.get("greaves")])
+	check(not rows.has("finch"), "Finch's home is not open: no row (%s)" % [rows.get("finch")])
+	check(rows.has("seo") and calm.has("seo") and rows["seo"]["place"] == calm["seo"]["place"] and rows["seo"]["zone"] == "neon_arcade", "Seo keeps the cart lit (%s)" % [rows.get("seo")])
+
+
+func test_fallen_zone_empties() -> void:
+	var case := _case()
+	var side: Array = _cast()["side"]
+	var state := _case_reaching(case, 9)
+	var base := {"rooms": ["clay_office", "paper_lantern"]}
+	var fell := {"rooms": ["clay_office", "paper_lantern"], "failed": ["neon_arcade"]}
+	var before := _rows_by_person(CasePeople.where(case, state, side, base))
+	var after := _rows_by_person(CasePeople.where(case, state, side, fell))
+	var side_ids := _side_ids()
+	for person in after:
+		var r: Dictionary = after[person]
+		if side_ids.has(person) and String(r["clue"]) == "":
+			check(r["zone"] != "neon_arcade" and r["zone"] != "paper_lantern", "a fallen Arcade: %s is not met there (%s)" % [person, r])
+	for person in before:
+		var r: Dictionary = before[person]
+		if r["zone"] != "neon_arcade" and r["zone"] != "paper_lantern":
+			check(after.has(person) and JSON.stringify(after[person]) == JSON.stringify(r), "%s elsewhere is unchanged" % person)
+	for beat in range(1, 16):
+		var rows := _rows_by_person(CasePeople.where(case, _case_reaching(case, beat), side, {"gone": ["seo"]}))
+		check(not rows.has("seo"), "gone: Seo has no row at beat %d" % beat)
+
+
+func test_city_model_two() -> void:
+	# [share standing, gate, threat, panic, hope, mood, afraid first, fell]
+	var table := [
+		[1.0, "", 60.0, 48.0, 40.0, "", -1, -1],
+		[1.0, "open", 90.0, 72.0, 10.0, "afraid", 33, 189],
+		[0.5, "open", 65.0, 52.0, 35.0, "", -1, -1],
+		[0.0, "open", 40.0, 32.0, 60.0, "hopeful", -1, -1],
+		[0.0, "", 10.0, 8.0, 90.0, "hopeful", -1, -1],
+	]
+	for row in table:
+		var c := LivingCity.new()
+		c.setup(SEED, ["z"], {}, 2)
+		c.set_roster("z", int(float(row[0]) * 10.0), 10)
+		c.set_gate("z", String(row[1]))
+		var afraid := -1
+		var fell := -1
+		for t in 400:
+			c._turn()
+			if afraid < 0 and c.mood_of("z") == "afraid":
+				afraid = c.turn
+			if fell < 0 and bool(c.districts["z"]["failed"]):
+				fell = c.turn
+		var d: Dictionary = c.districts["z"]
+		var label := "%s gate '%s'" % [row[0], row[1]]
+		check(absf(float(d["threat"]) - float(row[2])) < 0.01 and absf(float(d["panic"]) - float(row[3])) < 0.01 and absf(float(d["hope"]) - float(row[4])) < 0.01, "%s settles at %s %s %s (%s)" % [label, row[2], row[3], row[4], d])
+		check(c.mood_of("z") == String(row[5]), "%s: mood '%s' (%s)" % [label, row[5], c.mood_of("z")])
+		check(afraid == int(row[6]) and fell == int(row[7]), "%s: afraid first at %d, falls at %d (%d, %d)" % [label, row[6], row[7], afraid, fell])
+		if fell < 0:
+			check(absf(float(d["stability"]) - 80.0) < 0.01, "%s: stability stays 80" % label)
+		c.free()
+	var floor_city := LivingCity.new()
+	floor_city.setup(SEED, ["a", "b"], {}, 2)
+	floor_city.set_roster("a", 0, 8)
+	floor_city.set_gate("b", "open")
+	floor_city.raise_panic_floor(60)
+	var inside := true
+	for t in 2000:
+		floor_city._turn()
+		if t % 7 == 0:
+			floor_city.on_enemy_cleared("a")
+		for id in floor_city.districts:
+			var d: Dictionary = floor_city.districts[id]
+			for k in ["stability", "threat", "panic", "hope"]:
+				inside = inside and float(d[k]) >= 0.0 and float(d[k]) <= 100.0
+			inside = inside and float(d["panic"]) >= floor_city.panic_floor
+	check(inside, "every value stays in [0, 100] and panic never below the floor for 2000 turns")
+	floor_city.free()
+
+
+## Recorded from main before M3-4 (2026-12-12): model 1's save after 100 turns.
+const CITY_MODEL_ONE_100 := "{\"accum\":0.0,\"districts\":{\"downtown\":{\"failed\":true,\"hope\":38.4000000000001,\"panic\":68.1999999999999,\"stability\":0.0,\"threat\":84.8000000000001}},\"panic_floor\":0.0,\"turn\":100}"
+
+
+func test_city_model_one_unchanged() -> void:
+	var c := LivingCity.new()
+	c.setup(SEED)
+	for t in 100:
+		c._turn()
+	check(JSON.stringify(c.to_save()) == CITY_MODEL_ONE_100, "model 1 is byte-identical after 100 turns (%s)" % JSON.stringify(c.to_save()))
+	check(c.mood_of("downtown") == "", "model 1 has no moods")
+	c.free()
+
+
+func test_city_gates_and_save() -> void:
+	var c := LivingCity.new()
+	c.setup(SEED, ["the_stacks", "neon_arcade"], {}, 2)
+	c.apply_beat_effect({"gate": "gate:the_stacks:open"})
+	check(c.gates.get("the_stacks") == "open", "a beat effect opens a Gate (%s)" % [c.gates])
+	c.set_roster("the_stacks", 10, 10)
+	for t in 400:
+		c._turn()
+	check(bool(c.districts["the_stacks"].get("warned", false)), "the Stacks was warned once")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(c.to_save()))
+	check(int(saved.get("model", 0)) == 2 and saved["gates"] == {"the_stacks": "open"}, "a model 2 save carries the model and the gates (%s)" % [saved.get("gates")])
+	var back := LivingCity.new()
+	back.setup(SEED, ["the_stacks", "neon_arcade"], {}, 2)
+	back.apply_save(saved)
+	check(back.gates == {"the_stacks": "open"} and bool(back.districts["the_stacks"].get("warned", false)), "a load keeps the gates and warned")
+	check(back.rosters.is_empty(), "rosters are not saved: empty until fed")
+	var old := LivingCity.new()
+	old.setup(SEED)
+	old.apply_beat_effect({"gate": "gate:downtown:open"})
+	var one := old.to_save()
+	check(not one.has("model") and not one.has("gates"), "a model 1 save has no model or gates key (%s)" % [one.keys()])
+	var toasts: Array = []
+	var once := LivingCity.new()
+	once.setup(SEED, ["z"], {}, 2)
+	once.city_event.connect(func(t): toasts.append(t))
+	once.set_gate("z", "open")
+	for t in 400:
+		once._turn()
+	var losses := toasts.filter(func(t): return String(t).begins_with("Civilian losses"))
+	check(losses.size() == 1 and toasts.size() == 2, "model 2 warns of a zone once, then its fall (%s)" % [toasts])
+	for n in [c, back, old, once]:
+		n.free()
 
 
 func test_trust_clamped_and_saved() -> void:

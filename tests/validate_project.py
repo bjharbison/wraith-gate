@@ -55,6 +55,7 @@ REQUIRED = [
     "story/new_game.gd", "ui/title_screen.gd",
     "assets/materials/shaders/glitch.gdshader",
     "ui/level_up_menu.gd", "ui/character_sheet.gd",
+    "simulation/city_data.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -157,6 +158,11 @@ if cast_path.exists() and bible_path.exists():
             errors.append(f"cast.json: side cast must be 12 or more, found {len(side)}")
         if len(parts) != 4:
             errors.append("cast.json: exactly 4 day-parts expected")
+        # M3-4: the beat sheet's clock names the same day-parts, in the same order.
+        sheet = (ROOT / "story/beat_sheet.gd").read_text(encoding="utf-8")
+        m = re.search(r"^const PARTS := (\[.*?\])", sheet, re.M)
+        if not m or json.loads(m.group(1)) != parts:
+            errors.append("story/beat_sheet.gd: PARTS must equal cast.json day_parts")
         for c in core:
             for key in ("name", "role", "voice", "secret", "lie", "want"):
                 if not str(c.get(key, "")).strip():
