@@ -16,9 +16,14 @@ const SEED := "HELIX-ALPHA-2049"
 ## beat-14 records lie at its override console and the bot goes in to find
 ## them. With the room left out of DowntownRegion.interiors() every old region
 ## hash here and in the two tables below comes back exactly (checked 2026-12-11).
+## Re-recorded with M3-10 (region runs only): four roster slots are now a
+## Hacker or a Stalker, and the Lantern's clues are inside at Okafor's booth.
+## With the old rosters and the Lantern left out of interiors() every M3-9
+## region hash here, in the two tables below and the Story canon walk came
+## back exactly (checked 2026-12-12).
 const BOT_HASHES := {
 	"HELIX-ALPHA-2049": [1, 2520760332], "BOT-3": [1, 2756931013],
-	"REGION-0": [2, 328998953], "REGION-1": [2, 608323411],
+	"REGION-0": [2, 1613739328], "REGION-1": [2, 4278275687],  # M3-10 (was 328998953, 608323411)
 }
 
 var _fails := 0
@@ -5133,11 +5138,14 @@ func test_spaces_need_reach_and_idle() -> void:
 func test_door_beat_gating() -> void:
 	var r := Region.downtown(1)
 	var sp := WorldSpaces.new()
-	sp.setup(r, DowntownRegion.interiors())
+	# M3-10 built the Lantern: the shut-door rule is checked with its layout left out.
+	var without := DowntownRegion.interiors()
+	without.erase("paper_lantern")
+	sp.setup(r, without)
 	check(sp.is_door_open(r.door("clay_office")), "the precinct is open at beat 1")
 	for b in [1, 6, 15, Region.OPEN_ALL]:
 		r.apply_beat(b)
-		check(not sp.is_door_open(r.door("paper_lantern")), "no Lantern interior yet: shut at beat %d" % b)
+		check(not sp.is_door_open(r.door("paper_lantern")), "no Lantern interior: shut at beat %d" % b)
 	check(sp.door_in_reach(Iso.cell_center(r.door("paper_lantern")["cell"])).is_empty(), "a shut door is not in reach")
 	var stub := {"id": "paper_lantern", "name": "the Paper Lantern", "size": Vector2i(6, 6), "spawn": Vector2i(2, 2),
 		"exits": [Vector2i(2, 5)], "buildings": [], "water": [], "landmarks": {}}
@@ -5372,7 +5380,12 @@ func test_prompt_text() -> void:
 	var sp: WorldSpaces = w["spaces"]
 	check(sp.prompt(Iso.cell_center(PRECINCT_DOOR)) == "enter the precinct", "at the door")
 	check(sp.prompt(Iso.cell_center(PRECINCT_DOOR) + Vector2(0, 4)) == "", "away from it")
-	check(sp.prompt(Iso.cell_center(w["region"].door("paper_lantern")["cell"])) == "", "a shut door has no prompt")
+	var without := DowntownRegion.interiors()
+	without.erase("paper_lantern")
+	var sp2 := WorldSpaces.new()
+	sp2.setup(w["region"], without)
+	check(sp2.prompt(Iso.cell_center(w["region"].door("paper_lantern")["cell"])) == "", "a shut door has no prompt")
+	check(sp.prompt(Iso.cell_center(w["region"].door("paper_lantern")["cell"])) == "enter the Paper Lantern", "the built Lantern has one (M3-10)")
 	sp.enter(c, "clay_office")
 	check(sp.prompt(c.player["pos"]) == "leave", "by the exit")
 	check(sp.prompt(Iso.cell_center(sp.interior("clay_office").spawn())) == "", "elsewhere inside")
@@ -10732,7 +10745,7 @@ func test_hints_change_nothing() -> void:
 	# and talks instead of the retired "grant" (was 9538 / 3230348178). Re-recorded with M3-7: the bot hacks (was 13923 / 3558462316). Re-recorded with M3-8: the bot picks perks (was 14018 / 4003689684).
 	var r := BotRunner.run_headless(SEED, {"generation_version": 2, "difficulty": "story"})
 	print("  BOT canon walk difficulty=story: ticks=%d hash=%d" % [int(r["ticks"]), int(r["state_hash"])])
-	check(String(r["result"]) == "done" and int(r["state_hash"]) == 761929489 and int(r["ticks"]) == 14091, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])  # M3-9 (was 13974 / 1395214850: the Finale's records are inside the room now)
+	check(String(r["result"]) == "done" and int(r["state_hash"]) == 1012416199 and int(r["ticks"]) == 14315, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])  # M3-10 (was 14091 / 761929489: Hackers and Stalkers, the Lantern's clues inside; M3-9 13974 / 1395214850)
 
 
 ## The board at beat 10 of the Canon Case with nothing linked: Kade's page.
@@ -11544,7 +11557,7 @@ func test_hack_replay_deterministic() -> void:
 ## Recorded on main 778abfe before M3-7: the bot without Hack keeps these.
 const BOT_HASHES_NO_HACK := {
 	"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
-	"REGION-0": [2, 595368788], "REGION-1": [2, 3721207653],  # M3-9 (was 2795100584, 4293951569)
+	"REGION-0": [2, 653883279], "REGION-1": [2, 3922391663],  # M3-10 (was 595368788, 3721207653; M3-9 2795100584, 4293951569)
 }
 
 
@@ -11995,7 +12008,7 @@ func test_no_perks_changes_nothing() -> void:
 ## Recorded on main 55f2166 before M3-8 (the BOT_HASHES of M3-7).
 const BOT_HASHES_NO_PERKS := {
 	"HELIX-ALPHA-2049": [1, 2520760332], "BOT-3": [1, 2756931013],
-	"REGION-0": [2, 1188452751], "REGION-1": [2, 208963853],  # M3-9 (was 2808828414, 3273517779)
+	"REGION-0": [2, 1007307012], "REGION-1": [2, 707391553],  # M3-10 (was 1188452751, 208963853; M3-9 2808828414, 3273517779)
 }
 
 

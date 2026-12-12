@@ -300,9 +300,9 @@ func set_support_shield(on: bool) -> void:
 	sr.visible = on
 
 
-## M3-10: a faded Stalker. Its own materials fade to FADE_ALPHA through
+## M3-10: a faded Stalker. Its own materials fade to VANISH_ALPHA (0.3; the spec said 0.15, which hid it on the night street) through
 ## MaterialLibrary.set_fade; ring and bar are hidden by the caller.
-const VANISH_ALPHA := 0.15
+const VANISH_ALPHA := 0.3
 var _vanished := false
 
 
