@@ -190,6 +190,7 @@ func _init() -> void:
 		"test_hacker_cooldown_and_distance", "test_stalker_never_attacks_unseen", "test_stalker_flanks",
 		"test_stalker_vanishes_once_per_attack", "test_new_roles_meet_actor_contract",
 		"test_rosters_still_56", "test_new_roles_drop_and_save", "test_bot_fights_new_roles",
+		"test_new_roles_view",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -13449,3 +13450,35 @@ func test_bot_fights_new_roles() -> void:
 	check(bot._fight_target() == w["list"][0], "a faded Stalker is never a target")
 	check(bot.waiting_on_vanish(), "and the bot knows it is waiting on one")
 	story.free()
+
+
+func test_new_roles_view() -> void:
+	var v := ActorView.create("char.bruiser")
+	v.set_support_shield(true)
+	var sr := v.get_node_or_null("ShieldRing")
+	check(sr != null and sr.visible, "a shielded enemy gets a ShieldRing")
+	check(sr != null and sr.get_node_or_null("Bubble") != null, "and a bubble over the body")
+	v.set_support_shield(false)
+	check(not sr.visible, "it hides when the shield drops")
+	v.free()
+	var s := ActorView.create("char.stalker")
+	var mats: Array = s.get_meta("flash_materials", [])
+	s.set_vanished(true)
+	var faded := not mats.is_empty()
+	for m in mats:
+		faded = faded and MaterialLibrary.is_faded(m)
+	check(s.is_vanished() and faded, "a faded Stalker's own materials fade")
+	s.set_vanished(false)
+	var back := true
+	for m in mats:
+		back = back and not MaterialLibrary.is_faded(m)
+	check(back, "and come back")
+	var other := ActorView.create("char.stalker")
+	check(not MaterialLibrary.is_faded(other.get_meta("flash_materials")[0]), "another Stalker is untouched")
+	other.free()
+	s.free()
+	check(Hud.stamina_color({}, true) == Palette.CYAN_DIM and Hud.stamina_color({}, false) == Palette.CYAN, "the stamina bar is CYAN_DIM while jammed")
+	check(Hud.JAM_TAG == "JAMMED", "the tag reads JAMMED")
+	var h := PrimitiveKit.telegraph(Node3D.new(), "hacker")
+	check(h.mesh is BoxMesh, "a Hacker's telegraph is an aim line")
+	h.get_parent().free()
