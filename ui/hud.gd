@@ -7,6 +7,7 @@ var game  # untyped on purpose: duck-typed access to the orchestrator
 var _hp_fill: ColorRect
 var _hp_back: ColorRect
 var _st_fill: ColorRect
+var _jam_tag: Label  # M3-10: "JAMMED" right of the stamina bar while a Hacker's bolt holds
 var _stats: Label
 var _objective: Label
 var _toast: Label
@@ -58,8 +59,14 @@ static func hp_bar_width(max_hp: float) -> float:
 	return BAR_W * (0.75 + 0.25 * max_hp / float(CombatData.PLAYER["max_hp"]))
 
 
-## Reads with get() so an older player dictionary still draws.
-static func stamina_color(p: Dictionary) -> Color:
+## Reads with get() so an older player dictionary still draws. jammed (M3-10,
+## CombatSystem.is_jammed): the bar is drawn in CYAN_DIM, ahead of the rest.
+const JAM_TAG := "JAMMED"
+
+
+static func stamina_color(p: Dictionary, jammed := false) -> Color:
+	if jammed:
+		return Palette.CYAN_DIM
 	if bool(p.get("sprint_lock", false)):
 		return Color(Palette.CYAN, STAMINA_SPENT_ALPHA)
 	if bool(p.get("sprinting", false)):
@@ -107,6 +114,9 @@ func setup(orchestrator) -> void:
 	_hp_fill = _bar(root, Vector2(24, 24), Palette.RED)
 	_hp_back = _hp_fill.get_parent()
 	_st_fill = _bar(root, Vector2(24, 44), Palette.CYAN)
+	_jam_tag = _label(root, Vector2(24 + BAR_W + 10, 39), 13, Palette.CYAN_DIM)
+	_jam_tag.text = JAM_TAG
+	_jam_tag.visible = false
 	_stats = _label(root, Vector2(24, 62), 16, Color("#cfe9ff"))
 	_objective = _label(root, Vector2(24, 112), 16, Palette.GREEN)
 	_toast = _label(root, Vector2(MARGIN, TOAST_TOP), TOAST_SIZE, Color("#e8e8f0"))
@@ -221,7 +231,9 @@ func _process(delta: float) -> void:
 	_hp_back.size.x = hp_w
 	_hp_fill.size.x = hp_w * clampf(p["hp"] / p["max_hp"], 0.0, 1.0)
 	_st_fill.size.x = BAR_W * clampf(p["stamina"] / p["max_stamina"], 0.0, 1.0)
-	_st_fill.color = stamina_color(p)
+	var jammed: bool = game.combat.is_jammed()
+	_st_fill.color = stamina_color(p, jammed)
+	_jam_tag.visible = jammed
 	_stats.text = "%s   %s   LVL %d   XP %d   %d cr\nSeed %s" % [
 		"PULSE GUN" if p["weapon"] == "pulse" else "PLASMA KATANA", hack_text(p),
 		p["level"], p["xp"], p["credits"], game.seed_text]
@@ -271,3 +283,9 @@ func _label(root: Control, pos: Vector2, font_size: int, col: Color) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(l)
 	return l
+
+
+## Whether the JAMMED tag shows (tests).
+func jam_shown() -> bool:
+	return _jam_tag != null and _jam_tag.visible
+

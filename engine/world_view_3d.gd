@@ -163,6 +163,7 @@ func sync(delta: float) -> void:
 				_sync_enemy(v, e, cam_basis, delta)
 	if inside:
 		_sync_tethers()
+	_sync_shield_links()
 
 	_sync_projectiles()
 	if people_view != null:
@@ -309,6 +310,10 @@ func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0
 	_place_actor(v, e["pos"], e["facing"], hover)
 	_flash(v, e["flash"] > 0, false)
 	v.set_status(e, reduced_motion)  # Cyberdeck glitch bands (M3-7)
+	var faded: bool = e["state"] == "vanish"  # M3-10: the Stalker's fade
+	v.set_vanished(faded)
+	v.get_node("Ring").visible = not faded
+	v.set_support_shield(CombatSystem.shield_of(e) > 0.0)
 	var lean: float = v.get_meta("lean", 0.0)
 	if not _held:
 		lean = maxf(0.0, lean - delta * LEAN_DECAY)
@@ -317,6 +322,8 @@ func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0
 
 	var tele: MeshInstance3D = v.get_node("Telegraph")
 	var showing: bool = e["state"] == "windup" or (e["state"] == "attack" and R["kind"] == "melee")
+	if R["kind"] == "support" and String(e.get("cast", "")) == "shield":
+		showing = false  # a shield cast shows as the tether pulsing to its ally (_sync_shield_links)
 	tele.visible = showing
 	if showing:
 		var progress := 1.0 if e["state"] == "attack" else float(e["state_frame"]) / float(CombatSystem.windup_frames_of(e))
@@ -325,14 +332,14 @@ func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0
 		var dir: Vector2 = e["attack_dir"]
 		# Ground marker in world space, independent of the body's facing.
 		tele.global_rotation = Vector3(0.0, atan2(dir.x, dir.y), 0.0)
-		if R["kind"] == "ranged":
+		if R["kind"] == "ranged" or R["kind"] == "support":
 			tele.global_position = Iso.to_world(e["pos"] + dir * (R["range"] * 0.5), 0.04)
 		else:
 			tele.global_position = Iso.to_world(e["pos"] + dir * (R["range"] * 0.55), 0.04)
 
 	var bar: Node3D = v.get_node("Bar")
 	var frac: float = e["hp"] / e["max_hp"]
-	bar.visible = frac < 0.999
+	bar.visible = frac < 0.999 and not faded
 	if bar.visible:
 		bar.global_transform.basis = cam_basis
 		var fill: MeshInstance3D = bar.get_node("Fill")
@@ -1084,3 +1091,66 @@ func _on_boss_ended(id: String, won: bool) -> void:
 				var off := Vector2(1.2, 0).rotated(TAU * k / 3.0)
 				fx.play("defeat_burst", Iso.to_world(e["pos"] + off, BossKit.RING_HEIGHT), Vector3.UP, Palette.WARDEN_RING)
 			return
+
+
+# --- the Hacker's links (M3-10) -----------------------------------------------------
+
+var _shield_links := {}  # ally id (or "cast:<hacker id>") -> MeshInstance3D
+
+
+## A straight cyan line from the nearest living Hacker to each shielded enemy
+## in this space, and a pulsing one from a Hacker to the ally it is shielding
+## during the cast (steady with reduced motion). Reads simulation state only.
+func _sync_shield_links() -> void:
+	var want := {}
+	var hackers: Array = []
+	for e in combat.enemies:
+		if e["alive"] and String(e.get("space", "")) == _view_space and String(CombatData.ROLES[e["role"]]["kind"]) == "support":
+			hackers.append(e)
+	if hackers.is_empty() and _shield_links.is_empty():
+		return
+	for e in combat.enemies:
+		if not e["alive"] or String(e.get("space", "")) != _view_space:
+			continue
+		if CombatSystem.shield_of(e) > 0.0:
+			var near = null
+			var best := INF
+			for h in hackers:
+				var d: float = h["pos"].distance_to(e["pos"])
+				if d < best:
+					best = d
+					near = h
+			if near != null:
+				want[String(e["id"])] = [near["pos"], e["pos"], 1.0]
+	for h in hackers:
+		if h["state"] == "windup" and String(h.get("cast", "")) == "shield":
+			for o in combat.enemies:
+				if String(o["id"]) == String(h.get("cast_on", "")) and o["alive"]:
+					var k := float(h["state_frame"]) / maxf(1.0, float(CombatSystem.windup_frames_of(h)))
+					var pulse := 1.0 if reduced_motion else 0.55 + 0.45 * absf(sin(float(h["state_frame"]) * 0.35))
+					want["cast:" + String(h["id"])] = [h["pos"], o["pos"], pulse * (0.4 + 0.6 * k)]
+	for key in _shield_links.keys():
+		if not want.has(key):
+			_shield_links[key].queue_free()
+			_shield_links.erase(key)
+	for key in want:
+		var link: MeshInstance3D = _shield_links.get(key)
+		if link == null:
+			link = PrimitiveKit.box(Vector3.ZERO, Vector3(0.05, 0.05, 1.0), MaterialLibrary.emissive(Palette.CYAN_DIM, 2.4), self)
+			link.name = "ShieldLink"
+			link.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_shield_links[key] = link
+		var a := Iso.to_world(want[key][0], 1.15)
+		var b := Iso.to_world(want[key][1], 1.0)
+		var length := a.distance_to(b)
+		link.visible = length > 0.05
+		if not link.visible:
+			continue
+		link.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
+		var w := float(want[key][2])
+		link.scale = Vector3(w, w, length)
+
+
+func shield_link_count() -> int:
+	return _shield_links.size()
+

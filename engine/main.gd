@@ -62,6 +62,7 @@ extends Node3D
 ##   --quality=deck|pc    quality preset for this run only (not saved); default is the
 ##                        stored setting, or auto-detect. --fixture=pause opens the menu.
 ##                        M3-8: --fixture=levelup (the offer), --fixture=sheet (the Character Sheet).
+##                        M3-10: --fixture=roles2 --fixture-step=shield|jam|vanish (the Hacker and the Stalker).
 ##   --difficulty=story|normal|hard  difficulty for this run only (not saved); default
 ##                        is the stored setting. Recorded in replay headers.
 ##   --health=N           Clay's health steps for this run only (0..4, +50% each)
@@ -1346,6 +1347,8 @@ func _apply_fixture(name: String) -> void:
 			_apply_levelup_fixture()
 		"sheet":
 			_apply_sheet_fixture()
+		"roles2":
+			_apply_roles2_fixture(String(_args.get("fixture-step", "shield")))
 	if name != "":
 		view.sync(0.0)
 		rig.snap_to_target()
@@ -1866,6 +1869,66 @@ func _parse_args() -> Dictionary:
 ## 20 ticks on, the cooldown is zeroed and a second Hack turns the Swarm; then
 ## the world steps until the Swarm winds up at the Bruiser. 6 view frames, then
 ## the effects freeze.
+## M3-10: --fixture=roles2 [--fixture-step=shield|jam|vanish]. The slice street
+## with one Hacker, one Bruiser and one Stalker added next to Clay (the slice
+## roster has neither new role); every other enemy is parked. Each step sets the
+## simulation state directly and the screenshot freezes it; no AI runs.
+func _apply_roles2_fixture(step: String) -> void:
+	var p := combat.player
+	p["pos"] = Vector2(14.5, 12.5)
+	p["facing"] = Vector2(0, 1)
+	for e in combat.enemies:
+		e["alive"] = false
+		e["pos"] = Vector2(-40, -40)  # parked out of frame
+		e["home"] = e["pos"]
+	var spots := [["hacker", Vector2(-5, 0)], ["bruiser", Vector2(2, -3)], ["stalker", Vector2(3, 1)]]
+	var added := {}
+	for i in spots.size():
+		var at: Vector2 = p["pos"] + spots[i][1]
+		for tries in 8:
+			if grid.is_walkable_point(at, 0.4):
+				break
+			at += Vector2(0, 1)
+		var e := CombatSystem._new_enemy("fixture/e%02d_%s" % [i, spots[i][0]], String(spots[i][0]), combat.enemies.size(), at, "")
+		e["aggro"] = true
+		e["state"] = "pursue"
+		var to_p: Vector2 = (p["pos"] - at).normalized()
+		e["facing"] = to_p
+		e["attack_dir"] = to_p
+		combat.enemies.append(e)
+		view._make_enemy_view(e)
+		added[spots[i][0]] = e
+	var h: Dictionary = added["hacker"]
+	var b: Dictionary = added["bruiser"]
+	var s: Dictionary = added["stalker"]
+	b["support_shield"] = float(CombatData.SUPPORT["shield_hp"])
+	b["support_shield_until"] = combat.frame + int(CombatData.SUPPORT["shield_frames"])
+	match step:
+		"jam":
+			p["jam_until"] = combat.frame + int(CombatData.SUPPORT["jam_frames"])
+			p["stamina"] = p["max_stamina"] * 0.55
+			h["state"] = "windup"
+			h["cast"] = "jam"
+			h["windup_frames"] = CombatSystem.windup_frames_of(h)
+			h["state_frame"] = int(h["windup_frames"] * 0.6)
+		"vanish":
+			s["state"] = "vanish"
+			s["state_frame"] = 30
+			s["pos"] = s["pos"] + Vector2(1.2, 0.6)
+			if not grid.is_walkable_point(s["pos"], 0.4):
+				s["pos"] = s["home"]
+			s["facing"] = (s["pos"] - p["pos"]).normalized()
+			s["hp"] = 20.0  # a bar would show if the fade did not hide it
+		_:
+			# shield: the cast that put it up, still in its windup for the pulse.
+			h["state"] = "windup"
+			h["cast"] = "shield"
+			h["cast_on"] = String(b["id"])
+			h["windup_frames"] = CombatSystem.windup_frames_of(h)
+			h["state_frame"] = int(h["windup_frames"] * 0.5)
+			b["hp"] = 70.0
+
+
 func _apply_hack_fixture(still: bool) -> void:
 	if still:
 		MaterialLibrary.set_motion(false)

@@ -117,8 +117,10 @@ static func _enemy(role: String) -> Node3D:
 static func telegraph(root: Node3D, role: String) -> MeshInstance3D:
 	var R: Dictionary = CombatData.ROLES.get(role, {"kind": "melee", "range": 1.2})
 	var tele: MeshInstance3D
-	if R["kind"] == "ranged":
-		tele = box(Vector3.ZERO, Vector3(0.08, 0.02, R["range"]), MaterialLibrary.alpha(Palette.YELLOW, 0.3), root)
+	if R["kind"] == "ranged" or R["kind"] == "support":
+		# M3-10: a Hacker's jam shows the Sniper's aim line, in its own cyan.
+		var col := Palette.CYAN_DIM if R["kind"] == "support" else Palette.YELLOW
+		tele = box(Vector3.ZERO, Vector3(0.08, 0.02, R["range"]), MaterialLibrary.alpha(col, 0.3), root)
 		tele.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		tele = flat_disc(R["range"] * 0.6, Palette.RED, 0.3)

@@ -268,3 +268,52 @@ func ring_color() -> Color:
 	if ring == null or not (ring.material_override is BaseMaterial3D):
 		return Color.BLACK
 	return (ring.material_override as BaseMaterial3D).albedo_color
+
+
+## M3-10: a Hacker's shield on this enemy shows as a thin cyan ring one size up
+## from its role ring. View only.
+func set_support_shield(on: bool) -> void:
+	var sr := get_node_or_null("ShieldRing") as MeshInstance3D
+	if sr == null:
+		if not on:
+			return
+		var base := 0.5
+		var ring := get_node_or_null("Ring") as MeshInstance3D
+		if ring != null and ring.mesh is TorusMesh:
+			base = (ring.mesh as TorusMesh).outer_radius
+		sr = MeshInstance3D.new()
+		sr.name = "ShieldRing"
+		var t := TorusMesh.new()
+		t.inner_radius = base + 0.12
+		t.outer_radius = base + 0.2
+		sr.mesh = t
+		sr.material_override = MaterialLibrary.emissive(Palette.CYAN_DIM, 1.6)
+		sr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sr.position.y = 0.04
+		sr.scale.y = 0.2
+		add_child(sr)
+		# A faint bubble over the body, so a shielded enemy reads at a glance.
+		var bubble := PrimitiveKit.sphere(sr, Vector3(0, 0.9 / sr.scale.y, 0), base + 0.25, MaterialLibrary.alpha(Palette.CYAN_DIM, 0.16))
+		bubble.name = "Bubble"
+		bubble.scale = Vector3(1.0, 1.35 / sr.scale.y, 1.0)
+		bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sr.visible = on
+
+
+## M3-10: a faded Stalker. Its own materials fade to FADE_ALPHA through
+## MaterialLibrary.set_fade; ring and bar are hidden by the caller.
+const VANISH_ALPHA := 0.15
+var _vanished := false
+
+
+func set_vanished(on: bool) -> void:
+	if on == _vanished:
+		return
+	_vanished = on
+	for m in get_meta("flash_materials", []):
+		MaterialLibrary.set_fade(m, on, VANISH_ALPHA)
+
+
+func is_vanished() -> bool:
+	return _vanished
+
