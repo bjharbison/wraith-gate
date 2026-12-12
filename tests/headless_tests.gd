@@ -184,6 +184,7 @@ func _init() -> void:
 		"test_hacker_shields_nearest_ally", "test_shield_soaks_then_breaks", "test_hacker_jams_when_alone",
 		"test_hacker_cooldown_and_distance", "test_stalker_never_attacks_unseen", "test_stalker_flanks",
 		"test_stalker_vanishes_once_per_attack", "test_new_roles_meet_actor_contract",
+		"test_rosters_still_56", "test_new_roles_drop_and_save", "test_bot_fights_new_roles",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -13269,3 +13270,169 @@ func test_new_roles_meet_actor_contract() -> void:
 			check(clip != "", "%s: %s maps to a clip (%s)" % [role, st, pk["logical"]])
 		check(WorldView3D.CAST_ROLES.has(role) or WorldView3D.CAST_ROLES.has("char." + role), "%s is in the view's cast" % role)
 	check(ActorView.pick_enemy(_enemy_dict("stalker", "vanish", 3))["logical"] == "move", "vanish plays the move clip")
+
+
+## The first ten enemy homes per zone for SEED, recorded on main 6bdaeb5 before
+## M3-10 changed four roster tokens in place: the positions must not move.
+const M310_HOMES := {
+	"precinct_row": [Vector2(13.5, 91.5), Vector2(13.5, 53.5), Vector2(14.2, 53.95), Vector2(12.95, 54.1), Vector2(45.5, 53.5), Vector2(45.5, 93.5)],
+	"helix_plaza": [Vector2(70.5, 47.5), Vector2(23.5, 48.5), Vector2(1.5, 48.5), Vector2(52.5, 48.5), Vector2(57.5, 35.5), Vector2(58.2, 35.95), Vector2(56.95, 36.1), Vector2(18.5, 1.5)],
+	"neon_arcade": [Vector2(66.5, 97.5), Vector2(91.5, 118.5), Vector2(92.2, 118.95), Vector2(90.95, 119.1), Vector2(91.5, 92.5), Vector2(92.2, 92.95), Vector2(90.95, 93.1), Vector2(91.5, 105.5), Vector2(61.5, 118.5), Vector2(61.5, 80.5)],
+	"the_stacks": [Vector2(115.5, 85.5), Vector2(143.5, 112.5), Vector2(155.5, 92.5), Vector2(138.5, 61.5), Vector2(111.5, 118.5), Vector2(112.2, 118.95), Vector2(110.95, 119.1), Vector2(126.5, 107.5), Vector2(127.2, 107.95), Vector2(125.95, 108.1)],
+	"canal_edge": [Vector2(108.5, 48.5), Vector2(110.5, 14.5), Vector2(140.5, 48.5), Vector2(91.5, 29.5), Vector2(158.5, 48.5), Vector2(75.5, 47.5), Vector2(76.2, 47.95), Vector2(74.95, 48.1), Vector2(152.5, 32.5), Vector2(158.5, 16.5)],
+}
+
+
+func test_rosters_still_56() -> void:
+	var want := {"precinct_row": 6, "helix_plaza": 8, "neon_arcade": 14, "the_stacks": 16, "canal_edge": 12}
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var per := {}
+	var roles := {}
+	for e in c.enemies:
+		if CombatSystem.is_room_enemy(e):
+			continue
+		var z := String(e["zone"])
+		if not per.has(z):
+			per[z] = []
+		per[z].append(e)
+		if e["role"] in ["hacker", "stalker"]:
+			roles["%s:%s" % [z, e["role"]]] = int(roles.get("%s:%s" % [z, e["role"]], 0)) + 1
+	for z in want:
+		check(per.get(z, []).size() == want[z], "%s has %d enemies (%d)" % [z, want[z], per.get(z, []).size()])
+	check(roles == {"neon_arcade:stalker": 1, "the_stacks:stalker": 1, "the_stacks:hacker": 1, "canal_edge:hacker": 1},
+		"two Hackers (Stacks, canal) and two Stalkers (Arcade, Stacks); none on the Row or the Plaza (%s)" % [roles])
+	var same := true
+	for z in M310_HOMES:
+		var homes: Array = M310_HOMES[z]
+		for i in homes.size():
+			if Vector2(per[z][i]["home"]).distance_to(homes[i]) > 0.01:
+				same = false
+				print("  %s #%d at %s, was %s" % [z, i, per[z][i]["home"], homes[i]])
+	check(same, "every enemy stands where the old rosters put it for the same seed")
+	w["story"].free()
+
+
+func test_new_roles_drop_and_save() -> void:
+	for role in ["hacker", "stalker"]:
+		check(CombatData.DROPS.has(role) and CombatData.drop_chance(role) > 0.0
+			and float(CombatData.DROPS[role]["chance"]) <= CombatData.DROP_CHANCE_MAX, "%s drops, under the clamp" % role)
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var stalker := {}
+	var hacker := {}
+	for e in c.enemies:
+		if e["role"] == "stalker" and e["zone"] == "neon_arcade":
+			stalker = e
+		if e["role"] == "hacker" and e["zone"] == "canal_edge":
+			hacker = e
+	check(not stalker.is_empty() and not hacker.is_empty(), "the Arcade's Stalker and the canal's Hacker spawned")
+	# A CP2 save: this Arcade slot was a Bruiser at 90 hp; the canal slot a defeated Sniper.
+	var old_live := CombatSystem.slot_of(stalker["id"]) + "_bruiser"
+	var old_dead := CombatSystem.slot_of(hacker["id"]) + "_sniper"
+	var data := c.to_save()
+	data["zones"]["neon_arcade"]["enemies"].append({"id": old_live, "pos": [stalker["home"].x, stalker["home"].y], "hp": 90.0, "aggro": false})
+	data["zones"]["canal_edge"]["defeated"].append(old_dead)
+	var w2 := make_region_world()
+	var c2: CombatSystem = w2["combat"]
+	c2.apply_save(data)
+	c2.apply_zones(data["zones"])
+	var s2 := {}
+	var h2 := {}
+	for e in c2.enemies:
+		if e["id"] == stalker["id"]:
+			s2 = e
+		if e["id"] == hacker["id"]:
+			h2 = e
+	check(s2["alive"] and s2["hp"] == 35.0, "the old Bruiser's 90 hp loads as a Stalker's 35, alive (%s)" % s2["hp"])
+	check(not h2["alive"] and c2.defeated.has(h2["id"]), "a slot cleared under its old role stays cleared")
+	check(not c2.defeated.has(old_dead), "the ledger names the enemy that stands there now")
+	# The flat save (generation 1 path) resolves the same way.
+	var w3 := make_region_world()
+	var c3: CombatSystem = w3["combat"]
+	c3.apply_save({"defeated": [old_dead], "enemies": [{"id": old_live, "pos": [stalker["home"].x, stalker["home"].y], "hp": 90.0, "aggro": true}]})
+	var s3 := {}
+	var h3 := {}
+	for e in c3.enemies:
+		if e["id"] == stalker["id"]:
+			s3 = e
+		if e["id"] == hacker["id"]:
+			h3 = e
+	check(s3["hp"] == 35.0 and s3["state"] == "pursue" and CombatSystem.shield_of(s3) == 0.0, "a flat save's snapshot is clamped too, with no shield")
+	check(not h3["alive"], "and its ledger keeps the slot cleared")
+	check(CombatSystem.resolve_id("precinct_row/e99_bruiser", {}) == "precinct_row/e99_bruiser", "an unknown id comes back unchanged")
+	for x in [w, w2, w3]:
+		x["story"].free()
+
+
+## One bot fight in the slice street against a Hacker, a shielded Bruiser and a
+## Stalker. Returns [cleared, ticks, deaths].
+func _bot_vs_new_roles(diff: String) -> Array:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var story: StoryDirector = w["story"]
+	for ev in story.evidence:
+		ev["collected"] = true
+	c.set_tuning(diff, 0)
+	var at: Vector2 = c.player["pos"]
+	var list: Array = []
+	var spots := [["hacker", Vector2(6, 0)], ["bruiser", Vector2(3, 1)], ["stalker", Vector2(-4, 0)]]
+	for i in spots.size():
+		var p: Vector2 = at + spots[i][1]
+		for tries in 12:
+			if c.grid.is_walkable_point(p, 0.4):
+				break
+			p += Vector2(0, 1)
+		var e := CombatSystem._new_enemy("t/e%02d_%s" % [i, spots[i][0]], spots[i][0], i, p, "")
+		e["aggro"] = true
+		e["state"] = "pursue"
+		list.append(e)
+	c.enemies = list
+	c.defeated = []
+	list[1]["support_shield"] = 30.0
+	list[1]["support_shield_until"] = 360
+	var bot := BotPlayer.new(c, w["grid"], story, {"clear_all": true})
+	var deaths := 0
+	var ticks := 0
+	var idle := 0
+	while ticks < 3600:
+		var alive := 0
+		for e in list:
+			if e["alive"]:
+				alive += 1
+		if alive == 0:
+			break
+		var input := bot.next_input()
+		c.step(input)
+		ticks += 1
+		if c.player["hp"] <= 0.0:
+			deaths += 1
+			c.player["hp"] = c.player["max_hp"]
+	var cleared := true
+	for e in list:
+		cleared = cleared and not e["alive"]
+	w["story"].free()
+	return [cleared, ticks, deaths]
+
+
+func test_bot_fights_new_roles() -> void:
+	for diff in ["story", "normal", "hard"]:
+		var r := _bot_vs_new_roles(diff)
+		print("  %s: cleared %s in %d ticks, %d deaths" % [diff, r[0], r[1], r[2]])
+		check(r[0], "%s: the bot clears a Hacker, a shielded Bruiser and a Stalker (%d ticks)" % [diff, r[1]])
+		check(r[2] == 0, "%s: without dying (%d)" % [diff, r[2]])
+	# Target order: the Hacker in sight first, a shielded enemy last, never a faded Stalker.
+	var w := m310_arena([["bruiser", Vector2(2, 0)], ["hacker", Vector2(6, 0)], ["stalker", Vector2(-2, 0)]])
+	var c: CombatSystem = w["combat"]
+	var story := StoryDirector.new()
+	for e in w["list"]:
+		_wake(c, e)
+	var bot := BotPlayer.new(c, c.grid, story)
+	check(bot._fight_target() == w["list"][1], "the Hacker in sight comes first")
+	w["list"][1]["alive"] = false
+	w["list"][0]["support_shield"] = 30.0
+	check(bot._fight_target() == w["list"][2], "a shielded enemy comes after a bare one")
+	c._set_state(w["list"][2], "vanish")
+	check(bot._fight_target() == w["list"][0], "a faded Stalker is never a target")
+	check(bot.waiting_on_vanish(), "and the bot knows it is waiting on one")
+	story.free()

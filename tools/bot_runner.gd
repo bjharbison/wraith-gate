@@ -294,6 +294,8 @@ func tick() -> String:
 		_progress = now
 		_stall_clock = 0
 		_stall_anchor = combat.player["pos"]
+	elif source is BotPlayer and source.waiting_on_vanish():
+		pass  # M3-10: waiting out a faded Stalker (90 ticks at most) is not a stall
 	else:
 		_stall_clock += 1
 

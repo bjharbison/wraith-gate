@@ -1442,7 +1442,7 @@ func _restore_pickups(list, prefix: String, by_id: Dictionary) -> void:
 		var idv = raw.get("id", "")
 		if typeof(idv) != TYPE_STRING or idv == "" or not String(idv).begins_with(prefix):
 			continue
-		var id := String(idv)
+		var id := resolve_id(String(idv), by_id)
 		var kind := String(raw.get("kind", ""))
 		if not CombatData.PICKUPS.has(kind) or not defeated.has(id) or pickup_by_id(id) != null:
 			continue
@@ -1627,13 +1627,14 @@ func apply_zones(zones: Dictionary) -> void:
 	var by_id := {}
 	for e in enemies:
 		by_id[e["id"]] = e
+	_add_slots(by_id)
 	for z in zones.keys():
 		var entry = zones[z]
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var prefix := String(z) + "/"
 		for raw in entry.get("defeated", []):
-			var id := String(raw)
+			var id := resolve_id(String(raw), by_id)
 			if not id.begins_with(prefix):
 				continue
 			if not defeated.has(id):
@@ -1641,10 +1642,38 @@ func apply_zones(zones: Dictionary) -> void:
 			if by_id.has(id):
 				_mark_defeated(by_id[id])
 		for s in entry.get("enemies", []):
-			var id := String(s.get("id", ""))
+			var id := resolve_id(String(s.get("id", "")), by_id)
 			if id.begins_with(prefix) and by_id.has(id) and by_id[id]["alive"]:
 				_apply_snapshot(by_id[id], s)
 		_restore_pickups(entry.get("pickups", []), prefix, by_id)
+
+
+## Ids read "<zone>/eNN_<role>" (M1-8). M3-10 changed four roster slots' role
+## in place, so a save may name a slot by its old role. by_id (from
+## _add_slots) also maps each slot "<zone>/eNN" to its enemy: an id this build
+## does not know, whose slot it does, is that slot's enemy. Cleared stays
+## cleared. Any other id comes back unchanged.
+static func resolve_id(id: String, by_id: Dictionary) -> String:
+	if by_id.has(id) and by_id[id] is Dictionary and String(by_id[id]["id"]) == id:
+		return id
+	var slot := slot_of(id)
+	if slot != id and by_id.has(slot):
+		return String(by_id[slot]["id"])
+	return id
+
+
+## "<zone>/eNN" of "<zone>/eNN_<role>"; the id itself if it has no role part.
+static func slot_of(id: String) -> String:
+	var cut := id.rfind("_")
+	var slash := id.find("/")
+	return id.substr(0, cut) if cut > slash and slash >= 0 else id
+
+
+func _add_slots(by_id: Dictionary) -> void:
+	for e in enemies:
+		var slot := slot_of(String(e["id"]))
+		if slot != String(e["id"]):
+			by_id[slot] = e
 
 
 func _mark_defeated(e: Dictionary) -> void:
@@ -1707,18 +1736,22 @@ func apply_save(data: Dictionary) -> void:
 		player["sprint_lock"] = false
 	defeated = []
 	pickups = []
+	var by_id := {}
+	for e in enemies:
+		by_id[e["id"]] = e
+	_add_slots(by_id)
 	for id in data.get("defeated", []):
-		defeated.append(String(id))
+		var rid := resolve_id(String(id), by_id)  # M3-10: a slot saved under its old role
+		if not defeated.has(rid):
+			defeated.append(rid)
 	for e in enemies:
 		if defeated.has(e["id"]):
 			_mark_defeated(e)
 	for s in data.get("enemies", []):
+		var sid := resolve_id(String(s.get("id", "")), by_id)
 		for e in enemies:
-			if e["id"] == s.get("id", "") and e["alive"]:
+			if e["id"] == sid and e["alive"]:
 				_apply_snapshot(e, s)
-	var by_id := {}
-	for e in enemies:
-		by_id[e["id"]] = e
 	_restore_pickups(data.get("pickups", []), "", by_id)
 
 

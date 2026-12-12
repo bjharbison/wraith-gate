@@ -169,6 +169,8 @@ func _choose() -> Dictionary:
 
 	if clear_all:
 		var h = _nearest_hostile(INF)
+		if h != null and h["state"] == "vanish":
+			return {"kind": "wait", "target": p["pos"], "id": ""}  # M3-10: never chase a fade
 		if h != null:
 			return {"kind": "clear", "target": h["pos"], "id": h["id"]}
 	return {"kind": "done", "target": p["pos"], "id": ""}
@@ -601,19 +603,17 @@ func _follow(goal_pos: Vector2) -> Vector2:
 ## the current target is kept while it is aggro or within its aggro radius +
 ## FIGHT_KEEP, so the bot does not flip between a fight at the edge of the
 ## radius and a collect walk that leads back out of it.
+## M3-10: a faded Stalker is never a target (the bot does not chase it), and
+## among eligible enemies a Hacker in sight comes first and a shielded enemy
+## last (no chewing a shield while its Hacker lives); then nearest, as before.
+## With no Hacker or shield every rank is 1, so older runs choose as they did.
 func _fight_target():
 	var p: Dictionary = combat.player
-	var kept := _enemy(_fight_id)
-	if not kept.is_empty() and kept["alive"] and not _ignored(kept):
-		var KR: Dictionary = CombatData.ROLES[kept["role"]]
-		if kept["aggro"] or (not KR["passive"]
-				and p["pos"].distance_to(kept["pos"]) <= float(KR["aggro"]) + FIGHT_KEEP):
-			return kept
-	_fight_id = ""
 	var best = null
 	var best_d := INF
+	var best_rank := 3
 	for e in combat.enemies:
-		if not e["alive"] or _ignored(e):
+		if not e["alive"] or _ignored(e) or e["state"] == "vanish":
 			continue
 		if case_mode and String(e.get("space", "")) != combat.space:
 			continue  # M2-9: a street enemy while Clay is inside is somewhere else
@@ -621,12 +621,43 @@ func _fight_target():
 		var d: float = p["pos"].distance_to(e["pos"])
 		var eligible: bool = e["aggro"] or (not R["passive"]
 			and d <= float(R["aggro"]) + FIGHT_MARGIN and grid.line_of_sight(p["pos"], e["pos"]))
-		if eligible and d < best_d:
+		if not eligible:
+			continue
+		var rank := _target_rank(e)
+		if rank < best_rank or (rank == best_rank and d < best_d):
 			best = e
 			best_d = d
+			best_rank = rank
+	var kept := _enemy(_fight_id)
+	if not kept.is_empty() and kept["alive"] and not _ignored(kept) and kept["state"] != "vanish" \
+			and (best == null or _target_rank(kept) <= best_rank):
+		var KR: Dictionary = CombatData.ROLES[kept["role"]]
+		if kept["aggro"] or (not KR["passive"]
+				and p["pos"].distance_to(kept["pos"]) <= float(KR["aggro"]) + FIGHT_KEEP):
+			return kept
+	_fight_id = ""
 	if best != null:
 		_fight_id = best["id"]
 	return best
+
+
+## 0: a Hacker Clay can see; 2: an enemy under a Hacker's shield; 1: the rest.
+func _target_rank(e: Dictionary) -> int:
+	if String(CombatData.ROLES[e["role"]]["kind"]) == "support" and grid.line_of_sight(combat.player["pos"], e["pos"]):
+		return 0
+	if CombatSystem.shield_of(e) > 0.0:
+		return 2
+	return 1
+
+
+## True when the only thing keeping the bot from a fight is a faded Stalker
+## (M3-10): it waits, and the runner's stall clock does not count those ticks.
+func waiting_on_vanish() -> bool:
+	for e in combat.enemies:
+		if e["alive"] and e["aggro"] and e["state"] == "vanish" and not _ignored(e) \
+				and e["pos"].distance_to(combat.player["pos"]) <= float(CombatData.STALK["vanish_retreat"]) + 3.0:
+			return true
+	return false
 
 
 ## Uncollected evidence with the shortest path. Re-evaluated every
