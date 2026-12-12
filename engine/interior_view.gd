@@ -36,6 +36,7 @@ func setup(p_interior: Interior) -> void:
 		light.position = Iso.to_world(Iso.cell_center(cell), LAMP_HEIGHT)
 		add_child(light)
 		budget_lights.append(light)
+	_build_lamp_shades(layout)
 	_build_exit_marks()
 
 
@@ -123,6 +124,19 @@ func _build_water(rects: Array) -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.name = "Water"
 		add_child(m)
+
+
+## M3-10: a layout with "lamp_shade": "paper" (the Lantern) hangs a lit paper
+## sphere at each ceiling lamp, so the lamps that light the room are seen.
+func _build_lamp_shades(layout: Dictionary) -> void:
+	if String(layout.get("lamp_shade", "")) != "paper":
+		return
+	var lamp := Palette.get_color(String(layout.get("mood", {}).get("lamp", "LAMP_LIGHT")))
+	var mat := MaterialLibrary.emissive(lamp, 1.8)
+	for cell in layout.get("street_lights", []):
+		var m := PrimitiveKit.sphere(self, Iso.to_world(Iso.cell_center(cell), LAMP_HEIGHT - 0.25), 0.26, mat)
+		m.name = "PaperLamp"
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## A warm strip on the floor at the exit cells, so the way out reads.

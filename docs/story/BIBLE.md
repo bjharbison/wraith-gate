@@ -353,6 +353,14 @@ Inside Sublevel Seven (`sublevel_seven`, M3-9; layout `engine/zones/interior_sub
 | `containment_lock` | the containment lock | the way from the antechamber to the aperture; it seals behind Clay when the Warden wakes and opens when it falls |
 | `aperture_well` | the aperture | the well the Warden hangs over; three pylons feed it |
 
+Inside the Paper Lantern (`paper_lantern`, M3-10; layout `engine/zones/interior_paper_lantern.gd`). One warm room behind the Arcade door: the bar down the west side, the stage against the north wall, four booths along the east side. Nobody fights in here. A Lantern clue with no place of its own is found at Okafor's booth:
+
+| Id | The text calls it | What it is for |
+| --- | --- | --- |
+| `okafor_booth` | Okafor's booth | booth four, nearest the door; where Okafor is found from beat 7 |
+| `lantern_bar` | the Lantern's bar | Pim's |
+| `lantern_stage` | the Lantern's stage | Dragan's |
+
 **Gates and beats.** The Row opens to the Plaza at beat 4, the Row and the Plaza open to the Arcade at 6, the Arcade to the Stacks at 9, the Arcade and the Stacks to the canal at 13. Both Plaza gates close at beat 11 and stay closed; the Finale goes in through the outflow.
 
 ### Signs (M1-3, M1-4)

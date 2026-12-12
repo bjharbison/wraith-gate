@@ -129,7 +129,7 @@ static func pick_enemy(e: Dictionary) -> Dictionary:
 			var hr := hit_fraction(clip_for(char_role, "attack"))
 			var end := hr + (1.0 - hr) * ENEMY_ACTIVE_SPAN
 			return _pick("attack", "seek", end + (1.0 - end) * f / maxf(1.0, float(R.get("recover", 1))))
-		"pursue", "return":
+		"pursue", "return", "vanish":  # M3-10: a faded Stalker still runs
 			var pace := float(CLIP_PACE.get(clip_for(char_role, "move"), R.get("speed", 1.0)))
 			return _pick("move", "loop", 0.0, clampf(float(R.get("speed", pace)) / pace, 0.5, 1.5))
 	return _pick("idle", "loop")

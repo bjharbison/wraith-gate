@@ -15,12 +15,16 @@ const PROP_KINDS := ["car", "cart", "stop_shelter", "van", "truck", "shuttle", "
 ## Kinds built here in code (or from fixed vehicle roles) rather than from AssetTable.BUILDING_KINDS.
 const CODE_KINDS := ["container", "tower", "fence", "post", "overline", "tower_wall", "arcade_wall", "stacks_wall",
 	"car", "cart", "stop_shelter", "van", "truck", "shuttle", "crates", "ferry_hut",
-	"wall", "desk", "cabinet", "counter", "shelf", "pillar", "rack"]
+	"wall", "desk", "cabinet", "counter", "shelf", "pillar", "rack", "stage", "bar_booth", "table"]
 ## Interior kinds (M1-9): a plain wall slab, and furniture as boxes of the row's
 ## height. Furniture at or above OCCLUDER_MIN is an occluder and fades.
 ## M3-9: "pillar" (Sublevel Seven's cover: a wall slab with a cold strip at its
 ## foot) and "rack" (the antechamber's equipment racks, built as a shelf).
-const INTERIOR_KINDS := ["wall", "desk", "cabinet", "counter", "shelf", "pillar", "rack"]
+## M3-10, the Paper Lantern: "stage" (a low slab with a lit front edge),
+## "bar_booth" (a table between two bench backs; "booth" is the Row's car-pool
+## kiosk, a kit kind), "table" (a round top on one leg;
+## the row still blocks its whole footprint). All three are low: no occluder.
+const INTERIOR_KINDS := ["wall", "desk", "cabinet", "counter", "shelf", "pillar", "rack", "stage", "bar_booth", "table"]
 const OCCLUDER_MIN := 2.0
 const KIT_PIECE_MAX := 7.0  # tiles: a longer lot side is split so no piece stretches past ~1.4x
 const SIGN_HEIGHT := 2.2  # board centre above the street
@@ -99,6 +103,12 @@ static func build(parent: Node3D, b: Array, key: int, lights: Array, opts := {})
 			return _furniture(parent, b, key, kind)
 		"rack":
 			return _furniture(parent, b, key, "shelf")
+		"stage":
+			return _stage(parent, b)
+		"bar_booth":
+			return _booth(parent, b)
+		"table":
+			return _table(parent, b)
 	if AssetTable.BUILDING_KINDS.has(kind):
 		return _kit_building(parent, b, key, lights, opts)
 	return _facade(parent, b, key, lights)
@@ -1012,6 +1022,58 @@ static func _pillar(parent: Node3D, b: Array) -> StaticBody3D:
 	fade.append(strip)
 	body.set_meta("fade_materials", fade)
 	return body
+
+
+## The Lantern's stage (M3-10): one low slab of dark wood and a thin warm strip
+## along its south edge, the side the room faces. Low: a plain node, no body.
+static func _stage(parent: Node3D, b: Array) -> Node3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var root := _low_root(parent, b, "Stage")
+	var wood := MaterialLibrary.solid(Palette.OFFICE_WOOD.darkened(0.45), 0.7)
+	PrimitiveKit.box(Vector3(0, height * 0.5, 0), Vector3(w - 0.04, height, d - 0.04), wood, root).name = "Slab"
+	var strip := MaterialLibrary.emissive(Palette.MOOD_LANTERN_LAMP, 1.6)
+	var m := PrimitiveKit.box(Vector3(0, height - 0.06, d * 0.5 - 0.01), Vector3(w - 0.1, 0.05, 0.04), strip, root)
+	m.name = "Strip"
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
+
+## A booth (M3-10): a table slab at 0.75 between two bench backs of the row's
+## height on its north and south sides. Low: a plain node, no body.
+static func _booth(parent: Node3D, b: Array) -> Node3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var root := _low_root(parent, b, "Booth")
+	var wood := MaterialLibrary.shared("office_wood")
+	var top := MaterialLibrary.shared("office_top")
+	var seat := MaterialLibrary.solid(Palette.MOOD_LANTERN_AMBIENT.lightened(0.25), 0.85)
+	var bench_d := 0.32
+	for side in [-1.0, 1.0]:
+		var z: float = side * (d * 0.5 - bench_d * 0.5)
+		PrimitiveKit.box(Vector3(0, 0.22, z), Vector3(w - 0.1, 0.44, bench_d), seat, root).name = "Seat"
+		PrimitiveKit.box(Vector3(0, height * 0.5, z + side * (bench_d * 0.5 - 0.05)), Vector3(w - 0.1, height, 0.1), seat, root).name = "Back"
+	PrimitiveKit.box(Vector3(0, 0.36, 0), Vector3(0.18, 0.72, 0.18), wood, root).name = "Leg"
+	PrimitiveKit.box(Vector3(0, 0.75, 0), Vector3(w - 0.5, 0.06, d - bench_d * 2.0 - 0.15), top, root).name = "Top"
+	return root
+
+
+## A round bar table (M3-10) on one leg. The row blocks its whole footprint in
+## the grid; the drawn top is smaller. Low: a plain node, no body.
+static func _table(parent: Node3D, b: Array) -> Node3D:
+	var w := float(b[2])
+	var d := float(b[3])
+	var height := float(b[4])
+	var root := _low_root(parent, b, "Table")
+	var top := MaterialLibrary.shared("office_top")
+	var leg := MaterialLibrary.shared("pole")
+	var r := minf(w, d) * 0.4
+	PrimitiveKit.cylinder(root, Vector3(0, height * 0.5, 0), 0.06, height, leg)
+	PrimitiveKit.cylinder(root, Vector3(0, 0.02, 0), r * 0.45, 0.04, leg)
+	PrimitiveKit.cylinder(root, Vector3(0, height - 0.03, 0), r, 0.06, top)
+	return root
 
 
 ## Desks, cabinets, the counter and shelves: a box of the row's height with a

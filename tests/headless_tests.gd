@@ -180,6 +180,10 @@ func _init() -> void:
 		"test_auto_aim_skips_guarded", "test_boss_pays_once", "test_boss_resets_on_death_and_load",
 		"test_boss_ledger_survives_pack", "test_boss_leaves_street_alone", "test_boss_cyberdeck",
 		"test_bot_beats_warden", "test_boss_view_and_hud", "test_boss_kit_contract",
+		"test_paper_lantern_layout", "test_lantern_clue_place", "test_okafor_stands_at_his_booth", "test_lantern_has_no_enemies",
+		"test_hacker_shields_nearest_ally", "test_shield_soaks_then_breaks", "test_hacker_jams_when_alone",
+		"test_hacker_cooldown_and_distance", "test_stalker_never_attacks_unseen", "test_stalker_flanks",
+		"test_stalker_vanishes_once_per_attack", "test_new_roles_meet_actor_contract",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -6876,7 +6880,8 @@ func test_case_world_places_every_clue() -> void:
 				print("  %s: %s at %s in '%s' is not walkable" % [seed, pt["clue"], pt["cell"], pt["space"]])
 			var c := _case_clue(case, pt["clue"])
 			if c["zone"] == "paper_lantern":
-				if not (pt["space"] == "" and pt["cell"] == cw.region.door(c["zone"])["cell"]):
+				# M3-10 built the room: its nameless clues lie at Okafor's booth (its clue_place).
+				if not (pt["space"] == "paper_lantern" and pt["cell"] == cw.interiors["paper_lantern"].landmark("okafor_booth")["cell"]):
 					door_ok = false
 			elif c["zone"] == "sublevel_seven":
 				# M3-9 built the room: its clues lie at the override console (its clue_place).
@@ -6894,12 +6899,17 @@ func test_case_world_places_every_clue() -> void:
 			check(call["source"] == "talk" and call["person"] == "varga", "c_call is Varga's talk point")
 	check(all_ok, "every clue of %d cases has a point" % seeds.size())
 	check(walk_ok, "every point is walkable in its space")
-	check(door_ok, "clues in the Lantern wait at its street door; Sublevel Seven's at its override console")
+	check(door_ok, "clues in the Lantern wait at Okafor's booth; Sublevel Seven's at its override console")
 	check(share_ok, "no two site clues share a cell")
 	check(cw.point({}).is_empty() and cw.point({"id": "x", "zone": "neon_arcade", "place": "nowhere", "source": "record"}).is_empty(),
 		"an unknown landmark has no point")
 	check(cw.point({"id": "x", "zone": "neon_arcade", "place": "", "source": "site", "site": 999}).is_empty(), "a site index out of range has no point")
-	var lantern := cw.place_cell("paper_lantern", "")
+	# M3-10 built the Lantern: a CaseWorld without its layout still sends a nameless place to the door.
+	var bare := CaseWorld.new()
+	var no_lantern: Dictionary = cw.interiors.duplicate()
+	no_lantern.erase("paper_lantern")
+	bare.setup(cw.region, no_lantern)
+	var lantern := bare.place_cell("paper_lantern", "")
 	check(lantern["space"] == "" and lantern["cell"] == cw.region.door("paper_lantern")["cell"], "place_cell: an interior with no layout is its door")
 	var inside := cw.place_cell("clay_office", "")
 	check(inside["space"] == "clay_office" and inside["cell"] == Vector2i(cw.interiors["clay_office"].exits()[0]) + Vector2i(0, -1),
@@ -12860,3 +12870,402 @@ func test_boss_kit_contract() -> void:
 	view.free()
 	rig.free()
 	w["story"].free()
+
+
+# --- M3-10: the Paper Lantern, the Hacker and the Stalker -------------------------
+
+const LANTERN := "paper_lantern"
+const LANTERN_LANDMARKS := ["okafor_booth", "lantern_bar", "lantern_stage"]
+
+
+func test_paper_lantern_layout() -> void:
+	var L: Dictionary = DowntownRegion.interiors().get(LANTERN, {})
+	check(not L.is_empty() and L == InteriorPaperLantern.LAYOUT, "the region's interiors include the Lantern's layout")
+	var room := Interior.new()
+	room.build(L)
+	check(room.id == LANTERN and room.grid.size == Vector2i(24, 16), "24 x 16 (%s)" % room.grid.size)
+	var reach := _flood(room.grid, room.spawn())
+	check(reach.size() == 290, "290 walkable tiles from the spawn (%d)" % reach.size())
+	check(room.grid.walkable_cells().size() == 290, "and they are one piece (%d walkable)" % room.grid.walkable_cells().size())
+	for c in room.exits() + L["evidence_sites"] + L["street_lights"]:
+		check(reach.has(Vector2i(c)), "cell %s reached" % [c])
+	for id in LANTERN_LANDMARKS:
+		check(reach.has(Vector2i(room.landmark(id)["cell"])), "landmark %s reached" % id)
+	var cells := {}
+	var overlap := false
+	for b in L["buildings"]:
+		for x in range(int(b[0]), int(b[0]) + int(b[2])):
+			for y in range(int(b[1]), int(b[1]) + int(b[3])):
+				if cells.has(Vector2i(x, y)):
+					overlap = true
+				cells[Vector2i(x, y)] = true
+		check(BuildingKit.CODE_KINDS.has(String(b[6])), "kind %s is built in code" % b[6])
+	check(not overlap, "no row overlaps another")
+	check(room.clue_place() == "okafor_booth", "its nameless clues are at Okafor's booth")
+	var other := Interior.new()
+	other.build(DowntownRegion.interiors()["clay_office"])
+	check(other.clue_place() == "", "a room without the key has no clue place")
+	var bible := FileAccess.get_file_as_string("res://docs/story/BIBLE.md")
+	for id in LANTERN_LANDMARKS:
+		check(bible.contains("`%s`" % id) and bible.contains(String(room.landmark(id)["name"])), "the bible names %s" % id)
+	check(not CaseData.PLACES.has("okafor_booth"), "no clue names the room's landmarks (not in CaseData.PLACES)")
+
+
+func test_lantern_clue_place() -> void:
+	var cw := _case_world()
+	check(cw.place_cell(LANTERN, "") == {"space": LANTERN, "cell": Vector2i(19, 12)}, "place '' in the Lantern is Okafor's booth (%s)" % [cw.place_cell(LANTERN, "")])
+	var office: Interior = cw.interiors["clay_office"]
+	check(cw.place_cell("clay_office", "") == {"space": "clay_office", "cell": Vector2i(office.exits()[0]) + Vector2i(0, -1)},
+		"the precinct still falls back to one tile inside its exit")
+	var case := CaseGenerator.frozen(_cast(), _site_counts())
+	var pt := cw.point(_case_clue(case, "c_lie_okafor"))
+	check(pt.get("space", "") == LANTERN and pt.get("cell", Vector2i(-1, -1)) == Vector2i(19, 12), "c_lie_okafor is at the booth (%s)" % [pt])
+
+
+func test_okafor_stands_at_his_booth() -> void:
+	var story := _bound_story()
+	_story_played_to(story, 7)
+	check(story.state.beat == 7, "the Canon Case reached beat 7 (%d)" % story.state.beat)
+	var cw: CaseWorld = story.world
+	var row := {}
+	for r in cw.people_rows(story.case, story.state):
+		if r["person"] == "okafor":
+			row = r
+	check(not row.is_empty() and row["space"] == LANTERN, "Okafor stands in the Lantern (%s)" % [row])
+	if row.is_empty():
+		story.free()
+		return
+	var booth := Iso.cell_center(Vector2i(19, 12))
+	check(Iso.cell_center(row["cell"]).distance_to(booth) <= 1.6, "within reach of booth four")
+	var door: Vector2i = cw.region.door(LANTERN)["cell"]
+	check(not cw.try_find(story, "c_lie_okafor", "", Iso.cell_center(door)), "not found from the street door")
+	check(cw.try_find(story, "c_lie_okafor", LANTERN, booth), "found at the booth")
+	story.free()
+
+
+func test_lantern_has_no_enemies() -> void:
+	var w := make_region_world()
+	for e in w["combat"].enemies:
+		check(String(e["space"]) != LANTERN and String(e["zone"]) != LANTERN, "%s is not in the Lantern" % e["id"])
+	check(InteriorPaperLantern.LAYOUT["encounter_sites"].is_empty(), "the room has no encounter sites")
+	w["story"].free()
+
+
+## An open arena for the M3-10 role tests: Clay at (20.5, 15.5) on a 40 x 30
+## grid, then one enemy per placement [role, offset from Clay], in order.
+## Clay cannot die. walls: grid rows (x, y, w, h).
+func m310_arena(placements: Array, walls: Array = []) -> Dictionary:
+	var g := WorldGrid.new()
+	g.build({"size": Vector2i(40, 30), "buildings": walls})
+	var c := CombatSystem.new()
+	var at := Vector2(20.5, 15.5)
+	c.setup(g, at)
+	c.player["max_hp"] = 100000.0
+	c.player["hp"] = 100000.0
+	for i in placements.size():
+		var pl: Array = placements[i]
+		var e := CombatSystem._new_enemy("t/e%02d_%s" % [i, pl[0]], String(pl[0]), i, at + Vector2(pl[1]), "")
+		c.enemies.append(e)
+	return {"combat": c, "list": c.enemies}
+
+
+func _wake(c: CombatSystem, e: Dictionary) -> void:
+	e["aggro"] = true
+	c._set_state(e, "pursue")
+	e["state_frame"] = CombatData.MIN_DWELL
+
+
+func test_hacker_shields_nearest_ally() -> void:
+	# Clay far west; the Hacker at +10, its allies 3 and 6 tiles south of it.
+	var w := m310_arena([["hacker", Vector2(10, 0)], ["bruiser", Vector2(10, 3)], ["bruiser", Vector2(10, -6)]])
+	var c: CombatSystem = w["combat"]
+	var h: Dictionary = w["list"][0]
+	var near: Dictionary = w["list"][1]
+	var far: Dictionary = w["list"][2]
+	c.player["pos"] = Vector2(2.5, 15.5)
+	for e in w["list"]:
+		_wake(c, e)
+	var fired: Array = []
+	c.shield_changed.connect(func(id, on): fired.append([id, on]))
+	check(c.shield_target(h) == near, "the nearer ally is the target")
+	var took_token := false
+	for f in 120:
+		c.step({})
+		took_token = took_token or h["has_token"]
+		if CombatSystem.shield_of(near) > 0.0:
+			break
+	check(CombatSystem.shield_of(near) == 30.0 and CombatSystem.shield_of(far) == 0.0, "the nearer has 30, the other 0 (%s, %s)" % [near["support_shield"], far["support_shield"]])
+	check(fired == [[near["id"], true]], "shield_changed fired once with true (%s)" % [fired])
+	check(not took_token, "a shield cast takes no attack token")
+	check(c.shield_target(h) == far, "next time it would pick the bare one")
+
+
+func test_shield_soaks_then_breaks() -> void:
+	var w := m310_arena([["bruiser", Vector2(6, 0)], ["hacker", Vector2(9, 0)]])
+	var c: CombatSystem = w["combat"]
+	var b: Dictionary = w["list"][0]
+	var h: Dictionary = w["list"][1]
+	var fired: Array = []
+	c.shield_changed.connect(func(id, on): fired.append([id, on]))
+	b["support_shield"] = 30.0
+	b["support_shield_until"] = c.frame + 360
+	check(c._damage_enemy(b, 20.0), "a hit the shield takes whole is reported soaked")
+	check(b["hp"] == 90.0 and is_equal_approx(CombatSystem.shield_of(b), 10.0), "20 damage: hp untouched, shield 10")
+	check(b["flash"] > 0, "a soaked hit still flashes")
+	check(not c._damage_enemy(b, 20.0), "a hit that gets through is not soaked")
+	check(b["hp"] == 80.0 and CombatSystem.shield_of(b) == 0.0, "20 more: 10 hp lost (%s)" % b["hp"])
+	check(fired == [[b["id"], false]], "shield_changed(false) on the break (%s)" % [fired])
+	# A soaked katana hit does not stagger.
+	b["support_shield"] = 30.0
+	b["support_shield_until"] = c.frame + 360
+	c.stats["katana_damage_mult"] = 0.5
+	b["pos"] = c.player["pos"] + Vector2(1.0, 0)
+	c.player["facing"] = Vector2(1, 0)
+	c.player["weapon"] = "katana"
+	c.step({"attack": true})
+	for f in 12:
+		c.step({})
+	check(b["hp"] == 80.0 and CombatSystem.shield_of(b) > 0.0, "the swing was soaked (hp %s, shield %s)" % [b["hp"], b["support_shield"]])
+	check(b["state"] != "stagger", "a soaked hit does not stagger (%s)" % b["state"])
+	# Left alone it drops after 360 frames.
+	b["support_shield_until"] = c.frame + 360
+	fired.clear()
+	for f in 359:
+		c.step({})
+	check(CombatSystem.shield_of(b) > 0.0, "still up at 359 frames")
+	c.step({})
+	check(CombatSystem.shield_of(b) == 0.0 and fired == [[b["id"], false]], "dropped by itself after 360 (%s)" % [fired])
+	# Never cast on a shielded ally, never over 30.
+	_wake(c, b)
+	_wake(c, h)
+	b["support_shield"] = 30.0
+	b["support_shield_until"] = c.frame + 100000
+	check(c.shield_target(h) == null, "a shielded ally is never a target")
+	var most := 0.0
+	b["support_shield"] = 0.0
+	b["support_shield_until"] = 0
+	for f in 1500:
+		c.step({})
+		for e in c.enemies:
+			most = maxf(most, CombatSystem.shield_of(e))
+	check(most <= 30.0, "a shield never exceeds 30 (%s)" % most)
+
+
+func test_hacker_jams_when_alone() -> void:
+	var w := m310_arena([["hacker", Vector2(5, 0)]])
+	var c: CombatSystem = w["combat"]
+	var h: Dictionary = w["list"][0]
+	_wake(c, h)
+	var bolt := {}
+	var token := false
+	for f in 120:
+		c.step({})
+		token = token or (h["state"] == "windup" and h["has_token"])
+		for pr in c.projectiles:
+			if pr["owner"] == "enemy":
+				bolt = pr
+		if not bolt.is_empty():
+			break
+	check(token, "a jam cast takes a token")
+	check(bolt.get("effect", "") == "jam" and c.projectiles.size() == 1, "one bolt with effect jam (%s)" % [bolt])
+	for f in 120:
+		c.step({})
+		if c.is_jammed():
+			break
+	check(c.is_jammed(), "the bolt jammed Clay")
+	h["alive"] = false  # no second bolt from it
+	var hit_at: int = c.player["jam_until"] - 180
+	check(hit_at <= c.frame and hit_at >= c.frame - 1, "jammed for 180 frames from the hit (until %d, now %d)" % [c.player["jam_until"], c.frame])
+	c.player["stamina"] = 40.0
+	var rose := false
+	var sprint_ok := false
+	for f in 60:
+		c.step({"move": Vector2(0, 1), "sprint": true})
+		rose = rose or c.player["stamina"] > 40.0
+		sprint_ok = sprint_ok or c.can_sprint() or c.is_sprinting()
+	check(not rose, "stamina does not rise while jammed")
+	check(not sprint_ok, "no sprint while jammed")
+	# A second bolt at frame 60 of the jam refreshes, never extends.
+	c._spawn_projectile("enemy", c.player["pos"], Vector2(1, 0), 0.0, 1.0, 10, 0.25)
+	c.projectiles.back()["effect"] = "jam"
+	c.step({})
+	check(c.player["jam_until"] == c.frame + 180, "a second hit refreshes to 180 ahead (%d at %d)" % [c.player["jam_until"], c.frame])
+	check(c.player["jam_until"] - c.frame <= CombatData.SUPPORT["jam_frames_max"], "never more than the clamp ahead")
+	c.step({})  # the bolt is gone
+	for f in 181:
+		c.step({})
+	check(not c.is_jammed() and c.can_sprint(), "the jam ends")
+	var before: float = c.player["stamina"]
+	c.step({})
+	check(c.player["stamina"] > before or before >= c.player["max_stamina"], "and stamina refills again")
+	# A dash's i-frames beat the bolt.
+	c.player["iframes"] = 12
+	c._spawn_projectile("enemy", c.player["pos"], Vector2(1, 0), 0.0, 1.0, 10, 0.25)
+	c.projectiles.back()["effect"] = "jam"
+	c.step({})
+	check(not c.is_jammed(), "a dash through the bolt is not jammed")
+	check(not c.to_save()["player"].has("jam_until"), "the jam is never saved")
+
+
+func test_hacker_cooldown_and_distance() -> void:
+	var w := m310_arena([["hacker", Vector2(5, 0)]])
+	var c: CombatSystem = w["combat"]
+	var h: Dictionary = w["list"][0]
+	_wake(c, h)
+	var starts: Array = []
+	var last := ""
+	for f in 1200:
+		c.step({})
+		if h["state"] == "windup" and last != "windup":
+			starts.append(c.frame)
+		last = h["state"]
+		c.player["iframes"] = 2  # bolts pass: only the cadence is under test
+	var gaps_ok := starts.size() >= 3
+	for i in range(1, starts.size()):
+		gaps_ok = gaps_ok and int(starts[i]) - int(starts[i - 1]) >= 240
+	check(gaps_ok, "casts of one Hacker are at least 240 frames apart (%s)" % [starts])
+	# Backs away from Clay at 3 tiles like a Sniper.
+	h["pos"] = c.player["pos"] + Vector2(3, 0)
+	_wake(c, h)
+	h["cast_at"] = c.frame + 10000
+	for f in 60:
+		c.step({})
+	check(h["pos"].distance_to(c.player["pos"]) > 4.0, "it backs away (%.2f)" % h["pos"].distance_to(c.player["pos"]))
+	# Killing it leaves its ally's shield to time out.
+	var w2 := m310_arena([["hacker", Vector2(8, 0)], ["bruiser", Vector2(8, 2)]])
+	var c2: CombatSystem = w2["combat"]
+	var h2: Dictionary = w2["list"][0]
+	var b2: Dictionary = w2["list"][1]
+	c2.player["pos"] = Vector2(2.5, 15.5)
+	_wake(c2, h2)
+	_wake(c2, b2)
+	for f in 120:
+		c2.step({})
+		if CombatSystem.shield_of(b2) > 0.0:
+			break
+	check(CombatSystem.shield_of(b2) > 0.0, "the ally is shielded")
+	c2._damage_enemy(h2, 999.0)
+	check(not h2["alive"] and CombatSystem.shield_of(b2) > 0.0, "the Hacker falls, the shield stays")
+	for f in 400:
+		c2.step({})
+	check(CombatSystem.shield_of(b2) == 0.0, "then it times out")
+
+
+func test_stalker_never_attacks_unseen() -> void:
+	var w := m310_arena([["stalker", Vector2(4, 2)]])
+	var c: CombatSystem = w["combat"]
+	var s: Dictionary = w["list"][0]
+	_wake(c, s)
+	var prev := String(s["state"])
+	var bad := 0
+	var windups := 0
+	var left_vanish := -1000
+	var early := 0
+	c.player_hurt.connect(func(_a):
+		if c.frame - left_vanish < CombatData.windup_for("stalker", "normal"):
+			early += 1)
+	for f in 3000:
+		var dir := Vector2(0, 1) if (f / 60) % 2 == 0 else Vector2(0, -1)
+		c.step({"move": dir})
+		c.player["hp"] = c.player["max_hp"]
+		var now := String(s["state"])
+		if now != prev:
+			if now in ["windup", "attack"] and prev not in ["pursue", "windup"]:
+				bad += 1
+			if now == "windup":
+				windups += 1
+			if prev == "vanish":
+				left_vanish = c.frame
+		prev = now
+	check(windups >= 5, "it does attack (%d windups)" % windups)
+	check(bad == 0, "every windup came from pursue, never from vanish (%d bad)" % bad)
+	check(early == 0, "no damage within a telegraph of leaving the fade (%d)" % early)
+
+
+func test_stalker_flanks() -> void:
+	var w := m310_arena([["stalker", Vector2(5, 0)]])
+	var c: CombatSystem = w["combat"]
+	var s: Dictionary = w["list"][0]
+	c.player["facing"] = Vector2(1, 0)
+	_wake(c, s)
+	var at := -1
+	for f in 240:
+		c.step({})
+		c.player["facing"] = Vector2(1, 0)
+		if s["state"] == "windup":
+			at = f
+			break
+	check(at >= 0, "it attacks within 240 ticks (%d)" % at)
+	check(s["pos"].x < c.player["pos"].x, "from behind Clay (stalker x %.2f, Clay x %.2f)" % [s["pos"].x, c.player["pos"].x])
+	# A wall right behind Clay: it attacks from the front and does not stall.
+	var w2 := m310_arena([["stalker", Vector2(5, 0)]], [[18, 10, 2, 11]])
+	var c2: CombatSystem = w2["combat"]
+	var s2: Dictionary = w2["list"][0]
+	c2.player["facing"] = Vector2(1, 0)
+	_wake(c2, s2)
+	var at2 := -1
+	for f in 240:
+		c2.step({})
+		c2.player["facing"] = Vector2(1, 0)
+		if s2["state"] == "windup":
+			at2 = f
+			break
+	check(at2 >= 0 and s2["pos"].x > c2.player["pos"].x, "with a wall behind him it comes from the front (%d, x %.2f)" % [at2, s2["pos"].x])
+
+
+func test_stalker_vanishes_once_per_attack() -> void:
+	var w := m310_arena([["stalker", Vector2(-0.9, 0)]])
+	var c: CombatSystem = w["combat"]
+	var s: Dictionary = w["list"][0]
+	_wake(c, s)
+	var prev := ""
+	var from := ""
+	for f in 200:
+		prev = String(s["state"])
+		c.step({})
+		c.player["hp"] = c.player["max_hp"]
+		if s["state"] == "vanish":
+			from = prev
+			break
+	check(s["state"] == "vanish" and from == "recover", "after a recover it fades (%s from %s)" % [s["state"], from])
+	check(c.nearest_visible_enemy(20.0) == null, "the Pulse Gun's aim loses it")
+	check(not s["has_token"], "no token while faded")
+	var d0: float = s["pos"].distance_to(c.player["pos"])
+	for f in 30:
+		c.step({})
+	check(s["pos"].distance_to(c.player["pos"]) > d0 + 1.0, "it moves away while nearer than 5 tiles")
+	for f in 59:
+		c.step({})
+	check(s["state"] == "vanish", "still faded at 89 frames")
+	c.step({})
+	check(s["state"] == "pursue", "back to pursue after 90 (%s)" % s["state"])
+	# No second fade without an attack between.
+	c._set_state(s, "recover")
+	s["state_frame"] = int(CombatData.ROLES["stalker"]["recover"]) - 1
+	c.step({})
+	check(s["state"] == "pursue", "a recover with no attack since the fade does not fade again (%s)" % s["state"])
+	# A hit during the fade staggers it and ends the fade.
+	s["vanished_since_attack"] = false
+	c._set_state(s, "recover")
+	s["state_frame"] = int(CombatData.ROLES["stalker"]["recover"]) - 1
+	c.step({})
+	check(s["state"] == "vanish", "after another attack it may fade again")
+	c._damage_enemy(s, 1.0)
+	c._stagger(s, 12)
+	check(s["state"] == "stagger", "a hit during the fade staggers it")
+	for f in 14:
+		c.step({})
+	check(s["state"] == "pursue", "and the fade is over (%s)" % s["state"])
+
+
+func test_new_roles_meet_actor_contract() -> void:
+	for role in ["hacker", "stalker"]:
+		check(CombatData.ROLES.has(role) and AssetTable.CHARACTERS.has("char." + role), "%s has numbers and a character row" % role)
+		var C: Dictionary = AssetTable.CHARACTERS.get("char." + role, {})
+		check(Palette.BY_NAME.has(String(C.get("ring", ""))), "%s has a ring colour" % role)
+		for st in ["idle", "pursue", "windup", "attack", "recover", "stagger", "return", "vanish", "defeated"]:
+			var pk := ActorView.pick_enemy(_enemy_dict(role, st, 3))
+			var clip := ActorView.clip_for("char." + role, String(pk["logical"]))
+			check(clip != "", "%s: %s maps to a clip (%s)" % [role, st, pk["logical"]])
+		check(WorldView3D.CAST_ROLES.has(role) or WorldView3D.CAST_ROLES.has("char." + role), "%s is in the view's cast" % role)
+	check(ActorView.pick_enemy(_enemy_dict("stalker", "vanish", 3))["logical"] == "move", "vanish plays the move clip")

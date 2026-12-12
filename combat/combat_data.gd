@@ -82,6 +82,21 @@ const ROLES := {
 		"windup": 30, "active": 4, "recover": 36, "damage": 10.0, "arc_deg": 80.0,
 		"xp": 12, "credits": 6, "passive": true, "turn_rate": 2.0,
 	},
+	# The Hacker and the Stalker (M3-10; bible section 3). The Hacker is a
+	# "support": it keeps its distance as a Sniper does, shields an ally
+	# (SUPPORT) and fires a jamming bolt. The Stalker comes at Clay's back and
+	# fades out after it swings (STALK); it never attacks out of the fade.
+	"hacker": {
+		"hp": 40.0, "speed": 2.4, "aggro": 10.0, "range": 8.0, "kind": "support",
+		"preferred": 6.5, "windup": 40, "active": 1, "recover": 50, "damage": 4.0,
+		"projectile_speed": 6.0, "projectile_frames": 110, "xp": 28, "credits": 22,
+		"passive": false, "turn_rate": 2.0,
+	},
+	"stalker": {
+		"hp": 35.0, "speed": 4.6, "aggro": 8.0, "range": 1.0, "kind": "melee",
+		"windup": 22, "active": 3, "recover": 30, "damage": 12.0, "arc_deg": 90.0,
+		"xp": 22, "credits": 14, "passive": false, "turn_rate": 5.0, "stalks": true,
+	},
 	# The Aperture Warden and its pylons (M3-9): the one boss, in Sublevel Seven
 	# only (BOSS). Kinds "boss" and "static" have their own step and their own
 	# look (BossKit); loops over ROLES that mean the street's fighters skip them.
@@ -135,6 +150,32 @@ const BOSS := {
 	],
 }
 ## The ids the room's eight enemies get, in spawn order (CombatSystem.spawn_boss_room).
+## The Hacker (M3-10). It never hurts Clay much: it makes the others last longer
+## and makes Clay slower to answer. Frames at 60 Hz. Nothing here stacks: a
+## shield is set, never added to; a jam refreshes, never extends.
+const SUPPORT := {
+	"shield_hp": 30.0,        # absorbed before the ally's own hp
+	"shield_frames": 360,     # then it drops by itself
+	"shield_range": 8.0,      # hacker to ally, with line of sight
+	"cast_cooldown": 240,     # frames between two casts (shield or jam) of one hacker
+	"jam_frames": 180,        # Clay: no stamina regeneration, no sprint
+	"jam_frames_max": 180,    # the clamp: a second bolt refreshes to this, never past it
+}
+
+## The Stalker (M3-10): comes at Clay's back, and is gone after it swings.
+const STALK := {
+	"flank_back": 1.6,        # tiles behind Clay it steers for while it has line of sight
+	"flank_until": 2.2,       # inside this distance it stops flanking and closes
+	"vanish_frames": 90,      # after every recover, and never twice without an attack between
+	"vanish_speed_mult": 1.3,
+	"vanish_retreat": 5.0,    # tiles from Clay it tries to reach while vanished
+	# Added in the build (the spec's flank only ran inside DIRECT_STEER_RANGE,
+	# where the point behind Clay lies straight through him): it circles Clay
+	# from flank_from tiles, and gives the flank up after flank_frames.
+	"flank_from": 4.0,
+	"flank_frames": 150,
+}
+
 const BOSS_WARDEN_ID := "sublevel_seven/e00_warden"
 
 
@@ -160,9 +201,12 @@ const ROSTER := ["bruiser", "bruiser", "sniper", "sniper", "swarm", "swarm", "sw
 const ZONE_ROSTERS := {
 	"precinct_row": ["drifter", "swarm_pack", "bruiser", "sniper"],
 	"helix_plaza": ["drifter", "sniper", "sniper", "bruiser", "swarm_pack", "bruiser"],
-	"neon_arcade": ["drifter", "swarm_pack", "swarm_pack", "bruiser", "sniper", "bruiser", "sniper", "swarm_pack"],
-	"the_stacks": ["drifter", "bruiser", "bruiser", "sniper", "swarm_pack", "swarm_pack", "bruiser", "sniper", "sniper", "swarm_pack"],
-	"canal_edge": ["drifter", "sniper", "sniper", "sniper", "bruiser", "swarm_pack", "bruiser", "swarm_pack"],
+	# M3-10: four tokens changed in place (a Stalker in the Arcade and the Stacks,
+	# a Hacker in the Stacks and on the canal); counts and positions per seed are
+	# unchanged. The Row and the Plaza teach the three plain roles.
+	"neon_arcade": ["drifter", "swarm_pack", "swarm_pack", "bruiser", "sniper", "stalker", "sniper", "swarm_pack"],
+	"the_stacks": ["drifter", "bruiser", "stalker", "sniper", "swarm_pack", "swarm_pack", "bruiser", "hacker", "sniper", "swarm_pack"],
+	"canal_edge": ["drifter", "sniper", "hacker", "sniper", "bruiser", "swarm_pack", "bruiser", "swarm_pack"],
 }
 ## Tile offsets of the three Swarm in a pack (every encounter site has a clear tile on all sides).
 const SWARM_PACK_OFFSETS := [Vector2(0.0, 0.0), Vector2(0.7, 0.45), Vector2(-0.55, 0.6)]
@@ -380,6 +424,8 @@ const DROPS := {
 	"sniper": {"chance": 0.35, "kind": "health_small"},
 	"swarm": {"chance": 0.15, "kind": "health_small"},
 	"drifter": {"chance": 0.0, "kind": "health_small"},
+	"hacker": {"chance": 0.50, "kind": "health_small"},
+	"stalker": {"chance": 0.35, "kind": "health_small"},
 	"warden": {"chance": 0.0, "kind": "health_small"},  # M3-9: the room pays once, in xp and credits
 	"pylon": {"chance": 0.0, "kind": "health_small"},
 }

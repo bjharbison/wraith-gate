@@ -37,3 +37,9 @@ func landmark(name: String) -> Dictionary:
 
 func display_name() -> String:
 	return String(layout.get("name", id))
+
+
+## The landmark where a clue that names this room but no landmark is found
+## (the layout's "clue_place", M3-9 and M3-10); "" when the layout has none.
+func clue_place() -> String:
+	return String(layout.get("clue_place", ""))

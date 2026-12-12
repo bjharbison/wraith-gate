@@ -31,6 +31,9 @@ signal boss_started(enemy_id: String)
 signal boss_phase_changed(phase: int, pylons_standing: int)
 ## won = false when the fight was reset (death, load, leaving).
 signal boss_ended(enemy_id: String, won: bool)
+## A Hacker's shield went up on an ally, or came down (broken, timed out, its
+## carrier gone) (M3-10). View only: the ring and the tether.
+signal shield_changed(enemy_id: String, on: bool)
 
 const DT := 1.0 / CombatData.FPS
 
@@ -197,6 +200,7 @@ static func new_player(spawn: Vector2) -> Dictionary:
 		"sprinting": false,  # true on a tick Clay moved at sprint speed; the view reads this
 		"sprint_wait": 0,  # frames left before stamina may refill
 		"sprint_lock": false,  # ran dry: sprint stays off until the button is released
+		"jam_until": 0,  # M3-10: a Hacker's bolt; no stamina refill and no sprint before this frame. Never saved.
 	}
 
 
@@ -279,6 +283,11 @@ static func _new_enemy(id: String, role: String, index: int, home: Vector2, zone
 		"windup_frames": R["windup"],
 		# Cyberdeck statuses (M3-7), countdowns in frames; saved only when non-zero.
 		"stun": 0, "burn_ticks": 0, "burn_wait": 0, "turned": 0,
+		# M3-10. A Hacker's shield on any enemy (never saved; "support_shield",
+		# not "shield": the boss room's pylons count their shield charges there),
+		# a support's casting, and the Stalker's one fade per attack.
+		"support_shield": 0.0, "support_shield_until": 0,
+		"cast_at": 0, "cast": "", "cast_on": "", "vanished_since_attack": true,
 		"space": "",  # every roster enemy is on the street (M1-9); never saved, derived from the spawn
 	}
 
@@ -337,6 +346,8 @@ func enter_space(space_id: String, p_grid: WorldGrid, pos: Vector2) -> void:
 			e["leash"] = 0
 			e["stagger_frames"] = 0
 			_clear_statuses(e)
+			_drop_support_shield(e)
+			e["cast"] = ""
 			_set_state(e, "idle")
 	var room := String(CombatData.BOSS["interior"])
 	if space == room:
@@ -420,7 +431,7 @@ func _step_player(input: Dictionary) -> void:
 	else:
 		if moving:
 			p["facing"] = move.normalized()
-		if held and moving and not p["sprint_lock"] and (was or p["stamina"] >= S["min_start"]):
+		if held and moving and not p["sprint_lock"] and not is_jammed() and (was or p["stamina"] >= S["min_start"]):
 			p["sprinting"] = true
 			speed *= CombatData.sprint_mult()
 			p["stamina"] = maxf(0.0, p["stamina"] - CombatData.sprint_drain() * DT)
@@ -432,7 +443,7 @@ func _step_player(input: Dictionary) -> void:
 
 	if not p["action"].is_empty():
 		_advance_action()
-	if not p["sprinting"] and p["sprint_wait"] == 0:
+	if not p["sprinting"] and p["sprint_wait"] == 0 and not is_jammed():
 		p["stamina"] = minf(p["max_stamina"], p["stamina"] + float(stats["stamina_regen"]) * DT)
 
 
@@ -442,8 +453,14 @@ func is_sprinting() -> bool:
 
 
 func can_sprint() -> bool:
-	return not bool(player.get("sprint_lock", false)) \
+	return not bool(player.get("sprint_lock", false)) and not is_jammed() \
 		and (bool(player.get("sprinting", false)) or float(player.get("stamina", 0.0)) >= CombatData.SPRINT["min_start"])
+
+
+## True while a Hacker's bolt holds Clay (M3-10): no stamina refill, no sprint.
+## Dash and the weapons still work on what stamina is left.
+func is_jammed() -> bool:
+	return frame < int(player.get("jam_until", 0))
 
 
 ## hack_at: the Hack's target (M3-7); the cast faces it and remembers its id.
@@ -508,9 +525,9 @@ func _katana_contact(a: Dictionary, V: Dictionary) -> void:
 		if d.length() > 0.4 and rad_to_deg(absf(a["dir"].angle_to(d))) > V["arc_deg"] * 0.5:
 			continue
 		a["hit_ids"].append(e["id"])  # each swing hits each target once
-		_damage_enemy(e, float(V["damage"]) * float(stats["katana_damage_mult"]))
+		var soaked := _damage_enemy(e, float(V["damage"]) * float(stats["katana_damage_mult"]))
 		hit_landed.emit(e["pos"], a["dir"], "katana", not e["alive"])
-		if e["alive"] and not bool(CombatData.ROLES[e["role"]].get("immovable", false)):
+		if e["alive"] and not soaked and not bool(CombatData.ROLES[e["role"]].get("immovable", false)):
 			e["pos"] = grid.move_and_slide(e["pos"], d.normalized() * V["knockback"], CombatData.ENEMY_RADIUS)
 			_stagger(e, V["stagger"])
 		hitstop = mini(CombatData.HITSTOP_MAX, V["hitstop"])
@@ -525,7 +542,7 @@ func nearest_visible_enemy(max_range: float):
 	var fallback = null
 	var fallback_d := max_range
 	for e in enemies:
-		if not _hittable(e):
+		if not _hittable(e) or e["state"] == "vanish":  # M3-10: the aim loses a faded Stalker
 			continue
 		var d: float = player["pos"].distance_to(e["pos"])
 		if is_turned(e) or guard_mult(e) == 0.0:
@@ -688,6 +705,8 @@ func _step_enemy(e: Dictionary) -> void:
 			last_stepped += 1
 			_step_boss(e)
 			return
+	if float(e.get("support_shield", 0.0)) > 0.0 and frame >= int(e.get("support_shield_until", 0)):
+		_drop_support_shield(e)  # M3-10: a shield drops by itself
 	if is_dormant(e):
 		return  # the counters above still run, so a dormant tick equals an idle one
 	last_stepped += 1
@@ -723,9 +742,13 @@ func _step_enemy(e: Dictionary) -> void:
 			if e["state_frame"] >= windup_frames_of(e):
 				_set_state(e, "attack")
 				e["hit_this_attack"] = false
-				if R["kind"] == "ranged":
+				if R["kind"] == "ranged" or (R["kind"] == "support" and e["cast"] == "jam"):
 					_spawn_projectile("turned" if turned else "enemy", e["pos"] + e["attack_dir"] * 0.4, e["attack_dir"],
 						R["projectile_speed"], R["damage"], R["projectile_frames"], 0.25, String(e["id"]) if turned else "")
+					if R["kind"] == "support" and not turned:
+						projectiles.back()["effect"] = "jam"  # M3-10
+				elif R["kind"] == "support" and e["cast"] == "shield":
+					_land_shield(e)
 		"attack":
 			if turned:
 				if R["kind"] == "melee" and foe != null and not e["hit_this_attack"] and _in_melee_arc(e, R, to_p, dist):
@@ -741,6 +764,20 @@ func _step_enemy(e: Dictionary) -> void:
 		"recover":
 			if e["state_frame"] >= R["recover"]:
 				_release_token(e)
+				if R["kind"] == "support":
+					e["cast_at"] = frame + int(CombatData.SUPPORT["cast_cooldown"])  # M3-10
+					e["cast"] = ""
+				if bool(R.get("stalks", false)) and not e["vanished_since_attack"]:
+					e["vanished_since_attack"] = true  # M3-10: once per attack
+					_set_state(e, "vanish")
+				else:
+					_set_state(e, "pursue")
+		"vanish":
+			# M3-10: faded, it backs off and cannot attack; then it hunts again.
+			if dist < float(CombatData.STALK["vanish_retreat"]) and dist > 0.01:
+				_move_enemy(e, R, -to_p.normalized() * float(CombatData.STALK["vanish_speed_mult"]))
+			if e["state_frame"] >= int(CombatData.STALK["vanish_frames"]):
+				e["path"] = []
 				_set_state(e, "pursue")
 		"stagger":
 			if e["state_frame"] >= e["stagger_frames"]:
@@ -770,17 +807,31 @@ func _pursue(e: Dictionary, R: Dictionary, to_p: Vector2, dist: float, los: bool
 		_set_state(e, "return")
 		return
 	var in_range: bool = dist <= R["range"] and los
-	if in_range and e["state_frame"] >= CombatData.MIN_DWELL and _take_token(e):
-		e["attack_dir"] = to_p.normalized()
-		e["facing"] = e["attack_dir"]
-		e["windup_frames"] = CombatData.windup_for(e["role"], difficulty)
-		_set_state(e, "windup")
+	var support: bool = R["kind"] == "support"
+	if support:
+		# M3-10: a shield costs no token (it is not an attack on Clay); a jam does.
+		if frame >= int(e["cast_at"]) and e["state_frame"] >= CombatData.MIN_DWELL:
+			var ally = shield_target(e)
+			if ally != null:
+				_start_windup(e, (ally["pos"] - e["pos"]).normalized() if ally["pos"] != e["pos"] else e["facing"])
+				e["cast"] = "shield"
+				e["cast_on"] = String(ally["id"])
+				return
+			if in_range and _take_token(e):
+				_start_windup(e, to_p.normalized())
+				e["cast"] = "jam"
+				return
+	elif in_range and e["state_frame"] >= CombatData.MIN_DWELL and _take_token(e):
+		_start_windup(e, to_p.normalized())
 		return
 	var dir := Vector2.ZERO
-	if R["kind"] == "ranged" and los and dist < float(R["preferred"]) - 1.5:
+	var flank = _flank_dir(e, R, to_p, dist, los)
+	if (R["kind"] == "ranged" or support) and los and dist < float(R["preferred"]) - 1.5:
 		dir = -to_p.normalized()
 	elif in_range:
 		dir = Vector2.ZERO  # in range but no token: hold, don't crowd
+	elif flank != null:
+		dir = flank
 	elif dist <= CombatData.DIRECT_STEER_RANGE and los:
 		dir = to_p.normalized()
 	else:
@@ -790,6 +841,42 @@ func _pursue(e: Dictionary, R: Dictionary, to_p: Vector2, dist: float, los: bool
 	_move_enemy(e, R, dir)
 	if dist > 0.01:
 		e["facing"] = to_p.normalized()
+
+
+func _start_windup(e: Dictionary, dir: Vector2) -> void:
+	e["attack_dir"] = dir
+	e["facing"] = dir
+	e["windup_frames"] = CombatData.windup_for(e["role"], difficulty)
+	e["vanished_since_attack"] = false  # M3-10: a Stalker may fade again after this attack
+	_set_state(e, "windup")
+
+
+## The Stalker's flank (M3-10), or null to steer as any melee enemy. While it
+## sees Clay from in front of him and within STALK.flank_from, it circles him
+## at about flank_until, the short way round toward his back, until it is
+## behind him; then it closes. It closes at once when the point flank_back
+## behind him is not walkable (a wall at his back), and after flank_frames of
+## one approach (so a player who keeps turning still gets a fight).
+func _flank_dir(e: Dictionary, R: Dictionary, to_p: Vector2, dist: float, los: bool):
+	if not bool(R.get("stalks", false)) or not los or is_turned(e) or dist < 0.01:
+		return null
+	var S := CombatData.STALK
+	if dist > float(S["flank_from"]) or e["state_frame"] > int(S["flank_frames"]):
+		return null
+	var facing: Vector2 = player["facing"]
+	if facing.length_squared() < 0.0001:
+		return null
+	facing = facing.normalized()
+	var back: Vector2 = player["pos"] - facing * float(S["flank_back"])
+	if not grid.is_walkable_point(back, CombatData.ENEMY_RADIUS):
+		return null
+	var rel: Vector2 = -to_p / dist  # from Clay to the Stalker, unit
+	if rel.dot(facing) < -0.3:
+		return null  # behind him: close in
+	var perp := Vector2(-rel.y, rel.x)
+	var side := 1.0 if perp.dot(facing) <= 0.0 else -1.0
+	var radial := clampf(float(S["flank_until"]) + 0.4 - dist, -1.0, 1.0)
+	return (perp * side + rel * radial).normalized()
 
 
 func _move_along_path(e: Dictionary, R: Dictionary, goal: Vector2) -> void:
@@ -869,28 +956,95 @@ func _stagger(e: Dictionary, frames: int) -> void:
 	_set_state(e, "stagger")
 
 
-func _damage_enemy(e: Dictionary, amount: float) -> void:
-	if not e["alive"]:
+# --- The Hacker's shield (M3-10) ------------------------------------------------
+
+## The ally a Hacker would shield now, or null: alive, aggro, here, not a
+## support, not the boss or a pylon, no shield, within SUPPORT.shield_range
+## with line of sight. The nearest; ties to the lower index. None while the
+## Hacker is turned.
+func shield_target(e: Dictionary):
+	if is_turned(e):
+		return null
+	var reach: float = CombatData.SUPPORT["shield_range"]
+	var best = null
+	var best_d := INF
+	for o in enemies:
+		if is_same(o, e) or not _hittable(o) or not o["aggro"] or is_turned(o):
+			continue
+		var kind := String(CombatData.ROLES[o["role"]]["kind"])
+		if kind in ["support", "boss", "static"] or float(o["support_shield"]) > 0.0:
+			continue
+		var d: float = e["pos"].distance_to(o["pos"])
+		if d <= reach and d < best_d and grid.line_of_sight(e["pos"], o["pos"]):
+			best = o
+			best_d = d
+	return best
+
+
+## The end of a shield cast: the ally, if still alive and bare, is shielded.
+func _land_shield(e: Dictionary) -> void:
+	for o in enemies:
+		if String(o["id"]) != String(e["cast_on"]):
+			continue
+		if o["alive"] and _here(o) and float(o["support_shield"]) <= 0.0:
+			o["support_shield"] = float(CombatData.SUPPORT["shield_hp"])  # set, never added to
+			o["support_shield_until"] = frame + int(CombatData.SUPPORT["shield_frames"])
+			shield_changed.emit(String(o["id"]), true)
 		return
+
+
+func _drop_support_shield(e: Dictionary) -> void:
+	if float(e.get("support_shield", 0.0)) <= 0.0:
+		return
+	e["support_shield"] = 0.0
+	e["support_shield_until"] = 0
+	shield_changed.emit(String(e["id"]), false)
+
+
+## The current support shield of e (0 when none). Tests, view and bot read this.
+static func shield_of(e: Dictionary) -> float:
+	return float(e.get("support_shield", 0.0))
+
+
+## Returns true when a Hacker's shield (M3-10) took the whole hit: the caller
+## then does not stagger or push it back. Every other hit returns false.
+func _damage_enemy(e: Dictionary, amount: float) -> bool:
+	if not e["alive"]:
+		return false
 	var R: Dictionary = CombatData.ROLES[e["role"]]
 	var in_room := is_room_enemy(e)
 	if in_room:
 		# M3-9: sealed adds and a room whose fight is not running take nothing;
 		# a shield charge is a layer, not a pool; the Warden's guard scales.
 		if bool(e.get("sealed", false)) or not boss_active:
-			return
+			return false
 		if int(e.get("shield", 0)) > 0:
 			e["shield_hp"] = float(e["shield_hp"]) - amount
 			if e["shield_hp"] <= 0.0:
 				e["shield"] = int(e["shield"]) - 1
 				e["shield_hp"] = float(CombatData.BOSS["shield_hp"])
 			e["flash"] = 6
-			return
+			return false
 		if bool(R.get("boss", false)):
 			amount *= guard_mult(e)
 			if amount <= 0.0:
 				e["deflect"] = 8
-				return
+				return false
+	var shield := float(e.get("support_shield", 0.0))
+	if shield > 0.0:
+		var soak := minf(shield, amount)
+		e["support_shield"] = shield - soak
+		amount -= soak
+		if e["support_shield"] <= 0.0:
+			e["support_shield"] = 0.0
+			e["support_shield_until"] = 0
+			shield_changed.emit(String(e["id"]), false)
+		if amount <= 0.0:
+			e["flash"] = 6
+			if R["passive"] and not e["aggro"]:
+				e["aggro"] = true
+				_set_state(e, "pursue")
+			return true
 	if R["passive"] and not e["aggro"]:
 		e["aggro"] = true
 		if R["kind"] != "static":
@@ -909,9 +1063,11 @@ func _damage_enemy(e: Dictionary, amount: float) -> void:
 			_release_token(e)
 			if R["kind"] == "static":
 				_on_pylon_broken(e)
+	return false
 
 
 func _defeat(e: Dictionary) -> void:
+	_drop_support_shield(e)
 	e["alive"] = false
 	e["state"] = "defeated"
 	_release_token(e)
@@ -1366,6 +1522,10 @@ func _step_projectiles() -> void:
 					break
 		elif player["pos"].distance_to(pr["pos"]) <= pr["radius"] + CombatData.PLAYER["radius"]:
 			hit = _hurt_player(pr["damage"])  # dodged shots pass through
+			if hit and String(pr.get("effect", "")) == "jam":
+				# M3-10: refresh, never extend past the clamp.
+				var S := CombatData.SUPPORT
+				player["jam_until"] = mini(frame + int(S["jam_frames"]), frame + int(S["jam_frames_max"]))
 			if hit:
 				hit_landed.emit(player["pos"], pr["dir"], "enemy_shot", player["hp"] <= 0.0)
 		if hit:

@@ -55,9 +55,9 @@ func place_cell(zone: String, place: String) -> Dictionary:
 			return {"space": "", "cell": door["cell"]}
 		var room: Interior = interiors[zone]
 		# A room may name where its clues with no place lie (M3-9: Sublevel
-		# Seven's override console; M3-10 reads the same key for the Lantern).
-		if place == "":
-			place = String(room.layout.get("clue_place", ""))
+		# Seven's override console; M3-10: Okafor's booth in the Lantern).
+		if place == "" and room.clue_place() != "":
+			place = room.clue_place()
 		if place != "":
 			var mark := room.landmark(place)
 			return {} if mark.is_empty() else {"space": zone, "cell": mark["cell"]}
