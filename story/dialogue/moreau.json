@@ -3,7 +3,14 @@
 	"entries": [
 		{"when": ["can_find:c_wiped_camera"], "node": "envelope"},
 		{"when": ["can_find:c_keystone_doc", "clue:c_keystone_doc:keystone_doc:bought_witness"], "node": "whose_envelope"},
-		{"when": ["found:c_wiped_camera"], "node": "court"}
+		{"when": ["!mark:met_moreau"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["at:haunt"], "node": "off_duty"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:11"], "node": "late"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"envelope": {
@@ -15,9 +22,9 @@
 				{"who": "moreau", "text": "Wasn't signed and I don't ask. But the hour's gone. Go and look. There's a hole in that feed you could park in."},
 				{"who": "note", "text": "Dex Moreau carried cash to Nine's feed booth to have an hour wiped from the Shuttle Lane street camera on the night of the death. He says he does not know who paid."}
 			],
-			"effects": ["find:c_wiped_camera"],
+			"effects": ["find:c_wiped_camera", "mark:met_moreau"],
 			"choices": [
-				{"text": "Who do you owe, Dex?", "goto": "owe"},
+				{"text": "Who do you owe, Dex?", "goto": "want"},
 				{"text": "Stay out of the rain.", "goto": ""}
 			]
 		},
@@ -31,26 +38,146 @@
 				{"who": "moreau", "text": "Didn't say, and Pallet doesn't ask. It came off what I owe him; that's all I looked at. But the hour went for everybody, didn't it? Whoever walked that lane went with it."},
 				{"who": "note", "text": "Dex Moreau: the cash he carried to Nine's booth, to make the Shuttle Lane camera lose an hour, came from Tobi Okafor and was set against what Moreau owes him."}
 			],
-			"effects": ["find:c_keystone_doc"],
+			"effects": ["find:c_keystone_doc", "mark:met_moreau"],
 			"choices": [
-				{"text": "Who do you owe, Dex?", "goto": "owe"},
+				{"text": "Who do you owe, Dex?", "goto": "want"},
 				{"text": "Stay out of the rain.", "goto": ""}
 			]
 		},
-		"owe": {
+		"want": {
 			"lines": [
 				{"who": "moreau", "text": "A man with a booth and a long memory. Not a lot. Enough that I carry what I'm pointed at."},
 				{"who": "moreau", "text": "If you're looking for a favour to do me, Detective, that's the one."}
+			],
+			"effects": ["mark:want_moreau"],
+			"choices": [
+				{"text": "How did you get into his book?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
 			]
 		},
-		"court": {
+		"around": {
 			"lines": [
 				{"who": "moreau", "text": "Nothing to carry, nothing to say."}
 			],
 			"choices": [
-				{"text": "Who do you owe, Dex?", "goto": "owe"},
-				{"text": "Fine.", "goto": ""}
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "moreau", "text": "Mind the crate. Pallet's on the clock, and the clock doesn't pay him to talk to coats."},
+				{"who": "clay", "text": "Clay Mercer, Row precinct."},
+				{"who": "moreau", "text": "Dex Moreau. Pallet, to anybody with something heavy. I carry, I don't look, and I'm told that's a virtue."}
+			],
+			"effects": ["mark:met_moreau"],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "moreau", "text": "There's work going through the yard, under that hole in the sky. Triple rate. Nobody who took it has come back to say if it's worth it."}
+			],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"late": {
+			"lines": [
+				{"who": "moreau", "text": "Row's hit, Plaza's shut, and every door in the Arcade wants something moved somewhere safer. Pallet has never been so popular."}
+			],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "moreau", "text": "You named somebody. Good. Pallet carried for half the people on your list, so he'll be over here, looking at his boots."}
+			],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "moreau", "text": "People are paying to have things carried out of the district. Whole flats, in boxes. Pallet doesn't ask where to. He asks how far."}
+			],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "moreau", "text": "Side alleys are clear again. Shaves ten minutes off a run. Somebody ought to thank somebody. Pallet's just glad of his knees."}
+			],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"off_duty": {
+			"lines": [
+				{"who": "moreau", "text": "Between jobs. That's what Pallet calls standing in the Court with his arms folded. It looks like work if you do it near a crate."}
+			],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "moreau", "text": "Go on, then. The crate isn't getting lighter."}
+			],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "moreau", "text": "A van. Pallet wanted wheels and the man with the booth knew a man. The van went into the canal the first week. The paper on it didn't."},
+				{"who": "moreau", "text": "Every envelope I walk takes a little off. He decides how little. That's the trick of it.", "when": ["!fact:accused:okafor"]},
+				{"who": "moreau", "text": "They've taken him in and the book's still open. A debt like that doesn't go to a cell with a man. Somebody picks it up.", "when": ["fact:accused:okafor"]}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "moreau", "text": "Pallet takes the lit streets now. The things in the alleys don't chase. They turn to watch you go by, all at once, and that's worse.", "when": ["before:9"]},
+				{"who": "moreau", "text": "It's over the container yard. That's my depot. My whole round starts under that thing.", "when": ["after:9", "before:11"]},
+				{"who": "moreau", "text": "Twice now one of them's been standing where a drop was meant to be. Same height as the customer. Pallet left the parcel and didn't wait for a signature.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "moreau", "text": "Everybody with a back door. Nine at the feed booth pays on the nail. The Lantern pays in soup. The scrap man in the Stacks pays in advice, and you can't spend that."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

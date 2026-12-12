@@ -2,10 +2,14 @@
 	"person": "brandt", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_captain_line"], "node": "accident_line"},
+		{"when": ["!mark:met_brandt"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["after:11"], "node": "suspended"},
 		{"when": ["after:10"], "node": "pressure"},
-		{"when": ["after:5"], "node": "easy_report"},
-		{"when": ["found:c_captain_line"], "node": "waiting"}
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:5", "!mark:brandt_report"], "node": "easy_report"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"accident_line": {
@@ -15,7 +19,7 @@
 				{"who": "brandt", "text": "Then you've seen nothing that contradicts it. Keep it that way and we'll all get some sleep."},
 				{"who": "note", "text": "Brandt wants it written up as an accident before anyone has looked at it. Noted. Not agreed."}
 			],
-			"effects": ["find:c_captain_line"],
+			"effects": ["find:c_captain_line", "mark:met_brandt"],
 			"choices": [
 				{"text": "And if it isn't one?", "goto": "if_not"},
 				{"text": "Understood.", "goto": ""}
@@ -26,17 +30,13 @@
 				{"who": "brandt", "text": "Then you bring me something I can hold up in daylight. Not a feeling. I have been to court with your feelings."}
 			]
 		},
-		"waiting": {
-			"lines": [
-				{"who": "brandt", "text": "You're still in my doorway, Mercer. The accident is across town."}
-			]
-		},
 		"easy_report": {
 			"lines": [
 				{"who": "brandt", "text": "There's a report on your desk. It says accident. All it wants is a signature."},
 				{"who": "clay", "text": "The body says otherwise."},
 				{"who": "brandt", "text": "Bodies don't sign reports. Detectives do. Think about which you'd rather be tonight."}
 			],
+			"effects": ["mark:brandt_report"],
 			"choices": [
 				{"text": "I'm not signing it.", "goto": "not_signing"},
 				{"text": "I'll think about it.", "goto": ""}
@@ -51,6 +51,12 @@
 			"lines": [
 				{"who": "brandt", "text": "Sela Rhee has my private number. I didn't give it to her. That should tell you what kind of week this is."},
 				{"who": "brandt", "text": "And the Signal has it on the front page. Close it, Mercer. Correctly, if you can. But close it.", "when": ["found:c_story_printed"]}
+			],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
 			]
 		},
 		"suspended": {
@@ -59,7 +65,112 @@
 				{"who": "clay", "text": "And Varga?"},
 				{"who": "brandt", "text": "Was doing her job. All of it. Read what's on her desk before you decide what that means.", "when": ["!found:c_varga_report"]},
 				{"who": "brandt", "text": "I asked her to watch you, and she wrote down a detective. Don't make a liar of her.", "when": ["found:c_varga_report"]}
+			],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "brandt", "text": "Not now, Mercer. That phone is about to ring, and I would like to be alone with it when it does."}
+			],
+			"effects": ["mark:met_brandt"],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
+			]
+		},
+		"around": {
+			"lines": [
+				{"who": "brandt", "text": "You're still in my doorway, Mercer. The accident is across town.", "when": ["found:c_captain_line"]},
+				{"who": "brandt", "text": "Still here, Mercer? Then answer that phone of yours on the way out.", "when": ["!found:c_captain_line"]}
+			],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "brandt", "text": "It's done, then. I've a statement to read to the cameras, and your name is in the second line. Stand somewhere I can find you."}
+			],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "brandt", "text": "Half my cars are answering calls about shadows. The other half are making them. Give me something to say to this city, Mercer."}
+			],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "brandt", "text": "The Row is holding. I'm told a detective has been clearing alleys on his own time. I didn't hear it, so I can't forbid it."}
+			],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "brandt", "text": "Is there more, or is this a visit?"}
+			],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
+			]
+		},
+		"want": {
+			"lines": [
+				{"who": "brandt", "text": "A closed case and a quiet line to City Hall. In that order, if you can manage it. The other way round, if you can't."}
+			],
+			"effects": ["mark:want_brandt"],
+			"choices": [
+				{"text": "And if the mayor calls first?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "brandt", "text": "Then I tell him what I know, which is whatever you've told me. Consider how little that is, and how it will sound in my voice."},
+				{"who": "brandt", "text": "I've kept this precinct off the front page for nine years. One more case, Mercer. That's the whole ambition."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "brandt", "text": "Patrol calls them trespassers. A trespasser goes when you shout. Write it up as public order and keep walking.", "when": ["before:9"]},
+				{"who": "brandt", "text": "A hole in the sky over the docks, and my switchboard wants to know which ordinance covers it. None. I looked.", "when": ["after:9", "before:11"]},
+				{"who": "brandt", "text": "They walked through my precinct as if it were a street. Whatever Helix opened, it has stopped being Helix's problem.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "brandt", "text": "A good detective. Careful. You could stand to catch it from her."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

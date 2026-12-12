@@ -200,7 +200,33 @@
 				"evening": "neon_arcade"
 			},
 			"want": "Her cart licence back from the Row.",
-			"case_role": "witness"
+			"case_role": "witness",
+			"routine": {
+				"late_night": {
+					"zone": "neon_arcade",
+					"place": "seo_cart",
+					"as": "work"
+				},
+				"morning": {
+					"zone": "the_stacks",
+					"place": "stacks_shelter",
+					"as": "home"
+				},
+				"afternoon": {
+					"zone": "neon_arcade",
+					"place": "seo_cart",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "seo_cart",
+					"as": "work"
+				}
+			},
+			"home_at": {
+				"zone": "the_stacks",
+				"place": "stacks_shelter"
+			}
 		},
 		{
 			"id": "moreau",
@@ -216,7 +242,33 @@
 				"evening": "neon_arcade"
 			},
 			"want": "His debt to Okafor gone.",
-			"case_role": "witness"
+			"case_role": "witness",
+			"routine": {
+				"late_night": {
+					"zone": "neon_arcade",
+					"place": "arcade_court",
+					"as": "haunt"
+				},
+				"morning": {
+					"zone": "the_stacks",
+					"place": "container_yard",
+					"as": "home"
+				},
+				"afternoon": {
+					"zone": "the_stacks",
+					"place": "container_yard",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "arcade_court",
+					"as": "haunt"
+				}
+			},
+			"home_at": {
+				"zone": "the_stacks",
+				"place": "container_yard"
+			}
 		},
 		{
 			"id": "greaves",
@@ -232,7 +284,49 @@
 				"evening": "neon_arcade"
 			},
 			"want": "To retire with her pension.",
-			"case_role": "precinct"
+			"case_role": "precinct",
+			"routine": {
+				"late_night": {
+					"zone": "precinct_row",
+					"place": "precinct",
+					"as": "work",
+					"inside": {
+						"room": "clay_office",
+						"place": "greaves_desk"
+					}
+				},
+				"morning": {
+					"zone": "precinct_row",
+					"place": "precinct",
+					"as": "work",
+					"inside": {
+						"room": "clay_office",
+						"place": "greaves_desk"
+					}
+				},
+				"afternoon": {
+					"zone": "precinct_row",
+					"place": "precinct",
+					"as": "work",
+					"inside": {
+						"room": "clay_office",
+						"place": "greaves_desk"
+					}
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "paper_lantern",
+					"as": "haunt",
+					"inside": {
+						"room": "paper_lantern",
+						"place": "lantern_bar"
+					}
+				}
+			},
+			"home_at": {
+				"zone": "precinct_row",
+				"place": "precinct"
+			}
 		},
 		{
 			"id": "brandt",
@@ -248,7 +342,49 @@
 				"evening": "precinct_row"
 			},
 			"want": "The case closed before the mayor calls.",
-			"case_role": "pressure"
+			"case_role": "pressure",
+			"routine": {
+				"late_night": {
+					"zone": "precinct_row",
+					"place": "precinct",
+					"as": "work",
+					"inside": {
+						"room": "clay_office",
+						"place": "captain_office"
+					}
+				},
+				"morning": {
+					"zone": "precinct_row",
+					"place": "precinct",
+					"as": "work",
+					"inside": {
+						"room": "clay_office",
+						"place": "captain_office"
+					}
+				},
+				"afternoon": {
+					"zone": "precinct_row",
+					"place": "precinct",
+					"as": "work",
+					"inside": {
+						"room": "clay_office",
+						"place": "captain_office"
+					}
+				},
+				"evening": {
+					"zone": "precinct_row",
+					"place": "precinct",
+					"as": "work",
+					"inside": {
+						"room": "clay_office",
+						"place": "captain_office"
+					}
+				}
+			},
+			"home_at": {
+				"zone": "precinct_row",
+				"place": "precinct"
+			}
 		},
 		{
 			"id": "pim",
@@ -264,7 +400,45 @@
 				"evening": "neon_arcade"
 			},
 			"want": "To keep the Lantern open through the lockdown.",
-			"case_role": "alibi"
+			"case_role": "alibi",
+			"routine": {
+				"late_night": {
+					"zone": "neon_arcade",
+					"place": "paper_lantern",
+					"as": "work",
+					"inside": {
+						"room": "paper_lantern",
+						"place": "lantern_bar"
+					}
+				},
+				"morning": {
+					"zone": "canal_edge",
+					"place": "ferry_stage",
+					"as": "haunt"
+				},
+				"afternoon": {
+					"zone": "neon_arcade",
+					"place": "paper_lantern",
+					"as": "work",
+					"inside": {
+						"room": "paper_lantern",
+						"place": "lantern_bar"
+					}
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "paper_lantern",
+					"as": "work",
+					"inside": {
+						"room": "paper_lantern",
+						"place": "lantern_bar"
+					}
+				}
+			},
+			"home_at": {
+				"zone": "neon_arcade",
+				"place": "paper_lantern"
+			}
 		},
 		{
 			"id": "dragan",
@@ -280,7 +454,49 @@
 				"evening": "neon_arcade"
 			},
 			"want": "The echoes off her street.",
-			"case_role": "informant"
+			"case_role": "informant",
+			"routine": {
+				"late_night": {
+					"zone": "neon_arcade",
+					"place": "paper_lantern",
+					"as": "work",
+					"inside": {
+						"room": "paper_lantern",
+						"place": "lantern_stage"
+					}
+				},
+				"morning": {
+					"zone": "neon_arcade",
+					"place": "paper_lantern",
+					"as": "work",
+					"inside": {
+						"room": "paper_lantern",
+						"place": "lantern_stage"
+					}
+				},
+				"afternoon": {
+					"zone": "neon_arcade",
+					"place": "paper_lantern",
+					"as": "work",
+					"inside": {
+						"room": "paper_lantern",
+						"place": "lantern_stage"
+					}
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "paper_lantern",
+					"as": "work",
+					"inside": {
+						"room": "paper_lantern",
+						"place": "lantern_stage"
+					}
+				}
+			},
+			"home_at": {
+				"zone": "neon_arcade",
+				"place": "paper_lantern"
+			}
 		},
 		{
 			"id": "ansah",
@@ -288,15 +504,41 @@
 			"role": "Helix junior technician",
 			"home": "the_stacks",
 			"work": "helix_plaza",
-			"haunt": "helix_plaza",
+			"haunt": "neon_arcade",
 			"schedule": {
 				"late_night": "helix_plaza",
-				"morning": "the_stacks",
+				"morning": "helix_plaza",
 				"afternoon": "helix_plaza",
 				"evening": "neon_arcade"
 			},
 			"want": "His sister out of the Stacks before the lockdown.",
-			"case_role": "witness"
+			"case_role": "witness",
+			"routine": {
+				"late_night": {
+					"zone": "helix_plaza",
+					"place": "shuttle_dock",
+					"as": "work"
+				},
+				"morning": {
+					"zone": "helix_plaza",
+					"place": "shuttle_dock",
+					"as": "work"
+				},
+				"afternoon": {
+					"zone": "helix_plaza",
+					"place": "shuttle_dock",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "seo_cart",
+					"as": "haunt"
+				}
+			},
+			"home_at": {
+				"zone": "the_stacks",
+				"place": "container_yard"
+			}
 		},
 		{
 			"id": "finch",
@@ -307,28 +549,80 @@
 			"haunt": "neon_arcade",
 			"schedule": {
 				"late_night": "helix_plaza",
-				"morning": "canal_edge",
+				"morning": "helix_plaza",
 				"afternoon": "helix_plaza",
 				"evening": "neon_arcade"
 			},
 			"want": "Someone to believe what the shuttle camera saw.",
-			"case_role": "witness"
+			"case_role": "witness",
+			"routine": {
+				"late_night": {
+					"zone": "helix_plaza",
+					"place": "shuttle_dock",
+					"as": "work"
+				},
+				"morning": {
+					"zone": "helix_plaza",
+					"place": "shuttle_dock",
+					"as": "work"
+				},
+				"afternoon": {
+					"zone": "helix_plaza",
+					"place": "shuttle_dock",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "shuttle_stop",
+					"as": "haunt"
+				}
+			},
+			"home_at": {
+				"zone": "canal_edge",
+				"place": "east_bridge"
+			}
 		},
 		{
 			"id": "amparo",
 			"name": "Sister Amparo Reyes",
 			"role": "runs the canal mission",
 			"home": "canal_edge",
-			"work": "canal_edge",
+			"work": "the_stacks",
 			"haunt": "canal_edge",
 			"schedule": {
-				"late_night": "canal_edge",
+				"late_night": "the_stacks",
 				"morning": "canal_edge",
 				"afternoon": "the_stacks",
 				"evening": "canal_edge"
 			},
 			"want": "Medical supplies for the shelter.",
-			"case_role": "shelter"
+			"case_role": "shelter",
+			"routine": {
+				"late_night": {
+					"zone": "the_stacks",
+					"place": "stacks_shelter",
+					"as": "work"
+				},
+				"morning": {
+					"zone": "canal_edge",
+					"place": "mission",
+					"as": "home"
+				},
+				"afternoon": {
+					"zone": "the_stacks",
+					"place": "stacks_shelter",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "canal_edge",
+					"place": "mission",
+					"as": "home"
+				}
+			},
+			"home_at": {
+				"zone": "canal_edge",
+				"place": "mission"
+			}
 		},
 		{
 			"id": "ruk",
@@ -344,7 +638,33 @@
 				"evening": "canal_edge"
 			},
 			"want": "His cutter rig back from an echo nest.",
-			"case_role": "means"
+			"case_role": "means",
+			"routine": {
+				"late_night": {
+					"zone": "the_stacks",
+					"place": "cutter_shop",
+					"as": "work"
+				},
+				"morning": {
+					"zone": "the_stacks",
+					"place": "cutter_shop",
+					"as": "work"
+				},
+				"afternoon": {
+					"zone": "the_stacks",
+					"place": "cutter_shop",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "canal_edge",
+					"place": "ferry_stage",
+					"as": "haunt"
+				}
+			},
+			"home_at": {
+				"zone": "the_stacks",
+				"place": "cutter_shop"
+			}
 		},
 		{
 			"id": "marchetti",
@@ -360,7 +680,33 @@
 				"evening": "neon_arcade"
 			},
 			"want": "The story, first.",
-			"case_role": "press"
+			"case_role": "press",
+			"routine": {
+				"late_night": {
+					"zone": "neon_arcade",
+					"place": "arcade_court",
+					"as": "work"
+				},
+				"morning": {
+					"zone": "precinct_row",
+					"place": "precinct",
+					"as": "haunt"
+				},
+				"afternoon": {
+					"zone": "helix_plaza",
+					"place": "plaza_gate",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "arcade_court",
+					"as": "work"
+				}
+			},
+			"home_at": {
+				"zone": "neon_arcade",
+				"place": "feed_booth"
+			}
 		},
 		{
 			"id": "tam",
@@ -376,7 +722,33 @@
 				"evening": "canal_edge"
 			},
 			"want": "To know what took his brother's boat.",
-			"case_role": "route"
+			"case_role": "route",
+			"routine": {
+				"late_night": {
+					"zone": "canal_edge",
+					"place": "ferry_stage",
+					"as": "work"
+				},
+				"morning": {
+					"zone": "canal_edge",
+					"place": "ferry_stage",
+					"as": "work"
+				},
+				"afternoon": {
+					"zone": "canal_edge",
+					"place": "ferry_stage",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "canal_edge",
+					"place": "ferry_stage",
+					"as": "work"
+				}
+			},
+			"home_at": {
+				"zone": "canal_edge",
+				"place": "ferry_stage"
+			}
 		},
 		{
 			"id": "auberon",
@@ -392,7 +764,37 @@
 				"evening": "neon_arcade"
 			},
 			"want": "To keep his job and sleep at night.",
-			"case_role": "keystone_witness"
+			"case_role": "keystone_witness",
+			"routine": {
+				"late_night": {
+					"zone": "precinct_row",
+					"place": "morgue",
+					"as": "work"
+				},
+				"morning": {
+					"zone": "neon_arcade",
+					"place": "arcade_court",
+					"as": "home"
+				},
+				"afternoon": {
+					"zone": "precinct_row",
+					"place": "morgue",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "paper_lantern",
+					"as": "haunt",
+					"inside": {
+						"room": "paper_lantern",
+						"place": "lantern_bar"
+					}
+				}
+			},
+			"home_at": {
+				"zone": "neon_arcade",
+				"place": "arcade_court"
+			}
 		},
 		{
 			"id": "marsh",
@@ -403,12 +805,38 @@
 			"haunt": "neon_arcade",
 			"schedule": {
 				"late_night": "helix_plaza",
-				"morning": "precinct_row",
+				"morning": "helix_plaza",
 				"afternoon": "helix_plaza",
 				"evening": "neon_arcade"
 			},
 			"want": "A transfer away from Kade's command.",
-			"case_role": "alibi"
+			"case_role": "alibi",
+			"routine": {
+				"late_night": {
+					"zone": "helix_plaza",
+					"place": "plaza_gate",
+					"as": "work"
+				},
+				"morning": {
+					"zone": "helix_plaza",
+					"place": "plaza_gate",
+					"as": "work"
+				},
+				"afternoon": {
+					"zone": "helix_plaza",
+					"place": "plaza_gate",
+					"as": "work"
+				},
+				"evening": {
+					"zone": "neon_arcade",
+					"place": "shuttle_stop",
+					"as": "haunt"
+				}
+			},
+			"home_at": {
+				"zone": "precinct_row",
+				"place": "row_corner"
+			}
 		}
 	]
 }

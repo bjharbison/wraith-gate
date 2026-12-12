@@ -899,8 +899,8 @@ func story_command(command: String, arg: String) -> bool:
 			if case_world == null:
 				return false
 			return case_world.try_find(Story, arg, spaces.current if spaces != null else "", combat.player["pos"])
-		"trust", "quest":
-			return Story.apply_command(command, arg)  # M2-4; BotRunner applies replays the same way
+		"trust", "quest", "mark":
+			return Story.apply_command(command, arg)  # M2-4, M3-2; BotRunner applies replays the same way
 		"present":
 			# M2-7: "<person>|<clue id>", with Clay's space and position.
 			var parts := arg.split("|")

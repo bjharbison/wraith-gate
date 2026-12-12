@@ -72,8 +72,8 @@ func open(p_person: String, game) -> bool:
 	_caught_clue = ""
 	_cast = StoryDirector.load_cast()
 	var trust := _story.trust_of(person)
-	var file := Dialogue.for_person(_story.case, _story.state, person, _cast, _dry.has(person), dir, trust)
-	_ctx = Dialogue.context(_story.case, _story.state, person, trust)
+	var file := Dialogue.for_person(_story.case, _story.state, person, _cast, _dry.has(person), dir, trust, _more())
+	_ctx = Dialogue.context(_story.case, _story.state, person, trust, _more())
 	session = DialogueSession.new()
 	if not session.start(file, _ctx):
 		session = null
@@ -99,7 +99,7 @@ func open_node(p_person: String, game, node_id: String) -> bool:
 	var file := Dialogue.load_file(person, dir)
 	if file.is_empty():
 		return false
-	_ctx = Dialogue.context(_story.case, _story.state, person, _story.trust_of(person))
+	_ctx = Dialogue.context(_story.case, _story.state, person, _story.trust_of(person), _more())
 	session = DialogueSession.new()
 	if not session.play_node(file, _ctx, node_id):
 		session = null
@@ -374,7 +374,7 @@ func _play_caught(clue_id: String) -> void:
 	if file.is_empty() or node == "":
 		file = InterviewTemplates.caught_file(_story.case, CaseState.clue(_story.case, clue_id), person, _cast)
 		node = InterviewTemplates.NODE
-	_ctx = Dialogue.context(_story.case, _story.state, person, _story.trust_of(person))
+	_ctx = Dialogue.context(_story.case, _story.state, person, _story.trust_of(person), _more())
 	session = DialogueSession.new()
 	session.found_any = true
 	if not session.play_node(file, _ctx, node):
@@ -397,7 +397,19 @@ func _end_caught() -> void:
 	_shown = keep
 
 
-## Effects are commands: find, trust and quest go through the orchestrator.
+## What the story and the city know about this meeting (M3-2): the marks,
+## live, and, when the game can say (M3-4: `person_slot`, `person_mood`), the
+## routine slot the person is met in and their zone's mood.
+func _more() -> Dictionary:
+	var more := {"marks": _story.marks}
+	if _game != null and _game.has_method("person_slot"):
+		more["at"] = String(_game.person_slot(person))
+	if _game != null and _game.has_method("person_mood"):
+		more["mood"] = String(_game.person_mood(person))
+	return more
+
+
+## Effects are commands: find, trust, quest and mark go through the orchestrator.
 func _send(effects: Array) -> void:
 	for e in effects:
 		var effect := String(e)
@@ -412,6 +424,8 @@ func _send(effects: Array) -> void:
 				_ctx["trust"] = _story.trust_of(person)
 			"quest":
 				_game.story_command("quest", arg)
+			"mark":
+				_game.story_command("mark", arg)  # ctx["marks"] is Story's own list
 
 
 func _close() -> void:

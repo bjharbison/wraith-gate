@@ -3,7 +3,14 @@
 	"entries": [
 		{"when": ["can_find:c_herring_first", "clue:c_herring_first:herring:lin:late_shuttle"], "node": "shuttle_log"},
 		{"when": ["can_find:c_shuttle_camera"], "node": "camera"},
-		{"when": ["found:c_shuttle_camera"], "node": "dock"}
+		{"when": ["!mark:met_finch"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["at:haunt"], "node": "off_duty"},
+		{"when": ["at:home"], "node": "at_home"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"shuttle_log": {
@@ -15,7 +22,7 @@
 				{"who": "finch", "text": "Her badge taps out on the last run of the night, the {time:0210}. I wrote the line myself, and I was awake for it."},
 				{"who": "note", "text": "Finch's shuttle log, kept by hand: Dr. Lin's badge is not on the {time:0140}. It taps out on the {time:0210}, the last run. She was in the tower half an hour longer than she told me."}
 			],
-			"effects": ["find:c_herring_first"],
+			"effects": ["find:c_herring_first", "mark:met_finch"],
 			"choices": [
 				{"text": "You keep a careful log.", "goto": "careful"},
 				{"text": "Thanks.", "goto": ""}
@@ -35,7 +42,7 @@
 				{"who": "finch", "text": "The outline of one. Like a coat with the man taken out. Then the rain drops straight and it's gone. I've watched it thirty times."},
 				{"who": "note", "text": "Shuttle dock camera, {time:0131}: eleven seconds of rain bending toward the tower, and a figure with nobody in it. Whatever Run 41 opened was not shut when they said."}
 			],
-			"effects": ["find:c_shuttle_camera"],
+			"effects": ["find:c_shuttle_camera", "mark:met_finch"],
 			"choices": [
 				{"text": "I believe you.", "effects": ["trust:+1"], "goto": "believed"},
 				{"text": "Keep that recording safe.", "goto": ""}
@@ -46,10 +53,139 @@
 				{"who": "finch", "text": "Then you're the first. Write that down, would you? 'Believed.' With the date."}
 			]
 		},
-		"dock": {
+		"around": {
 			"lines": [
-				{"who": "finch", "text": "Still got the recording. Still nobody wants it."}
+				{"who": "finch", "text": "Still got the recording. Still nobody wants it.", "when": ["found:c_shuttle_camera"]},
+				{"who": "finch", "text": "Log's up to date. It's always up to date. Ask me about something else and see how I get on.", "when": ["!found:c_shuttle_camera"]}
+			],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "finch", "text": "Next one's in the book as on time, which means it's late. You're police. You'll want to know what I saw, and then you won't."},
+				{"who": "clay", "text": "Clay Mercer. Try me."},
+				{"who": "finch", "text": "Barrow Finch, dock attendant. I keep the log, the lamp and the camera. Two of those, people believe."}
+			],
+			"effects": ["mark:met_finch"],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "finch", "text": "There. Over the Stacks. Now that it's big enough for everybody, I notice nobody is saying it's the lens."}
+			],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "finch", "text": "You've named your one. Good. Put in the report that the dock attendant said something came through first. Only the line. I'd like it to exist."}
+			],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "finch", "text": "Passengers stand in the middle of the platform now. Nobody goes near the edge, or near the camera. As if the camera had done it."}
+			],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "finch", "text": "Ran on time twice running. Twice. I wrote it in red."}
+			],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
+		},
+		"off_duty": {
+			"lines": [
+				{"who": "finch", "text": "Off shift. I ride my own shuttle home, so I wait for it like anybody. It's instructive. I'd sack me."}
+			],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
+		},
+		"at_home": {
+			"lines": [
+				{"who": "finch", "text": "They shut the dock and kept my log. Twenty-two years of it, in a box, 'pending'. So I watch the water. It keeps worse time than the shuttle."}
+			],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "finch", "text": "What else? I've a lamp to trim."}
+			],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
+		},
+		"want": {
+			"lines": [
+				{"who": "finch", "text": "One person with a badge to sit through eleven seconds of tape and then say out loud what is on it. Not 'the lens'. Not 'weather'. What is on it."}
+			],
+			"effects": ["mark:want_finch"],
+			"choices": [
+				{"text": "Who told you it was the lens?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "finch", "text": "Mr. Kade's office, in writing. Then the shuttle company, in writing. I've a folder. Everybody who wasn't there has been very sure."},
+				{"who": "finch", "text": "I've logged every car on that line for twenty-two years and never once been wrong in the book. It would be nice if that counted for something."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "finch", "text": "They wait on the platform like passengers. Right spacing, facing the track. They never board. I've stopped calling 'mind the doors'.", "when": ["before:9"]},
+				{"who": "finch", "text": "The first time, the rain bent toward the tower. Now it bends toward the Stacks. Whatever it is, it has moved house.", "when": ["after:9", "before:11"]},
+				{"who": "finch", "text": "I counted nine on the platform before they shut us. Nine shapes, and the reader didn't count one. It counts everything double in the wet. Them, not at all.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "finch", "text": "Corporal Marsh brings me tea when the urn in the gatehouse works. She reads my log like a novel. She's the only one over there who signs her name so you can read it."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

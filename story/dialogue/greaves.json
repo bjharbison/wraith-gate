@@ -2,8 +2,14 @@
 	"person": "greaves", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_evidence_kit"], "node": "sign_out"},
-		{"when": ["after:11"], "node": "after_the_surge"},
-		{"when": ["found:c_evidence_kit"], "node": "desk"}
+		{"when": ["!mark:met_greaves"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["at:haunt"], "node": "off_duty"},
+		{"when": ["after:11"], "node": "late"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"sign_out": {
@@ -13,33 +19,147 @@
 				{"who": "greaves", "text": "You bring back the case it came in. I've stopped asking about the rest."},
 				{"who": "note", "text": "Evidence kit signed out to me. Everything I pick up tonight gets a tag and a line in the log. Greaves reads the log."}
 			],
-			"effects": ["find:c_evidence_kit"],
+			"effects": ["find:c_evidence_kit", "mark:met_greaves"],
 			"choices": [
-				{"text": "How long now, Sergeant?", "goto": "pension"},
+				{"text": "How long now, Sergeant?", "goto": "want"},
 				{"text": "Thanks.", "goto": ""}
 			]
 		},
-		"pension": {
+		"want": {
 			"lines": [
 				{"who": "greaves", "text": "Fourteen months. I have a calendar and a red pen. Don't lose anything of mine before then."}
+			],
+			"effects": ["mark:want_greaves"],
+			"choices": [
+				{"text": "And after?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
 			]
 		},
-		"desk": {
+		"around": {
 			"lines": [
 				{"who": "greaves", "text": "If it isn't tagged, it didn't happen. If it's tagged wrong, it happened to somebody else."}
 			],
 			"choices": [
-				{"text": "How long now, Sergeant?", "goto": "pension"},
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
 				{"text": "Carry on.", "goto": ""}
 			]
 		},
-		"after_the_surge": {
+		"late": {
 			"lines": [
 				{"who": "greaves", "text": "Varga came through that door for me when the room came down. I had the keys in my hand and couldn't find the lock."},
 				{"who": "greaves", "text": "They've taken her across the bay. She'll keep the arm, they say. Her desk is as she left it."},
 				{"who": "greaves", "text": "There's a folder on it with the Captain's name on the front. I didn't read it. I'm only telling you it's there.", "when": ["!found:c_varga_report"]},
 				{"who": "greaves", "text": "You read the folder. I can tell by your face. For what it's worth, she never once asked me about you. She only asked where you'd gone.", "when": ["found:c_varga_report"]}
+			],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "greaves", "text": "Mercer. The book has you in at an hour I won't read aloud. Whatever it was, it rang twice on your desk and Varga took it."},
+				{"who": "greaves", "text": "Go on through. And wipe your feet; I mopped."}
+			],
+			"effects": ["mark:met_greaves"],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "greaves", "text": "Forty calls to the front desk about the sky. I've told them it isn't a police matter until it breaks a law. Then I checked. It hasn't yet."}
+			],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "greaves", "text": "It's in the log, Mercer. Name, hour, your signature. Ink doesn't care whether you were right. I do, a little."}
+			],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "greaves", "text": "People keep coming in to report that they're frightened. I've started a column for it."}
+			],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "greaves", "text": "Quiet on the Row, for once. I counted the cars back in, and for a change the number matched."}
+			],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"off_duty": {
+			"lines": [
+				{"who": "greaves", "text": "Off the clock, Mercer. If you've something to log, it waits until I'm behind a desk. If you're buying, sit."}
+			],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "greaves", "text": "Anything else for the book?"}
+			],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "greaves", "text": "A room over the Brick and Barrel, with a window that isn't wired glass. Thirty-one years of other people's property, Mercer. I'd like to own a chair."},
+				{"who": "greaves", "text": "The pension board counts every write-up. One evidence room in a mess and they find a reason. So mind my room."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "greaves", "text": "Six reports of a man standing in the rain who isn't one. I wrote them up as loitering. There's no box for the other thing.", "when": ["before:9"]},
+				{"who": "greaves", "text": "The Stacks desk has stopped answering. Either they're busy or there's no desk.", "when": ["after:9", "before:11"]},
+				{"who": "greaves", "text": "They came down the Row like weather. I've swept glass out of that room twice and I keep finding more.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "greaves", "text": "At his window with the phone off the hook. That's how you tell the mayor has rung: the second call never gets through."},
+				{"who": "greaves", "text": "He's not a bad man, Mercer. He's a man with a pension, same as me."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

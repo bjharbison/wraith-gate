@@ -47,6 +47,7 @@ REQUIRED = [
     "story/text/epilogues.json", "story/text/hints.json", "story/text/journal.json", "tools/freeze_canon.gd",
     "story/text/clues.json",
     "story/dialogue/pim.json", "story/dialogue/dragan.json", "story/dialogue/ruk.json",
+    "story/dialogue/amparo.json",
     "story/board_logic.gd", "ui/board_screen.gd",
     "story/case_flow.gd", "engine/beat_gate.gd", "ui/accusation_screen.gd", "ui/beat_card.gd",
     "docs/specs/M2-8.md", "story/text/epilogues.json",
@@ -191,6 +192,24 @@ if cast_path.exists() and bible_path.exists():
             sched = c.get("schedule", {})
             if list(sched.keys()) != parts or not set(sched.values()) <= zones:
                 errors.append(f"cast.json: side '{c['id']}' schedule must cover the 4 day-parts with zones")
+            # M3-2: the routine (day-part -> place and slot) agrees with the schedule,
+            # and every side character has a dialogue file.
+            routine = c.get("routine", {})
+            if list(routine.keys()) != parts:
+                errors.append(f"cast.json: side '{c['id']}' routine must cover the 4 day-parts in order")
+            else:
+                for part in parts:
+                    r = routine[part]
+                    if r.get("zone") != sched.get(part):
+                        errors.append(f"cast.json: side '{c['id']}' routine and schedule disagree at {part}")
+                    if r.get("as") not in ("home", "work", "haunt") or not str(r.get("place", "")).strip():
+                        errors.append(f"cast.json: side '{c['id']}' routine at {part} needs a place and as: home, work or haunt")
+                    if "inside" in r and r["inside"].get("room") not in cast["interiors"]:
+                        errors.append(f"cast.json: side '{c['id']}' routine at {part} names an unknown interior")
+            if c.get("home_at", {}).get("zone") != c.get("home"):
+                errors.append(f"cast.json: side '{c['id']}' home_at must be in the home zone")
+            if not (ROOT / f"story/dialogue/{c['id']}.json").exists():
+                errors.append(f"story/dialogue/{c['id']}.json is missing (every side character has a tree, M3-2)")
         canon = cast["canon"]
         by_id = {c["id"]: c for c in core}
         culprit = by_id.get(canon["culprit"])

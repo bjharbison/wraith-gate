@@ -3,12 +3,19 @@
 	"entries": [
 		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:okafor:lantern_camera"], "node": "in_shot"},
 		{"when": ["can_find:c_clear_okafor"], "node": "bar_camera"},
-		{"when": ["fact:clears:okafor:lantern_camera"], "node": "counter"}
+		{"when": ["!mark:met_pim"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:11"], "node": "late"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"bar_camera": {
 			"lines": [
-				{"who": "pim", "text": "Pim Adeyemi. I pour, I count the till, and I mind the camera, because the till's come up short before. You're not here for a drink."},
+				{"who": "pim", "text": "Pim Adeyemi. I pour, I count the till, and I mind the camera, because the till's come up short before. You're not here for a drink.", "when": ["!mark:met_pim"]},
+				{"who": "pim", "text": "You again. This time it's the camera you want and not the bar. I can tell by where you're looking.", "when": ["mark:met_pim"]},
 				{"who": "clay", "text": "Okafor says he was here all night."},
 				{"who": "pim", "text": "Tobi says a lot. This once the camera's on his side. Come round; the screen's under the counter."},
 				{"who": "pim", "text": "There. In his booth from before the band's second set until long after last orders. Losing at cards. In shot the whole time."},
@@ -16,41 +23,151 @@
 				{"who": "pim", "text": "For the hours you're asking about. I'd know. I watched it twice over, hoping to catch whoever's been at my till."},
 				{"who": "note", "text": "Pim Adeyemi ran the Paper Lantern's bar camera back for me. Okafor is in his booth, in shot, from before the band's second set until long after last orders."}
 			],
-			"effects": ["find:c_clear_okafor"],
+			"effects": ["find:c_clear_okafor", "mark:met_pim"],
 			"choices": [
-				{"text": "Staying open?", "goto": "staying_open"},
+				{"text": "Staying open?", "goto": "want"},
 				{"text": "Thanks, Pim.", "goto": ""}
 			]
 		},
 		"in_shot": {
 			"lines": [
-				{"who": "pim", "text": "Pim Adeyemi. I keep the bar and the bar camera. You'll want the second; nobody's ordered a drink since the sky went."},
+				{"who": "pim", "text": "Pim Adeyemi. I keep the bar and the bar camera. You'll want the second; nobody's ordered a drink since the sky went.", "when": ["!mark:met_pim"]},
+				{"who": "pim", "text": "Back for the camera, then. You'll want it; nobody's ordered a drink since the sky went.", "when": ["mark:met_pim"]},
 				{"who": "clay", "text": "Run it against the hour I give you. Where's Okafor?"},
 				{"who": "pim", "text": "Same booth, same cards, same Tobi. Every minute of it, arguing over a hand he'd already lost. He doesn't leave the frame."},
 				{"who": "clay", "text": "He was hawking a Helix board token round the Stacks."},
 				{"who": "pim", "text": "A blank. He showed it to me first, proud as a cat. He meant to pass it off as real to somebody who'd never held one. That's cheating, Detective. It isn't the tower."},
 				{"who": "note", "text": "Pim Adeyemi ran the bar camera against the true hour: Okafor is in his booth, in shot, through all of it. Pim says the board token Okafor was selling was a blank he hoped to pass off as real."}
 			],
-			"effects": ["find:c_clear_second"],
+			"effects": ["find:c_clear_second", "mark:met_pim"],
 			"choices": [
-				{"text": "Staying open?", "goto": "staying_open"},
+				{"text": "Staying open?", "goto": "want"},
 				{"text": "Thanks, Pim.", "goto": ""}
 			]
 		},
-		"staying_open": {
+		"want": {
 			"lines": [
 				{"who": "pim", "text": "As long as the Row lets us. Lock the Arcade down and that's forty people with nowhere to be frightened together."},
 				{"who": "pim", "text": "Put that in your notebook under 'public order'."}
+			],
+			"effects": ["mark:want_pim"],
+			"choices": [
+				{"text": "Who decides?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
 			]
 		},
-		"counter": {
+		"around": {
 			"lines": [
 				{"who": "pim", "text": "Camera's running and the till's still short. Nothing new at the Lantern."}
 			],
 			"choices": [
-				{"text": "Staying open?", "goto": "staying_open"},
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "pim", "text": "Sit anywhere that isn't booth four. What'll it be? And don't say 'information'. I've had that one on tap for years."},
+				{"who": "clay", "text": "Clay Mercer. Row precinct."},
+				{"who": "pim", "text": "Pim Adeyemi. I pour, I count the till and I mind the camera over it. Lately two of those are the same job."}
+			],
+			"effects": ["mark:met_pim"],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "pim", "text": "Fullest we've been all year. Nobody's drinking much. They only want a roof with other people under it."}
+			],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"late": {
+			"lines": [
+				{"who": "pim", "text": "The Row sent a notice round: premises to shut 'if advised'. I've pinned it up behind the gin, where nobody can read it."}
+			],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "pim", "text": "The room went quiet when the word came down. Then somebody ordered a round. That's all a bar can tell you about a name."}
+			],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "pim", "text": "I count heads at closing now, not coins. If the count's short I walk the alley with a torch before I lock up."}
+			],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "pim", "text": "People are walking home in ones again, not sixes. I notice these things. It's the same skill as spotting who's about to start a fight."}
+			],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "pim", "text": "Same again, or something else?"}
+			],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "pim", "text": "A clerk on the Row with a list of 'non-essential premises'. We're on it between a karaoke bar and a tattooist. I've seen the company we keep."},
+				{"who": "pim", "text": "Vesna owns the walls. I only keep them standing. But if this door shuts, the street goes dark from the corner to the Court."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "pim", "text": "They stand in the alley out the back. Vesna says they listen to the set. I say they're nearer the door each time I look.", "when": ["before:9"]},
+				{"who": "pim", "text": "When the sky went, the bottles rang. Every one on the back-bar, the same note. I'd rather not hear it twice.", "when": ["after:9", "before:11"]},
+				{"who": "pim", "text": "One came as far as the doormat. Stood there the length of a song and went. I'm not above being glad it didn't like the music.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "pim", "text": "Tobi's office. He rents it by the favour. I've never once seen money change hands in that booth, and I've seen everything else.", "when": ["!fact:accused:okafor"]},
+				{"who": "pim", "text": "Empty, since you took him in. Nobody's asked to sit there. I haven't offered.", "when": ["fact:accused:okafor"]}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

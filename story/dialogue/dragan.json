@@ -2,12 +2,19 @@
 	"person": "dragan", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_herring_second", "clue:c_herring_second:herring:rhee:car_on_quay"], "node": "quay_car"},
-		{"when": ["found:c_herring_second", "clue:c_herring_second:herring:rhee:car_on_quay"], "node": "between_sets"}
+		{"when": ["!mark:met_dragan"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:11"], "node": "late"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"quay_car": {
 			"lines": [
-				{"who": "dragan", "text": "Vesna Dragan. That's my name over the door and my voice on the stage, when there's anyone left to sing to. You're the detective Tobi keeps not mentioning."},
+				{"who": "dragan", "text": "Vesna Dragan. That's my name over the door and my voice on the stage, when there's anyone left to sing to. You're the detective Tobi keeps not mentioning.", "when": ["!mark:met_dragan"]},
+				{"who": "dragan", "text": "Detective. Sit. I'm between sets, and I've been deciding whether to tell you something.", "when": ["mark:met_dragan"]},
 				{"who": "clay", "text": "I'm told you walk the canal between sets."},
 				{"who": "dragan", "text": "To rest the voice. The night of the alarm there was a car on Quay Road, lights off, driver awake. A Helix board car. They don't come south of the Line for the music."},
 				{"who": "clay", "text": "You spoke to him."},
@@ -16,26 +23,136 @@
 				{"who": "dragan", "text": "Then her driver knew before she did. A short walk from the back door of that tower, Detective. I measure in songs. Two."},
 				{"who": "note", "text": "Vesna Dragan saw a Helix board car waiting on Quay Road, lights off, a short walk from the tower. The driver told her Ms. Rhee had taken a call at {time:0208} and he was to stand by. Rhee told me she learned at six."}
 			],
-			"effects": ["find:c_herring_second"],
+			"effects": ["find:c_herring_second", "mark:met_dragan"],
 			"choices": [
-				{"text": "What do you want out of this?", "goto": "her_street"},
+				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "Thank you.", "goto": ""}
 			]
 		},
-		"her_street": {
+		"want": {
 			"lines": [
 				{"who": "dragan", "text": "The borrowed things off my street. They stand in the alley and listen to the set. They don't clap and they don't leave."},
 				{"who": "dragan", "text": "Clear my street, Detective, and you'll find my memory improves."}
+			],
+			"effects": ["mark:want_dragan"],
+			"choices": [
+				{"text": "They've hurt nobody in that alley.", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
 			]
 		},
-		"between_sets": {
+		"hello": {
 			"lines": [
-				{"who": "dragan", "text": "I've told you what I saw. The rest of that night I sang to nine people and a draught."}
+				{"who": "dragan", "text": "You've come in during the wrong song, Detective. It's the only one I have left that people don't talk through."},
+				{"who": "clay", "text": "Clay Mercer."},
+				{"who": "dragan", "text": "Vesna Dragan. The name over the door and the voice on the stage. Tobi keeps not mentioning you, so I know exactly who you are."}
 			],
+			"effects": ["mark:met_dragan"],
 			"choices": [
-				{"text": "What do you want out of this?", "goto": "her_street"},
+				{"text": "What do you want out of this?", "goto": "want"},
+				{"text": "What do you see from the stage?", "goto": "night"},
+				{"text": "Your barman watches the till.", "goto": "about"},
 				{"text": "Good night.", "goto": ""}
 			]
+		},
+		"around": {
+			"lines": [
+				{"who": "dragan", "text": "I've told you what I saw. The rest of that night I sang to nine people and a draught.", "when": ["fact:herring:rhee:car_on_quay"]},
+				{"who": "dragan", "text": "Between sets I'm only the landlady. Ask the landlady.", "when": ["!fact:herring:rhee:car_on_quay"]}
+			],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "want"},
+				{"text": "What do you see from the stage?", "goto": "night"},
+				{"text": "Your barman watches the till.", "goto": "about"},
+				{"text": "Good night.", "goto": ""}
+			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "dragan", "text": "It's the colour of the stage lights when the dimmer sticks. I'd admire it if it were further off."}
+			],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "want"},
+				{"text": "What do you see from the stage?", "goto": "night"},
+				{"text": "Your barman watches the till.", "goto": "about"},
+				{"text": "Good night.", "goto": ""}
+			]
+		},
+		"late": {
+			"lines": [
+				{"who": "dragan", "text": "The Row has had its turn. They'll shut the Arcade next and call it safety. I've sung through two blackouts and a flood. I'd like to be asked."}
+			],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "want"},
+				{"text": "What do you see from the stage?", "goto": "night"},
+				{"text": "Your barman watches the till.", "goto": "about"},
+				{"text": "Good night.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "dragan", "text": "A name at last. I'll tell you what I tell the band: it only counts if you finish on it."}
+			],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "want"},
+				{"text": "What do you see from the stage?", "goto": "night"},
+				{"text": "Your barman watches the till.", "goto": "about"},
+				{"text": "Good night.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "dragan", "text": "The room is full and nobody is listening. They watch the door. I've never had to sing against a door before."}
+			],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "want"},
+				{"text": "What do you see from the stage?", "goto": "night"},
+				{"text": "Your barman watches the till.", "goto": "about"},
+				{"text": "Good night.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "dragan", "text": "Someone has cleared the alley. I sang the last set with the back door open, to see. Nothing came to listen. I nearly missed them."}
+			],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "want"},
+				{"text": "What do you see from the stage?", "goto": "night"},
+				{"text": "Your barman watches the till.", "goto": "about"},
+				{"text": "Good night.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "dragan", "text": "Ask. The band will vamp."}
+			],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "want"},
+				{"text": "What do you see from the stage?", "goto": "night"},
+				{"text": "Your barman watches the till.", "goto": "about"},
+				{"text": "Good night.", "goto": ""}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "dragan", "text": "Neither has a bailiff, standing there. I had forty covers a night. I have nine, and nine don't pay a band."},
+				{"who": "dragan", "text": "This room is the only thing I ever made that stayed made. I won't lose it to an audience that doesn't breathe."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "dragan", "text": "They come when the music starts and stand quite still. If I stop in the middle of a phrase, they lean. I don't stop in the middle of a phrase any more.", "when": ["before:9"]},
+				{"who": "dragan", "text": "I walked the canal after it opened. The water runs the wrong way under the east bridge. It's two songs' walk, and I turned back at one.", "when": ["after:9", "before:11"]},
+				{"who": "dragan", "text": "There are more than the alley holds. They've begun to stand in the street, facing the door, like a queue for something.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "dragan", "text": "Pim counts everything. Coins, heads, the bars I come in late. The till is short because I take from it, Detective. For the band."},
+				{"who": "dragan", "text": "Don't tell him. He enjoys the mystery."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

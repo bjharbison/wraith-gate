@@ -5,21 +5,28 @@
 		{"when": ["can_find:c_probe_note"], "node": "probe_note_early"},
 		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:castellan:morgue_intake"], "node": "van_without_her"},
 		{"when": ["can_find:c_clear_castellan"], "node": "intake"},
-		{"when": ["fact:keystone_doc:tod_shift:probe_note"], "node": "after_note"},
-		{"when": ["found:c_clear_castellan"], "node": "desk"}
+		{"when": ["!mark:met_auberon"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["at:haunt"], "node": "off_duty"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:11"], "node": "late"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"intake": {
 			"lines": [
-				{"who": "auberon", "text": "Detective Mercer? Felix Auberon. I assist Dr. Castellan. Mostly I hold things and label them."},
+				{"who": "auberon", "text": "Detective Mercer? Felix Auberon. I assist Dr. Castellan. Mostly I hold things and label them.", "when": ["!mark:met_auberon"]},
+				{"who": "auberon", "text": "Detective Mercer. You'll want the sheet, I expect. Everybody wants a sheet in the end.", "when": ["mark:met_auberon"]},
 				{"who": "clay", "text": "Where was she when Helix called it in?"},
 				{"who": "auberon", "text": "County, across town. I was with her. A transfer came in and the intake needs the examiner's signature. She signed out at {time:0300}. It's on the sheet."},
 				{"who": "auberon", "text": "The van was already out on a river call with the night crew. That's how it reached the tower so quickly. She wasn't on it."},
 				{"who": "note", "text": "County morgue intake log, and Auberon beside her: Castellan was across town until {time:0300}. She was never at Helix that night."}
 			],
-			"effects": ["find:c_clear_castellan"],
+			"effects": ["find:c_clear_castellan", "mark:met_auberon"],
 			"choices": [
-				{"text": "You like working for her?", "goto": "like"},
+				{"text": "You like working for her?", "goto": "about"},
 				{"text": "Thanks, Felix.", "goto": ""}
 			]
 		},
@@ -32,16 +39,18 @@
 				{"who": "auberon", "text": "Across town, signing transfers, until she walked in here at {time:0300}. I'll swear to the handwriting. I've had to read enough of it."},
 				{"who": "note", "text": "Felix Auberon, with the county sheet: the examiner's van was out with the night crew and was sent on to the tower by radio. Dr. Castellan signed transfers across town until she came into the morgue at {time:0300}."}
 			],
-			"effects": ["find:c_clear_second"],
+			"effects": ["find:c_clear_second", "mark:met_auberon"],
 			"choices": [
-				{"text": "You like working for her?", "goto": "like"},
+				{"text": "You like working for her?", "goto": "about"},
 				{"text": "Thanks, Felix.", "goto": ""}
 			]
 		},
-		"like": {
+		"about": {
 			"lines": [
-				{"who": "auberon", "text": "She's the best there is. She tells me so, and then she proves it, which is worse."}
-			]
+				{"who": "auberon", "text": "She's the best there is. She tells me so, and then she proves it, which is worse.", "when": ["!fact:accused:castellan"]},
+				{"who": "auberon", "text": "She was the best there is. I keep saying 'was'. She's only across town, in a room with a lock.", "when": ["fact:accused:castellan"]}
+			],
+			"goto": "more"
 		},
 		"probe_note": {
 			"lines": [
@@ -51,7 +60,7 @@
 				{"who": "auberon", "text": "Says later. The cold doesn't do that, Detective. I checked the tables three times. I wanted to be wrong."},
 				{"who": "note", "text": "Auberon's carbon of Castellan's first probe note. Her own first reading puts the death well before the {time:0220} to {time:0240} she reported."}
 			],
-			"effects": ["find:c_keystone_doc"],
+			"effects": ["find:c_keystone_doc", "mark:met_auberon"],
 			"choices": [
 				{"text": "This could cost you your job.", "goto": "job"},
 				{"text": "You did right.", "effects": ["trust:+1"], "goto": ""}
@@ -65,7 +74,7 @@
 				{"who": "auberon", "text": "Says later. The cold doesn't do that, Detective. I checked the tables three times. I wanted to be wrong."},
 				{"who": "note", "text": "Auberon's carbon of Castellan's first probe note. Her own first reading puts the death well before the {time:0220} to {time:0240} she reported."}
 			],
-			"effects": ["find:c_probe_note"],
+			"effects": ["find:c_probe_note", "mark:met_auberon"],
 			"choices": [
 				{"text": "This could cost you your job.", "goto": "job"},
 				{"text": "You did right.", "effects": ["trust:+1"], "goto": ""}
@@ -76,15 +85,135 @@
 				{"who": "auberon", "text": "I know. I'd like to keep it. I'd also like to sleep. It turns out I can't have both."}
 			]
 		},
-		"after_note": {
+		"around": {
 			"lines": [
-				{"who": "auberon", "text": "Did you show her? No. Don't tell me. I'll know by whether she says good morning."}
+				{"who": "auberon", "text": "Did you show her? No. Don't tell me. I'll know by whether she says good morning.", "when": ["fact:keystone_doc:tod_shift:probe_note"]},
+				{"who": "auberon", "text": "Dr. Castellan's inside. If she asks, I was labelling.", "when": ["!fact:keystone_doc:tod_shift:probe_note"]}
+			],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
 			]
 		},
-		"desk": {
+		"hello": {
 			"lines": [
-				{"who": "auberon", "text": "Dr. Castellan's inside. If she asks, I was labelling."}
+				{"who": "auberon", "text": "Oh. Detective. Dr. Castellan is on the telephone, or out, or both. I'm told to say both."},
+				{"who": "clay", "text": "Clay Mercer. You'd be her assistant."},
+				{"who": "auberon", "text": "Felix Auberon. I label things and hold the other end of them. If I look tired, it's the lights. Everyone looks tired in here. Some have an excuse."}
+			],
+			"effects": ["mark:met_auberon"],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
 			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "auberon", "text": "The windows rattled when it opened. Every drawer in the cold room slid out an inch. I pushed them back. I said sorry to each one, which I'm told is a bad sign."}
+			],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"late": {
+			"lines": [
+				{"who": "auberon", "text": "They brought the Row's injured past our door to the ambulances. Not to us. I've never been so glad of an empty table."}
+			],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "auberon", "text": "So there's a name. Dr. Castellan will have to sign something, and I'll have to label it. It's strange what a relief a label can be.", "when": ["!fact:accused:castellan"]},
+				{"who": "auberon", "text": "They came for her coat and her keys. Nobody has told me who I assist now. I've labelled her desk 'Dr. Castellan', so it knows.", "when": ["fact:accused:castellan"]}
+			],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "auberon", "text": "Next of kin keep ringing to ask whether someone is here who isn't. I check each time. I'd rather look than guess."}
+			],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "auberon", "text": "A whole shift and nothing came in. I cleaned the label machine. I've wanted to for a year."}
+			],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"off_duty": {
+			"lines": [
+				{"who": "auberon", "text": "I come for one drink and the noise. It's the noise I need. The cold room hums on one note, and it follows me home."}
+			],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "auberon", "text": "Is there anything else? I should look busy."}
+			],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"want": {
+			"lines": [
+				{"who": "auberon", "text": "In pieces. I close my eyes and I'm reading temperatures off a radio."},
+				{"who": "auberon", "text": "I'd like to keep this job. I'd like to deserve it. It's turning out those are two different shifts."}
+			],
+			"effects": ["mark:want_auberon"],
+			"choices": [
+				{"text": "Why this job?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "auberon", "text": "My mother thought it was respectable. 'A city employee, with a door.' She has never asked what's behind the door."},
+				{"who": "auberon", "text": "And Dr. Castellan taught me everything. That's the difficulty. You can't unlearn it from the person."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "auberon", "text": "A patrolman brought one in. Said he'd hit it with his car. There was a coat on the stretcher and nothing in it. I logged it as property.", "when": ["before:9"]},
+				{"who": "auberon", "text": "Dr. Castellan looked at the sky for a long time and then asked me the date. She always knows the date.", "when": ["after:9", "before:11"]},
+				{"who": "auberon", "text": "We've no category for them. I've started a drawer. It's empty, and it's the one I check most.", "when": ["after:11"]}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

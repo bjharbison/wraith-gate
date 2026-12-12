@@ -5,9 +5,13 @@
 		{"when": ["can_find:c_first_sighting", "clue:c_first_sighting:seen:lin"], "node": "saw_the_doctor"},
 		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210", "clue:c_first_sighting:seen:okafor"], "node": "second_shuttle"},
 		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210"], "node": "last_shuttle"},
-		{"when": ["found:c_first_sighting", "clue:c_first_sighting:seen:okafor"], "node": "cart"},
-		{"when": ["found:c_first_sighting", "clue:c_first_sighting:seen:lin"], "node": "cart"},
-		{"when": ["found:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210"], "node": "cart"}
+		{"when": ["!mark:met_seo"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:11"], "node": "late"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"saw_the_fixer": {
@@ -19,9 +23,9 @@
 				{"who": "seo", "text": "Around two. I don't sell clocks. I was on the second pot, that's all I know."},
 				{"who": "note", "text": "Mama Seo saw Tobi Okafor come off the Helix shuttle at the Shuttle Lane stop, carrying something. 'Around two.' She is not sure of the time."}
 			],
-			"effects": ["find:c_first_sighting"],
+			"effects": ["find:c_first_sighting", "mark:met_seo"],
 			"choices": [
-				{"text": "What happened to your licence?", "goto": "licence"},
+				{"text": "What happened to your licence?", "goto": "want"},
 				{"text": "Thanks.", "goto": ""}
 			]
 		},
@@ -36,16 +40,21 @@
 				{"who": "seo", "text": "Then she rode it in dry shoes and came back to get wet. I sell noodles, Detective. I don't sell what people say."},
 				{"who": "note", "text": "Mama Seo saw Dr. Lin come off the Helix shuttle at the Shuttle Lane stop, alone and soaked, after {time:0200}. Lin told me she took the {time:0140}."}
 			],
-			"effects": ["find:c_first_sighting"],
+			"effects": ["find:c_first_sighting", "mark:met_seo"],
 			"choices": [
-				{"text": "What happened to your licence?", "goto": "licence"},
+				{"text": "What happened to your licence?", "goto": "want"},
 				{"text": "Thanks.", "goto": ""}
 			]
 		},
-		"licence": {
+		"want": {
 			"lines": [
 				{"who": "seo", "text": "The Row took it. 'Obstruction.' Thirty years on this corner and now I'm an obstruction."},
 				{"who": "seo", "text": "You carry a badge. Carry a word for me while you're at it."}
+			],
+			"effects": ["mark:want_seo"],
+			"choices": [
+				{"text": "Who took it?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
 			]
 		},
 		"second_shuttle": {
@@ -57,7 +66,7 @@
 				{"who": "seo", "text": "You asked about the fixer. Ask a small question, Detective, and you get a small bowl."},
 				{"who": "note", "text": "Mama Seo puts Dr. Lin on the {time:0210} shuttle out of Helix, alone. Lin told me she took the {time:0140}."}
 			],
-			"effects": ["find:c_opportunity"]
+			"effects": ["find:c_opportunity", "mark:met_seo"]
 		},
 		"last_shuttle": {
 			"lines": [
@@ -69,20 +78,124 @@
 				{"who": "seo", "text": "Then she told you wrong. I was wiping down, and I don't wipe down until the last shuttle is in."},
 				{"who": "note", "text": "Mama Seo saw one passenger come off the last Helix shuttle, the {time:0210}: Dr. Lin, alone. Lin told me she left on the {time:0140}."}
 			],
-			"effects": ["find:c_opportunity"],
+			"effects": ["find:c_opportunity", "mark:met_seo"],
 			"choices": [
-				{"text": "What happened to your licence?", "goto": "licence"},
+				{"text": "What happened to your licence?", "goto": "want"},
 				{"text": "Thanks.", "goto": ""}
 			]
 		},
-		"cart": {
+		"around": {
 			"lines": [
 				{"who": "seo", "text": "Broth is hot. Questions are extra."}
 			],
 			"choices": [
-				{"text": "What happened to your licence?", "goto": "licence"},
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
 				{"text": "Another time.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "seo", "text": "You stand like police and you look at the pot like a hungry man. Decide which you are, and sit."},
+				{"who": "clay", "text": "Clay Mercer. Row precinct."},
+				{"who": "seo", "text": "Jun Seo. Everybody says Mama, so you may as well. Thirty years on this corner. I have fed three captains and outlasted two."}
+			],
+			"effects": ["mark:met_seo"],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
+				{"text": "Another time.", "goto": ""}
+			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "seo", "text": "The sky over the Stacks has a hole in it and I still sold forty bowls. People eat when they're frightened. Remember that when they make you a captain."}
+			],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
+				{"text": "Another time.", "goto": ""}
+			]
+		},
+		"late": {
+			"lines": [
+				{"who": "seo", "text": "They say the Row took a beating. Sit down, Detective. Nobody ever carried bad news better on an empty stomach."}
+			],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
+				{"text": "Another time.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "seo", "text": "So you've said a name. Half the street says you're right. The other half says you're police. Eat; it's cold either way."}
+			],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
+				{"text": "Another time.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "seo", "text": "Look how they walk. Fast, and close to the walls. When this street stops stopping for noodles, Detective, it has stopped being a street."}
+			],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
+				{"text": "Another time.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "seo", "text": "Somebody has been tidying the alleys. Customers come the short way again. I don't say it was you. I say your bowl is on the house."}
+			],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
+				{"text": "Another time.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "seo", "text": "Well? The pot won't watch itself."}
+			],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
+				{"text": "Another time.", "goto": ""}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "seo", "text": "A clerk at the Night Court Annex, with a new stamp and a clean coat. The paper is in a drawer on the Row. I am on the corner without it, and every bowl is a small crime."},
+				{"who": "seo", "text": "If the Row shuts the cart, the lamp goes with it. Then see who tells you what came off the shuttle."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "seo", "text": "Things stand in the side alleys that don't order and don't blink. My regulars call them static. I call them bad for business.", "when": ["before:9"]},
+				{"who": "seo", "text": "It opened over the yard where I sleep. Two streets from my door. I came to work. What else do you do with a sky like that?", "when": ["after:9", "before:11"]},
+				{"who": "seo", "text": "More of them every hour, and they've learned the main street. One stood by the cart a whole pot long. I didn't serve it. It didn't complain.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "seo", "text": "Everyone, once. The Ansah boy from the tower pays for two bowls and carries one home to the Stacks for his sister. Pallet eats standing up, so he can leave."},
+				{"who": "seo", "text": "The reporter asks me about the shuttle. I tell her the price of the broth."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

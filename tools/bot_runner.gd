@@ -366,7 +366,7 @@ func _dead_end_tick() -> bool:
 ## Applies one story command now and records it when it took effect. The UI
 ## (through main.story_command) and the bot both end here.
 ##   find <clue id>: CaseWorld.try_find, reach and availability checked.
-##   trust <person|signed int>, quest <id> (M2-4): StoryDirector.apply_command.
+##   trust <person|signed int>, quest <id> (M2-4), mark <id> (M3-2): StoryDirector.apply_command.
 ##   present <person|clue id> (M2-7): StoryDirector.present with Clay's space and position.
 ##   link <clue a|clue b>, theory <suspect|means|opportunity|motive> (M2-6):
 ##     StoryDirector.board_command. The bot issues theory (M2-9), never link.
@@ -377,8 +377,8 @@ func story_command(command: String, arg: String) -> bool:
 		"find":
 			if world != null:
 				ok = world.try_find(story, arg, spaces.current if spaces != null else "", combat.player["pos"])
-		"trust", "quest":
-			ok = story.apply_command(command, arg)  # M2-4: the same function main uses
+		"trust", "quest", "mark":
+			ok = story.apply_command(command, arg)  # M2-4, M3-2: the same function main uses
 		"present":
 			var parts := arg.split("|")
 			if parts.size() == 2:

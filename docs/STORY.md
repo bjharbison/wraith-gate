@@ -204,10 +204,13 @@ A lie breaks when every fact its interview clue `requires` is known and the clue
 | `caught` | this person's lie has been caught |
 | `trust:<n>` | this person's trust is at least n (-3 to 3) |
 | `accused` | someone has been named |
+| `mark:<id>` | that mark has been set (M3-2; section 11) |
+| `at:home` / `at:work` / `at:haunt` | the person is met in that slot of their routine (M3-2; never holds until M3-4 places people by routine) |
+| `mood:afraid` / `mood:hopeful` | the zone the person is in is frightened, or hopeful (M3-2; neither holds until M3-4) |
 
-A leading `!` negates. Effects: `find:<clue id>`, `trust:+n` / `trust:-n` (1 to 3), `quest:<id>`. Text: whole lines of at most 240 characters; the only slots are `{name:<cast id>}` and `{time:<hhmm>}`.
+A leading `!` negates. Effects: `find:<clue id>`, `trust:+n` / `trust:-n` (1 to 3), `quest:<id>`, `mark:<id>` (M3-2). Text: whole lines of at most 240 characters; the only slots are `{name:<cast id>}` and `{time:<hhmm>}`.
 
-**What is on main.** Nineteen files since M3-1b (2026-12-11), which added `pim`, `dragan` and `ruk` with the New Case clues they hold and gave every New Case casting of a talk or interview clue its own authored entry (below, "New Case dialogue"). From M2-2: the six core characters (`varga`, `kade`, `lin`, `okafor`, `rhee`, `castellan`) across every beat they can be talked to, and the ten side characters who hold a `talk:` clue of the Canon Case (`greaves`, `brandt`, `seo`, `ansah`, `auberon`, `finch`, `moreau`, `marchetti`, `marsh`, `tam`) with that clue, their want and a line for afterwards. All 20 `talk:` clues and both `interview:` clues of the Canon Case are authored. M3-2 grows the side files into full trees and adds the one side character who has no file yet (`amparo`).
+**What is on main.** Nineteen files since M3-1b (2026-12-11), which added `pim`, `dragan` and `ruk` with the New Case clues they hold and gave every New Case casting of a talk or interview clue its own authored entry (below, "New Case dialogue"). From M2-2: the six core characters (`varga`, `kade`, `lin`, `okafor`, `rhee`, `castellan`) across every beat they can be talked to, and the ten side characters who hold a `talk:` clue of the Canon Case (`greaves`, `brandt`, `seo`, `ansah`, `auberon`, `finch`, `moreau`, `marchetti`, `marsh`, `tam`) with that clue, their want and a line for afterwards. All 20 `talk:` clues and both `interview:` clues of the Canon Case are authored. M3-2 (2026-12-12) grew the fourteen side files into trees and added `amparo`: section 11.
 
 **Rules the tests hold** (`test_dialogue_files_sound`, `test_canon_case_talked_through`, `test_canon_case_talked_late`, `test_canon_lines_stay_out_of_other_cases`, `test_named_nodes_have_both_variants`):
 
@@ -301,3 +304,41 @@ Rules 1, 2, 7 and 8 above hold for these rows too (`test_new_case_clue_text`, `t
 - No page names a second suspect, quotes a clock time, or is a Canon page (`test_new_case_epilogues`).
 
 **The `named` answers** were read against every motive and method each suspect can have. One line changed: Okafor's second guilty line said she "was standing right there", which fits neither a planted device nor a doctored canister; it now reads the same for both.
+
+## 11. Side cast: trees, marks, routines (M3-2)
+
+Fourteen side characters, twenty files in all. The core six talk when the case gives them something to say; the side cast can be walked up to at any beat, so each of their files ends in a tree that needs no clue.
+
+### Marks
+
+A **mark** is something said once and remembered: `mark:<id>` as an effect sets it, as a condition reads it (ids: a to z, digits, underscores, 40 at most). Marks live in `StoryDirector.marks`, are set only through the story command `mark` (`Story.apply_command`, the same door as `trust` and `quest`, so a replay records them), are saved in `flags["marks"]` once there is one, and are never unset. `Dialogue.context(case, state, person, trust, more)` takes them in `more["marks"]`; the screen passes the director's own list, so a mark set by a node is seen by the next node of the same conversation. Nothing but dialogue reads a mark. Two families exist: `met_<id>` (Clay has spoken to this person) and `want_<id>` (he has heard what they want; M3-3's quests open on these). `brandt_report` makes the Captain's easy report a thing he offers once.
+
+`more` also carries `at` (`home`, `work`, `haunt` or `""`) and `mood` (`afraid`, `hopeful` or `""`), which M3-4 fills from the routine and the city. Until then both are `""`, so every `at:` or `mood:` line has a plain line beside it and the files play correctly today.
+
+### The shape of a side file
+
+```
+entries:  the clue entries, unchanged, first
+          !mark:met_<id> -> hello        the first meeting when they hold no clue: who they are; sets met_<id>
+          accused        -> after_all    once Clay has named someone
+          mood:afraid    -> afraid       their zone is frightened
+          at:haunt / at:home -> off_duty / at_home   where the routine has such a slot
+          mood:hopeful   -> hopeful
+          after:11 -> late, after:9 -> gate_open     where they have something to say about it
+          (none)         -> around       the hub line
+nodes:    each of the above ends in the same four choices: the want, the city, somebody else, leave
+          want -> (a second question) -> want_why -> more
+          night, about -> more           `more` is one short line and the four choices again
+```
+
+Rules, held by `test_side_cast_trees`, `test_side_cast_meetings` and `test_side_cast_reactions`:
+
+12. **Nobody is introduced twice.** A node that finds a clue also sets `met_<id>`; where a clue node opens with the person's name, that line is tagged `!mark:met_<id>` and has a second line beside it for someone Clay already knows (Pim, Dragan, Ruk, Marsh, Auberon, Marchetti).
+13. **The hub never strands and never repeats itself in one breath.** Every greeting node lists the four choices; `night` has exactly one line that holds at any beat; every topic has something to say at every beat.
+14. **A side character never reads guilt**, and **after the accusation nobody names a suspect** unless the line is conditioned on `fact:accused:<that id>`. What they say once a name is given is true whether the name was right or wrong.
+15. **Trust does not move in the tree.** A trust step is allowed only where a clue is found (once) or behind a mark. M3-3's quests are what move trust; no file starts a quest yet.
+16. **The city shows in what they say**: each has a line for a frightened zone, one for a hopeful one, and their answer about the streets changes when the Gate opens (beat 9) and when the Row is hit (beat 11).
+
+### Routines
+
+`story/data/cast.json` gives each side character a `routine` (day-part -> `{zone, place, as, inside?}`; `place` is a landmark of the zone, `as` is `home`, `work` or `haunt`, `inside` names a room and a landmark in it for when that interior exists) and a `home_at`. The older `schedule` (day-part -> zone) stays and must agree. Day-parts follow beats, so the routine needs no clock and no saved state; the table and the three exceptions are in the bible (section 8), and the rules that place people are specified in `docs/specs/M3-4.md`.

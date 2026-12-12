@@ -5,13 +5,20 @@
 		{"when": ["can_find:c_story_printed"], "node": "printed"},
 		{"when": ["can_find:c_keystone_doc", "clue:c_keystone_doc:keystone_doc:borrowed_token"], "node": "calendar_page"},
 		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:rhee:tower_garage_0140"], "node": "garage_log"},
-		{"when": ["found:c_story_printed"], "node": "after_print"},
-		{"when": ["found:c_first_sighting", "clue:c_first_sighting:seen:rhee"], "node": "stand_it_up"}
+		{"when": ["!mark:met_marchetti"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["at:haunt"], "node": "off_duty"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:11"], "node": "late"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"board_car": {
 			"lines": [
-				{"who": "marchetti", "text": "Mercer. Ilse Marchetti, Bay Signal. I was at the Helix tape before you were. They turned me round faster, that's all."},
+				{"who": "marchetti", "text": "Mercer. Ilse Marchetti, Bay Signal. I was at the Helix tape before you were. They turned me round faster, that's all.", "when": ["!mark:met_marchetti"]},
+				{"who": "marchetti", "text": "Mercer. I was at the Helix tape before you were. They turned me round faster, that's all.", "when": ["mark:met_marchetti"]},
 				{"who": "clay", "text": "What did you see before they turned you round?"},
 				{"who": "marchetti", "text": "This goes in your book on account. A black Helix board car, pulled up inside the plaza gate, engine running. Before {time:0300}; that's as close as my cab receipt gets me."},
 				{"who": "clay", "text": "Whose car?"},
@@ -20,29 +27,26 @@
 				{"who": "marchetti", "text": "Then her car heard first. I'd print that if I could stand it up. So stand it up, and remember who handed it to you."},
 				{"who": "note", "text": "Ilse Marchetti saw a Helix board car inside the plaza gate, engine running, before {time:0300}. She says the plate is the one issued to Sela Rhee. Rhee told me she learned at six."}
 			],
-			"effects": ["find:c_first_sighting"],
+			"effects": ["find:c_first_sighting", "mark:met_marchetti"],
 			"choices": [
-				{"text": "What do you want for it?", "goto": "price"},
+				{"text": "What do you want for it?", "goto": "want"},
 				{"text": "No comment.", "goto": ""}
 			]
 		},
-		"price": {
+		"want": {
 			"lines": [
 				{"who": "marchetti", "text": "The name, an hour before the Captain has it. I'm not greedy, Mercer. I'm on deadline."}
-			]
-		},
-		"stand_it_up": {
-			"lines": [
-				{"who": "marchetti", "text": "Stood it up yet? I've left a hole on page one the size of a name."}
 			],
+			"effects": ["mark:want_marchetti"],
 			"choices": [
-				{"text": "What do you want for it?", "goto": "price"},
-				{"text": "No comment.", "goto": ""}
+				{"text": "Why an hour?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
 			]
 		},
 		"printed": {
 			"lines": [
-				{"who": "marchetti", "text": "Mercer. Ilse Marchetti, Bay Signal. You're in the next edition. Want to check your quotes?", "when": ["!clue:c_first_sighting:seen:rhee"]},
+				{"who": "marchetti", "text": "Mercer. Ilse Marchetti, Bay Signal. You're in the next edition. Want to check your quotes?", "when": ["!clue:c_first_sighting:seen:rhee", "!mark:met_marchetti"]},
+				{"who": "marchetti", "text": "Mercer. You're in the next edition. Want to check your quotes?", "when": ["!clue:c_first_sighting:seen:rhee", "mark:met_marchetti"]},
 				{"who": "marchetti", "text": "Mercer. Good news: you've made the next edition. Want to check your quotes?", "when": ["clue:c_first_sighting:seen:rhee"]},
 				{"who": "clay", "text": "I didn't give you any."},
 				{"who": "marchetti", "text": "No. So it's 'police declined to comment', under 'HELIX DEATH WAS NO ACCIDENT'. A sealed sublevel, a body moved before the detectives came, a board that wanted its demonstration."},
@@ -50,7 +54,7 @@
 				{"who": "marchetti", "text": "The sky over the Stacks started the panic. I'm only giving it a headline."},
 				{"who": "note", "text": "The Bay Signal has printed it: Voss's death was no accident, and Helix tidied the scene. The city knows. So does everyone I still need to talk to."}
 			],
-			"effects": ["find:c_story_printed"],
+			"effects": ["find:c_story_printed", "mark:met_marchetti"],
 			"choices": [
 				{"text": "Who's your source?", "goto": "source"},
 				{"text": "Hold the next one until I'm done.", "goto": "hold"},
@@ -77,7 +81,7 @@
 				{"who": "marchetti", "text": "That's good. I'm having that. Whoever your door records point at, that token never left its owner's hand."},
 				{"who": "note", "text": "Marchetti's page of Sela Rhee's office calendar: the board token Rhee reported lost a week ago is in use every day since, each entry initialled by Rhee."}
 			],
-			"effects": ["find:c_keystone_doc"],
+			"effects": ["find:c_keystone_doc", "mark:met_marchetti"],
 			"choices": [
 				{"text": "How did you get this?", "goto": "how_got"},
 				{"text": "I'll keep the page.", "goto": ""}
@@ -97,20 +101,137 @@
 				{"who": "marchetti", "text": "Her car didn't. It was parked under the building. Hold that against whatever hour you're working to now."},
 				{"who": "note", "text": "Tower garage log, from Marchetti: Sela Rhee's car in at {time:0140}, on her own pass, in the board's bay. Rhee told me she was across the bay all night and learned at six."}
 			],
-			"effects": ["find:c_opportunity"],
+			"effects": ["find:c_opportunity", "mark:met_marchetti"],
 			"choices": [
 				{"text": "Who's your source?", "goto": "source"},
 				{"text": "No comment.", "goto": ""}
 			]
 		},
-		"after_print": {
+		"around": {
 			"lines": [
-				{"who": "marchetti", "text": "Still no comment? I can print that twice. It gets funnier."}
+				{"who": "marchetti", "text": "Still no comment? I can print that twice. It gets funnier.", "when": ["found:c_story_printed"]},
+				{"who": "marchetti", "text": "Stood it up yet? I've left a hole on page one the size of a name.", "when": ["!found:c_story_printed", "fact:seen:rhee"]},
+				{"who": "marchetti", "text": "Nothing I can print yet, and I've tried. Give me a reason to stop following you.", "when": ["!found:c_story_printed", "!fact:seen:rhee"]}
 			],
 			"choices": [
-				{"text": "Who's your source?", "goto": "source"},
+				{"text": "What do you want for it?", "goto": "want"},
+				{"text": "What are you filing on the rest of it?", "goto": "night"},
+				{"text": "What's the street telling you?", "when": ["after:6"], "goto": "about"},
 				{"text": "No comment.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "marchetti", "text": "Mercer. Ilse Marchetti, Bay Signal. Don't bother with 'no comment'. I've already written it in."},
+				{"who": "clay", "text": "Then we're done."},
+				{"who": "marchetti", "text": "We're never done. I'm the only person in this city who wants you to solve it as much as you do. I only want it by the late edition."}
+			],
+			"effects": ["mark:met_marchetti"],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "want"},
+				{"text": "What are you filing on the rest of it?", "goto": "night"},
+				{"text": "What's the street telling you?", "when": ["after:6"], "goto": "about"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "marchetti", "text": "A hole in the sky, and my editor wants to know who to blame by the late edition. I told him to look up and take his pick."}
+			],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "want"},
+				{"text": "What are you filing on the rest of it?", "goto": "night"},
+				{"text": "What's the street telling you?", "when": ["after:6"], "goto": "about"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"late": {
+			"lines": [
+				{"who": "marchetti", "text": "The Row hit, a detective's partner in a ward across the bay, the Plaza shut. I've three front pages and one press. Which do you want to be on, Mercer?"}
+			],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "want"},
+				{"text": "What are you filing on the rest of it?", "goto": "night"},
+				{"text": "What's the street telling you?", "when": ["after:6"], "goto": "about"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "marchetti", "text": "You've named one. It's set in type. If you're right, I'll spell your name correctly. If you're wrong, I'll spell it very correctly indeed."}
+			],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "want"},
+				{"text": "What are you filing on the rest of it?", "goto": "night"},
+				{"text": "What's the street telling you?", "when": ["after:6"], "goto": "about"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "marchetti", "text": "Circulation is up and nobody is reading past the headline. They buy it to hold. I've never been so widely unread."}
+			],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "want"},
+				{"text": "What are you filing on the rest of it?", "goto": "night"},
+				{"text": "What's the street telling you?", "when": ["after:6"], "goto": "about"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "marchetti", "text": "I've a small piece on page four: 'Arcade alleys quieter.' No source named. The source walked past me with a coat full of rain."}
+			],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "want"},
+				{"text": "What are you filing on the rest of it?", "goto": "night"},
+				{"text": "What's the street telling you?", "when": ["after:6"], "goto": "about"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"off_duty": {
+			"lines": [
+				{"who": "marchetti", "text": "The steps are public, Mercer. I checked with Legal Aid across the street. I can stand here until one of you says something true by accident."}
+			],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "want"},
+				{"text": "What are you filing on the rest of it?", "goto": "night"},
+				{"text": "What's the street telling you?", "when": ["after:6"], "goto": "about"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "marchetti", "text": "Go on. I'm writing either way."}
+			],
+			"choices": [
+				{"text": "What do you want for it?", "goto": "want"},
+				{"text": "What are you filing on the rest of it?", "goto": "night"},
+				{"text": "What's the street telling you?", "when": ["after:6"], "goto": "about"},
+				{"text": "No comment.", "goto": ""}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "marchetti", "text": "Because in an hour Brandt has a statement, Helix has a lawyer, and the truth has had a haircut. I want it while it still looks like itself."},
+				{"who": "marchetti", "text": "The Signal has printed this city's bad news since before the Overline. I'd like to print who did it, for once, and not who regrets it."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "marchetti", "text": "I filed two hundred words on 'figures in the rain'. The desk cut it to a weather note. Wait until one of them stands outside an advertiser.", "when": ["before:9"]},
+				{"who": "marchetti", "text": "I've a photograph of it over the yard. It doesn't come out. The plate shows the containers, the rain, and a clean patch of nothing.", "when": ["after:9", "before:11"]},
+				{"who": "marchetti", "text": "My stringer on the Row counted thirty of them in the street during the surge. Then he stopped counting and started running. He filed from under a desk.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "marchetti", "text": "That Mama Seo knows more than she sells, and will only sell it to police. I asked her about the shuttle. She told me the price of the broth."},
+				{"who": "marchetti", "text": "And that the Lantern has a camera nobody is supposed to know about. Pim Adeyemi tells everyone, which comes to the same thing."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

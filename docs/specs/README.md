@@ -72,6 +72,13 @@ M2-5 evidence v2 ──┬─> M2-4 dialogue ──> M2-7 interviews ──┐
 
 ## Specced ahead (later milestones)
 
+**2026-12-12:** M3-4 (Living City v2: routines by day-part, moods, a city that can be lost; needs M3-2, which is on main; touches `beat_sheet.gd`, `case_people.gd`, `case_world.gd`, `living_city.gd`, `main.gd`, `bot_runner.gd`; will move the region's recorded hashes once, on purpose), M3-5 (quest runtime, fates and the Notebook; needs M3-4; proves itself on a fixture slate, so it does not wait for M3-3's quests) and M4-2 (lessons taught by the beat, a Settings page behind a shorter pause menu, text size across the HUD, sprint hold or toggle; an M4 item, large: its order of work has six commits, and a Build run may land the first three and split the rest in the backlog). Order: M3-10 (independent), M3-4, then M3-5; M4-8, M4-3 and M4-2 share `pause_menu.gd` and `settings_store.gd`, and M4-2's section 8 says what each does whichever lands first.
+
+```
+M3-2 side cast [F] ──> M3-4 living city ──> M3-5 quest runtime <── M3-3 quest slate [F] (content only; either order)
+M3-10 the Lantern  (independent; M3-4 uses the room when it exists)
+```
+
 **2026-12-11:** M4-3 (audio; an M4 item, needs nothing that is not on main: four new files in `engine/audio/`, 15 CC0 sound files from the Kenney starter kits and 22 code-generated recipes, three volume keys in `SettingsStore`, a `feedback` signal on the menus; touches no file in `combat/` or `story/`; its last section says what to add when M3-7, M3-9, M3-10, M4-2 or M4-8 are on main). M3-1b (Design) is on main: every New Case conversation and interview is authored, a New Case has journal pages and its own epilogues, and `Dialogue.for_person` uses the authored file when it gives any clue the person holds (M3-5's journal screen reads `CaseText.journal(case, beat_id)` and gets a written page in every case).
 
 **2026-12-10:** M3-10 (the Paper Lantern interior, the Hacker and the Stalker; needs M1-9 and M1-8; shares `combat_data.gd` and `combat_system.gd` with M3-7 and M3-9, whoever lands second rebases; its last section says what changes when they are on main) and M4-8 (button remapping; an M4 item, written against `InputSetup.ACTIONS` so actions added by M3-7 fall in). `story/text/clues.json` (M3-1) is on main: a New Case reads authored clue text for every clue, and template conversations speak it.

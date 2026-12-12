@@ -4,12 +4,20 @@
 		{"when": ["can_find:c_herring_first", "clue:c_herring_first:herring:rhee:call_0208"], "node": "gate_phone"},
 		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:kade:gate_camera"], "node": "gate_log"},
 		{"when": ["can_find:c_clear_kade"], "node": "gate_log_plain"},
-		{"when": ["fact:clears:kade:gate_camera"], "node": "waiting"}
+		{"when": ["!mark:met_marsh"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["at:haunt"], "node": "off_duty"},
+		{"when": ["at:home"], "node": "at_home"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"gate_phone": {
 			"lines": [
-				{"who": "marsh", "text": "Detective. Corporal Marsh, plaza gate. I'm not giving a statement. I'm standing near you while I say something."},
+				{"who": "marsh", "text": "Detective. Corporal Marsh, plaza gate. I'm not giving a statement. I'm standing near you while I say something.", "when": ["!mark:met_marsh"]},
+				{"who": "marsh", "text": "Detective. I'm not giving a statement. I'm standing near you while I say something.", "when": ["mark:met_marsh"]},
 				{"who": "clay", "text": "Go on."},
 				{"who": "marsh", "text": "The gate phone, {time:0208}. Mr. Kade rang out. He said 'Ms. Rhee' twice, and after that he mostly listened."},
 				{"who": "marsh", "text": "When he hung up, the sublevel was under containment and the stretcher was on its way up. I hadn't heard anybody ring the police yet."},
@@ -17,15 +25,20 @@
 				{"who": "marsh", "text": "Then the news desk has a very quiet voice, and it sounds a lot like my commanding officer."},
 				{"who": "note", "text": "Corporal Marsh heard Kade ring Sela Rhee from the gate phone at {time:0208}. The clean-up started when he hung up. Rhee told me she learned at six."}
 			],
-			"effects": ["find:c_herring_first"],
+			"effects": ["find:c_herring_first", "mark:met_marsh"],
 			"choices": [
-				{"text": "Why tell me?", "goto": "improper"},
+				{"text": "Why tell me?", "goto": "want"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
-		"improper": {
+		"want": {
 			"lines": [
 				{"who": "marsh", "text": "I've asked for a transfer four times through the proper channel. I'm trying an improper one."}
+			],
+			"effects": ["mark:want_marsh"],
+			"choices": [
+				{"text": "What's wrong with Kade's command?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
 			]
 		},
 		"gate_log": {
@@ -40,7 +53,7 @@
 				{"who": "marsh", "text": "He told me to say that too. I'm saying this instead. I'd like it noted that I'm also asking for a transfer."},
 				{"who": "note", "text": "Corporal Marsh and the gate recorder put Kade on the plaza gate through the true time of death. He went down afterwards and found her. He lied about what he did next, not about that."}
 			],
-			"effects": ["find:c_clear_second"]
+			"effects": ["find:c_clear_second", "mark:met_marsh"]
 		},
 		"gate_log_plain": {
 			"lines": [
@@ -51,12 +64,131 @@
 				{"who": "marsh", "text": "He'd rather I said he never left at all. I'm saying what the recorder says. I'd like it noted that I'm also asking for a transfer."},
 				{"who": "note", "text": "Corporal Marsh and the gate recorder put Kade on the plaza gate through the true time of death."}
 			],
-			"effects": ["find:c_clear_kade"]
+			"effects": ["find:c_clear_kade", "mark:met_marsh"]
 		},
-		"waiting": {
+		"around": {
 			"lines": [
-				{"who": "marsh", "text": "I've said it and I'll say it under oath. Mr. Kade is a lot of things. He was on my gate."}
+				{"who": "marsh", "text": "I've said it and I'll say it under oath. Mr. Kade is a lot of things. He was on my gate.", "when": ["fact:clears:kade:gate_camera"]},
+				{"who": "marsh", "text": "The gate is shut to you, Detective. I'm sorry to say I've been told to add 'as ever'.", "when": ["!fact:clears:kade:gate_camera"]}
+			],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "marsh", "text": "Stop there, please. Name and business, and I'll tell you which of them the gate objects to."},
+				{"who": "clay", "text": "Clay Mercer, Row precinct. Homicide."},
+				{"who": "marsh", "text": "Corporal Marsh, plaza gate. The gate objects to both. I'm required to say so. I'm not required to enjoy it."}
+			],
+			"effects": ["mark:met_marsh"],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "marsh", "text": "We've orders to face the tower, not the Stacks. So the whole detail is standing with its back to the only thing worth watching."}
+			],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "marsh", "text": "I heard there's a name. If it's needed I'll say my piece under oath, in uniform or out of it. I'd like that noted as well."}
+			],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "marsh", "text": "People keep asking the gate whether it's safe inside. I'm not permitted to answer. I've started saluting them. It seems to help."}
+			],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "marsh", "text": "Quiet watch. I logged 'nothing to report', and for once I didn't have to leave anything out."}
+			],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"off_duty": {
+			"lines": [
+				{"who": "marsh", "text": "Off duty, Detective. In theory I can stand where I like. In practice I've been at this stop twenty minutes, facing the tower."}
+			],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"at_home": {
+			"lines": [
+				{"who": "marsh", "text": "They shut the Plaza and stood the gate detail down. I've lodgings on the Row at Gantry. First time in two years I've heard my own kettle."}
+			],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "marsh", "text": "Will that be all, Detective?"}
+			],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "marsh", "text": "Nothing I could put on a form. He looks after us. He looks after us the way you'd look after a set of tools."},
+				{"who": "marsh", "text": "The fourth request came back refused, with my own signature on the refusal. I don't remember signing it. I would remember."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "marsh", "text": "Residuals, the briefing says. We're to log them as 'visitors, unaccompanied' and not to challenge. One has stood at my barrier for two watches. I've stopped asking for its pass.", "when": ["before:9"]},
+				{"who": "marsh", "text": "The tower lights dipped when it opened over the Stacks. Eleven seconds. I counted, because the briefing said to count.", "when": ["after:9", "before:11"]},
+				{"who": "marsh", "text": "The Row took what the Plaza was built to keep in. I stood a gate for two years to stop that. I'd like to know which side of it I was on.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "marsh", "text": "Mr. Finch writes down what happens. On that plaza it's a rare habit. I take him tea so that he'll go on doing it."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

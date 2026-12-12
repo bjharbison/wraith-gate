@@ -133,6 +133,8 @@ func _init() -> void:
 		"test_dialogue_session_walk", "test_dialogue_variants_by_fact", "test_dialogue_template_for_missing_file",
 		"test_dialogue_template_when_file_misses_clue", "test_every_talk_clue_can_be_talked", "test_templates_complete",
 		"test_people_where", "test_trust_clamped_and_saved", "test_dialogue_commands_replay",
+		"test_dialogue_marks_places_moods", "test_marks_command_and_save", "test_mark_effect_through_the_screen",
+		"test_side_cast_trees", "test_side_cast_meetings", "test_side_cast_reactions", "test_side_cast_routines",
 		"test_dialogue_screen_shows_session", "test_dialogue_screen_fits_1280x800", "test_talk_needs_idle_and_reach",
 		"test_people_view_streams", "test_npc_roles_meet_actor_contract",
 		"test_interview_open_and_holdings", "test_interview_contradicting", "test_interview_judge",
@@ -6425,6 +6427,355 @@ func test_canon_lines_stay_out_of_other_cases() -> void:
 					break
 	print("  DIALOGUE 60 New Cases: %d talk clues authored (%d from a node the Canon Case also plays), %d templated" % [authored, canon_node_plays, templated])
 	check(authored > 600 and canon_node_plays > 300 and templated == 0, "across 60 New Cases every talk clue is authored (%d) and none is a template (%d)" % [authored, templated])
+
+
+# --- M3-2: marks, places and moods; the side cast --------------------------------
+
+func test_dialogue_marks_places_moods() -> void:
+	check(Dialogue.cond_error("mark:met_seo") == "" and Dialogue.cond_error("!mark:want_tam") == "", "mark:<id> is a condition")
+	for bad in ["mark:", "mark:Met", "mark:met seo", "mark:" + "x".repeat(41), "at:roof", "at:", "mood:angry", "mood:"]:
+		check(Dialogue.cond_error(bad) != "", "refused as a condition: %s" % bad)
+	for ok in ["at:home", "at:work", "at:haunt", "mood:afraid", "mood:hopeful", "!mood:afraid", "mark:" + "x".repeat(40)]:
+		check(Dialogue.cond_error(ok) == "", "accepted as a condition: %s" % ok)
+	check(Dialogue.effect_error("mark:met_seo") == "" and Dialogue.effect_error("mark:") != "" and Dialogue.effect_error("mark:No") != "", "mark:<id> is an effect")
+	var case := _case()
+	var state := CaseState.new()
+	var plain := Dialogue.context(case, state, "seo", 0)
+	check(not Dialogue.holds("mark:met_seo", plain) and Dialogue.holds("!mark:met_seo", plain), "no marks by default")
+	check(not Dialogue.holds("at:work", plain) and not Dialogue.holds("mood:afraid", plain) and not Dialogue.holds("mood:hopeful", plain), "no slot and a steady mood by default")
+	var marks: Array = []
+	var ctx := Dialogue.context(case, state, "seo", 0, {"marks": marks, "at": "haunt", "mood": "afraid"})
+	check(Dialogue.holds("at:haunt", ctx) and not Dialogue.holds("at:work", ctx) and Dialogue.holds("mood:afraid", ctx) and not Dialogue.holds("mood:hopeful", ctx), "at and mood read the context")
+	marks.append("met_seo")
+	check(Dialogue.holds("mark:met_seo", ctx) and not Dialogue.holds("mark:met_tam", ctx), "the marks list is read live")
+	var odd := Dialogue.context(case, state, "seo", 0, {"marks": "x", "at": "roof", "mood": "angry"})
+	check((odd["marks"] as Array).is_empty() and odd["at"] == "" and odd["mood"] == "", "a context drops what it does not know")
+	check(bool(Dialogue.context(case, state, "lin", 0, {"guilty": false, "person": "kade"})["guilty"]), "the extra context cannot say who is guilty or who is speaking")
+
+
+func test_marks_command_and_save() -> void:
+	var story := _bound_story()
+	var before := JSON.stringify(story.to_save())
+	check(story.marks.is_empty() and not story.to_save().has("flags"), "no marks, no key: older hashes stand")
+	check(story.apply_command("mark", "met_seo") and not story.apply_command("mark", "met_seo"), "a mark is set once")
+	check(not story.apply_command("mark", "") and not story.apply_command("mark", "Bad Id"), "a malformed mark is refused")
+	check(story.apply_command("mark", "want_seo") and story.marks == ["met_seo", "want_seo"], "marks keep their order (%s)" % [story.marks])
+	var saved := story.to_save()
+	check(saved["flags"]["marks"] == ["met_seo", "want_seo"], "the save carries them (%s)" % [saved.get("flags")])
+	var other := _bound_story()
+	var thawed: Dictionary = JSON.parse_string(JSON.stringify(saved))
+	thawed["flags"]["marks"].append("met_seo")
+	thawed["flags"]["marks"].append("Not A Mark")
+	other.apply_save(thawed)
+	check(other.marks == ["met_seo", "want_seo"], "a round trip keeps them, once each, and drops what is not a mark id (%s)" % [other.marks])
+	check(not other.flags.has("marks") and JSON.stringify(other.to_save()) == JSON.stringify(saved), "and saves the same again")
+	other.generate(SEED, Region.world_for(2)["district"], 2)
+	check(other.marks.is_empty() and JSON.stringify(other.to_save()) == before, "generate clears them")
+	story.free()
+	other.free()
+
+
+## The screen sends a node's `mark:` effects as story commands, and the same
+## conversation sees them at once (the context holds the director's own list).
+func test_mark_effect_through_the_screen() -> void:
+	var game := StubGame.new()
+	game.story = _bound_story()
+	var case: Dictionary = game.story.case
+	while game.story.state.beat < 6:
+		var moved := false
+		for c in game.story.state.available(case):
+			if int(c["beat"]) < 6 and game.story.find_clue(String(c["id"])):
+				moved = true
+		if not moved:
+			break
+	var seo_clue := ""
+	for c in game.story.state.available(case):
+		if String(c["source"]) == "talk:seo":
+			seo_clue = String(c["id"])
+	check(game.story.state.beat == 6 and seo_clue != "", "the Canon Case is at beat 6 and Mama Seo holds a clue (beat %d)" % game.story.state.beat)
+	var screen := DialogueScreen.new()
+	check(screen.open("seo", game), "the conversation opens")
+	var guard := 0
+	while screen.is_open() and guard < 60:
+		guard += 1
+		if not screen.shown()["choices"].is_empty():
+			screen.index = screen.shown()["choices"].size() - 1  # the leaving choice
+		screen.handle_action("ui_accept")
+	check(game.story.state.found.has(seo_clue) and game.story.marks.has("met_seo"), "the clue was found and the meeting marked (%s)" % [game.commands])
+	check(game.commands.has(["mark", "met_seo"]), "the mark went through story_command, so a replay records it")
+	check(screen.open("seo", game), "a second conversation opens")
+	check(screen.session != null and String(screen.session.view()["node"]) == "around", "and starts at the hub, not at the first meeting (%s)" % [screen.session.view()["node"] if screen.session != null else ""])
+	screen.free()
+	game.story.free()
+
+
+const SIDE_NODES := ["hello", "around", "more", "want", "want_why", "night", "about", "after_all", "afraid", "hopeful"]
+
+
+func _side_ids() -> Array:
+	var out: Array = []
+	for c in _cast()["side"]:
+		out.append(String(c["id"]))
+	return out
+
+
+## Every condition string of a file, with where it sits.
+func _file_conds(file: Dictionary) -> Array:
+	var out: Array = []
+	for e in file.get("entries", []):
+		out.append_array(e.get("when", []))
+	for id in file.get("nodes", {}):
+		var node: Dictionary = file["nodes"][id]
+		for line in node.get("lines", []):
+			out.append_array(line.get("when", []))
+		for choice in node.get("choices", []):
+			out.append_array(choice.get("when", []))
+	for line in file.get("idle", []):
+		out.append_array(line.get("when", []))
+	return out
+
+
+func _file_effects(file: Dictionary) -> Array:
+	var out: Array = []
+	for id in file.get("nodes", {}):
+		var node: Dictionary = file["nodes"][id]
+		out.append_array(node.get("effects", []))
+		for choice in node.get("choices", []):
+			out.append_array(choice.get("effects", []))
+	return out
+
+
+## The lines a node shows in this context, speaker's own only.
+func _spoken(file: Dictionary, node_id: String, ctx: Dictionary) -> Array:
+	var out: Array = []
+	for line in file["nodes"][node_id]["lines"]:
+		if Dialogue.all_hold(line.get("when", []), ctx) and String(line["who"]) == String(file["person"]):
+			out.append(String(line["text"]))
+	return out
+
+
+## M3-2: every side character has a tree: a first meeting, a hub, their want in
+## two steps, the city as they see it, somebody else, and what they say once a
+## name has been given (docs/STORY.md section 11).
+func test_side_cast_trees() -> void:
+	var cast := _cast()
+	var side := _side_ids()
+	check(side.size() >= 12, "twelve side characters or more (%d)" % side.size())
+	var set_marks := {}
+	var read_marks := {}
+	for person in _dialogue_people():
+		var any := Dialogue.load_file(person)
+		for effect in _file_effects(any):
+			if String(effect).begins_with("mark:"):
+				set_marks[String(effect).substr(5)] = person
+		for cond in _file_conds(any):
+			var body := String(cond).trim_prefix("!")
+			if body.begins_with("mark:"):
+				read_marks[body.substr(5)] = person
+	for id in read_marks:
+		check(set_marks.has(id), "the mark %s read by %s is set somewhere" % [id, read_marks[id]])
+	for person in side:
+		var file := Dialogue.load_file(person)
+		check(not file.is_empty() and Dialogue.check(file, cast).is_empty(), "%s has a sound file (%s)" % [person, Dialogue.check(file, cast) if not file.is_empty() else "missing"])
+		if file.is_empty():
+			continue
+		var nodes: Dictionary = file["nodes"]
+		for id in SIDE_NODES:
+			check(nodes.has(id), "%s has the node '%s'" % [person, id])
+		var entries: Array = file["entries"]
+		check(not entries.is_empty() and (entries.back()["when"] as Array).is_empty() and String(entries.back()["node"]) == "around", "%s: the last entry has no condition and is the hub" % person)
+		var hello_at := -1
+		for i in entries.size():
+			if String(entries[i]["node"]) == "hello":
+				hello_at = i
+			var when: Array = entries[i]["when"]
+			var clue_entry := false
+			for cond in when:
+				if String(cond).begins_with("can_find:"):
+					clue_entry = true
+			check(not clue_entry or hello_at == -1, "%s: every clue entry comes before the first meeting (entry %d)" % [person, i])
+		check(hello_at != -1 and entries[hello_at]["when"] == ["!mark:met_%s" % person], "%s: 'hello' is entered on !mark:met_%s" % [person, person])
+		check((nodes.get("hello", {}).get("effects", []) as Array).has("mark:met_%s" % person), "%s: 'hello' marks the meeting" % person)
+		check((nodes.get("want", {}).get("effects", []) as Array).has("mark:want_%s" % person), "%s: 'want' marks that the want was heard" % person)
+		for id in nodes:
+			var node: Dictionary = nodes[id]
+			var finds := false
+			for effect in node.get("effects", []):
+				if String(effect).begins_with("find:"):
+					finds = true
+			check(not finds or (node["effects"] as Array).has("mark:met_%s" % person), "%s: the clue node %s also marks the meeting" % [person, id])
+			# A hub offers the same four ways on; a topic comes back to 'more'.
+			if ["hello", "around", "more", "after_all", "afraid", "hopeful"].has(id):
+				var gotos: Array = []
+				for choice in node.get("choices", []):
+					gotos.append(String(choice.get("goto", "")))
+				check(gotos == ["want", "night", "about", ""], "%s: %s offers the want, the city, somebody else and a way out (%s)" % [person, id, gotos])
+			if ["want_why", "night", "about"].has(id):
+				check(String(node.get("goto", "")) == "more" and (node.get("choices", []) as Array).is_empty(), "%s: %s comes back to 'more'" % [person, id])
+		# Nothing a side character says depends on who did it, and trust does not
+		# move in a node that can be played again and again.
+		var conds := _file_conds(file)
+		for cond in conds:
+			var body := String(cond).trim_prefix("!")
+			check(body != "guilty" and body != "innocent", "%s never reads guilt" % person)
+		for id in nodes:
+			var node: Dictionary = nodes[id]
+			var once := false
+			for effect in node.get("effects", []):
+				if String(effect).begins_with("find:"):
+					once = true
+			for choice in node.get("choices", []):
+				for effect in choice.get("effects", []):
+					if String(effect).begins_with("trust:"):
+						var guarded := false
+						for cond in choice.get("when", []):
+							if String(cond).begins_with("!mark:"):
+								guarded = true
+						check(once or guarded, "%s: the trust step in %s is in a clue node or behind a mark" % [person, id])
+			for effect in node.get("effects", []):
+				check(not String(effect).begins_with("trust:") or once, "%s: node %s moves trust only where a clue is found" % [person, id])
+			check(not (node.get("effects", []) as Array).any(func(e): return String(e).begins_with("quest:")), "%s: no quest starts yet (M3-3 writes the slate)" % person)
+
+
+## Whoever Clay walks up to, at any beat and whether or not they hold a clue,
+## the first conversation introduces them once and every later one starts at a
+## node with the four ways on. Checked over the Canon Case and three New Cases.
+func test_side_cast_meetings() -> void:
+	var side := _side_ids()
+	var cases := [_case()]
+	for i in 3:
+		cases.append(_case("WG-SIDE-%d" % i, {"mode": "new"}))
+	var hellos := 0
+	for case in cases:
+		for beat in range(1, 16):
+			var state := _case_played_to(case, beat)
+			for person in side:
+				var file := Dialogue.load_file(person)
+				var fresh := Dialogue.context(case, state, person, 0, {"marks": []})
+				var entry := Dialogue.entry_node(file, fresh)
+				var holds_clue := false
+				for effect in Dialogue.forced_effects(file, fresh):
+					if String(effect).begins_with("find:"):
+						holds_clue = true
+				if not holds_clue:
+					hellos += 1
+					check(entry == "hello", "%s at beat %d, never met and holding nothing: the first meeting (%s)" % [person, beat, entry])
+				check(Dialogue.forced_effects(file, fresh).has("mark:met_%s" % person), "%s at beat %d: the first conversation marks the meeting (%s)" % [person, beat, entry])
+				var met := Dialogue.context(case, state, person, 0, {"marks": ["met_%s" % person]})
+				var again := Dialogue.entry_node(file, met)
+				check(again != "" and again != "hello", "%s at beat %d, met: not introduced twice (%s)" % [person, beat, again])
+				var first_lines := _spoken(file, again, met)
+				check(not first_lines.is_empty(), "%s at beat %d, met: %s has a line of theirs to say" % [person, beat, again])
+				# Every topic has something to say at every beat.
+				for topic in ["want", "want_why", "night", "about", "more"]:
+					check(not _spoken(file, topic, met).is_empty(), "%s at beat %d: '%s' is not silent" % [person, beat, topic])
+				check(_spoken(file, "night", met).size() == 1, "%s at beat %d: one answer about the city, not two (%s)" % [person, beat, _spoken(file, "night", met)])
+	check(hellos > 400, "the first meeting was asked for often enough to mean something (%d)" % hellos)
+
+
+## The city leaves a mark on what they say: the Gate, a frightened zone, a
+## hopeful one, a name given. And nobody names a suspect after the accusation
+## unless the line is about the person Clay named.
+func test_side_cast_reactions() -> void:
+	var cast := _cast()
+	var case := _case()
+	var surnames := {"kade": "Kade", "lin": "Lin", "okafor": "Okafor", "rhee": "Rhee", "castellan": "Castellan"}
+	var early := _case_played_to(case, 7)
+	var gate := _case_played_to(case, 9)
+	var named := _case_played_to(case, 14)
+	named.accuse(case, String(case["truth"]["culprit"]))
+	var changed_by_gate := 0
+	var row_of := func(id: String) -> Dictionary:
+		for c in cast["side"]:
+			if String(c["id"]) == id:
+				return c
+		return {}
+	for person in _side_ids():
+		var file := Dialogue.load_file(person)
+		var marks := ["met_%s" % person]
+		var opening := func(state: CaseState, more: Dictionary) -> String:
+			var m := more.duplicate()
+			m["marks"] = marks
+			var ctx := Dialogue.context(case, state, person, 0, m)
+			var node := Dialogue.entry_node(file, ctx)
+			var said := _spoken(file, node, ctx)
+			return "%s|%s" % [node, said[0] if not said.is_empty() else ""]
+		var steady: String = opening.call(early, {})
+		check(String(opening.call(early, {"mood": "afraid"})).begins_with("afraid|") and opening.call(early, {"mood": "afraid"}) != steady, "%s speaks differently in a frightened zone" % person)
+		check(String(opening.call(early, {"mood": "hopeful"})).begins_with("hopeful|") or String(opening.call(early, {"mood": "hopeful"})) != steady, "%s speaks differently in a hopeful zone" % person)
+		check(String(opening.call(named, {"mood": "hopeful", "at": "haunt"})).begins_with("after_all|"), "%s: once a name is given, that comes first" % person)
+		var night_early := _spoken(file, "night", Dialogue.context(case, early, person, 0, {"marks": marks}))
+		var night_gate := _spoken(file, "night", Dialogue.context(case, gate, person, 0, {"marks": marks}))
+		var night_late := _spoken(file, "night", Dialogue.context(case, _case_played_to(case, 12), person, 0, {"marks": marks}))
+		var first_seen := 99
+		for part in row_of.call(person)["routine"]:
+			first_seen = mini(first_seen, _first_beat_of_part(String(part), String(row_of.call(person)["routine"][part]["zone"])))
+		# Someone first met once the canal opens (beat 13) has seen all of it already.
+		if first_seen >= 13 or night_early != night_gate or night_gate != night_late or opening.call(gate, {}) != steady:
+			changed_by_gate += 1
+		# The routine's slots have their own greeting where the routine uses them.
+		var row := {}
+		for c in cast["side"]:
+			if String(c["id"]) == person:
+				row = c
+		var work_place := ""
+		for part in row["routine"]:
+			if String(row["routine"][part]["as"]) == "work":
+				work_place = String(row["routine"][part]["place"])
+		for part in row["routine"]:
+			var r: Dictionary = row["routine"][part]
+			# Beat 15 comes after the accusation, where 'after_all' speaks first.
+			if String(r["as"]) == "haunt" and String(r["place"]) != work_place and _first_beat_of_part(String(part), String(r["zone"])) < 15:
+				check(_file_conds(file).has("at:haunt"), "%s is met at a haunt (%s) and has a line for it" % [person, r["place"]])
+		# After the accusation: no suspect is named unless the line is about the one accused.
+		for id in file["nodes"]:
+			for line in file["nodes"][id]["lines"]:
+				var when: Array = line.get("when", [])
+				if id != "after_all" and not when.has("accused"):
+					continue
+				for suspect in surnames:
+					if String(line["text"]).contains(surnames[suspect]) and String(line["who"]) != "clay":
+						check(when.has("fact:accused:%s" % suspect) or when.has("!fact:accused:%s" % suspect), "%s, %s: a line said after the accusation names %s only when it is about the accusation" % [person, id, surnames[suspect]])
+	check(changed_by_gate == _side_ids().size(), "every side character has something new to say once the Gate is open or the Row is hit (%d)" % changed_by_gate)
+
+
+## The first beat whose day-part is `part` at which `zone` is open, or 99.
+## (Beats and day-parts: docs/specs/M3-4.md; kept here until BeatSheet has them.)
+func _first_beat_of_part(part: String, zone: String) -> int:
+	var parts := {1: "late_night", 2: "late_night", 3: "late_night", 4: "morning", 5: "morning", 6: "afternoon",
+		7: "evening", 8: "evening", 9: "late_night", 10: "late_night", 11: "late_night", 12: "late_night",
+		13: "late_night", 14: "late_night", 15: "morning"}
+	for n in range(1, 16):
+		if parts[n] == part and BeatSheet.is_open(zone, n):
+			return n
+	return 99
+
+
+## cast.json routines (M3-2; M3-4 reads them): four day-parts, each a place
+## Clay can walk to, agreeing with the zone schedule.
+func test_side_cast_routines() -> void:
+	var cast := _cast()
+	var region := Region.downtown()
+	var rooms: Dictionary = DowntownRegion.interiors()
+	for c in cast["side"]:
+		var person := String(c["id"])
+		var routine: Dictionary = c.get("routine", {})
+		check(routine.keys() == cast["day_parts"], "%s has a routine for the four day-parts, in order (%s)" % [person, routine.keys()])
+		for part in routine:
+			var r: Dictionary = routine[part]
+			check(String(r["zone"]) == String(c["schedule"][part]), "%s, %s: the routine and the schedule name the same zone" % [person, part])
+			var mark := region.landmark(String(r["place"]))
+			check(not mark.is_empty() and String(mark["zone"]) == String(r["zone"]), "%s, %s: %s is a landmark of %s" % [person, part, r["place"], r["zone"]])
+			check(Dialogue.AT_SLOTS.has(String(r["as"])), "%s, %s: 'as' is home, work or haunt" % [person, part])
+			check(String(r["as"]) != "home" or String(r["zone"]) == String(c["home"]), "%s, %s: a home row is in the home zone" % [person, part])
+			if r.has("inside"):
+				var room := String(r["inside"]["room"])
+				check((cast["interiors"] as Array).has(room), "%s, %s: %s is an interior" % [person, part, room])
+				if rooms.has(room):
+					check((rooms[room]["landmarks"] as Dictionary).has(String(r["inside"]["place"])), "%s, %s: %s is a landmark inside %s" % [person, part, r["inside"]["place"], room])
+		var home: Dictionary = c.get("home_at", {})
+		var home_mark := region.landmark(String(home.get("place", "")))
+		check(String(home.get("zone", "")) == String(c["home"]) and not home_mark.is_empty() and String(home_mark["zone"]) == String(c["home"]), "%s: home_at is a landmark of the home zone" % person)
 
 
 func test_named_nodes_have_both_variants() -> void:

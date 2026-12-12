@@ -380,7 +380,7 @@ Fourteen people. Each has a home, a workplace and a haunt, a place in each of th
 | `dragan` | Vesna Dragan, the Lantern's owner and singer | Neon Arcade | the echoes off her street | knows what Okafor carried | leaves the city; the stage is dark |
 | `ansah` | Theo Ansah, Helix junior tech | Helix Plaza | his sister out of the Stacks before the lockdown | ran the Run 41 console; heard the 01:38 argument | goes quiet for good once Kade reaches him first |
 | `finch` | Barrow Finch, shuttle dock attendant | Helix Plaza | someone to believe what the shuttle camera saw | the shuttle log; a `dimensional` clue | stops talking to police entirely |
-| `amparo` | Sister Amparo Reyes, runs the mission | Canal Edge | medical supplies for the shelter | shelters whoever the Gate displaces; knows Tam | the mission overflows and turns people away |
+| `amparo` | Sister Amparo Reyes, runs the mission | Canal Edge; the Stacks shelter since the Gate | medical supplies for the shelter | shelters whoever the Gate displaces; knows Tam | the mission overflows and turns people away |
 | `ruk` | Ruk Tanaka, scrap dealer and key cutter | the Stacks | his cutter rig back from an echo nest | cut a cloned key (cases with a cloned-key means) | sells up; no more keys, upgrades cost more |
 | `marchetti` | Ilse Marchetti, reporter, the Bay Signal | Neon Arcade | the story, first | trades information; prints Clay's theory if he shares the wrong one | the wrong name in print raises panic for good |
 | `tam` | Old Tam Whitlock, canal ferryman | Canal Edge | to know what took his brother's boat | the way under the tower | will not make the crossing; the Finale needs the long way round |
@@ -388,6 +388,46 @@ Fourteen people. Each has a home, a workplace and a haunt, a place in each of th
 | `marsh` | Corporal Ysolde Marsh, Helix gate guard | Helix Plaza | a transfer away from Kade's command | Kade's gate alibi for the true time of death | transferred to the sublevel detail before the Finale |
 
 Rule for all of them: a side character can make the case **easier, faster or kinder**, never possible. Anything the Finale requires has a route that does not depend on them (validator rule 2). The table's last column is consequence, not a dead end.
+
+### Routines (M3-2)
+
+**The city's clock moves with the story (call).** The case runs from 02:40 on one night to dawn on the next, and each beat has a day-part: beats 1 to 3 `late_night`, 4 and 5 `morning`, 6 `afternoon`, 7 and 8 `evening`, 9 to 14 `late_night` again, 15 `morning`. Nobody in the game says what time it is (section 9, rule 4), so the clock is only ever seen in where people are. A side character stands where their routine puts them for the beat's day-part, with three exceptions, in this order: someone who holds a clue Clay can find now stands where that clue is (the case never waits on a routine); someone whose zone has been shut by the story (the Plaza from beat 11) is at home; someone frightened leaves their haunt for home. Data: `routine` and `home_at` in `story/data/cast.json`; the rules are built by M3-4.
+
+| Id | Late night | Morning | Afternoon | Evening | Home |
+| --- | --- | --- | --- | --- | --- |
+| `seo` | her cart | the Stacks shelter | her cart | her cart | the Stacks |
+| `moreau` | Arcade Court | the container yard | the container yard | Arcade Court | the Stacks |
+| `greaves` | her desk | her desk | her desk | the Lantern's bar | the Row |
+| `brandt` | his office | his office | his office | his office | the Row |
+| `pim` | the Lantern's bar | Tam's ferry stage | the bar | the bar | over the Lantern |
+| `dragan` | the Lantern's stage | the stage | the stage | the stage | over the Lantern |
+| `ansah` | the shuttle dock | the shuttle dock | the shuttle dock | Mama Seo's cart | his sister's yard office |
+| `finch` | the shuttle dock | the shuttle dock | the shuttle dock | the shuttle stop | by the east bridge |
+| `amparo` | the Stacks shelter | the mission | the Stacks shelter | the mission | the mission |
+| `ruk` | his shop | his shop | his shop | Tam's ferry stage | his shop |
+| `marchetti` | Arcade Court | the precinct steps | the Helix tape at the plaza gate | Arcade Court | by Nine's booth |
+| `tam` | the ferry stage | the ferry stage | the ferry stage | the ferry stage | the ferry stage |
+| `auberon` | the morgue | Arcade Court | the morgue | the Lantern's bar | over the Arcade |
+| `marsh` | the plaza gate | the plaza gate | the plaza gate | the shuttle stop | the Row at Gantry Street |
+
+Two changes to the first roster, both so the people are where the story needs them: Helix kept its night shift on the Plaza after the alarm, so Ansah, Finch and Marsh are still at their posts in the morning (beats 4 and 5, when Clay first walks the Plaza) and only get off in the evening; and Sister Amparo spends the nights at the Stacks shelter, which is where the displaced are, so she is met from beat 9 and not only once the canal opens.
+
+### What each of them will tell you (M3-2)
+
+Every side character has a tree in `story/dialogue/<id>.json`: a first meeting, a hub, their want in two steps, the city as they see it (it changes when the Gate opens and when the Row is hit), one other person they know, a line for a frightened zone and one for a hopeful one, and what they say once Clay has named someone. The details that writing fixed, none of which is a fact id or a place id:
+
+- *Mama Seo's* licence was taken for "obstruction" by a clerk at the Night Court Annex, and the paper is in a drawer on the Row. Theo Ansah buys two bowls and carries one home.
+- *Dex Moreau's* debt began with a van that went into the canal in its first week; every envelope he walks takes a little off, and Okafor decides how little.
+- *Sergeant Greaves* has thirty-one years in, fourteen months to go, and wants a room over the Brick and Barrel. The pension board counts every write-up, which is why her evidence room matters.
+- *Captain Brandt* has kept the precinct off the front page for nine years.
+- *Pim Adeyemi's* Lantern is on a Row clerk's list of "non-essential premises". *Vesna Dragan* had forty covers a night and has nine; the till is short because she takes from it to pay the band, and Pim does not know.
+- *Theo Ansah's* sister is **Adjoa Ansah**, who runs the yard office in the Stacks; forty people's wages go through her window, and he got her the job with a Helix reference. Helix's word for the echoes on its cameras is a gap the shape of a person. After the lockdown the aperture over the yard pulses about every eleven minutes.
+- *Barrow Finch* has kept the log for twenty-two years; Kade's office and the shuttle company both told him, in writing, that it was the lens. Corporal Marsh brings him tea and reads the log.
+- *Sister Amparo* has forty-one people in a room for twenty; she needs dressings, saline and something for a child's fever, and both pharmacies tell her their stock is "allocated". Tam ferries her worst cases to the mission and will not take the coin.
+- *Ruk Tanaka's* rig is a **Kessler** bench cutter with a tracer arm, thirty years old, inherited. He ran when the sky opened and is ashamed of it.
+- *Ilse Marchetti* wants the name an hour early because in an hour "the truth has had a haircut".
+- *Old Tam's* brother is **Eli Whitlock** and the boat is the **Marguerite**, moored by the outflow. The rope's cut end is smooth, with no fray; Tam keeps it in a tin. The Row wrote "vessel adrift".
+- *Felix Auberon* took the job because his mother thought it respectable. *Corporal Marsh's* fourth transfer request came back refused over her own signature, which she does not remember giving.
 
 ## 9. Writing rules for everyone who adds text
 
@@ -399,7 +439,7 @@ Rule for all of them: a side character can make the case **easier, faster or kin
 6. **Clock times** are 24-hour, four digits, with a colon in text (`02:10`) and without in fact ids (`0210`).
 7. **Nothing graphic.** Describe traces and consequences.
 8. **Offline is the product.** Every line exists as authored text. A model may rephrase a selected line and is never asked what happened.
-9. **Dialogue files** (`story/dialogue/<person>.json`, M2-2) follow the rules in `docs/STORY.md` section 9: the clue is never behind a choice; a line written for one casting of a clue carries a `clue:` condition; guilt is read only in a suspect's `named` node; no line says what time it is now; a notebook line states what was said, not what it means.
+9. **Dialogue files** (`story/dialogue/<person>.json`, M2-2) follow the rules in `docs/STORY.md` section 9: the clue is never behind a choice; a line written for one casting of a clue carries a `clue:` condition; guilt is read only in a suspect's `named` node; no line says what time it is now; a notebook line states what was said, not what it means. Side characters follow section 11 there as well (M3-2): nobody is introduced twice, nothing they say reads guilt, and after the accusation nobody names a suspect except the one Clay named.
 
 ## 10. Calls for Brian to check
 
@@ -418,4 +458,5 @@ Rule for all of them: a side character can make the case **easier, faster or kin
 - **New Case seeds (M3-6 spec):** three pad-set parts, `EMBER-QUAY-41` (section 2); the title screen's wording ("Vesper Bay, 02:40. A scientist is dead and everybody has a story."; "Same city, same night, same people. A different one of them did it.") is in `docs/specs/M3-6.md`.
 - **New Case text details (M3-1, `story/text/clues.json`):** every row of the case tables now has its sentence, and writing them fixed these details, none of which is a new fact id or place id. *Nine* writes down every question that is paid for (the first theory's motive is always something they asked Nine before the run) and sells Helix's internal mail by the sheet once the Gate is open (the second theory's means and motive). A **relay cabinet for the bay telephone trunk** stands in the container yard, and **Theo Ansah posts a packet of server sheets to his sister's yard-office pigeonhole** before his login is locked: that is how Rhee or Lin, as first theory, can be cleared by a record in the Stacks. As a herring, the **board car on Quay Road** was waiting on Rhee's telephoned word and the **token mark on the lift reader** is her seal put on by Kade at her order; **Lin's lattice key in the lift reader** is from before the run, when the whole team rode down ("the reader keeps the last key, not the last person"); **Okafor's token for sale** was a blank he hoped to pass off as real. Rhee's "lost" token was never lost: she reported it missing so the board seal on the sublevel would carry no name. The **custody book** for lost credentials is kept at the plaza gatehouse. When guilty: Kade's master badge has no deputy copy; Rhee's car is in the bay kept for the board; Okafor leaves his coat on the seat so the booth looks kept, and his booth at the Lantern is **booth four**; Castellan's intake line is in a different ink and nobody at County initialled it, her cloned key has Ruk's file marks and a County specimen label, and her old journal paper on breather mix is the one Helix's safety office cites. The emitter method's device is a **hand tuner** (its gutted shell is the Stacks trace; its cradle, shimmed with a Blue Hour Pawn ticket, is Okafor's means). The suit method's locker log is **on paper, on a chain**, and shows the canister out and back in four minutes. The New Case routing-code line names nobody ("the code belongs to nobody you questioned tonight"), so the hook holds whoever did it.
 - **New Case dialogue details (M3-1b, `story/dialogue/`):** none is a new fact id or place id. *Mama Seo* tells the hour by her work (the second pot, stacking bowls after two, wiping down when the last shuttle is in). *Ilse Marchetti* was turned back at the Helix tape before Clay arrived, keeps a list of Helix plates, and wants paying "in a name, an hour before the Captain has it". *Barrow Finch* keeps the shuttle log by hand because the reader counts double in the wet. *Corporal Marsh* has asked for her transfer four times through the proper channel. *Vesna Dragan* walks the canal between sets and measures distance in songs; the echoes stand in the alley behind the Lantern and listen to the set. *Ruk Tanaka* never held the token Okafor offered him ("I'd know the weight"); his cutter rig is in a yard the echoes have nested in. *Pim Adeyemi* keeps the bar camera because the till has come up short, and Okafor showed him the blank token first. *Dex Moreau* speaks of himself as Pallet; the envelope came off what he owes Okafor. *Theo Ansah* says the lift reader "keeps the last key, not the last person" because it has locked him out with his own key in his hand. When their lies are caught: *Lin* got most of her notes and not the last week's; *Rhee* says "a seal with no name is an accident, a seal with mine is a decision"; *Kade* wiped the footage to buy the company a morning. Epilogues: a proven Kade asks who will look after his people, a proven Lin asks who will watch the door under the tower, a proven Castellan asks Clay to see the annex stays open.
+- **Side cast (M3-2, section 8):** the story's clock (each beat has a day-part, so the case runs one night, one day and a second night to dawn, and nobody says the time); the routine table; Ansah, Finch and Marsh kept on the Plaza through the morning; Sister Amparo at the Stacks shelter at night. New names: **Adjoa Ansah** (Theo's sister, the yard office), **Eli Whitlock** and the **Marguerite** (Tam's brother and his boat), the **Kessler** cutter. Vesna Dragan is the one taking from Pim's till.
 - The **precinct holds Clay's office**; the **city morgue is on the Row**; the **outflow is on the north bank**, so the Finale needs the ferry or the west bridge.

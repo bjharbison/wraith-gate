@@ -2,7 +2,11 @@
 	"person": "tam", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_outflow_route"], "node": "the_way_under"},
-		{"when": ["found:c_outflow_route"], "node": "stage"}
+		{"when": ["!mark:met_tam"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"the_way_under": {
@@ -14,12 +18,107 @@
 				{"who": "tam", "text": "My brother went near it the night the sky went wrong. They found his mooring rope. Cut clean, no boat. Find out what took it, Detective, and the crossing's on me for life."},
 				{"who": "note", "text": "Old Tam Whitlock: the tower's outflow on the north bank of the canal leads under Helix. He will ferry me across. The long way round is the west bridge."}
 			],
-			"effects": ["find:c_outflow_route"]
+			"effects": ["find:c_outflow_route", "mark:met_tam"]
 		},
-		"stage": {
+		"around": {
 			"lines": [
 				{"who": "tam", "text": "Boat's ready when you are. The water's not, but it never is."}
+			],
+			"choices": [
+				{"text": "Tell me about your brother's boat.", "goto": "want"},
+				{"text": "How's the water?", "goto": "night"},
+				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "Mind the edge, Tam.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "tam", "text": "Ferry's across, back, and across again. Coin each way. If you only want to stand and look at the water, that's free, and most do."},
+				{"who": "clay", "text": "Clay Mercer."},
+				{"who": "tam", "text": "Tam Whitlock. Old Tam, since my brother was the young one."}
+			],
+			"effects": ["mark:met_tam"],
+			"choices": [
+				{"text": "Tell me about your brother's boat.", "goto": "want"},
+				{"text": "How's the water?", "goto": "night"},
+				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "Mind the edge, Tam.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "tam", "text": "They say you've your name. Then you've a minute for an old man's question. Not who killed the lady. What took the boat."}
+			],
+			"choices": [
+				{"text": "Tell me about your brother's boat.", "goto": "want"},
+				{"text": "How's the water?", "goto": "night"},
+				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "Mind the edge, Tam.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "tam", "text": "Nobody's crossing. They stand on the stage and look at the far bank and go home. I don't blame the far bank."}
+			],
+			"choices": [
+				{"text": "Tell me about your brother's boat.", "goto": "want"},
+				{"text": "How's the water?", "goto": "night"},
+				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "Mind the edge, Tam.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "tam", "text": "Had a fare who whistled, crossing. Can't say when I last heard that on this water."}
+			],
+			"choices": [
+				{"text": "Tell me about your brother's boat.", "goto": "want"},
+				{"text": "How's the water?", "goto": "night"},
+				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "Mind the edge, Tam.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "tam", "text": "Take your time. The canal does."}
+			],
+			"choices": [
+				{"text": "Tell me about your brother's boat.", "goto": "want"},
+				{"text": "How's the water?", "goto": "night"},
+				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "Mind the edge, Tam.", "goto": ""}
+			]
+		},
+		"want": {
+			"lines": [
+				{"who": "tam", "text": "The Marguerite. Twenty foot, tarred every spring, moored by the outflow because the warm water keeps the ice off her. Eli slept aboard."},
+				{"who": "tam", "text": "The night the sky went wrong, I heard the rope sing. Came down with a lamp. Rope cut clean, no boat, no Eli. No wake either. A boat leaves a wake."}
+			],
+			"effects": ["mark:want_tam"],
+			"choices": [
+				{"text": "Cut with what?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "tam", "text": "Nothing I've a name for. The end is smooth as a candle. No fray. I've kept it in a tin."},
+				{"who": "tam", "text": "The Row wrote 'vessel adrift'. A boat adrift fetches up somewhere. I've walked both banks to the sea lock. Twice."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "tam", "text": "It runs up toward the tower now, an hour either side of the turn. I've worked this cut fifty years. It never ran uphill for anybody.", "when": ["before:15"]},
+				{"who": "tam", "text": "Rain's falling up over the west reach. Not much. Like a kettle thinking about it. I keep my hat on out of habit.", "when": ["after:15"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "tam", "text": "The Sister feeds forty people out of two pots. I'm crossing anyway. Tell her the ferry is a business and she's a regular."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

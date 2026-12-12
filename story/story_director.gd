@@ -56,6 +56,10 @@ var last_check := {}
 var interviews := {}
 ## Quest ids a dialogue started (M2-4 stores them; M3-5 acts on them).
 var quests_started: Array = []
+## M3-2: things said once and remembered (`mark:<id>` in dialogue): who Clay
+## has met, which want he has heard. Append-only; saved in flags["marks"] once
+## there is one. Dialogue reads it through the context; nothing else decides on it.
+var marks: Array = []
 ## What the beats and the accusation did (M2-8), saved as story.flags. Keys, all
 ## optional: "ungated" (a save from before M2-8: every gate open, for good),
 ## "beats_applied" (highest beat whose city effect has run), "varga_out",
@@ -89,6 +93,7 @@ func generate(seed: String, district: Dictionary, version: int = GENERATION_VERS
 	last_check = {}
 	interviews = {}
 	quests_started = []
+	marks = []
 	flags = {}
 	# The version 1 roll always draws on this stream: spawn_roster and
 	# spawn_region read the same stream after it, so the draw order must not
@@ -237,6 +242,8 @@ func to_save() -> Dictionary:
 		var f: Dictionary = flags.duplicate(true)
 		if not quests_started.is_empty():
 			f["quests_started"] = quests_started.duplicate()
+		if not marks.is_empty():
+			f["marks"] = marks.duplicate()
 		if not f.is_empty():
 			out["flags"] = f
 		return out
@@ -281,11 +288,17 @@ func apply_save(data: Dictionary) -> void:
 			if source.begins_with("interview:") and state.found.has(c["id"]):
 				_row(source.substr(10))["caught"] = true
 		quests_started = []
+		marks = []
 		flags = {}
 		var saved_flags = data.get("flags", {})
 		if saved_flags is Dictionary:
 			flags = saved_flags.duplicate(true)
 			flags.erase("quests_started")
+			flags.erase("marks")
+			if saved_flags.get("marks") is Array:
+				for m in saved_flags["marks"]:
+					if Dialogue.is_mark_id(String(m)) and not marks.has(String(m)):
+						marks.append(String(m))
 			if flags.has("beats_applied"):
 				# JSON reads every number as a float; the count is whole (M2-9).
 				flags["beats_applied"] = int(flags["beats_applied"])
@@ -362,6 +375,7 @@ func add_trust(person: String, delta: int) -> int:
 ## and BotRunner.story_command so a replay applies them the same way:
 ##   trust "<person>|<signed int>": add_trust; true only when the value moved.
 ##   quest "<id>": appends once.
+##   mark "<id>" (M3-2): appends once; refused unless Dialogue.is_mark_id.
 ## find (reach) and grant stay with their callers. False when nothing changed.
 func apply_command(command: String, arg: String) -> bool:
 	if state == null:
@@ -377,6 +391,11 @@ func apply_command(command: String, arg: String) -> bool:
 			if arg == "" or quests_started.has(arg):
 				return false
 			quests_started.append(arg)
+			return true
+		"mark":
+			if not Dialogue.is_mark_id(arg) or marks.has(arg):
+				return false
+			marks.append(arg)
 			return true
 	return false
 

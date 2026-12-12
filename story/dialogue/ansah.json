@@ -5,9 +5,14 @@
 		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:lin:terminal_session"], "node": "desk_again"},
 		{"when": ["can_find:c_clear_lin"], "node": "glass_wall"},
 		{"when": ["can_find:c_argument"], "node": "the_argument"},
-		{"when": ["found:c_argument"], "node": "dock"},
-		{"when": ["found:c_clear_lin"], "node": "dock"},
-		{"when": ["found:c_clear_second", "clue:c_clear_second:clears:lin:terminal_session"], "node": "dock"}
+		{"when": ["!mark:met_ansah"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["at:haunt"], "node": "off_duty"},
+		{"when": ["at:home"], "node": "at_home"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:9"], "node": "gate_open"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"the_argument": {
@@ -19,16 +24,21 @@
 				{"who": "ansah", "text": "Someone on the floor with her. I heard a second voice, not the words. Then she cut the loop. I've thought about that a lot."},
 				{"who": "note", "text": "Theo Ansah, console tech: at {time:0138} Voss was arguing with someone in the sublevel. She said it had not closed and that she was shutting the programme down."}
 			],
-			"effects": ["find:c_argument"],
+			"effects": ["find:c_argument", "mark:met_ansah"],
 			"choices": [
-				{"text": "Why tell me?", "goto": "why"},
+				{"text": "Why tell me?", "goto": "want"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
 		},
-		"why": {
+		"want": {
 			"lines": [
 				{"who": "ansah", "text": "My sister's in the Stacks. If they lock the district down, she's on the wrong side of it."},
 				{"who": "ansah", "text": "I thought a detective might know somebody at a gate. That's all. That's the whole reason. I'm sorry it isn't a better one."}
+			],
+			"effects": ["mark:want_ansah"],
+			"choices": [
+				{"text": "Why doesn't she walk out?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
 			]
 		},
 		"badge_log": {
@@ -40,7 +50,7 @@
 				{"who": "ansah", "text": "Then the door is lying or he is. I only run the console."},
 				{"who": "note", "text": "Badge fragments from Ansah: Kade's security badge opened Sublevel Seven at {time:0205}. He told me he was on the plaza gate until {time:0235}."}
 			],
-			"effects": ["find:c_herring_second"]
+			"effects": ["find:c_herring_second", "mark:met_ansah"]
 		},
 		"glass_wall": {
 			"lines": [
@@ -52,9 +62,9 @@
 				{"who": "ansah", "text": "I don't know. I only know she didn't get up from it."},
 				{"who": "note", "text": "Theo Ansah walked past the upper lab twice after the run and saw Dr. Lin at her terminal both times. He says the lab server has her session unbroken until she logged out to leave."}
 			],
-			"effects": ["find:c_clear_lin"],
+			"effects": ["find:c_clear_lin", "mark:met_ansah"],
 			"choices": [
-				{"text": "Why tell me?", "goto": "why"},
+				{"text": "Why tell me?", "goto": "want"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
 		},
@@ -68,20 +78,135 @@
 				{"who": "ansah", "text": "It's the one thing in that building I am sure of. That reader has locked me out with my own key in my hand."},
 				{"who": "note", "text": "Theo Ansah: Dr. Lin was at her terminal in the upper lab both times he passed, and her session is unbroken. He says her lattice key is in the lift reader from before the run, when the whole team rode down."}
 			],
-			"effects": ["find:c_clear_second"],
+			"effects": ["find:c_clear_second", "mark:met_ansah"],
 			"choices": [
-				{"text": "Why tell me?", "goto": "why"},
+				{"text": "Why tell me?", "goto": "want"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
 		},
-		"dock": {
+		"hello": {
 			"lines": [
-				{"who": "ansah", "text": "I've said more than I should. Please don't write down where I was standing."}
+				{"who": "ansah", "text": "Please keep walking while I talk. If we both look at the timetable, it's only two people reading a timetable."},
+				{"who": "clay", "text": "Clay Mercer, Row precinct. And you are?"},
+				{"who": "ansah", "text": "Theo Ansah. Console technician, junior. I press what I'm told to press. I'm sorry, I already know that isn't an answer."}
+			],
+			"effects": ["mark:met_ansah"],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"around": {
+			"lines": [
+				{"who": "ansah", "text": "I've said more than I should. Please don't write down where I was standing.", "when": ["found:c_argument"]},
+				{"who": "ansah", "text": "Detective. I'm only standing here. I'd be grateful if it could look that way.", "when": ["!found:c_argument"]}
 			],
 			"choices": [
-				{"text": "Why did you tell me?", "goto": "why"},
-				{"text": "I won't.", "goto": ""}
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
 			]
+		},
+		"gate_open": {
+			"lines": [
+				{"who": "ansah", "text": "You can see it from the dock. It's the same shape as the one we had on the monitors, only the monitors had a scale bar. I'm sorry. I don't know why I said that."}
+			],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "ansah", "text": "I heard you named someone. I don't want to know who. I'd only start working out what I should have noticed."}
+			],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "ansah", "text": "My hands do this now. It started on the console, when the count went past eleven. It's worse where it's crowded. I'm sorry."}
+			],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "ansah", "text": "It's quieter. Even the gate detail said so, and they aren't allowed opinions. My sister says the yard has had a clear run too."}
+			],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"off_duty": {
+			"lines": [
+				{"who": "ansah", "text": "Two bowls, one to carry. Mama Seo says I'm her only customer who apologises to the broth. Did you want me, Detective?"}
+			],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"at_home": {
+			"lines": [
+				{"who": "ansah", "text": "Helix sent everyone home and took our badges at the gate. So I'm here, at my sister's, under the thing I helped switch on."}
+			],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "ansah", "text": "Is there anything else? I should keep moving."}
+			],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "ansah", "text": "Adjoa runs the yard office. Forty people's wages go through her window. She says if she leaves, nobody gets paid and everybody still stays."},
+				{"who": "ansah", "text": "I got her that job, with a reference from Helix. So that's two things under there with my name on."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "ansah", "text": "Residuals. That's the word upstairs. They come up on the plaza cameras as a gap: a piece of the picture, the shape of a person, that the camera can't be bothered to draw.", "when": ["before:9"]},
+				{"who": "ansah", "text": "It's the same aperture. I'd know that edge anywhere. It isn't a second one. It's ours, and it has found another way out.", "when": ["after:9", "before:11"]},
+				{"who": "ansah", "text": "It pulses. Every eleven minutes, near enough. I've been timing it on the kitchen clock, because I don't know how to stop.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "ansah", "text": "That statements go through him. That the building's insurance depends on it. And that he knows where each of us lives, which he said kindly."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [

@@ -1,0 +1,151 @@
+{
+	"person": "amparo", "version": 1,
+	"entries": [
+		{"when": ["!mark:met_amparo"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["at:home"], "node": "at_home"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:13"], "node": "crossing"},
+		{"when": ["after:11"], "node": "late"},
+		{"when": [], "node": "around"}
+	],
+	"nodes": {
+		"hello": {
+			"lines": [
+				{"who": "amparo", "text": "If you're hurt, the queue is on the left. If you're police, hold this lamp. You may as well be useful while you ask."},
+				{"who": "clay", "text": "Clay Mercer, Row precinct."},
+				{"who": "amparo", "text": "Amparo Reyes. Sister, if you like titles. I run the mission on the quay, and since the sky tore, this place too. Nobody else put a hand up."}
+			],
+			"effects": ["mark:met_amparo"],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"around": {
+			"lines": [
+				{"who": "amparo", "text": "Forty-one in a room for twenty. Mind where you step, Detective. Some of the floor is people."}
+			],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"late": {
+			"lines": [
+				{"who": "amparo", "text": "The Row sent us eleven more after the surge. They came with a constable, who then asked if he could stay. I gave him the lamp."}
+			],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "amparo", "text": "They tell me you've put a name to it. Good. Now somebody can be sorry in particular. In here that helps more than you'd think."}
+			],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "amparo", "text": "They flinch when the door opens. All of them together, like a field of wheat. Come in slowly, Detective, and say who you are."}
+			],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "amparo", "text": "Three families have gone home. Home! I'd forgotten that was an outcome. I've left their blankets folded, in case."}
+			],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"at_home": {
+			"lines": [
+				{"who": "amparo", "text": "This is the mission. Twelve beds, one stove, and a bell I ring when the soup is ready, because nobody comes for prayers."}
+			],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"crossing": {
+			"lines": [
+				{"who": "amparo", "text": "Tam has been ferrying the worst of them across to the mission for me. He won't take the coin. He says he's 'just crossing anyway', again and again."}
+			],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "amparo", "text": "What else? Talk while I count."}
+			],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"want": {
+			"lines": [
+				{"who": "amparo", "text": "Dressings, saline, something for a child's fever. I have a cupboard of donated cough sweets and a great deal of goodwill. Neither closes a wound."},
+				{"who": "amparo", "text": "The Row has a pharmacy. The Arcade has one that never shuts. Both tell me the stock is 'allocated'. To whom, Detective? I'd like to meet them."}
+			],
+			"effects": ["mark:want_amparo"],
+			"choices": [
+				{"text": "What are you treating?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "amparo", "text": "Falls, mostly. People run with their eyes on the sky. Cuts from glass. And a few who have simply stopped talking. I've nothing in the cupboard for that."},
+				{"who": "amparo", "text": "I asked the city for a nurse. They sent a form. I've filled it in on both sides and used it to level the table."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "amparo", "text": "They don't come in. They stand at the edge of the lamplight and wear the shape of whoever went out last. I've stopped letting people go out alone.", "when": ["before:11"]},
+				{"who": "amparo", "text": "One wore the look of a boy who is asleep in my back room. His mother saw it. I've had her at the stove ever since, stirring. It's something to hold.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "amparo", "text": "Tam Whitlock has carried my soup pots across for nine winters and never once come inside. He lost a brother to that water the night it started. He'll tell you it was the boat he lost."}
+			],
+			"goto": "more"
+		}
+	},
+	"idle": [
+		{"when": [], "text": "Hold the door, would you? There's another coming in."}
+	]
+}

@@ -19,9 +19,15 @@ const MAX_CHOICES := 4
 const MAX_DEFLECTS := 6
 const LAST_BEAT := 15
 const FILE_KEYS := ["person", "version", "entries", "nodes", "idle", "interview"]
-const CONDITIONS := ["fact", "found", "can_find", "clue", "after", "before", "guilty", "innocent", "caught", "trust", "accused"]
+const CONDITIONS := ["fact", "found", "can_find", "clue", "after", "before", "guilty", "innocent", "caught", "trust", "accused",
+	"mark", "at", "mood"]
 const BARE_CONDITIONS := ["guilty", "innocent", "caught", "accused"]
-const EFFECTS := ["find", "trust", "quest"]
+const EFFECTS := ["find", "trust", "quest", "mark"]
+## M3-2. Where a person is met (their routine's slot) and how their zone feels.
+## Both come in through the context; "" (never met by routine, a steady zone)
+## holds for neither, so every `at:` and `mood:` line needs a plain one beside it.
+const AT_SLOTS := ["home", "work", "haunt"]
+const MOODS := ["afraid", "hopeful"]
 const INTERVIEW_CLUES := ["c_catch_first", "c_catch_castellan", "c_catch_keystone"]
 const SPEAKERS := ["clay", "note"]
 
@@ -211,7 +217,27 @@ static func cond_error(cond: String) -> String:
 		"trust":
 			if not arg.is_valid_int() or int(arg) < TRUST_MIN or int(arg) > TRUST_MAX:
 				return "condition '%s' needs a trust from %d to %d" % [cond, TRUST_MIN, TRUST_MAX]
+		"mark":
+			if not is_mark_id(arg):
+				return "condition '%s' needs a mark id (lower case, digits, underscores)" % cond
+		"at":
+			if not AT_SLOTS.has(arg):
+				return "condition '%s' must be at:home, at:work or at:haunt" % cond
+		"mood":
+			if not MOODS.has(arg):
+				return "condition '%s' must be mood:afraid or mood:hopeful" % cond
 	return ""
+
+
+## A mark is something said once and remembered (M3-2): `mark:<id>` as an effect
+## sets it, as a condition reads it. Ids are a-z, 0-9 and underscores, 40 at most.
+static func is_mark_id(id: String) -> bool:
+	if id == "" or id.length() > 40:
+		return false
+	for ch in id:
+		if not ((ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9") or ch == "_"):
+			return false
+	return true
 
 
 ## "" when the effect is well formed.
@@ -227,6 +253,8 @@ static func effect_error(effect: String) -> String:
 		var n := arg.substr(1)
 		if not (sign == "+" or sign == "-") or not n.is_valid_int() or int(n) < 1 or int(n) > TRUST_MAX:
 			return "effect '%s' must be trust:+n or trust:-n, n from 1 to %d" % [effect, TRUST_MAX]
+	if word == "mark" and not is_mark_id(arg):
+		return "effect '%s' needs a mark id (lower case, digits, underscores)" % effect
 	return ""
 
 
@@ -280,11 +308,21 @@ static func _goto_loops(nodes: Dictionary) -> Array:
 
 
 ## What conditions are judged against. `guilty` is the one window onto the truth.
-static func context(case: Dictionary, state: CaseState, person: String, trust: int) -> Dictionary:
+## `more` (M3-2) carries what the story and the city know and the case state
+## does not: "marks" (Array of mark ids, StoryDirector.marks, passed live so a
+## mark set mid-conversation is seen), "at" (one of AT_SLOTS or "") and "mood"
+## (one of MOODS or ""). Anything else in it is ignored.
+static func context(case: Dictionary, state: CaseState, person: String, trust: int, more: Dictionary = {}) -> Dictionary:
+	var marks = more.get("marks", [])
+	var at := String(more.get("at", ""))
+	var mood := String(more.get("mood", ""))
 	return {
 		"case": case, "state": state, "person": person,
 		"trust": clampi(trust, TRUST_MIN, TRUST_MAX),
 		"guilty": String(case["truth"]["culprit"]) == person,
+		"marks": marks if marks is Array else [],
+		"at": at if AT_SLOTS.has(at) else "",
+		"mood": mood if MOODS.has(mood) else "",
 	}
 
 
@@ -320,6 +358,12 @@ static func holds(cond: String, ctx: Dictionary) -> bool:
 			return int(ctx["trust"]) >= int(arg)
 		"accused":
 			return state.accused != ""
+		"mark":
+			return (ctx.get("marks", []) as Array).has(arg)
+		"at":
+			return String(ctx.get("at", "")) == arg
+		"mood":
+			return String(ctx.get("mood", "")) == arg
 	return false
 
 
@@ -438,10 +482,10 @@ static func render(text: String, cast: Dictionary) -> String:
 ## earlier beat and a later one the file gives first still speaks their authored
 ## lines, and the other clue gets its turn in the next conversation. `dry` (the
 ## screen saw a conversation end with a clue still held and nothing found)
-## forces the template. `trust` is the person's trust, for entry conditions
-## that read it.
+## forces the template. `trust` is the person's trust and `more` the rest of
+## the context (M3-2: marks, at, mood), for entry conditions that read them.
 static func for_person(case: Dictionary, state: CaseState, person: String, cast: Dictionary,
-		dry: bool = false, dir: String = DIR, trust: int = 0) -> Dictionary:
+		dry: bool = false, dir: String = DIR, trust: int = 0, more: Dictionary = {}) -> Dictionary:
 	var held: Array = []
 	for c in state.available(case):
 		if String(c["source"]) == "talk:%s" % person:
@@ -453,7 +497,7 @@ static func for_person(case: Dictionary, state: CaseState, person: String, cast:
 	if held.is_empty():
 		return file
 	if not dry:
-		var forced := forced_effects(file, context(case, state, person, trust))
+		var forced := forced_effects(file, context(case, state, person, trust, more))
 		for c in held:
 			if forced.has("find:%s" % String(c["id"])):
 				return file

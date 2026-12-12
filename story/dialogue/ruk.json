@@ -2,22 +2,28 @@
 	"person": "ruk", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_herring_second", "clue:c_herring_second:herring:okafor:token_fenced"], "node": "token_for_sale"},
-		{"when": ["found:c_herring_second", "clue:c_herring_second:herring:okafor:token_fenced"], "node": "bench"}
+		{"when": ["!mark:met_ruk"], "node": "hello"},
+		{"when": ["accused"], "node": "after_all"},
+		{"when": ["mood:afraid"], "node": "afraid"},
+		{"when": ["mood:hopeful"], "node": "hopeful"},
+		{"when": ["after:11"], "node": "late"},
+		{"when": [], "node": "around"}
 	],
 	"nodes": {
 		"token_for_sale": {
 			"lines": [
-				{"who": "ruk", "text": "Tanaka. Keys cut, scrap bought, no questions asked. And in walks a man made of questions. Mind the bench."},
+				{"who": "ruk", "text": "Tanaka. Keys cut, scrap bought, no questions asked. And in walks a man made of questions. Mind the bench.", "when": ["!mark:met_ruk"]},
+				{"who": "ruk", "text": "You again, and still made of questions. Mind the bench.", "when": ["mark:met_ruk"]},
 				{"who": "clay", "text": "Tobi Okafor. What did he bring you?"},
 				{"who": "ruk", "text": "Days back, a Helix board token. The real article, he said, and he wanted it copied before he sold it on. I passed. I don't cut board tokens for men who smile that much."},
 				{"who": "clay", "text": "And since?"},
 				{"who": "ruk", "text": "Round again the night of the alarm, pleased with himself. A pickup at the Helix shuttle dock, {time:0115}. Told me twice, like I'd asked once."},
 				{"who": "note", "text": "Ruk Tanaka: days ago Okafor tried to sell him a Helix board token and wanted it copied first. On the night of the death Okafor bragged to him of a pickup at the Helix shuttle dock at {time:0115}."}
 			],
-			"effects": ["find:c_herring_second"],
+			"effects": ["find:c_herring_second", "mark:met_ruk"],
 			"choices": [
 				{"text": "You'd know a real token?", "goto": "real_token"},
-				{"text": "Business slow?", "goto": "rig"},
+				{"text": "Business slow?", "goto": "want"},
 				{"text": "That's all.", "goto": ""}
 			]
 		},
@@ -26,21 +32,116 @@
 				{"who": "ruk", "text": "I'd know the weight. He never let me hold it. Draw what you like from that. I drew a line."}
 			]
 		},
-		"rig": {
+		"want": {
 			"lines": [
 				{"who": "ruk", "text": "My cutter rig's in a yard the borrowed things have made a nest of. I'm doing this with a hand file and bad language."},
 				{"who": "ruk", "text": "Get me the rig back and you'll have the best keys in the Stacks. Until then you get opinions."}
+			],
+			"effects": ["mark:want_ruk"],
+			"choices": [
+				{"text": "What's a rig worth?", "goto": "want_why"},
+				{"text": "Something else.", "goto": "more"}
 			]
 		},
-		"bench": {
+		"around": {
 			"lines": [
 				{"who": "ruk", "text": "Still no rig. Still filing. Ask me something a file can answer."}
 			],
 			"choices": [
-				{"text": "You'd know a real token?", "goto": "real_token"},
-				{"text": "Business slow?", "goto": "rig"},
+				{"text": "Business slow?", "goto": "want"},
+				{"text": "What's it like under that thing?", "goto": "night"},
+				{"text": "Pallet works out of your yard.", "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
+		},
+		"hello": {
+			"lines": [
+				{"who": "ruk", "text": "Don't lean on that. It's holding up the shelf, and the shelf is holding up the roof. Buying, selling or looking?"},
+				{"who": "clay", "text": "Looking. Clay Mercer, Row precinct."},
+				{"who": "ruk", "text": "Tanaka. Ruk, since you'll ask. Keys cut, scrap bought, no questions asked. You'll notice that last part is a courtesy I expect back."}
+			],
+			"effects": ["mark:met_ruk"],
+			"choices": [
+				{"text": "Business slow?", "goto": "want"},
+				{"text": "What's it like under that thing?", "goto": "night"},
+				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"late": {
+			"lines": [
+				{"who": "ruk", "text": "Row's hit, I hear. They'll want locks. Everybody wants locks, after. Nobody wants them the day before."}
+			],
+			"choices": [
+				{"text": "Business slow?", "goto": "want"},
+				{"text": "What's it like under that thing?", "goto": "night"},
+				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"after_all": {
+			"lines": [
+				{"who": "ruk", "text": "Heard you picked one. Good. A lock with five keys isn't a lock, and a case with five names isn't a case."}
+			],
+			"choices": [
+				{"text": "Business slow?", "goto": "want"},
+				{"text": "What's it like under that thing?", "goto": "night"},
+				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"afraid": {
+			"lines": [
+				{"who": "ruk", "text": "Sold every padlock in the shop, and a chain I'd been using myself. People are locking things that never had doors."}
+			],
+			"choices": [
+				{"text": "Business slow?", "goto": "want"},
+				{"text": "What's it like under that thing?", "goto": "night"},
+				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"hopeful": {
+			"lines": [
+				{"who": "ruk", "text": "Yard next door has gone quiet. Not empty. Quiet. I can tell the difference; I've had practice with customers."}
+			],
+			"choices": [
+				{"text": "Business slow?", "goto": "want"},
+				{"text": "What's it like under that thing?", "goto": "night"},
+				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"more": {
+			"lines": [
+				{"who": "ruk", "text": "Well? The file's waiting."}
+			],
+			"choices": [
+				{"text": "Business slow?", "goto": "want"},
+				{"text": "What's it like under that thing?", "goto": "night"},
+				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"want_why": {
+			"lines": [
+				{"who": "ruk", "text": "It's a Kessler bench cutter with a tracer arm. Thirty years old, and it cuts truer than anything Helix has bought since. You can't order one. You inherit one."},
+				{"who": "ruk", "text": "I left it when the sky opened. Ran, like a sensible man. I've been ashamed of being sensible ever since."}
+			],
+			"goto": "more"
+		},
+		"night": {
+			"lines": [
+				{"who": "ruk", "text": "Right over the yard. Lit every container like a lantern show. Then the shadows got up and walked, and I shut the shop.", "when": ["before:11"]},
+				{"who": "ruk", "text": "They've started carrying things. Scrap, mostly. Stacking it. I don't like what it means when a thing with no hands starts tidying.", "when": ["after:11"]}
+			],
+			"goto": "more"
+		},
+		"about": {
+			"lines": [
+				{"who": "ruk", "text": "Dex Moreau. Strong back, weak arithmetic. He'll carry anything for anybody and he has never once asked what's in it, which round here passes for honesty."}
+			],
+			"goto": "more"
 		}
 	},
 	"idle": [
