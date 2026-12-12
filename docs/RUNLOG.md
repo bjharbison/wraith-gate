@@ -823,3 +823,26 @@ One entry per scheduled run, appended at the bottom. Format:
 - Screenshots (looked at, `docs/screenshots/m3-10-*.png`): `lantern` (whole room at zoom 22: bar, stage strip, booths, tables, paper lamps, warm light), `lantern-okafor` (he stands at booth four, the panel clear of him), `lantern-deck`, `shield` (ring and bubble on the Bruiser, the line from the Hacker; its middle runs behind a block), `jam` (dim bar, `JAMMED`), `vanish` (a faint figure with eye glints, no ring or bar). The jam's aim line is dim on the night street.
 - Not done here: no export; neither role has been played on a pad; the Stalker's fade and the shield's read should be judged at CP3. No Hacker or Stalker on the Row or the Plaza, as specced.
 - Next: Build runs take M3-4 (Living City v2), then M3-5. Spec buffer is five; the next Design run writes one before M3-3. 48 of 60 backlog items done.
+
+## 2026-12-12 Build C
+- Item: M3-4 (Living City v2), the top unblocked `[O]` item with a spec. No unmerged `run/*` branch needs work (today's Design and Build A branches are on main; the older ones are from before main was re-rooted on 2026-12-03; left alone). Main green at start (65802 checks). Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access, as in earlier runs.
+- Done: on main at b7fd24e (branch `run/20261212-buildC-M3-4`, fast-forward).
+  - **Routines**: `BeatSheet.PARTS`, `part_at`, `closed_at`; `CasePeople.where(case, state, side, more)` places side characters by the beat's day-part (clue holder at the clue first; shut zone -> home; afraid haunt -> home; fallen or unopened zone -> no row; `inside` rows in a room that exists); `slot_of`; `Story.gone_people()`.
+  - **Stand cells**: `CaseWorld.stand_cells`, `people_rows(case, state, side, more)` gives everyone after the first on a cell their own tile (`"stand"`); `CaseWorld.rows_source` so talking and the view read the same per-frame rows; `PeopleView` offsets only rows that still share.
+  - **City model 2**: `simulation/city_data.gd` (every number, `roster_counts`, `feed`, `adopt_gates`); `LivingCity` `model`, `rosters`, `gates`, `set_roster`, `set_gate`, `mood_of`, `alive_share`, `failed_zones`, `_turn_v2`, warned once, save keys in model 2 only. The spec's 400-turn table came out exactly (afraid at turn 33, fall at 189).
+  - main: model 2 in the region, rosters fed after new game, load and each defeat, the Warden's fall seals the Plaza, `people_more`, `person_slot`, `person_mood`, `--fixture=people:<beat>[:mood]` with `--fixture-at`, `--fixture-step=met` for talk fixtures. Runner: a model 2 city in gated runs, fed the same way, checkpointed, in `result()["city"]`.
+  - Docs: spec "As built", `ARCHITECTURE.md`, `STORY.md` (sections 9 and 11), `PERF.md` (people per beat).
+- Decisions (all in the spec's "As built"):
+  - **No hash moved and none needed re-recording.** The spec expected the region hashes and the canon walk to move; they are ungated runs or exclude the city, and `state_hash` never held the city. Canon `--bot-case` is identical to Build A's run.
+  - **The runner had no city**; it now owns one in gated runs (spec assumed it already did). Not in the state hash.
+  - **Gates are not re-read from story flags after every beat** (that would reopen the Plaza after the Warden seals it): beat effects reach the city directly; flags fill only zones the city does not know (pre-M3-4 saves).
+  - **`person_in_reach` reads `rows_source`**, or nobody placed by routine could be talked to.
+  - **Two clue holders on one place still share it** (Kade and Rhee at the gate): a clue row never moves, so test 10 allows that one case.
+  - **Stand cells prefer side tiles over corners**: y-then-x put Ansah straight behind Seo, hidden from the camera.
+  - **Cases carry no `part`**: `BeatSheet.cast` drops it, so generated and frozen cases are byte-identical.
+- Order of work: tests 1 to 5 with BeatSheet and CasePeople; 6 to 8 with CityData and model 2 (model 1's 100-turn save recorded from main first); 9, 10, 12 with stand cells; main and the runner with 11, 13, 14. All new tests passed on their first run (written alongside the code, not strictly before it). First full run green.
+- Tests: 66334 passed, 0 failed (was 65802). New: the spec's fourteen. Static: `simulation/city_data.gd` required; `BeatSheet.PARTS` equals `cast.json` `day_parts`.
+- Bot: canon `--bot --bot-case` done 10676 ticks, 0 deaths, Lin proven. SWEEP done=11 of 11 worst_ticks=13017 (every case proven, 0 deaths).
+- Screenshots (looked at, `docs/screenshots/m3-4-*.png`): `arcade-evening`, `arcade-afraid`, `talk-greaves-offduty` ("Off the clock, Mercer."), `stacks-shelter` (Amparo). The Lantern-door shot was dropped: since M3-10 the four stand inside the room (visible in the talk shot).
+- Not done here: no export; nobody has played it; the city numbers are the spec's guesses. Moods only change lines and who stands where; nothing on screen shows a zone's mood yet.
+- Next: Build runs take M3-5 (quest runtime). Spec buffer is four; the next Design run writes two before M3-3. 49 of 60 backlog items done.
