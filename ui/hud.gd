@@ -18,6 +18,7 @@ var _vignette: ColorRect
 var _promise: Label  # M3-14: the most urgent promise's current step, under the objective
 var _promise_scale := -1.0
 var _toast_time := 0.0
+var toast_hold := false  # M3-14 fixtures: a frozen screenshot keeps the toast lit
 var _hurt_time := 0.0
 
 const BAR_W := 260.0
@@ -318,7 +319,8 @@ func _process(delta: float) -> void:
 	var st = game.get_story()
 	_objective.text = objective_text(st)
 	_update_promise(st)
-	_toast_time = maxf(0.0, _toast_time - delta)
+	if not toast_hold:
+		_toast_time = maxf(0.0, _toast_time - delta)
 	_toast.modulate.a = clampf(_toast_time, 0.0, 1.0)
 	_hurt_time = maxf(0.0, _hurt_time - delta)
 	_vignette.color.a = 0.35 * (_hurt_time / 0.35)

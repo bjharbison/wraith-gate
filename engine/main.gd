@@ -74,6 +74,10 @@ extends Node3D
 ##                        M3-4: --fixture=people:<beat>[:afraid|:hopeful] (the Canon Case at that beat, every
 ##                        earlier clue found, every zone's mood forced; Clay at Mama Seo's cart;
 ##                        --fixture-at=<landmark> puts him at another landmark instead).
+##                        M3-14: --fixture=promise:offer|last|step|notebook (live slate: Mama Seo's
+##                        offer toast and mark at beat 7; at beat 9 q_street on its last beat and
+##                        q_licence running short: the HUD line and warning, Greaves's step mark in
+##                        the precinct, the Notebook's urgency words).
 ##   --difficulty=story|normal|hard  difficulty for this run only (not saved); default
 ##                        is the stored setting. Recorded in replay headers.
 ##   --health=N           Clay's health steps for this run only (0..4, +50% each)
@@ -142,6 +146,10 @@ var _cast_side: Array = []  # M3-4: cast.json "side", handed to CaseWorld.people
 var _rows_cache: Array = []  # M3-4: people_rows of this frame (the view, the prompt and Interact share it)
 var _rows_key: Array = []
 var _forced_mood := ""  # M3-4: --fixture=people:<beat>:<mood>
+## M3-14: promises on screen. Presentation only: never saved or recorded.
+var _promise_seen := {"offered": [], "beat": 0}
+var _promise_queue: Array = []    # lines waiting for the toast to be free
+var _people_wanted := {}
 
 
 func _ready() -> void:
@@ -283,6 +291,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 			_show_beat_card(Story.state.beat)
 	else:
 		hud.toast("Downtown, 02:40. Dr. Elara Voss is dead. Three leads glow green in the rain.")
+	_promises_seed()
 
 
 func save_game() -> void:
@@ -322,6 +331,7 @@ func load_game() -> void:
 	else:
 		combat.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
 	Story.apply_save(data.get("story", {}))
+	_promises_seed()  # M3-14: nothing in the loaded state is news
 	City.apply_save(data.get("city", {}))
 	if region != null:
 		CityData.adopt_gates(City, Story.flags.get("gates", []))  # M3-4: a save from before model 2
@@ -1062,7 +1072,11 @@ func _prompt() -> String:
 			return "pick up"  # M3-5: before people, as Interact does
 		var row := case_world.person_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"])
 		if not row.is_empty():
-			return "answer the phone" if bool(row["phone"]) else "talk to " + _first_name(String(row["person"]))
+			var said := "answer the phone" if bool(row["phone"]) else "talk to " + _first_name(String(row["person"]))
+			var kind := String(_people_wanted.get(String(row["person"]), ""))
+			if kind != "":
+				said += "  [%s]" % CaseText.promise_word(kind + "_tag")  # M3-14
+			return said
 	return spaces.prompt(combat.player["pos"])
 
 
@@ -1271,6 +1285,9 @@ func _apply_fixture(name: String) -> void:
 		return
 	if name == "notebook" or name.begins_with("notebook:") or name == "quest_fetch":
 		_apply_notebook_fixture(name)
+		return
+	if name.begins_with("promise:"):
+		_apply_promise_fixture(name.get_slice(":", 1))
 		return
 	if name.begins_with("people:"):
 		_apply_people_fixture(int(name.get_slice(":", 1)) if name.get_slice(":", 1).is_valid_int() else 7,
@@ -2290,6 +2307,42 @@ func _quests_tick() -> void:
 		var text := quest_toast(Story.quest_slate, Story.quests, String(change["id"]), String(change["what"]))
 		if text != "":
 			hud.toast(text)
+	_promises_tick()
+
+
+## M3-14: after the quest changes of a tick. New offers and the beat's warning
+## are queued as toasts (shown when the toast is free, so they never wipe a
+## "Promise broken" line); the marks follow Quests.people_wanted. Reads Story,
+## writes nothing in it.
+func _promises_tick() -> void:
+	if Story.state == null:
+		return
+	var offered := Story.quests_offered()
+	for n in Quests.notices(Story.quest_slate, Story.quests, offered, int(Story.state.beat), _promise_seen):
+		var line := Quests.notice_text(Story.quest_slate, n)
+		if line != "":
+			_promise_queue.append(line)
+	_people_wanted = Quests.people_wanted(Story.quest_slate, Story.quests, offered)
+	if view != null:
+		view.set_people_wanted(_people_wanted)
+	if not _promise_queue.is_empty() and hud.toast_left() <= 0.0:
+		hud.toast(String(_promise_queue.pop_front()))
+
+
+## M3-14: after a new game or a load nothing is news; the queue is emptied and
+## the marks set. A no-op with no case.
+func _promises_seed() -> void:
+	_promise_queue.clear()
+	_people_wanted = {}
+	if Story.state == null:
+		if view != null:
+			view.set_people_wanted({})
+		return
+	var offered := Story.quests_offered()
+	_promise_seen = Quests.seen_now(offered, int(Story.state.beat))
+	_people_wanted = Quests.people_wanted(Story.quest_slate, Story.quests, offered)
+	if view != null:
+		view.set_people_wanted(_people_wanted)
 
 
 ## The toast for one change: "Promise made: <title>", "<title>: <step text>"
@@ -2311,6 +2364,58 @@ static func quest_toast(slate: Dictionary, quests: Dictionary, id: String, what:
 			var line := "%s: %s" % [title, String(step.get("text", ""))]
 			return line if line.length() <= 72 else line.substr(0, 71) + "…"
 	return ""
+
+
+## M3-14 fixtures (region, live slate): promise:offer|last|step|notebook.
+func _apply_promise_fixture(which: String) -> void:
+	hud.toast_hold = _args.has("screenshot")  # a frozen screenshot keeps the toast (rendering is slow)
+	if case_world == null or Story.state == null or Quests.quest(Story.quest_slate, "q_licence").is_empty():
+		push_warning("Wraith Gate: --fixture=promise:%s needs --gen=2 and the live quest slate." % which)
+		return
+	if which == "offer":
+		_apply_people_fixture(7, "", String(_args.get("fixture-at", "seo_cart")))
+		_promises_seed()
+		story_command("mark", "want_seo")
+		_quests_tick()
+		if not _promise_queue.is_empty():
+			hud.toast(String(_promise_queue.pop_front()))
+		view.sync(0.0)
+		return
+	_promise_fixture_state()
+	match which:
+		"last":
+			if not _promise_queue.is_empty():
+				hud.toast(String(_promise_queue.pop_front()))
+			view.sync(0.0)
+		"step":
+			var room: Interior = spaces.interior("clay_office")
+			spaces.enter(combat, "clay_office")
+			var mark := room.landmark("greaves_desk")
+			# One tile south of the desk (in talk reach), so Greaves is not hidden behind Clay.
+			combat.player["pos"] = Iso.cell_center(mark["cell"] if not mark.is_empty() else room.spawn()) + Vector2(0, 1)
+			combat.player["facing"] = Vector2(0, -1)
+			_space_changed(false)
+			view.sync(0.0)
+			rig.snap_to_target()
+		"notebook":
+			_set_paused(true)
+			pause_menu.select(PauseMenu.ITEMS.find("notebook"))
+			_open_notebook("promises")
+		_:
+			push_warning("Wraith Gate: unknown --fixture=promise:%s." % which)
+
+
+## Beat 9 of the Canon Case: q_street (deadline 10) on its last beat, q_licence
+## (deadline 11) running short at its s_ask step (a step mark on Greaves), q_room kept.
+func _promise_fixture_state() -> void:
+	_apply_people_fixture(9, "", "seo_cart")
+	for m in ["want_greaves", "want_seo", "want_dragan"]:
+		story_command("mark", m)
+	story_command("quest", "q_street")
+	story_command("quest", "q_licence")
+	Story.quests["q_room"] = {"state": "kept", "step": 2, "targets": [], "at": ""}
+	_promise_seen = Quests.seen_now(Story.quests_offered(), 8)
+	_quests_tick()
 
 
 const QUEST_FIXTURE_SLATE := "res://tests/fixtures/quests/quests.json"

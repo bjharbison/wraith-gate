@@ -382,11 +382,20 @@ Nine promises in `story/text/quests.json`, one per giver, each opening on the gi
 How the files carry a quest (the tests hold all of it: `test_live_quest_slate_sound`, `test_live_quests_shape`, `test_live_quests_can_be_kept`, `test_live_quest_offers_through_the_screen`, `test_live_quests_break_without_stranding`, `test_gone_holder_leaves_a_record`):
 
 6. **Entry order.** After the clue entries: the talk steps, then the offer (`quest:<id>:offered` -> `ask_<x>`). After `hello`: the one-time lines about an ending. So a clue always comes first, a person Clay has not met is introduced before they remark on anything, and a step never waits behind small talk.
-7. **The ask has two answers**: the first promises (`quest:<id>`, then one closing line), the second goes to `more` and promises nothing. The ask comes up the next time Clay walks up after hearing the want; nothing on screen says so yet (M3-14).
+7. **The ask has two answers**: the first promises (`quest:<id>`, then one closing line), the second goes to `more` and promises nothing. The ask comes up the next time Clay walks up after hearing the want; since M3-14 a toast (the quest's `hint`) and a gold mark over the giver say so.
 8. **A step node may meet a stranger.** Where the step's person may not have been met (Marsh, Amparo, Auberon), the node opens with a pair of lines tagged `!mark:met_<id>` and sets the mark.
 9. **Endings are said once.** `quest:<id>:kept` / `broken` with `!mark:said_<x>` enters a node that sets the mark and offers the hub. The giver speaks of both endings unless the ending takes the giver away; one other person speaks of both.
 10. **Quest text is true when it is shown.** A `kept` text is read the moment the promise is kept, which may be many beats before its deadline: it does not mention what happens later. What the deadline's beat did is told by a line conditioned on the beat (`room_kept` needs `after:11`).
 11. **No new line in a side file names a suspect** (Marsh says "the security office", Moreau "the man with the booth"), so rule 14 of section 11 needs no guard.
+
+### On screen (M3-14)
+
+What the player sees of the promises is worked out from the director's state and changes nothing: no save key, no replay row, no state hash moves (`test_promises_change_nothing`).
+
+- **A gold mark** (`prop.promise_mark`, `Palette.QUEST`, no light) over a person who has an offer for Clay, and the same mark with a band over the person of an active promise's current talk step (step wins). `Quests.people_wanted` decides; main hands it to the view (`WorldView3D.set_people_wanted`); `PeopleView` only draws it (static check). Reduced motion: no bob, no turn. The Interact prompt ends `[Asking]` or `[Promise]`.
+- **One toast when an offer opens**: the quest's `hint` line in `story/text/quests.json` (at most 80 characters, whole, naming the giver as the slate does); no hint, no toast. **One warning toast per beat** ("A promise is running out.") when the beat begins with any promise on offer or active on its last beat. `Quests.notices` keeps the memory (`seen_now` after a new game or a load, so a load repeats nothing). These toasts wait until the current toast has run out.
+- **One HUD line** under the objective (`Hud.promise_text`): `Promise: <step text>` for the most urgent active promise (`Quests.most_urgent`), in gold, cut on whole words to two lines (`Hud.promise_fit`), following the text scale; hidden in a story screen and in the slice.
+- **Urgency in words, never numbers**: `Quests.urgency` is `soon` (two beats left: "Running short.") or `last` (one: "Now or not at all."), from `story/text/promises.json` through `CaseText.promise_word`. The HUD line and the Notebook's open rows show the word; an urgent Notebook row leaves the giver off.
 
 A bot that promises nothing breaks all nine, loses four people and still reaches the Finale on every seed tried; that is the default bot and its recorded hashes (re-recorded with M3-3). The keeper is M3-13: on the Canon Case it keeps all nine with no death (26,369 ticks against the plain bot's 10,641).
 

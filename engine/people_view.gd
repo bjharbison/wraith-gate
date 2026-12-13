@@ -26,7 +26,7 @@ var _cells := {}   # person -> Vector2i the drawn node stands on
 ## M3-14: a gold mark over a wanted person (an offer, or a promise's talk step).
 ## Who is wanted is handed in by the world view (Quests.people_wanted, worked
 ## out by main); this view never works it out.
-const MARK_HEIGHT := 2.35        # metres over a body's feet
+const MARK_HEIGHT := 2.6         # metres over a body's feet (2.35 in the spec sat on the KayKit heads)
 const MARK_HEIGHT_PHONE := 1.6   # over a handset
 const MARK_BOB := 0.08
 var wanted := {}                 # person -> "offer" | "step"; set by the world view, never worked out here

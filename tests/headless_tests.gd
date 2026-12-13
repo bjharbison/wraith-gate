@@ -208,7 +208,7 @@ func _init() -> void:
 		"test_bot_quests_off_changes_nothing", "test_bot_quest_lines",
 		"test_promise_urgency", "test_people_wanted", "test_promise_notices", "test_promise_most_urgent",
 		"test_promise_text_table", "test_quest_hints_checked", "test_hud_promise_line", "test_notebook_urgency",
-		"test_people_view_marks", "test_quest_offered", "test_quest_start_command",
+		"test_people_view_marks", "test_promises_change_nothing", "test_promise_prompt_words", "test_quest_offered", "test_quest_start_command",
 		"test_clear_targets", "test_clear_step_advances", "test_talk_step_needs_its_line", "test_fetch_step",
 		"test_fact_step", "test_deadline_breaks_once", "test_fate_never_core_and_never_unset",
 		"test_quests_save_roundtrip", "test_dialogue_quest_conditions", "test_quest_offer_is_a_choice",
@@ -14598,7 +14598,7 @@ func test_quest_offer_is_a_choice() -> void:
 
 ## A short gated-off runner with the fixture slate: starts the supplies quest,
 ## takes the fetch at Arcade Court and completes the talk step (when replay is {}).
-func _quest_run(replay: Dictionary = {}) -> Dictionary:
+func _quest_run(replay: Dictionary = {}, finch: bool = false, notes: bool = true) -> Dictionary:
 	var w := Region.world_for(2)
 	var sp := WorldSpaces.new()
 	sp.setup(w["region"], DowntownRegion.interiors())
@@ -14621,11 +14621,14 @@ func _quest_run(replay: Dictionary = {}) -> Dictionary:
 	var opts := {"replay": replay} if not replay.is_empty() else {"record": true}
 	var runner := BotRunner.new()
 	runner.attach(SEED, w["district"], w["grid"], combat, story, src, opts, sp)
+	runner.promise_notes_on = notes
 	var res := ""
 	var t := 0
 	while res == "" and t < 30:
 		res = runner.tick()
 		t += 1
+		if replay.is_empty() and finch and t == 8:
+			check(runner.story_command("mark", "want_finch"), "the finch mark is a story command")
 		if replay.is_empty():
 			if t == 2:
 				check(runner.story_command("quest", "q_test_supplies"), "the quest starts in the runner")
@@ -14634,7 +14637,9 @@ func _quest_run(replay: Dictionary = {}) -> Dictionary:
 			if t == 6:
 				check(runner.story_command("quest", "q_test_supplies:s_give"), "the talk step completes")
 	var out := {"hash": runner.state_hash(), "quests": story.quests.duplicate(true), "replay": runner.result()["replay"],
-		"credits": int(combat.player["credits"])}
+		"credits": int(combat.player["credits"]), "notices": runner.promise_notices.duplicate(true),
+		"story_save": JSON.stringify(story.to_save()), "flag_keys": story.to_save().get("flags", {}).keys(),
+		"result_keys": runner.result().keys()}
 	story.free()
 	return out
 
@@ -15346,3 +15351,38 @@ func test_people_view_marks() -> void:
 	check(pv.marked_people() == {}, "clear frees the marks")
 	pv.free()
 	story.free()
+
+
+## _quest_run()["hash"] on main before M3-14 (recorded 2026-12-13, Build C).
+const QUEST_RUN_HASH := 1641330321
+
+
+func test_promises_change_nothing() -> void:
+	var plain := _quest_run()
+	check(int(plain["hash"]) == QUEST_RUN_HASH, "the quest run keeps its hash (%d)" % plain["hash"])
+	var on := _quest_run({}, true, true)
+	var off := _quest_run({}, true, false)
+	var offer: Array = on["notices"].filter(func(n: Array) -> bool: return n[1] == "offer" and n[2] == "q_test_believed")
+	check(offer.size() == 1, "notes on: one offer for the believed quest (%s)" % [on["notices"]])
+	check(off["notices"].is_empty(), "notes off: none")
+	check(on["hash"] == off["hash"] and on["story_save"] == off["story_save"], "the same state either way")
+	for r in [on, off]:
+		var text := JSON.stringify(r["replay"])
+		check(not text.contains("offer") and not text.contains("warning") and not text.contains("notice"), "no notice in the replay")
+		check(not r["result_keys"].has("promise_notices"), "and none in the result")
+	var a: Array = on["flag_keys"].duplicate()
+	var b: Array = off["flag_keys"].duplicate()
+	a.sort()
+	b.sort()
+	check(a == b, "the save's flags have the same keys (%s)" % [a])
+
+
+func test_promise_prompt_words() -> void:
+	var font := ThemeDB.fallback_font
+	for key in ["offer_tag", "step_tag"]:
+		var tag := CaseText.promise_word(key)
+		check(tag != "", "%s is in the table" % key)
+		for said in ["answer the phone", "talk to Odalys"]:
+			var line := Hud.prompt_text(said + "  [%s]" % tag, true)
+			var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.PROMPT_SIZE).x
+			check(w <= 1280.0 - 2.0 * Hud.MARGIN, "'%s' fits 1280 wide (%d)" % [line, w])

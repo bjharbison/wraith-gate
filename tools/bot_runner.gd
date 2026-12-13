@@ -73,6 +73,11 @@ var _quest_breaks: Array = []     # [[quest id, beat]] in the order they broke; 
 var _quest_unreached := 0         # bot commands the audit stopped (must stay 0)
 var _rows_key: Array = []
 var _rows_cache: Array = []
+## M3-14: the promise notices main would show, kept here for tests only. Not in
+## result(), the replay or state_hash(); the bot never reads them.
+var promise_notes_on := true
+var promise_notices: Array = []   # [ticks, kind, id]
+var _promise_seen := {"offered": [], "beat": 0}
 const TICK_SECONDS := 1.0 / 60.0
 
 var ticks := 0
@@ -308,6 +313,15 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	_progress = _progress_now()
 	_stall_clock = 0
 	_stall_anchor = combat.player["pos"]
+	promise_notices = []
+	_promises_seed()
+
+
+## M3-14: nothing in the state as it is now is news (main does the same after
+## a new game or a load).
+func _promises_seed() -> void:
+	if story != null and story.state != null:
+		_promise_seen = Quests.seen_now(story.quests_offered(), story.state.beat)
 
 
 func _notification(what: int) -> void:
@@ -386,6 +400,9 @@ func tick() -> String:
 			apply_quest_effects(change["effects"], city, combat)
 			if String(change["what"]) == "broken" and not _quest_breaks.any(func(b): return b[0] == change["id"]):
 				_quest_breaks.append([String(change["id"]), story.state.beat])
+		if promise_notes_on:  # M3-14: the same notices main shows; nothing reads them
+			for n in Quests.notices(story.quest_slate, story.quests, story.quests_offered(), story.state.beat, _promise_seen):
+				promise_notices.append([ticks, String(n["kind"]), String(n["id"])])
 	_city_tick()
 
 	var beat_now := story.state.beat if story.state != null else 0
@@ -779,6 +796,7 @@ func _restore() -> void:
 	combat.player["hp"] = combat.player["max_hp"]
 	if source.has_method("reset"):
 		source.reset()
+	_promises_seed()
 
 
 ## M2-9, reload at every beat: the checkpoint taken now goes through JSON text
