@@ -916,3 +916,21 @@ One entry per scheduled run, appended at the bottom. Format:
 - Screenshots: none (the spec has no fixture; nothing on screen changes).
 - Not done here: no windowed keeper run was watched; no keeper on Story or Hard. The suite now takes longer (about four more keeper-length runs, roughly 3 minutes).
 - Next: Build runs take M3-14 (promises on screen), then M3-15. The spec buffer is five; the next Design run writes one and does M3-12. 51 of 64 backlog items done.
+
+## 2026-12-13 Build C
+- Item: M3-14 (promises on screen), the top unblocked `[O]` item with a spec. No unmerged `run/*` branch needs work (today's Build A and Design branches are on main; the older ones are from before main was re-rooted on 2026-12-03; left alone). Main green at start (69346 checks, run in a separate worktree). Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access, as in earlier runs.
+- Done: on main at d7ec0ab (branch `run/20261213-buildC-M3-14`, fast-forward), in the spec's four parts, tests before code in each.
+  - `Quests`: `MAX_HINT`, `PROMISE_KEYS`, `URGENT_BEATS`, `urgency`, `people_wanted`, `most_urgent`, `seen_now`, `notices`, `notice_text`; `check` judges an optional `hint`. `CaseText.PROMISES_PATH` / `promise_word`; `story/text/promises.json`; a `hint` on each of the nine quests.
+  - `Hud`: the gold promise line (`promise_text`, `promise_fit`, `promise_font_size`, `toast_top`, `promise_shown`, `toast_left`), the toast moves under it. `NotebookScreen`: `promise_rows(..., beat)` and the urgency word.
+  - `prop.promise_mark` (`PrimitiveKit`); `PeopleView.wanted` / `reduced_motion` / `marked_people`; `WorldView3D.set_people_wanted`.
+  - `main.gd`: `_promises_tick` (end of `_quests_tick`), `_promises_seed` (new game, load), the toast queue, `[Asking]` / `[Promise]` on the prompt, `--fixture=promise:offer|last|step|notebook`. `BotRunner.promise_notices` (tests only).
+  - Statics: `promises.json` required and in the preset check; every live quest has a 1 to 80 character hint; `people_view.gd` and `notebook_screen.gd` never name `quests_offered` (and the view never `quest_slate` or `Quests.`). `tools/export_smoke.gd` reads `promises.json`. Docs: `STORY.md` section 12 "On screen", `ARCHITECTURE.md`, the spec's "As built".
+- Decisions (all in the spec's "As built"):
+  - **The mark is bigger and higher than written** (cube 0.26, band 0.26/0.31, 2.6 m over the feet, not 0.2 at 2.35): the first render put a pale speck on the KayKit heads.
+  - **`Hud.toast_hold`**, set by the promise fixtures in a `--screenshot` run: a software render is slow enough that a 4 s toast had faded by frame 90. First try read `_shot_path`, which `_ready` sets after the fixture; it reads `_args.has("screenshot")` now.
+  - **`promise:step` stands Clay one tile south of `greaves_desk`**, not on it: on the landmark he hid Greaves and her mark.
+- Hashes: `QUEST_RUN_HASH := 1641330321` printed on main before any change and held; no recorded hash moved (canon case 10641 ticks / 1035802174, keeper 26369 / 1098039271, unchanged). The runner computes the notices every tick; suite timings are within noise of main's.
+- Tests: 69558 passed, 0 failed (was 69346). New: the spec's twelve (test 8 extended in place). 
+- Screenshots (looked at, `docs/screenshots/m3-14-*.png`): `offer-mark` (the toast "Mama Seo has something to ask you.", a gold mark over Seo at her cart; Clay is not in her reach there, so no prompt), `hud-last` (the gold line under the objective, the warning toast below it), `hud-last-large` (two lines at 1.5, toast moved down), `notebook-urgency` (Running short / Now or not at all / a KEPT row with no word), `step-mark` (Greaves beside Clay with the banded mark, `E: talk to Odalys  [Promise]`). The mark reads pale gold, almost white, in the software render's bloom; judge the colour at CP3.
+- Not done here: no windowed play of the offer flow by hand; `promise:offer` not rendered with reduced motion (test 10 proves the mark is still). The HUD line stays visible behind the pause menu's Notebook (the Notebook is not a story screen); left as specced.
+- Next: Build runs take M3-15 (the city shows its mood). The spec buffer is four (M3-15, M4-2, M4-8, M4-3); the next Design run writes more and does M3-12. 52 of 64 backlog items done.
