@@ -893,3 +893,26 @@ One entry per scheduled run, appended at the bottom. Format:
 - Not done here: M3-12 (the second theory answers back) is untouched and is the next Design item. Nobody has played a promise by hand, and no bot walks one until M3-13: "can be kept" is proved by commands at the opening beat, not by walking. The new lines were checked by rule and read by their writer, not heard in play. The three specs are unverified against a build. No export.
 - For Brian: to read the writing, `story/text/quests.json` is one page, and `tam.json` and `amparo.json` hold the lines I would point at. Calls to check: who leaves when a promise breaks; five promises due at beat 11; Clay carrying Dex's sealed envelope to Okafor without looking inside.
 - Next: Build runs take M3-13, M3-14, M3-15 in that order. Next Design run: M3-12, then specs to keep six ahead (three will be left once today's land). 50 of 64 backlog items done.
+
+## 2026-12-13 Build A
+- Item: M3-13 (the bot keeps promises), the top unblocked `[O]` item with a spec. No unmerged `run/*` branch needs work (today's Design branch is on main; the older ones are from before main was re-rooted on 2026-12-03; left alone). Main green at start (69279 checks, run in a separate worktree). Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access, as in earlier runs.
+- Done: on main at 4c74a97 (branch `run/20261213-buildA-M3-13`, fast-forward).
+  - `LaunchArgs.bot_quests` / `bot_quests_error`; `--bot-quests` in `main.gd` (`_start_bot`, `_bot_sweep`, QUEST lines, header comment); `--bot --bot-quests` alone prints `BOT --bot-quests needs --bot-case or --bot-sweep` and exits 5.
+  - `BotPlayer`: `keep_promises`, `bind_people`, `quest_goals` (hear, promise, talk, fetch, clear), the priority in `_pick_case`, goal kind `quest` (a clear on the street is a `fight` with the chosen target), `next_command` with the person re-read in reach, `command_result`.
+  - `BotRunner`: `people_rows_now` (cached), `people_more`, `quest_reach_ok` (the audit), `quest_summary`, `quest_lines`, `sweep_line`, `bot_line`'s ` kept= broken=`, result fields, replay header `"quests": true`, checkpoint after a promise command, progress counts.
+  - Docs: spec "As built", `RUN_RULES.md` (the nightly sweep runs twice), `STORY.md` section 12, `ARCHITECTURE.md`, M3-11's backlog line.
+- Decisions (all in the spec's "As built"):
+  - **The runner caches its people rows** on the beat, found count, accused and `people_more()`: the first keeper run took 56 s, 26 to 30 s after.
+  - **A clear goal keeps its chosen enemy** and `_case_open` never re-runs the path search for it; other quest goals stay open while kind, space and cell match.
+  - **A stuck required clue sets `blocked` only when no quest goal was chosen**, so a promise never ends a run early (the mirror of "a quest goal never sets `_blocked_id`").
+  - **Test 7 stays on the Canon seed**: the new full runs fit the 180 s budget (about 175 s).
+- Order of work: code first, then the tests (not strictly tests first: the planner and the runner were written from the spec in one pass, then tests 1 to 4 and 10, which all passed on their first run, then 5 to 9, which also passed first time). First full run green.
+- Timing (the spec asked for it before tests 5 to 8): one headless `--bot --bot-case --bot-quests` Canon run, 26369 ticks, 30 s (56 s before the row cache; the plain bot is 10641 ticks, 14 s).
+- Tests: 69346 passed, 0 failed (was 69279). New: the spec's ten. Static: `Dialogue.context` banned in `tools/bot_player.gd`. No recorded hash edited; the plain Canon run is unchanged (10641 ticks, hash 1035802174), and WG-SWEEP-9's plain line matches main's exactly.
+- Bot (acceptance): `--bot --bot-case --bot-quests` `BOT seed=HELIX-ALPHA-2049 result=done ticks=26369 deaths=0 evidence=27/38 defeated=24 hash=1098039271 pickups=3 drops=3 beat=15 open=9 clues=27 accused=lin outcome=proven kept=9 broken=0`, exit 0; `--record` then `--replay` exit 0 with the same hash. WG-KEEP-1 / -2 / -3: 27156 / 27980 / 27707 ticks, 0 deaths, nine kept each.
+  - `--bot-sweep=10 --bot-quests`: `SWEEP done=11 of 11 worst_ticks=27902 kept_all=11 of 11`, no QUEST line, 0 deaths everywhere, 6:11 with the test suite running alongside.
+  - `--bot-sweep=10` (plain): `SWEEP done=11 of 11 worst_ticks=14217` (worst moved from 13017 with M3-3's slate, not with this item), 3:01.
+- Findings: none. Every promise on the slate was kept in walked play on fifteen seeds, so no data changed and `KEEPER_KNOWN_BROKEN` was not needed.
+- Screenshots: none (the spec has no fixture; nothing on screen changes).
+- Not done here: no windowed keeper run was watched; no keeper on Story or Hard. The suite now takes longer (about four more keeper-length runs, roughly 3 minutes).
+- Next: Build runs take M3-14 (promises on screen), then M3-15. The spec buffer is five; the next Design run writes one and does M3-12. 51 of 64 backlog items done.
