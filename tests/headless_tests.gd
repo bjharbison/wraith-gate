@@ -207,7 +207,7 @@ func _init() -> void:
 		"test_bot_keeps_promises_new_seeds", "test_bot_quests_deterministic", "test_bot_quests_replay_reproduces",
 		"test_bot_quests_off_changes_nothing", "test_bot_quest_lines",
 		"test_promise_urgency", "test_people_wanted", "test_promise_notices", "test_promise_most_urgent",
-		"test_promise_text_table", "test_quest_hints_checked", "test_quest_offered", "test_quest_start_command",
+		"test_promise_text_table", "test_quest_hints_checked", "test_hud_promise_line", "test_notebook_urgency", "test_quest_offered", "test_quest_start_command",
 		"test_clear_targets", "test_clear_step_advances", "test_talk_step_needs_its_line", "test_fetch_step",
 		"test_fact_step", "test_deadline_breaks_once", "test_fate_never_core_and_never_unset",
 		"test_quests_save_roundtrip", "test_dialogue_quest_conditions", "test_quest_offer_is_a_choice",
@@ -641,6 +641,24 @@ func test_hud_hints_fit_1280x800() -> void:
 		check(pad_hint.contains(word), "pad hint names %s" % word)
 	var bottom := Hud.TOAST_TOP + 4 * font.get_height(Hud.TOAST_SIZE)
 	check(bottom < 800.0 - 40.0, "four toast lines clear the hint line at 800 tall")
+	# M3-14: the promise line under the objective, and the toast below it.
+	var slate := Quests.load_slate()
+	var last := CaseText.promise_word("last")
+	var tag := CaseText.promise_word("step_tag")
+	var long_text := "%s: %s %s" % [tag, last, ("word " .repeat(32)).strip_edges()]
+	for scale in [1.0, 1.5]:
+		check(112.0 + font.get_height(16) <= Hud.PROMISE_TOP, "the promise line starts under the objective (%.1f)" % (112.0 + font.get_height(16)))
+		for q in slate["quests"]:
+			for st in q["steps"]:
+				var line := "%s: %s %s" % [tag, last, st["text"]]
+				check(Hud.promise_fit(line, scale) == line, "%s %s fits whole at %.1f" % [q["id"], st["id"], scale])
+		var cut := Hud.promise_fit(long_text, scale)
+		var h := font.get_multiline_string_size(cut, HORIZONTAL_ALIGNMENT_LEFT, Hud.PROMISE_W, Hud.promise_font_size(scale)).y
+		check(h <= Hud.PROMISE_LINES * font.get_height(Hud.promise_font_size(scale)) + 0.5, "the cut line wraps to two lines at most at %.1f" % scale)
+		check(Hud.MARGIN + Hud.PROMISE_W <= 1280.0 - Hud.MARGIN, "the line's width fits 1280")
+		check(Hud.toast_top(true, scale) + 4 * font.get_height(Hud.TOAST_SIZE) < 800.0 - 40.0, "the moved toast still clears the hint line at %.1f" % scale)
+		check(Hud.toast_top(false, scale) == Hud.TOAST_TOP, "no line: the toast stays put")
+		check(Hud.toast_top(true, scale) > Hud.PROMISE_TOP + font.get_height(Hud.promise_font_size(scale)), "the toast moves under the line's room")
 
 
 # --- asset layer (M0-3) ----------------------------------------------------------
@@ -15197,3 +15215,55 @@ func test_quest_hints_checked() -> void:
 		check(ok and named and not hints.has(h), "%s has its own hint naming the giver (%s)" % [q["id"], h])
 		hints[h] = true
 	check(hints.size() == 9, "nine hints")
+
+
+func test_hud_promise_line() -> void:
+	var slate := Quests.load_slate()
+	var step := func(id: String, i: int) -> String: return String(Quests.quest(slate, id)["steps"][i]["text"])
+	check(Hud.promise_text(slate, {}, 9) == "", "no rows: no line")
+	var sup := {"q_supplies": _row("active", 0, "s_morgue")}
+	check(Hud.promise_text(slate, sup, 9) == "Promise: " + step.call("q_supplies", 0), "a calm promise: the tag and its step (%s)" % Hud.promise_text(slate, sup, 9))
+	var lic := {"q_licence": _row("active", 0, "s_ask")}
+	check(Hud.promise_text(slate, lic, 9) == "Promise: Running short. " + step.call("q_licence", 0), "two beats left: running short")
+	var both := {"q_licence": _row("active", 0, "s_ask"), "q_street": _row("active", 0, "s_clear")}
+	var line := Hud.promise_text(slate, both, 9)
+	check(line == "Promise: Now or not at all. " + step.call("q_street", 0), "the most urgent, on its last beat (%s)" % line)
+	for t in [line, Hud.promise_text(slate, lic, 9)]:
+		check(not t.contains("9") and not t.contains("10") and not t.contains("11"), "never a beat or deadline number (%s)" % t)
+	check(Hud.promise_fit("Promise: short.", 1.0) == "Promise: short.", "a short text is unchanged")
+	var long_step := ("abcdefg " .repeat(20)).strip_edges()
+	check(long_step.length() >= 159, "a step of about 160 characters")
+	var long_line := "Promise: Now or not at all. " + long_step
+	for scale in [1.0, 1.5]:
+		var cut := Hud.promise_fit(long_line, scale)
+		var bare := cut.trim_suffix(Hud.ELLIPSIS)
+		var whole_words := long_line.begins_with(bare) and (long_line.length() == bare.length() or long_line[bare.length()] == " ")
+		if cut != long_line:
+			check(cut.ends_with(Hud.ELLIPSIS) and whole_words, "cut on whole words, ending with the ellipsis at %.1f (%s)" % [scale, cut])
+		check(cut.begins_with("Promise: Now or not at all."), "the tag and the word survive the cut at %.1f" % scale)
+	check(Hud.promise_fit(long_line + " " + long_step, 1.0) != long_line + " " + long_step, "a line longer than two rows is cut")
+
+
+func test_notebook_urgency() -> void:
+	var fslate := _quest_slate()
+	var fq := {"q_test_alley": _row("active", 1, "s_tell"), "q_test_supplies": _row("kept", 2)}
+	var plain := NotebookScreen.promise_rows(fslate, fq, _cast())
+	check(plain.all(func(r: Dictionary) -> bool: return String(r["urgency"]) == ""), "no beat: no urgency")
+	check(NotebookScreen.promise_line(plain[0]) == "OPEN    The alley behind the Lantern  (Vesna Dragan)"
+		and NotebookScreen.promise_line(plain[1]) == "KEPT    A cupboard of cough sweets  (Sister Amparo Reyes)", "the line is what it was on main")
+	var slate := Quests.load_slate()
+	var quests := {"q_street": _row("active", 0, "s_clear"), "q_licence": _row("active", 0, "s_ask"), "q_room": _row("kept", 2)}
+	var rows := NotebookScreen.promise_rows(slate, quests, _cast(), 9)
+	var by := {}
+	for r in rows:
+		by[r["id"]] = NotebookScreen.promise_line(r)
+	check(by["q_street"] == "OPEN    Now or not at all.  An audience that doesn't breathe", "the street row (%s)" % by["q_street"])
+	check(String(by["q_licence"]).contains("Running short."), "the licence row runs short (%s)" % by["q_licence"])
+	check(not String(by["q_room"]).contains("Running") and not String(by["q_room"]).contains("Now or"), "a kept row has no word")
+	var font := ThemeDB.fallback_font
+	var room := CasePanel.panel_width(1.5) - 2.0 * CasePanel.PAD
+	var longer := CaseText.promise_word("last") if CaseText.promise_word("last").length() >= CaseText.promise_word("soon").length() else CaseText.promise_word("soon")
+	for q in slate["quests"]:
+		var l := "> %-7s %s  %s" % ["OPEN", longer, q["title"]]
+		var w := font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * 1.5)).x
+		check(w <= room, "the urgent row for '%s' fits at 1.5 (%d of %d)" % [q["title"], w, room])

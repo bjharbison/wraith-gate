@@ -15,6 +15,8 @@ var _center: Label
 var _hint: Label
 var _prompt: Label
 var _vignette: ColorRect
+var _promise: Label  # M3-14: the most urgent promise's current step, under the objective
+var _promise_scale := -1.0
 var _toast_time := 0.0
 var _hurt_time := 0.0
 
@@ -25,6 +27,14 @@ const HINT_SIZE := 13
 const TOAST_TOP := 140.0
 const TOAST_SIZE := 15
 const TOAST_W := 560.0
+## The promise line (M3-14): one line (two when it wraps) under the objective,
+## in the quest gold. The only HUD text that follows the text scale.
+const PROMISE_TOP := 138.0       # under the objective line (112 + its height)
+const PROMISE_SIZE := 14         # at text scale 1.0
+const PROMISE_W := 620.0
+const PROMISE_LINES := 2
+const PROMISE_GAP := 6.0         # between the line's room and the toast
+const ELLIPSIS := "…"
 ## Stamina bar (M1-14): yellow while Clay sprints, dim cyan while sprint is locked.
 const STAMINA_SPRINT := Palette.YELLOW
 const STAMINA_SPENT_ALPHA := 0.45
@@ -119,6 +129,12 @@ func setup(orchestrator) -> void:
 	_jam_tag.visible = false
 	_stats = _label(root, Vector2(24, 62), 16, Color("#cfe9ff"))
 	_objective = _label(root, Vector2(24, 112), 16, Palette.GREEN)
+	_promise = _label(root, Vector2(MARGIN, PROMISE_TOP), PROMISE_SIZE, Palette.QUEST)
+	_promise.custom_minimum_size = Vector2(PROMISE_W, 0)
+	_promise.size.x = PROMISE_W
+	_promise.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_promise.clip_text = false
+	_promise.visible = false
 	_toast = _label(root, Vector2(MARGIN, TOAST_TOP), TOAST_SIZE, Color("#e8e8f0"))
 	_toast.custom_minimum_size = Vector2(TOAST_W, 0)
 	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -205,6 +221,68 @@ func toast(text: String) -> void:
 	_toast_time = 4.0
 
 
+## Seconds the current toast still has (M3-14: promise toasts wait for 0).
+func toast_left() -> float:
+	return _toast_time
+
+
+## The promise line's text; "" when hidden (tests).
+func promise_shown() -> String:
+	return _promise.text if _promise != null and _promise.visible else ""
+
+
+## "<step_tag>: <step text>", or "<step_tag>: <urgency word> <step text>" when
+## Quests.urgency is not "". The promise is Quests.most_urgent; "" when none.
+## Never a beat or a deadline number.
+static func promise_text(slate: Dictionary, quests: Dictionary, beat: int) -> String:
+	var id := Quests.most_urgent(slate, quests, beat)
+	if id == "":
+		return ""
+	var q := Quests.quest(slate, id)
+	var step := String(Quests.current_step(q, quests[id]).get("text", ""))
+	var tag := CaseText.promise_word("step_tag")
+	var u := Quests.urgency(q, beat)
+	if u != "":
+		return "%s: %s %s" % [tag, CaseText.promise_word(u), step]
+	return "%s: %s" % [tag, step]
+
+
+static func promise_font_size(scale: float) -> int:
+	return roundi(PROMISE_SIZE * scale)
+
+
+static func _promise_height(text: String, scale: float) -> float:
+	var font := ThemeDB.fallback_font
+	return font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, PROMISE_W, promise_font_size(scale),
+		-1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE).y
+
+
+## The text as shown: whole when it wraps to PROMISE_LINES lines or fewer at
+## PROMISE_W and this scale; otherwise whole words are dropped from the end until
+## the text plus "…" fits.
+static func promise_fit(text: String, scale: float) -> String:
+	if text == "":
+		return ""
+	var room := PROMISE_LINES * ThemeDB.fallback_font.get_height(promise_font_size(scale)) + 0.5
+	if _promise_height(text, scale) <= room:
+		return text
+	var words := text.split(" ", false)
+	while words.size() > 1:
+		words.remove_at(words.size() - 1)
+		var cut := " ".join(words) + ELLIPSIS
+		if _promise_height(cut, scale) <= room:
+			return cut
+	return ELLIPSIS
+
+
+## Where the toast starts: TOAST_TOP with no promise line, else under the line's
+## room (PROMISE_LINES lines at the scale) plus PROMISE_GAP.
+static func toast_top(shown: bool, scale: float) -> float:
+	if not shown:
+		return TOAST_TOP
+	return PROMISE_TOP + PROMISE_LINES * ThemeDB.fallback_font.get_height(promise_font_size(scale)) + PROMISE_GAP
+
+
 ## action: what Interact does here ("enter the precinct", "leave") or "".
 func set_prompt(action: String) -> void:
 	if _prompt != null:
@@ -239,10 +317,31 @@ func _process(delta: float) -> void:
 		p["level"], p["xp"], p["credits"], game.seed_text]
 	var st = game.get_story()
 	_objective.text = objective_text(st)
+	_update_promise(st)
 	_toast_time = maxf(0.0, _toast_time - delta)
 	_toast.modulate.a = clampf(_toast_time, 0.0, 1.0)
 	_hurt_time = maxf(0.0, _hurt_time - delta)
 	_vignette.color.a = 0.35 * (_hurt_time / 0.35)
+
+
+## The promise line (M3-14): hidden with no case (the slice), with a story
+## screen open, or with no active promise that has a step left.
+func _update_promise(st) -> void:
+	if _promise == null:
+		return
+	var scale := 1.0
+	if game.has_method("text_scale"):
+		scale = float(game.text_scale())
+	var screen = game.get("story_screen")
+	var line := ""
+	if st != null and st.state != null and (screen == null or String(screen) == ""):
+		line = promise_fit(promise_text(st.quest_slate, st.quests, int(st.state.beat)), scale)
+	if scale != _promise_scale:
+		_promise_scale = scale
+		_promise.add_theme_font_size_override("font_size", promise_font_size(scale))
+	_promise.text = line
+	_promise.visible = line != ""
+	_toast.position.y = toast_top(line != "", scale)
 
 
 ## The case line (M2-8): the beat's objective (CaseText) and the evidence

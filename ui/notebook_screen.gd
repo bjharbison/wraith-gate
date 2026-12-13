@@ -41,8 +41,9 @@ static func case_pages(case: Dictionary, beat: int) -> Array:
 ## Promise rows: active first (slate order), then kept, then broken:
 ## [{"id", "title", "state", "giver": display name, "body": the ask and the current
 ## step's text, or the ask and the ending's text}]. A quest on offer but not
-## taken has no row, so it is not listed.
-static func promise_rows(slate: Dictionary, quests: Dictionary, cast: Dictionary) -> Array:
+## taken has no row, so it is not listed. M3-14: each row has "urgency"
+## (Quests.urgency) for an active row when beat > 0, else "".
+static func promise_rows(slate: Dictionary, quests: Dictionary, cast: Dictionary, beat: int = 0) -> Array:
 	var out: Array = []
 	for want in Quests.STATES:
 		for id in Quests.ids(slate):
@@ -58,8 +59,9 @@ static func promise_rows(slate: Dictionary, quests: Dictionary, cast: Dictionary
 			var body := String(q.get("ask", ""))
 			if last != "":
 				body = "%s\n\n%s" % [body, last]
+			var urgency := Quests.urgency(q, beat) if want == "active" and beat > 0 else ""
 			out.append({"id": id, "title": String(q.get("title", id)), "state": want,
-				"giver": Dialogue.person_name(cast, String(q.get("giver", ""))), "body": body})
+				"giver": Dialogue.person_name(cast, String(q.get("giver", ""))), "body": body, "urgency": urgency})
 	return out
 
 
@@ -72,7 +74,11 @@ static func tabs_text(shown: String) -> String:
 
 
 ## A promise row as listed: the state tag first, so the state reads without colour.
+## An urgent row (M3-14) leaves the giver off and shows the word before the title.
 static func promise_line(r: Dictionary) -> String:
+	var u := String(r.get("urgency", ""))
+	if u != "":
+		return "%-7s %s  %s" % [STATE_TAGS.get(String(r["state"]), "?"), CaseText.promise_word(u), r["title"]]
 	return "%-7s %s  (%s)" % [STATE_TAGS.get(String(r["state"]), "?"), r["title"], r["giver"]]
 
 
@@ -113,7 +119,7 @@ func _init() -> void:
 func open(case: Dictionary, beat: int, slate: Dictionary, quests: Dictionary, cast: Dictionary,
 		text_scale: float = 1.0, p_page: String = "case") -> void:
 	_case_rows = case_pages(case, beat)
-	_promise_rows = promise_rows(slate, quests, cast)
+	_promise_rows = promise_rows(slate, quests, cast, beat)
 	_scale = text_scale
 	page = p_page if PAGES.has(p_page) else "case"
 	index = 0
