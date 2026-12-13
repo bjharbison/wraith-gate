@@ -21,9 +21,14 @@ const SEED := "HELIX-ALPHA-2049"
 ## With the old rosters and the Lantern left out of interiors() every M3-9
 ## region hash here, in the two tables below and the Story canon walk came
 ## back exactly (checked 2026-12-12).
+## Re-recorded with M3-3 (region runs only): the live quest slate is on main and
+## the bot promises nothing, so every deadline breaks: trust moves, four side
+## characters leave, and their unfound talk clues are records the bot walks to.
+## With story/text/quests.json emptied every M3-10 region hash here and in the
+## two tables below came back exactly (checked 2026-12-13).
 const BOT_HASHES := {
 	"HELIX-ALPHA-2049": [1, 2520760332], "BOT-3": [1, 2756931013],
-	"REGION-0": [2, 1613739328], "REGION-1": [2, 4278275687],  # M3-10 (was 328998953, 608323411)
+	"REGION-0": [2, 3688675367], "REGION-1": [2, 3038269862],  # M3-3 (M3-10: 1613739328, 4278275687)
 }
 
 var _fails := 0
@@ -11966,7 +11971,7 @@ func test_hack_replay_deterministic() -> void:
 ## Recorded on main 778abfe before M3-7: the bot without Hack keeps these.
 const BOT_HASHES_NO_HACK := {
 	"HELIX-ALPHA-2049": [1, 3228797212], "BOT-3": [1, 2203253136],
-	"REGION-0": [2, 653883279], "REGION-1": [2, 3922391663],  # M3-10 (was 595368788, 3721207653; M3-9 2795100584, 4293951569)
+	"REGION-0": [2, 2623174550], "REGION-1": [2, 2973874028],  # M3-3 (M3-10: 653883279, 3922391663; before 595368788, 3721207653; M3-9 2795100584, 4293951569)
 }
 
 
@@ -12417,7 +12422,7 @@ func test_no_perks_changes_nothing() -> void:
 ## Recorded on main 55f2166 before M3-8 (the BOT_HASHES of M3-7).
 const BOT_HASHES_NO_PERKS := {
 	"HELIX-ALPHA-2049": [1, 2520760332], "BOT-3": [1, 2756931013],
-	"REGION-0": [2, 1007307012], "REGION-1": [2, 707391553],  # M3-10 (was 1188452751, 208963853; M3-9 2808828414, 3273517779)
+	"REGION-0": [2, 2646128491], "REGION-1": [2, 88252528],  # M3-3 (M3-10: 1007307012, 707391553; before 1188452751, 208963853; M3-9 2808828414, 3273517779)
 }
 
 
@@ -14256,7 +14261,8 @@ func test_gone_holder_leaves_a_record() -> void:
 	check(CaseWorld.EXAMINE_SOURCES.has(String(after["source"])), "which Interact examines")
 	var bare: Dictionary = c.duplicate(true)
 	bare["fallback"] = ""
-	check(cw.point(bare).is_empty(), "a clue with no fallback is lost with its holder")
+	var left := cw.point(bare)
+	check(String(left["source"]) == "record" and left["cell"] == before["cell"], "a clue with no fallback is left where its holder stood")
 	var other := {}
 	for clue in story.case["clues"]:
 		if CaseData.source_person(String(clue["source"])) == "greaves":

@@ -22,7 +22,7 @@ var interiors := {}  # id -> Interior (pass WorldSpaces.interiors)
 var rows_source: Callable
 ## M3-3: the side characters a quest's outcome has taken out of the city
 ## (StoryDirector.fated; bind_world hands it in). A talk clue whose holder is
-## among them is found as a record at the clue's "fallback" landmark instead
+## among them is found as a record at the clue's "fallback" landmark (or where they stood)
 ## (bible section 8: a side character makes the case easier, never possible),
 ## so a broken promise can never strand the case. Unset or empty changes nothing.
 var absent_source: Callable
@@ -45,9 +45,10 @@ func point(c: Dictionary) -> Dictionary:
 	var at := {}
 	if source == "talk" and is_absent(person):
 		# The holder is gone: the same facts lie on record at the fallback
-		# landmark. No fallback (never a required clue: validator rule 2) = lost.
+		# landmark, or where the holder used to stand when the clue names none
+		# (never a required clue: validator rule 2). Nothing is lost with them.
 		var fallback := String(c.get("fallback", ""))
-		at = place_cell(CaseData.zone_of_place(fallback), fallback) if fallback != "" else {}
+		at = place_cell(CaseData.zone_of_place(fallback), fallback) if fallback != "" else place_cell(zone, place)
 		if at.is_empty():
 			return {}
 		return {"clue": String(c["id"]), "source": "record", "kind": String(c.get("kind", "")),
