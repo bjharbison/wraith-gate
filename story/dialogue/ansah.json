@@ -5,7 +5,13 @@
 		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:lin:terminal_session"], "node": "desk_again"},
 		{"when": ["can_find:c_clear_lin"], "node": "glass_wall"},
 		{"when": ["can_find:c_argument"], "node": "the_argument"},
+		{"when": ["quest:q_adjoa:s_tell"], "node": "adjoa_done"},
+		{"when": ["quest:q_adjoa:offered"], "node": "ask_adjoa"},
 		{"when": ["!mark:met_ansah"], "node": "hello"},
+		{"when": ["quest:q_adjoa:kept", "!mark:said_adjoa"], "node": "adjoa_kept"},
+		{"when": ["quest:q_adjoa:broken", "!mark:said_adjoa"], "node": "adjoa_broken"},
+		{"when": ["quest:q_licence:kept", "!mark:said_licence_a"], "node": "cart_open"},
+		{"when": ["quest:q_licence:broken", "!mark:said_licence_a"], "node": "cart_shut"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["at:haunt"], "node": "off_duty"},
@@ -207,6 +213,79 @@
 				{"who": "ansah", "text": "That statements go through him. That the building's insurance depends on it. And that he knows where each of us lives, which he said kindly."}
 			],
 			"goto": "more"
+		},
+		"ask_adjoa": {
+			"lines": [
+				{"who": "ansah", "text": "You asked about my sister. I'm sorry. I've been thinking about it ever since, which isn't your fault."},
+				{"who": "ansah", "text": "Adjoa would move if the pay window moved with her. That's all it is. The shelter by the yard has tables. But there are things on the road between, and she won't carry the cash box past them."},
+				{"who": "ansah", "text": "I can't go. If I leave this post they'll ask me why, and I'd tell them. I always tell them."}
+			],
+			"choices": [
+				{"text": "I'll see to the road.", "effects": ["quest:q_adjoa"], "goto": "adjoa_go"},
+				{"text": "I can't promise it, Theo.", "goto": "more"}
+			]
+		},
+		"adjoa_go": {
+			"lines": [
+				{"who": "ansah", "text": "Thank you. If she argues, and she will, say it was my idea. She's used to those being wrong."}
+			]
+		},
+		"adjoa_done": {
+			"lines": [
+				{"who": "clay", "text": "The road's clear, and there's a table by the shelter stove with her name on it."},
+				{"who": "ansah", "text": "She'll say she was about to go anyway. She'll say it carrying the cash box."},
+				{"who": "ansah", "text": "That's one thing under there without my name on it. Thank you, Detective. I haven't a better word. I looked."}
+			],
+			"effects": ["quest:q_adjoa:s_tell"],
+			"goto": "more"
+		},
+		"adjoa_kept": {
+			"lines": [
+				{"who": "ansah", "text": "Adjoa paid out forty packets at the shelter and came up one short. It was her own. She says that's what happens when I have ideas."}
+			],
+			"effects": ["mark:said_adjoa"],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"adjoa_broken": {
+			"lines": [
+				{"who": "ansah", "text": "They shut the Stacks with both of us in it. She's at the window, paying people who can't leave. I count the pulses. Between us we keep very busy."}
+			],
+			"effects": ["mark:said_adjoa"],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"cart_open": {
+			"lines": [
+				{"who": "ansah", "text": "Mama Seo has her paper back. She told me a detective fetched it. She charged me for both bowls anyway. I think that means she's pleased."}
+			],
+			"effects": ["mark:said_licence_a"],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
+		},
+		"cart_shut": {
+			"lines": [
+				{"who": "ansah", "text": "The cart's shuttered. I stood at the corner with the money for two bowls, like a man whose stop has been moved. Adjoa asked where supper was, and I hadn't a sentence for it."}
+			],
+			"effects": ["mark:said_licence_a"],
+			"choices": [
+				{"text": "Why talk to me at all?", "goto": "want"},
+				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What did Kade tell the staff?", "goto": "about"},
+				{"text": "Thank you, Theo.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

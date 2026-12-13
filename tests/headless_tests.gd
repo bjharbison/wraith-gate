@@ -196,7 +196,8 @@ func _init() -> void:
 		"test_city_model_two", "test_city_model_one_unchanged", "test_city_gates_and_save",
 		"test_stand_cells", "test_people_rows_do_not_share_a_cell", "test_gone_people",
 		"test_person_slot_and_mood", "test_city_feed_counts_rosters", "test_replay_agrees_with_city_v2",
-		"test_quest_slate_check", "test_live_quest_slate_sound", "test_quest_offered", "test_quest_start_command",
+		"test_quest_slate_check", "test_live_quest_slate_sound", "test_live_quests_shape", "test_live_quests_can_be_kept",
+		"test_live_quest_offers_through_the_screen", "test_live_quests_break_without_stranding", "test_gone_holder_leaves_a_record", "test_quest_offered", "test_quest_start_command",
 		"test_clear_targets", "test_clear_step_advances", "test_talk_step_needs_its_line", "test_fetch_step",
 		"test_fact_step", "test_deadline_breaks_once", "test_fate_never_core_and_never_unset",
 		"test_quests_save_roundtrip", "test_dialogue_quest_conditions", "test_quest_offer_is_a_choice",
@@ -6665,7 +6666,9 @@ func test_side_cast_trees() -> void:
 						check(once or guarded, "%s: the trust step in %s is in a clue node or behind a mark" % [person, id])
 			for effect in node.get("effects", []):
 				check(not String(effect).begins_with("trust:") or once, "%s: node %s moves trust only where a clue is found" % [person, id])
-			check(not (node.get("effects", []) as Array).any(func(e): return String(e).begins_with("quest:")), "%s: no quest starts yet (M3-3 writes the slate)" % person)
+			# M3-3: a node may complete a talk step on its forced path (quest:<id>:<step>);
+			# starting a quest (quest:<id>) is only ever a choice.
+			check(not (node.get("effects", []) as Array).any(func(e): return String(e).begins_with("quest:") and String(e).count(":") == 1), "%s: node %s never starts a quest on its forced path" % [person, id])
 
 
 ## Whoever Clay walks up to, at any beat and whether or not they hold a clue,
@@ -14010,6 +14013,260 @@ func test_live_quest_slate_sound() -> void:
 						break
 					at = String(f["nodes"][at].get("goto", ""))
 			check(fires, "%s %s: %s's file fires the step on the forced path" % [id, s["id"], who])
+
+
+## M3-3: the slate as a whole. Six to ten promises, each opening on its giver's
+## want, each with a deadline, every ending told by the giver (unless the ending
+## takes the giver away) and by one other person.
+func test_live_quests_shape() -> void:
+	var slate := Quests.load_slate()
+	var ids := Quests.ids(slate)
+	check(ids.size() >= 6 and ids.size() <= 10, "six to ten quests (%d)" % ids.size())
+	var kinds := {}
+	var givers := {}
+	var reads := {}  # condition -> [people whose file reads it]
+	for person in _dialogue_people():
+		for cond in _file_conds(Dialogue.load_file(person)):
+			var body := String(cond).trim_prefix("!")
+			if body.begins_with("quest:"):
+				if not reads.has(body):
+					reads[body] = []
+				if not (reads[body] as Array).has(person):
+					(reads[body] as Array).append(person)
+	for id in ids:
+		var q := Quests.quest(slate, id)
+		var giver := String(q["giver"])
+		check(not givers.has(giver), "%s: %s gives one quest only" % [id, giver])
+		givers[giver] = true
+		check((q["open"] as Array).has("mark:want_%s" % giver), "%s opens on want_%s" % [id, giver])
+		check(int(q["deadline"]) > 0, "%s has a deadline" % id)
+		var opens := 1
+		for cond in q["open"]:
+			if String(cond).begins_with("after:"):
+				opens = int(String(cond).substr(6))
+		check(int(q["deadline"]) - opens >= 2, "%s leaves two beats or more between its opening and its deadline" % id)
+		for s in q["steps"]:
+			kinds[String(s["goal"]["kind"])] = true
+		check(String((q["steps"] as Array).back()["goal"]["kind"]) == "talk", "%s ends by telling somebody" % id)
+		var giver_goes := false
+		for ending in ["kept", "broken"]:
+			check(not (q[ending]["effects"] as Array).is_empty(), "%s %s changes something" % [id, ending])
+			var fated := (q[ending]["effects"] as Array).has("fate:%s:gone" % giver)
+			giver_goes = giver_goes or fated
+			var who: Array = reads.get("quest:%s:%s" % [id, ending], [])
+			var others := who.filter(func(p): return p != giver)
+			check(not others.is_empty(), "%s %s: somebody besides %s speaks of it (%s)" % [id, ending, giver, who])
+			check(fated or who.has(giver), "%s %s: %s speaks of it" % [id, ending, giver])
+		check(not (q["kept"]["effects"] as Array).any(func(e): return String(e).begins_with("fate:")), "%s: keeping a promise loses nobody" % id)
+	check(kinds.has("talk") and kinds.has("clear") and kinds.has("fetch"), "the slate walks, fights and fetches (%s)" % [kinds.keys()])
+
+
+## The first entry of a person's file whose `when` names the condition, {} if none.
+func _quest_entry(person: String, cond: String) -> Dictionary:
+	for e in Dialogue.load_file(person).get("entries", []):
+		if (e.get("when", []) as Array).has(cond):
+			return e
+	return {}
+
+
+func _quest_ctx(story: StoryDirector, person: String) -> Dictionary:
+	return Dialogue.context(story.case, story.state, person, story.trust_of(person),
+		{"marks": story.marks, "quests": story.quests, "offered": story.quests_offered()})
+
+
+## M3-3: every promise can be kept the moment it opens, in the Canon Case and in
+## New Cases: the giver and everyone a step sends Clay to are standing somewhere
+## at that beat, every fetch place is open, every clear has targets, and the
+## commands a player's buttons send carry it through to "kept".
+func test_live_quests_can_be_kept() -> void:
+	var slate := Quests.load_slate()
+	var cast := _cast()
+	for seed in [SEED, "WG-QUEST-1", "WG-QUEST-2", "WG-QUEST-3"]:
+		for id in Quests.ids(slate):
+			var q := Quests.quest(slate, id)
+			var giver := String(q["giver"])
+			var opens := 1
+			for cond in q["open"]:
+				if String(cond).begins_with("after:"):
+					opens = int(String(cond).substr(6))
+			var story := _bound_story(seed)
+			var combat := _quest_combat(story)
+			_story_played_to(story, opens)
+			var where := "%s %s" % [seed, id]
+			check(story.state.beat == opens and not story.quests_offered().has(id), "%s: not on offer before the want is heard" % where)
+			story.apply_command("mark", "want_%s" % giver)
+			check(story.quests_offered().has(id), "%s: on offer at beat %d once the want is heard" % [where, opens])
+			var rows := CasePeople.where(story.case, story.state, cast["side"], {"rooms": story.world.interiors.keys()})
+			var standing := func(person: String) -> bool:
+				return rows.any(func(r: Dictionary) -> bool: return String(r["person"]) == person)
+			check(standing.call(giver), "%s: %s can be found at beat %d" % [where, giver, opens])
+			var offer := _quest_entry(giver, "quest:%s:offered" % id)
+			check(not offer.is_empty() and Dialogue.all_hold(offer["when"], _quest_ctx(story, giver)), "%s: the giver's offer entry holds" % where)
+			story.quests_tick(BotRunner.quest_world(combat, story.world, story))  # deadlines already passed break first
+			var gone_before := story.fated().size()
+			check(story.apply_command("quest", id), "%s: starts" % where)
+			var guard := 0
+			while String(story.quests[id]["state"]) == "active" and guard < 12:
+				guard += 1
+				story.quests_tick(BotRunner.quest_world(combat, story.world, story))
+				var row: Dictionary = story.quests[id]
+				var step := Quests.current_step(q, row)
+				if step.is_empty():
+					continue
+				var goal: Dictionary = step["goal"]
+				var sw := "%s %s" % [where, step["id"]]
+				match String(goal["kind"]):
+					"talk":
+						var person := String(goal["person"])
+						check(standing.call(person), "%s: %s can be found" % [sw, person])
+						var e := _quest_entry(person, "quest:%s:%s" % [id, step["id"]])
+						check(not e.is_empty() and Dialogue.all_hold(e["when"], _quest_ctx(story, person)), "%s: %s's entry for the step holds" % [sw, person])
+						check(story.apply_command("quest", "%s:%s" % [id, step["id"]]), "%s: the talk step completes" % sw)
+					"fetch":
+						var at := story.world.place_cell(String(goal["zone"]), String(goal["place"]))
+						check(not at.is_empty() and BeatSheet.is_open(String(goal["zone"]), story.state.beat), "%s: the fetch place is open" % sw)
+						if not at.is_empty():
+							check(story.quest_take(id, String(at["space"]), Iso.cell_center(at["cell"])), "%s: taken from its place" % sw)
+					"clear":
+						check(BeatSheet.is_open(String(goal["zone"]), story.state.beat), "%s: the zone is open" % sw)
+						var targets: Array = row["targets"]
+						check(targets.size() >= int(goal["least"]), "%s: %d targets fixed (least %d)" % [sw, targets.size(), goal["least"]])
+						for t in targets:
+							check(String(t).begins_with(String(goal["zone"]) + "/"), "%s: target %s is in the zone" % [sw, t])
+							if not combat.defeated.has(String(t)):
+								combat.defeated.append(String(t))
+			story.quests_tick(BotRunner.quest_world(combat, story.world, story))
+			check(String(story.quests[id]["state"]) == "kept", "%s: kept (%s)" % [where, story.quests[id]])
+			check(story.fated().size() == gone_before, "%s: keeping it loses nobody" % where)
+			var told := _quest_entry(giver, "quest:%s:kept" % id)
+			check(not told.is_empty() and Dialogue.all_hold((told["when"] as Array).filter(func(c): return not String(c).begins_with("after:")), _quest_ctx(story, giver)),
+				"%s: the giver has something to say about it" % where)
+			story.free()
+
+
+## M3-3: every offer through the real screen. With the want heard, walking up
+## to the giver starts at the ask; the first choice sends the quest command and
+## the other leaves by the hub with nothing promised.
+func test_live_quest_offers_through_the_screen() -> void:
+	var slate := Quests.load_slate()
+	for id in Quests.ids(slate):
+		var q := Quests.quest(slate, id)
+		var giver := String(q["giver"])
+		var opens := 1
+		for cond in q["open"]:
+			if String(cond).begins_with("after:"):
+				opens = int(String(cond).substr(6))
+		var game := StubGame.new()
+		game.story = _bound_story()
+		_story_played_to(game.story, opens)
+		# What the giver has to tell comes first (the clue entries lead the file).
+		for c in game.story.state.available(game.story.case):
+			if CaseData.source_person(String(c["source"])) == giver:
+				game.story.find_clue(String(c["id"]))
+		check(game.story.state.beat < Quests.deadline_of(q), "%s: still open" % id)
+		game.story.apply_command("mark", "met_%s" % giver)
+		game.story.apply_command("mark", "want_%s" % giver)
+		var offer := String(_quest_entry(giver, "quest:%s:offered" % id).get("node", ""))
+		for accept in [false, true]:
+			var screen := DialogueScreen.new()
+			var opened := screen.open(giver, game)
+			check(opened and String(screen.session.view()["node"]) == offer, "%s: %s starts at the ask (%s)" % [id, giver, offer])
+			var guard := 0
+			var chose := false
+			while opened and screen.is_open() and guard < 30:
+				guard += 1
+				var choices: Array = screen.shown()["choices"]
+				if not choices.is_empty():
+					if chose:
+						screen.index = choices.size() - 1  # the hub's way out
+					else:
+						check(choices.size() == 2, "%s: the ask has two answers (%s)" % [id, choices])
+						screen.index = 0 if accept else 1
+						chose = true
+				screen.handle_action("ui_accept")
+			screen.free()
+			check(game.story.quests.has(id) == accept, "%s: %s" % [id, "saying yes starts it" if accept else "the other answer promises nothing"])
+		game.story.free()
+
+
+## M3-3: the worst player. Nothing is promised, so every deadline breaks, and the
+## case still plays to its end: a clue whose holder a broken promise took away is
+## found as a record at its fallback place, and nobody gone is left standing.
+func test_live_quests_break_without_stranding() -> void:
+	var slate := Quests.load_slate()
+	var cast := _cast()
+	var records := 0
+	var seeds: Array = [SEED]
+	for i in 24:
+		seeds.append("WG-BROKEN-%d" % i)
+	for seed in seeds:
+		var story := _bound_story(seed)
+		var combat := _quest_combat(story)
+		var moved := true
+		var stuck := ""
+		while moved:
+			moved = false
+			story.quests_tick(BotRunner.quest_world(combat, story.world, story))
+			var rows := CasePeople.where(story.case, story.state, cast["side"],
+				{"rooms": story.world.interiors.keys(), "gone": story.gone_people()})
+			for g in story.fated():
+				check(not rows.any(func(r: Dictionary) -> bool: return String(r["person"]) == g), "%s beat %d: %s is gone and stands nowhere" % [seed, story.state.beat, g])
+			for c in story.state.available(story.case):
+				var pt := story.world.point(c)
+				var holder := CaseData.source_person(String(c["source"]))
+				if bool(c.get("required", false)) and pt.is_empty():
+					stuck = String(c["id"])
+				if CaseData.source_kind(String(c["source"])) == "talk" and story.fated().has(holder) and not pt.is_empty():
+					records += 1
+					check(String(pt["source"]) == "record" and String(pt["person"]) == "", "%s %s: %s is gone, so it is a record" % [seed, c["id"], holder])
+				if pt.is_empty():
+					continue
+				if story.world.try_find(story, String(c["id"]), String(pt["space"]), Iso.cell_center(pt["cell"])):
+					moved = true
+					break
+		check(stuck == "", "%s: no required clue is lost with its holder (%s)" % [seed, stuck])
+		check(story.state.beat >= 14, "%s: the case reaches the Finale with every promise broken (beat %d)" % [seed, story.state.beat])
+		for id in Quests.ids(slate):
+			var dl := Quests.deadline_of(Quests.quest(slate, id))
+			if dl <= story.state.beat:
+				check(String(story.quests.get(id, {}).get("state", "")) == "broken", "%s: %s broke at its deadline" % [seed, id])
+		story.free()
+	check(records > 0, "some case needed a gone holder's record (%d clue points)" % records)
+	print("  QUESTS broken everywhere: %d cases to the Finale, %d clue points turned to records" % [seeds.size(), records])
+
+
+## M3-3: CaseWorld.point for a talk clue whose holder a quest took away.
+func test_gone_holder_leaves_a_record() -> void:
+	var story := _bound_story()
+	var cw: CaseWorld = story.world
+	var c := {}
+	for clue in story.case["clues"]:
+		if CaseData.source_kind(String(clue["source"])) == "talk" and CaseData.source_person(String(clue["source"])) == "seo":
+			c = clue
+			break
+	check(not c.is_empty() and String(c.get("fallback", "")) != "", "the Canon Case has a talk clue of Seo's with a fallback")
+	var before := cw.point(c)
+	check(String(before["source"]) == "talk" and String(before["person"]) == "seo", "with Seo in the city it is hers to tell")
+	check(not cw.is_absent("seo") and story.fated().is_empty(), "nobody is gone at the start")
+	story.fates["seo"] = "gone"
+	var after := cw.point(c)
+	var at := cw.place_cell(CaseData.zone_of_place(String(c["fallback"])), String(c["fallback"]))
+	check(String(after["source"]) == "record" and String(after["person"]) == "" and after["cell"] == at["cell"] and after["space"] == at["space"],
+		"with Seo gone it is a record at %s (%s)" % [c["fallback"], after])
+	check(CaseWorld.EXAMINE_SOURCES.has(String(after["source"])), "which Interact examines")
+	var bare: Dictionary = c.duplicate(true)
+	bare["fallback"] = ""
+	check(cw.point(bare).is_empty(), "a clue with no fallback is lost with its holder")
+	var other := {}
+	for clue in story.case["clues"]:
+		if CaseData.source_person(String(clue["source"])) == "greaves":
+			other = clue
+	check(String(cw.point(other)["source"]) == "talk", "somebody else's clue is untouched")
+	# The beat's lost ally and the accused are the story's own: not "absent".
+	_story_played_to(story, 12)
+	check(story.is_gone("varga") and not cw.is_absent("varga"), "Varga is gone by the story, not by a promise")
+	story.free()
+	check(not cw.is_absent("seo"), "a freed director leaves nobody absent")
 
 
 func test_quest_offered() -> void:

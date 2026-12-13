@@ -3,7 +3,10 @@
 	"entries": [
 		{"when": ["can_find:c_wiped_camera"], "node": "envelope"},
 		{"when": ["can_find:c_keystone_doc", "clue:c_keystone_doc:keystone_doc:bought_witness"], "node": "whose_envelope"},
+		{"when": ["quest:q_debt:s_tell"], "node": "debt_done"},
+		{"when": ["quest:q_debt:offered"], "node": "ask_debt"},
 		{"when": ["!mark:met_moreau"], "node": "hello"},
+		{"when": ["quest:q_debt:kept", "!mark:said_debt"], "node": "debt_kept"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["at:haunt"], "node": "off_duty"},
@@ -178,6 +181,43 @@
 				{"who": "moreau", "text": "Everybody with a back door. Nine at the feed booth pays on the nail. The Lantern pays in soup. The scrap man in the Stacks pays in advice, and you can't spend that."}
 			],
 			"goto": "more"
+		},
+		"ask_debt": {
+			"lines": [
+				{"who": "moreau", "text": "You asked who Pallet owes. Nobody asks that for conversation."},
+				{"who": "moreau", "text": "Here's the size of it. The page doesn't get shorter by carrying. It gets shorter when the man with the booth says so, and he likes me on it."},
+				{"who": "moreau", "text": "And the jobs are getting worse. Last drop, something was standing where the customer should be. I let go of the envelope behind Nine's booth and ran. So now I owe that too."}
+			],
+			"choices": [
+				{"text": "I'll talk to him.", "effects": ["quest:q_debt"], "goto": "debt_go"},
+				{"text": "I can't promise that, Dex.", "goto": "more"}
+			]
+		},
+		"debt_go": {
+			"lines": [
+				{"who": "moreau", "text": "Talk polite. He counts rudeness as interest."}
+			]
+		},
+		"debt_done": {
+			"lines": [
+				{"who": "clay", "text": "He drew a line through it, Dex. I watched him do it."},
+				{"who": "moreau", "text": "A line. Through the whole page?"},
+				{"who": "moreau", "text": "Then the next thing Pallet carries, he carries for money, and keeps the money. I don't know what that's like. I'll tell you if it's any good."}
+			],
+			"effects": ["quest:q_debt:s_tell"],
+			"goto": "more"
+		},
+		"debt_kept": {
+			"lines": [
+				{"who": "moreau", "text": "Turned a job down. First one ever. A parcel for the yard, cash up front, no name on it. Pallet said no and nothing happened to him. I keep checking."}
+			],
+			"effects": ["mark:said_debt"],
+			"choices": [
+				{"text": "Who do you owe, Dex?", "goto": "want"},
+				{"text": "How are the streets?", "goto": "night"},
+				{"text": "Who's hiring?", "goto": "about"},
+				{"text": "Stay out of the rain.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

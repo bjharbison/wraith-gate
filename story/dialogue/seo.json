@@ -5,7 +5,11 @@
 		{"when": ["can_find:c_first_sighting", "clue:c_first_sighting:seen:lin"], "node": "saw_the_doctor"},
 		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210", "clue:c_first_sighting:seen:okafor"], "node": "second_shuttle"},
 		{"when": ["can_find:c_opportunity", "clue:c_opportunity:alibi_true:lin:shuttle_0210"], "node": "last_shuttle"},
+		{"when": ["quest:q_licence:s_return"], "node": "licence_back"},
+		{"when": ["quest:q_licence:offered"], "node": "ask_licence"},
 		{"when": ["!mark:met_seo"], "node": "hello"},
+		{"when": ["quest:q_licence:kept", "!mark:said_licence"], "node": "licence_kept"},
+		{"when": ["quest:q_debt:kept", "!mark:said_debt_s"], "node": "pallet_sat"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["mood:hopeful"], "node": "hopeful"},
@@ -196,6 +200,55 @@
 				{"who": "seo", "text": "The reporter asks me about the shuttle. I tell her the price of the broth."}
 			],
 			"goto": "more"
+		},
+		"ask_licence": {
+			"lines": [
+				{"who": "seo", "text": "You asked about my licence and then you went on eating. So. Now I ask you."},
+				{"who": "seo", "text": "The paper is in a drawer on the Row. You work on the Row. I am not a detective, but I can see the shape of it."},
+				{"who": "seo", "text": "Before that clerk comes back with his list. He shuts me, the corner goes dark, and you eat from a machine."}
+			],
+			"choices": [
+				{"text": "I'll find the drawer.", "effects": ["quest:q_licence"], "goto": "licence_go"},
+				{"text": "Not yet, Mama.", "goto": "more"}
+			]
+		},
+		"licence_go": {
+			"lines": [
+				{"who": "seo", "text": "Good. Finish the bowl first. Nobody finds anything hungry."}
+			]
+		},
+		"licence_back": {
+			"lines": [
+				{"who": "clay", "text": "Third drawer, left of the door. It was under a parking summons."},
+				{"who": "seo", "text": "Hm. They folded it."},
+				{"who": "seo", "text": "It goes back on the nail. Sit. That bowl is not charity. It is the price of a signature, and I have decided the price."}
+			],
+			"effects": ["quest:q_licence:s_return"],
+			"goto": "more"
+		},
+		"licence_kept": {
+			"lines": [
+				{"who": "seo", "text": "The clerk came with his list. I pointed at the nail. He wrote something down and went away to bother the tattooist."}
+			],
+			"effects": ["mark:said_licence"],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
+				{"text": "Another time.", "goto": ""}
+			]
+		},
+		"pallet_sat": {
+			"lines": [
+				{"who": "seo", "text": "Pallet sat down to eat. On the stool, like a customer. I charged him the full price, so he would know it was real."}
+			],
+			"effects": ["mark:said_debt_s"],
+			"choices": [
+				{"text": "What happened to your licence?", "goto": "want"},
+				{"text": "How's the street?", "goto": "night"},
+				{"text": "Who eats here?", "goto": "about"},
+				{"text": "Another time.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

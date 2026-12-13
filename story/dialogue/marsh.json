@@ -4,7 +4,10 @@
 		{"when": ["can_find:c_herring_first", "clue:c_herring_first:herring:rhee:call_0208"], "node": "gate_phone"},
 		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:kade:gate_camera"], "node": "gate_log"},
 		{"when": ["can_find:c_clear_kade"], "node": "gate_log_plain"},
+		{"when": ["quest:q_tape:s_marsh"], "node": "tape_sign"},
 		{"when": ["!mark:met_marsh"], "node": "hello"},
+		{"when": ["quest:q_tape:kept", "!mark:said_tape_m"], "node": "on_a_shelf"},
+		{"when": ["quest:q_tape:broken", "!mark:said_tape_m"], "node": "keep_it_dry"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["at:haunt"], "node": "off_duty"},
@@ -189,6 +192,41 @@
 				{"who": "marsh", "text": "Mr. Finch writes down what happens. On that plaza it's a rare habit. I take him tea so that he'll go on doing it."}
 			],
 			"goto": "more"
+		},
+		"tape_sign": {
+			"lines": [
+				{"who": "clay", "text": "Clay Mercer, Row precinct. The dock attendant tells me you read his log.", "when": ["!mark:met_marsh"]},
+				{"who": "marsh", "text": "Corporal Marsh, plaza gate. I do read it. It's the only account of this plaza that isn't written afterwards.", "when": ["!mark:met_marsh"]},
+				{"who": "clay", "text": "Corporal. The shuttle log wants a witness's signature before the Row will take it.", "when": ["mark:met_marsh"]},
+				{"who": "marsh", "text": "I've read every page. I'm not required to sign anything that leaves the plaza. I've checked the standing orders, and I'm not forbidden either."},
+				{"who": "marsh", "text": "There. Ysolde Marsh, Corporal, in full, so that it can be read. If the security office asks, I witnessed a timetable."}
+			],
+			"effects": ["quest:q_tape:s_marsh", "mark:met_marsh"],
+			"goto": "more"
+		},
+		"on_a_shelf": {
+			"lines": [
+				{"who": "marsh", "text": "Mr. Finch's log is on a shelf on the Row with my name in it. It's the first thing I've signed in two years that I would sign again."}
+			],
+			"effects": ["mark:said_tape_m"],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
+		},
+		"keep_it_dry": {
+			"lines": [
+				{"who": "marsh", "text": "They sealed the dock with his recording inside. He passed me the log through the shutter and said to keep it dry. I am keeping it dry. At present that's the whole of my orders."}
+			],
+			"effects": ["mark:said_tape_m"],
+			"choices": [
+				{"text": "What do you want, Corporal?", "goto": "want"},
+				{"text": "What does the gate see?", "goto": "night"},
+				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "Understood, Corporal.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

@@ -4,6 +4,10 @@
 		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:okafor:lantern_camera"], "node": "in_shot"},
 		{"when": ["can_find:c_clear_okafor"], "node": "bar_camera"},
 		{"when": ["!mark:met_pim"], "node": "hello"},
+		{"when": ["quest:q_street:kept", "!mark:said_street_p"], "node": "door_open"},
+		{"when": ["quest:q_street:broken", "!mark:said_street_p"], "node": "keys_on_till"},
+		{"when": ["quest:q_marguerite:kept", "!mark:said_marguerite_p"], "node": "tin_on_thwart"},
+		{"when": ["quest:q_marguerite:broken", "!mark:said_marguerite_p"], "node": "both_banks"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["mood:hopeful"], "node": "hopeful"},
@@ -168,6 +172,55 @@
 				{"who": "pim", "text": "Empty, since you took him in. Nobody's asked to sit there. I haven't offered.", "when": ["fact:accused:okafor"]}
 			],
 			"goto": "more"
+		},
+		"door_open": {
+			"lines": [
+				{"who": "pim", "text": "Vesna sang with the back door open. First time since the autumn. The draught put out two candles, and I've never been so pleased to relight anything."}
+			],
+			"effects": ["mark:said_street_p"],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"keys_on_till": {
+			"lines": [
+				{"who": "pim", "text": "She left the keys on the till. No note. Vesna never wrote down anything she could sing."},
+				{"who": "pim", "text": "I open at the usual hour. I couldn't tell you who for. Somebody ought to be standing here if she walks back in."}
+			],
+			"effects": ["mark:said_street_p"],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"tin_on_thwart": {
+			"lines": [
+				{"who": "pim", "text": "Old Tam took the ferry out past the bridge with a tin on the thwart. He didn't charge me for the crossing. Six years I've known him, and I'd have said he couldn't count that low."}
+			],
+			"effects": ["mark:said_marguerite_p"],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"both_banks": {
+			"lines": [
+				{"who": "pim", "text": "Tam's walking the banks again. I bring him a flask when I come down. He says thank you to the water."}
+			],
+			"effects": ["mark:said_marguerite_p"],
+			"choices": [
+				{"text": "Staying open?", "goto": "want"},
+				{"text": "What's it like out the back?", "goto": "night"},
+				{"text": "Tell me about booth four.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

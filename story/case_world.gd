@@ -20,6 +20,12 @@ var interiors := {}  # id -> Interior (pass WorldSpaces.interiors)
 ## per-frame rows with the side roster and the city's moods. Unset (tests,
 ## the bot) keeps the old rule.
 var rows_source: Callable
+## M3-3: the side characters a quest's outcome has taken out of the city
+## (StoryDirector.fated; bind_world hands it in). A talk clue whose holder is
+## among them is found as a record at the clue's "fallback" landmark instead
+## (bible section 8: a side character makes the case easier, never possible),
+## so a broken promise can never strand the case. Unset or empty changes nothing.
+var absent_source: Callable
 
 
 func setup(p_region: Region, p_interiors: Dictionary) -> void:
@@ -35,7 +41,17 @@ func point(c: Dictionary) -> Dictionary:
 	var zone := String(c.get("zone", ""))
 	var place := String(c.get("place", ""))
 	var source := CaseData.source_kind(String(c.get("source", "")))
+	var person := CaseData.source_person(String(c.get("source", "")))
 	var at := {}
+	if source == "talk" and is_absent(person):
+		# The holder is gone: the same facts lie on record at the fallback
+		# landmark. No fallback (never a required clue: validator rule 2) = lost.
+		var fallback := String(c.get("fallback", ""))
+		at = place_cell(CaseData.zone_of_place(fallback), fallback) if fallback != "" else {}
+		if at.is_empty():
+			return {}
+		return {"clue": String(c["id"]), "source": "record", "kind": String(c.get("kind", "")),
+			"space": at["space"], "cell": at["cell"], "person": ""}
 	if source == "site":
 		at = _site_cell(zone, int(c.get("site", -1)))
 	else:
@@ -43,7 +59,14 @@ func point(c: Dictionary) -> Dictionary:
 	if at.is_empty():
 		return {}
 	return {"clue": String(c["id"]), "source": source, "kind": String(c.get("kind", "")),
-		"space": at["space"], "cell": at["cell"], "person": CaseData.source_person(String(c.get("source", "")))}
+		"space": at["space"], "cell": at["cell"], "person": person}
+
+
+## M3-3: true when a quest's outcome has taken this side character away.
+func is_absent(person: String) -> bool:
+	if person == "" or not absent_source.is_valid():
+		return false
+	return Array(absent_source.call()).has(person)
 
 
 ## Where a landmark of a zone or interior is: {"space", "cell"}. Place "" in an

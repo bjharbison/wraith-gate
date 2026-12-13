@@ -3,7 +3,11 @@
 	"entries": [
 		{"when": ["can_find:c_herring_first", "clue:c_herring_first:herring:lin:late_shuttle"], "node": "shuttle_log"},
 		{"when": ["can_find:c_shuttle_camera"], "node": "camera"},
+		{"when": ["quest:q_tape:s_tell"], "node": "tape_done"},
+		{"when": ["quest:q_tape:offered"], "node": "ask_tape"},
 		{"when": ["!mark:met_finch"], "node": "hello"},
+		{"when": ["quest:q_tape:kept", "!mark:said_tape"], "node": "tape_kept"},
+		{"when": ["quest:q_tape:broken", "!mark:said_tape"], "node": "tape_broken"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["at:haunt"], "node": "off_duty"},
@@ -186,6 +190,56 @@
 				{"who": "finch", "text": "Corporal Marsh brings me tea when the urn in the gatehouse works. She reads my log like a novel. She's the only one over there who signs her name so you can read it."}
 			],
 			"goto": "more"
+		},
+		"ask_tape": {
+			"lines": [
+				{"who": "finch", "text": "You asked what I want and you didn't laugh. That's further than most get."},
+				{"who": "finch", "text": "The log wants a second signature before it counts as evidence. Rule of the line: the attendant and one witness. Corporal Marsh has read every page. Then somebody on the Row has to take the recording and give it a number."},
+				{"who": "finch", "text": "I can't leave the dock. If I leave the dock, the next entry's wrong."}
+			],
+			"choices": [
+				{"text": "I'll carry it.", "effects": ["quest:q_tape"], "goto": "tape_go"},
+				{"text": "Keep it safe for now, Finch.", "goto": "more"}
+			]
+		},
+		"tape_go": {
+			"lines": [
+				{"who": "finch", "text": "Mind the corners of the book. Twenty-two years, and it hasn't a single dog-ear."}
+			]
+		},
+		"tape_done": {
+			"lines": [
+				{"who": "clay", "text": "It has a number and a shelf, Finch. The sergeant ran it before she tagged it. She didn't write 'lens'."},
+				{"who": "finch", "text": "What did she write?"},
+				{"who": "clay", "text": "What was on it."},
+				{"who": "finch", "text": "Then it's in a book that isn't mine. Twenty-two years. I'll put the kettle on. The Corporal will want to hear this twice."}
+			],
+			"effects": ["quest:q_tape:s_tell"],
+			"goto": "more"
+		},
+		"tape_kept": {
+			"lines": [
+				{"who": "finch", "text": "A man from the shuttle company came for my folder. I told him the Row has it under a number. He went a colour I've not logged before."}
+			],
+			"effects": ["mark:said_tape"],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
+		},
+		"tape_broken": {
+			"lines": [
+				{"who": "finch", "text": "They sealed the dock with the recording in my drawer. It's their drawer now. Don't ask what I saw, Detective. I've a letter that says it was the lens, and I've decided to be tired."}
+			],
+			"effects": ["mark:said_tape"],
+			"choices": [
+				{"text": "What do you want out of this, Finch?", "goto": "want"},
+				{"text": "What do you see from the dock?", "goto": "night"},
+				{"text": "You know the gate detail?", "goto": "about"},
+				{"text": "Keep the log, Finch.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

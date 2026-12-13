@@ -3,6 +3,8 @@
 	"entries": [
 		{"when": ["can_find:c_captain_line"], "node": "accident_line"},
 		{"when": ["!mark:met_brandt"], "node": "hello"},
+		{"when": ["quest:q_room:kept", "after:11", "!mark:said_room_b"], "node": "room_kept"},
+		{"when": ["quest:q_room:broken", "!mark:said_room_b"], "node": "room_broken"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["after:11"], "node": "suspended"},
@@ -171,6 +173,30 @@
 				{"who": "brandt", "text": "A good detective. Careful. You could stand to catch it from her."}
 			],
 			"goto": "more"
+		},
+		"room_kept": {
+			"lines": [
+				{"who": "brandt", "text": "Greaves's room is the one corner of this building the board can't fault. I hear you walked the car pool for her. Don't make a habit of being useful, Mercer. People come to expect it."}
+			],
+			"effects": ["mark:said_room_b"],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
+			]
+		},
+		"room_broken": {
+			"lines": [
+				{"who": "brandt", "text": "The pension board rang about Greaves. I said thirty-one years. They said one evidence room. I'd have liked a better answer to give them, and so would she."}
+			],
+			"effects": ["mark:said_room_b"],
+			"choices": [
+				{"text": "What do you need from me, Captain?", "goto": "want"},
+				{"text": "What's patrol saying?", "goto": "night"},
+				{"text": "And Varga?", "when": ["before:11"], "goto": "about"},
+				{"text": "Captain.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

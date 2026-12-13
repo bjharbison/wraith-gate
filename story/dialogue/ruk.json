@@ -2,7 +2,10 @@
 	"person": "ruk", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_herring_second", "clue:c_herring_second:herring:okafor:token_fenced"], "node": "token_for_sale"},
+		{"when": ["quest:q_rig:s_return"], "node": "rig_done"},
+		{"when": ["quest:q_rig:offered"], "node": "ask_rig"},
 		{"when": ["!mark:met_ruk"], "node": "hello"},
+		{"when": ["quest:q_rig:kept", "!mark:said_rig"], "node": "rig_kept"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["mood:hopeful"], "node": "hopeful"},
@@ -142,6 +145,43 @@
 				{"who": "ruk", "text": "Dex Moreau. Strong back, weak arithmetic. He'll carry anything for anybody and he has never once asked what's in it, which round here passes for honesty."}
 			],
 			"goto": "more"
+		},
+		"ask_rig": {
+			"lines": [
+				{"who": "ruk", "text": "You asked about the rig, so you've only yourself to blame."},
+				{"who": "ruk", "text": "It's in the container yard, third row, where I was cutting locks for the yard office when the sky came open. The borrowed things have stacked scrap all round it. Neat as a shop. That's the part I don't like."},
+				{"who": "ruk", "text": "I'd go myself. I've got as far as the corner four times. Fetch it back, and whatever you want cut, I'll cut at cost."}
+			],
+			"choices": [
+				{"text": "I'll fetch your rig.", "effects": ["quest:q_rig"], "goto": "rig_go"},
+				{"text": "Not yet, Ruk.", "goto": "more"}
+			]
+		},
+		"rig_go": {
+			"lines": [
+				{"who": "ruk", "text": "Lift it by the bed, not the arm. The arm's older than you are and it's had fewer knocks."}
+			]
+		},
+		"rig_done": {
+			"lines": [
+				{"who": "clay", "text": "One Kessler bench cutter. I lifted it by the bed."},
+				{"who": "ruk", "text": "Give it here. Don't hover."},
+				{"who": "ruk", "text": "Tracer arm's true. Bed's true. There's a scratch on the housing that wasn't there before, and I'm going to tell people I got it going back for her myself."}
+			],
+			"effects": ["quest:q_rig:s_return"],
+			"goto": "more"
+		},
+		"rig_kept": {
+			"lines": [
+				{"who": "ruk", "text": "Cut eleven keys since you were in. Gave the first away to the shelter, for a medicine cupboard. Don't spread it about. It took me years to get a name for meanness."}
+			],
+			"effects": ["mark:said_rig"],
+			"choices": [
+				{"text": "Business slow?", "goto": "want"},
+				{"text": "What's it like under that thing?", "goto": "night"},
+				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Later.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

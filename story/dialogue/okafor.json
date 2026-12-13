@@ -2,6 +2,9 @@
 	"person": "okafor", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_lie_okafor"], "node": "the_booth"},
+		{"when": ["quest:q_debt:s_okafor"], "node": "debt_ask"},
+		{"when": ["quest:q_debt:s_settle"], "node": "debt_settle"},
+		{"when": ["quest:q_debt:broken", "!mark:said_debt_o"], "node": "debt_open"},
 		{"when": ["after:13", "fact:clears:okafor"], "node": "canal_tip"},
 		{"when": ["fact:clears:okafor", "fact:secret:okafor"], "node": "courier"},
 		{"when": ["caught"], "node": "after_caught"},
@@ -9,6 +12,28 @@
 		{"when": ["found:c_lie_okafor"], "node": "performing"}
 	],
 	"nodes": {
+		"debt_ask": {
+			"lines": [
+				{"who": "clay", "text": "Dex Moreau. I want to know what closes his page."},
+				{"who": "okafor", "text": "Pallet! A sweet boy with a strong back and a van at the bottom of the canal. Tobi's fond of him. Tobi's fondness is itemised."},
+				{"who": "okafor", "text": "Here's a kindness. The boy dropped an envelope behind Nine's feed booth and ran from a shadow. Bring Tobi the envelope, seal unbroken, and Tobi closes the book. He's a businessman, not a museum."}
+			],
+			"effects": ["quest:q_debt:s_okafor"]
+		},
+		"debt_settle": {
+			"lines": [
+				{"who": "clay", "text": "One envelope. Wet at one corner. The seal's whole."},
+				{"who": "okafor", "text": "So it is. And you didn't look inside, which Tobi finds either honest or incurious. He'll take either."},
+				{"who": "okafor", "text": "There. A line through the page. Tell Pallet he carries for wages now, and tell him the wages are poor. Tobi wouldn't want the boy thinking he'd gone soft."}
+			],
+			"effects": ["quest:q_debt:s_settle"]
+		},
+		"debt_open": {
+			"lines": [
+				{"who": "okafor", "text": "Pallet's not been by. Tobi sent the boy nowhere, Detective, and he'd like that written down. The page was open and somebody else read it to him. A debt's a door, and doors get used."}
+			],
+			"effects": ["mark:said_debt_o"]
+		},
 		"the_booth": {
 			"lines": [
 				{"who": "okafor", "text": "Detective! Sit. You look like a man who's been told the truth and didn't enjoy it."},

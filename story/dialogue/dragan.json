@@ -2,7 +2,10 @@
 	"person": "dragan", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_herring_second", "clue:c_herring_second:herring:rhee:car_on_quay"], "node": "quay_car"},
+		{"when": ["quest:q_street:s_tell"], "node": "street_done"},
+		{"when": ["quest:q_street:offered"], "node": "ask_street"},
 		{"when": ["!mark:met_dragan"], "node": "hello"},
+		{"when": ["quest:q_street:kept", "!mark:said_street"], "node": "street_kept"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["mood:hopeful"], "node": "hopeful"},
@@ -153,6 +156,43 @@
 				{"who": "dragan", "text": "Don't tell him. He enjoys the mystery."}
 			],
 			"goto": "more"
+		},
+		"ask_street": {
+			"lines": [
+				{"who": "dragan", "text": "You asked what I want and I gave you the pretty answer. Here is the plain one."},
+				{"who": "dragan", "text": "Three of them in the alley behind my stage door. Perhaps four. Every set, a little nearer the step. The band leaves by the front now, past the customers, carrying a double bass."},
+				{"who": "dragan", "text": "I can't ask the Row. The Row would close me 'for my safety'. So I'm asking a man who looks as if he's between appointments."}
+			],
+			"choices": [
+				{"text": "I'll clear your alley.", "effects": ["quest:q_street"], "goto": "street_go"},
+				{"text": "Not yet.", "goto": "more"}
+			]
+		},
+		"street_go": {
+			"lines": [
+				{"who": "dragan", "text": "Then I'll leave the back door on the latch. Don't let them follow you in. They haven't paid."}
+			]
+		},
+		"street_done": {
+			"lines": [
+				{"who": "clay", "text": "Your alley's empty. I counted it twice."},
+				{"who": "dragan", "text": "I know. I opened the door at the end of the set and there was only rain out there. Ordinary rain, falling down, minding its business."},
+				{"who": "dragan", "text": "Forty covers won't come back for one quiet alley. But the band used the stage door, and nobody ran. Sit where you like, Detective. Not booth four."}
+			],
+			"effects": ["quest:q_street:s_tell"],
+			"goto": "more"
+		},
+		"street_kept": {
+			"lines": [
+				{"who": "dragan", "text": "Eleven covers. I counted from the stage, which I never do. Two of them clapped in the wrong place and I could have kissed them."}
+			],
+			"effects": ["mark:said_street"],
+			"choices": [
+				{"text": "What do you want out of this?", "goto": "want"},
+				{"text": "What do you see from the stage?", "goto": "night"},
+				{"text": "Your barman watches the till.", "goto": "about"},
+				{"text": "Good night.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

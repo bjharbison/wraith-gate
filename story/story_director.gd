@@ -85,6 +85,19 @@ var _cast_ids: Array = []  # core then side ids, read once (gone_people)
 
 func bind_world(p_world: CaseWorld) -> void:
 	world = p_world
+	if world != null:
+		world.absent_source = fated  # M3-3: a gone holder's talk clue becomes its fallback record
+
+
+## M3-3: side ids a quest outcome has taken out of the city, in the order it
+## happened (the keys of `fates`). Not the beat's lost ally and not the accused:
+## those are the story's own and their clues are cast around them.
+func fated() -> Array:
+	var out: Array = []
+	for id in fates:
+		if String(fates[id]) == "gone":
+			out.append(String(id))
+	return out
 
 
 static func is_known_version(version: int) -> bool:

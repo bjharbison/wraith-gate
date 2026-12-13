@@ -2,7 +2,13 @@
 	"person": "greaves", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_evidence_kit"], "node": "sign_out"},
+		{"when": ["quest:q_room:s_tell"], "node": "room_done"},
+		{"when": ["quest:q_licence:s_ask"], "node": "licence_ask"},
+		{"when": ["quest:q_tape:s_file"], "node": "tape_file"},
+		{"when": ["quest:q_room:offered"], "node": "ask_room"},
 		{"when": ["!mark:met_greaves"], "node": "hello"},
+		{"when": ["quest:q_room:kept", "after:11", "!mark:said_room"], "node": "room_kept"},
+		{"when": ["quest:q_room:broken", "!mark:said_room"], "node": "room_broken"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["at:haunt"], "node": "off_duty"},
@@ -159,6 +165,73 @@
 				{"who": "greaves", "text": "At his window with the phone off the hook. That's how you tell the mayor has rung: the second call never gets through."},
 				{"who": "greaves", "text": "He's not a bad man, Mercer. He's a man with a pension, same as me."}
 			],
+			"goto": "more"
+		},
+		"ask_room": {
+			"lines": [
+				{"who": "greaves", "text": "Since you're asking after my pension, Mercer. There are two of those things stood in the car pool, facing my evidence door like men waiting for a bus."},
+				{"who": "greaves", "text": "If one gets in and so much as leans on a shelf, it's my write-up. Move them along. Properly, with the kit, so I can tag what's left."}
+			],
+			"choices": [
+				{"text": "I'll walk the car pool.", "effects": ["quest:q_room"], "goto": "room_go"},
+				{"text": "Not this minute, Sergeant.", "goto": "more"}
+			]
+		},
+		"room_go": {
+			"lines": [
+				{"who": "greaves", "text": "Then I'll hold the red pen. Mind the puddles; one of them isn't one."}
+			]
+		},
+		"room_done": {
+			"lines": [
+				{"who": "clay", "text": "The car pool's empty, Sergeant. Nothing standing out there but the cars."},
+				{"who": "greaves", "text": "I heard. It went quiet in the way that means somebody did some work. I've put it in the book as 'area checked'. There's no box for the truth."},
+				{"who": "greaves", "text": "That's one reason fewer for the board to find. I don't say thank you, Mercer. I say you're signed in."}
+			],
+			"effects": ["quest:q_room:s_tell"],
+			"goto": "more"
+		},
+		"room_kept": {
+			"lines": [
+				{"who": "greaves", "text": "They came down the Row like weather and went round my room. Door shut, shelves square, every tag where I hung it. The board's man looked for an hour and left without his pencil."}
+			],
+			"effects": ["mark:said_room"],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"room_broken": {
+			"lines": [
+				{"who": "greaves", "text": "They came in by the car pool, Mercer, and straight through my room. Thirty-one years, and the board has opened a file with my name spelled right for once."},
+				{"who": "greaves", "text": "I'm not blaming you. I'm telling you where the file is."}
+			],
+			"effects": ["mark:said_room"],
+			"choices": [
+				{"text": "How long now, Sergeant?", "goto": "want"},
+				{"text": "What's coming in over the desk?", "goto": "night"},
+				{"text": "How's the Captain?", "goto": "about"},
+				{"text": "Carry on.", "goto": ""}
+			]
+		},
+		"licence_ask": {
+			"lines": [
+				{"who": "clay", "text": "A cart licence, seized for obstruction. Jun Seo, the Arcade corner. Where does the Row keep it?"},
+				{"who": "greaves", "text": "Annex seizures come to me in a brown envelope and go in the third drawer of the evidence room, left of the door. That clerk never came back to file his charge. So it's property, not evidence."},
+				{"who": "greaves", "text": "Property goes home when somebody signs for it. I'll put your name in the book. Take the paper, Mercer. Not the drawer."}
+			],
+			"effects": ["quest:q_licence:s_ask"],
+			"goto": "more"
+		},
+		"tape_file": {
+			"lines": [
+				{"who": "clay", "text": "One shuttle log, countersigned. One recording, eleven seconds long. Both from the Helix dock."},
+				{"who": "greaves", "text": "Countersigned by a corporal who writes her whole name. There's a novelty."},
+				{"who": "greaves", "text": "It gets a number and a shelf. And since you'll ask: yes, I ran it first. I'm not saying what's on it. I'm saying I didn't write 'lens'."}
+			],
+			"effects": ["quest:q_tape:s_file"],
 			"goto": "more"
 		}
 	},

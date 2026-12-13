@@ -5,7 +5,10 @@
 		{"when": ["can_find:c_probe_note"], "node": "probe_note_early"},
 		{"when": ["can_find:c_clear_second", "clue:c_clear_second:clears:castellan:morgue_intake"], "node": "van_without_her"},
 		{"when": ["can_find:c_clear_castellan"], "node": "intake"},
+		{"when": ["quest:q_supplies:s_morgue"], "node": "supplies_ask"},
 		{"when": ["!mark:met_auberon"], "node": "hello"},
+		{"when": ["quest:q_supplies:kept", "!mark:said_supplies_f"], "node": "a_receipt"},
+		{"when": ["quest:q_supplies:broken", "!mark:said_supplies_f"], "node": "still_in_the_van"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["at:haunt"], "node": "off_duty"},
@@ -214,6 +217,41 @@
 				{"who": "auberon", "text": "We've no category for them. I've started a drawer. It's empty, and it's the one I check most.", "when": ["after:11"]}
 			],
 			"goto": "more"
+		},
+		"supplies_ask": {
+			"lines": [
+				{"who": "clay", "text": "Clay Mercer, Row precinct. You'd be the examiner's assistant.", "when": ["!mark:met_auberon"]},
+				{"who": "auberon", "text": "Felix Auberon. I label things and hold the other end of them.", "when": ["!mark:met_auberon"]},
+				{"who": "clay", "text": "The field kits in the examiner's van. The Stacks shelter has forty-one people and nothing to dress a cut with."},
+				{"who": "auberon", "text": "Those are for scenes. For the living at scenes, technically, which never comes up. They've expired twice on my inventory without anybody opening one."},
+				{"who": "auberon", "text": "I'm not allowed to give them away. I am allowed to write 'issued at scene', and the whole city's a scene now. The van is at the car pool. The back isn't locked. I'd know. I'm the one who forgets."}
+			],
+			"effects": ["quest:q_supplies:s_morgue", "mark:met_auberon"],
+			"goto": "more"
+		},
+		"a_receipt": {
+			"lines": [
+				{"who": "auberon", "text": "A receipt came from the Stacks shelter. Signed 'with thanks, on behalf of the living'. I've filed it. I didn't know where it went, so I filed it where I could find it again."}
+			],
+			"effects": ["mark:said_supplies_f"],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
+		},
+		"still_in_the_van": {
+			"lines": [
+				{"who": "auberon", "text": "The kits are still in the van. I checked the dates again. They expire quietly, about one a week. It's the only thing in that van that does anything on time."}
+			],
+			"effects": ["mark:said_supplies_f"],
+			"choices": [
+				{"text": "How are you sleeping, Felix?", "goto": "want"},
+				{"text": "What's come in?", "goto": "night"},
+				{"text": "You like working for her?", "goto": "about"},
+				{"text": "Thanks, Felix.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

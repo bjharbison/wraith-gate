@@ -2,7 +2,11 @@
 	"person": "tam", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_outflow_route"], "node": "the_way_under"},
+		{"when": ["quest:q_marguerite:s_tell"], "node": "marguerite_done"},
+		{"when": ["quest:q_marguerite:offered"], "node": "ask_marguerite"},
 		{"when": ["!mark:met_tam"], "node": "hello"},
+		{"when": ["quest:q_marguerite:kept", "!mark:said_marguerite"], "node": "marguerite_kept"},
+		{"when": ["quest:q_marguerite:broken", "!mark:said_marguerite"], "node": "marguerite_broken"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["mood:hopeful"], "node": "hopeful"},
@@ -119,6 +123,56 @@
 				{"who": "tam", "text": "The Sister feeds forty people out of two pots. I'm crossing anyway. Tell her the ferry is a business and she's a regular."}
 			],
 			"goto": "more"
+		},
+		"ask_marguerite": {
+			"lines": [
+				{"who": "tam", "text": "You asked about the Marguerite and you let me finish. So I'll ask you one thing, and after that the ferry's free for as long as I'm working it."},
+				{"who": "tam", "text": "There's a hull caught under the west bridge. Came up when the water turned. I can see it from the stage and I can't get near it. Things stand on the bank there now."},
+				{"who": "tam", "text": "If it's her, I want to know. If it isn't, I want to know that. It's the not knowing I can't row against."}
+			],
+			"choices": [
+				{"text": "I'll go down to the west reach.", "effects": ["quest:q_marguerite"], "goto": "marguerite_go"},
+				{"text": "Not yet, Tam.", "goto": "more"}
+			]
+		},
+		"marguerite_go": {
+			"lines": [
+				{"who": "tam", "text": "Take the lamp off the stage post. Bring it back. It was Eli's."}
+			]
+		},
+		"marguerite_done": {
+			"lines": [
+				{"who": "clay", "text": "It's her, Tam. Half the nameboard. M, A, R, G, and then the same cut as your rope. Smooth as a candle."},
+				{"who": "tam", "text": "Nothing aboard?"},
+				{"who": "clay", "text": "Nothing and nobody. No damage past the cut. She wasn't wrecked. She was divided."},
+				{"who": "tam", "text": "Then it wasn't the water, and it wasn't Eli's seamanship, and the Row can keep its 'adrift'. Give me the board. It goes in the tin with the rope."}
+			],
+			"effects": ["quest:q_marguerite:s_tell"],
+			"goto": "more"
+		},
+		"marguerite_kept": {
+			"lines": [
+				{"who": "tam", "text": "I took the ferry past the west reach. First time since. Stopped where she was caught and said his name, the once. The water went on uphill. But I'd said it."}
+			],
+			"effects": ["mark:said_marguerite"],
+			"choices": [
+				{"text": "Tell me about your brother's boat.", "goto": "want"},
+				{"text": "How's the water?", "goto": "night"},
+				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "Mind the edge, Tam.", "goto": ""}
+			]
+		},
+		"marguerite_broken": {
+			"lines": [
+				{"who": "tam", "text": "That hull's gone from under the bridge. Went out on the turn, same as it came. I'll walk the banks again when the light's better. I know the way by now."}
+			],
+			"effects": ["mark:said_marguerite"],
+			"choices": [
+				{"text": "Tell me about your brother's boat.", "goto": "want"},
+				{"text": "How's the water?", "goto": "night"},
+				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "Mind the edge, Tam.", "goto": ""}
+			]
 		}
 	},
 	"idle": [

@@ -1,7 +1,16 @@
 {
 	"person": "amparo", "version": 1,
 	"entries": [
+		{"when": ["quest:q_supplies:s_deliver"], "node": "supplies_done"},
+		{"when": ["quest:q_adjoa:s_amparo"], "node": "adjoa_table"},
+		{"when": ["quest:q_supplies:offered"], "node": "ask_supplies"},
 		{"when": ["!mark:met_amparo"], "node": "hello"},
+		{"when": ["quest:q_supplies:kept", "!mark:said_supplies"], "node": "supplies_kept"},
+		{"when": ["quest:q_supplies:broken", "!mark:said_supplies"], "node": "supplies_broken"},
+		{"when": ["quest:q_adjoa:kept", "!mark:said_adjoa_s"], "node": "pay_window"},
+		{"when": ["quest:q_adjoa:broken", "!mark:said_adjoa_s"], "node": "two_cots"},
+		{"when": ["quest:q_rig:kept", "!mark:said_rig_s"], "node": "cupboard_key"},
+		{"when": ["quest:q_rig:broken", "!mark:said_rig_s"], "node": "the_stove"},
 		{"when": ["accused"], "node": "after_all"},
 		{"when": ["mood:afraid"], "node": "afraid"},
 		{"when": ["at:home"], "node": "at_home"},
@@ -143,6 +152,114 @@
 				{"who": "amparo", "text": "Tam Whitlock has carried my soup pots across for nine winters and never once come inside. He lost a brother to that water the night it started. He'll tell you it was the boat he lost."}
 			],
 			"goto": "more"
+		},
+		"ask_supplies": {
+			"lines": [
+				{"who": "amparo", "text": "You asked what the shelter needs and then you stayed. I'll take it you were listening."},
+				{"who": "amparo", "text": "The pharmacies have decided the living are 'allocated'. The dead, I'm told, are well supplied. The examiner's office keeps field kits: dressings, saline, all of it. They ride about in a van and are opened twice a year."},
+				{"who": "amparo", "text": "I can't ask them. I'm a woman with a soup pot. You're police. Go and be official at somebody."}
+			],
+			"choices": [
+				{"text": "I'll ask at the morgue.", "effects": ["quest:q_supplies"], "goto": "supplies_go"},
+				{"text": "I can't promise it, Sister.", "goto": "more"}
+			]
+		},
+		"supplies_go": {
+			"lines": [
+				{"who": "amparo", "text": "Ask nicely. If nicely fails, ask again in that coat."}
+			]
+		},
+		"supplies_done": {
+			"lines": [
+				{"who": "clay", "text": "Six field kits, issued at scene. Dressings, saline, and a bottle for a fever."},
+				{"who": "amparo", "text": "Put them down gently, as if they were asleep."},
+				{"who": "amparo", "text": "I'll write the morgue a receipt. I've never thanked a morgue. I'd like to see their faces. No. On reflection, I wouldn't."}
+			],
+			"effects": ["quest:q_supplies:s_deliver"],
+			"goto": "more"
+		},
+		"supplies_kept": {
+			"lines": [
+				{"who": "amparo", "text": "The boy's fever broke. His mother has stopped stirring the pot and started eating from it. I pinned the receipt to the cupboard door, so I can look at something that worked."}
+			],
+			"effects": ["mark:said_supplies"],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"supplies_broken": {
+			"lines": [
+				{"who": "amparo", "text": "We ran out of dressings. I tore up the altar linen, and then there was no more linen. I've begun saying 'we're full' at the door, Detective. I practise it, so that my voice holds."}
+			],
+			"effects": ["mark:said_supplies"],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"adjoa_table": {
+			"lines": [
+				{"who": "clay", "text": "Clay Mercer, Row precinct. I'm told you're the one to ask for room.", "when": ["!mark:met_amparo"]},
+				{"who": "amparo", "text": "Amparo Reyes. Sister, if you like titles. Room is the one thing I haven't got, so ask quickly.", "when": ["!mark:met_amparo"]},
+				{"who": "clay", "text": "A table and a corner for the yard's pay window. Adjoa Ansah, a cash box and forty wage packets."},
+				{"who": "amparo", "text": "A woman with a cash box and a list of names? Detective, that is the first thing anyone has offered to bring into this room that people will queue for gladly."},
+				{"who": "amparo", "text": "She can have the table by the stove. But the road from the yard is bad, and I've stopped letting people walk it. Mend that, and I'll put the kettle on for her."}
+			],
+			"effects": ["quest:q_adjoa:s_amparo", "mark:met_amparo"],
+			"goto": "more"
+		},
+		"pay_window": {
+			"lines": [
+				{"who": "amparo", "text": "The pay window is by my stove. Miss Ansah has chained the cash box to the radiator and frightened three grown men into forming a line. I may keep her."}
+			],
+			"effects": ["mark:said_adjoa_s"],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"two_cots": {
+			"lines": [
+				{"who": "amparo", "text": "I kept the table by the stove for the pay clerk until they shut the district. Then I put two cots on it. A table can't wait for anybody, Detective."}
+			],
+			"effects": ["mark:said_adjoa_s"],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"cupboard_key": {
+			"lines": [
+				{"who": "amparo", "text": "The key-cutter sent a key for the medicine cupboard and wouldn't be paid. He said to tell nobody. I've told everybody. It does them good to hear of a locked thing opening."}
+			],
+			"effects": ["mark:said_rig_s"],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
+		},
+		"the_stove": {
+			"lines": [
+				{"who": "amparo", "text": "The scrap man came by to sell me his stove before he left. I gave him soup and he gave me the stove. Neither of us mentioned the shop."}
+			],
+			"effects": ["mark:said_rig_s"],
+			"choices": [
+				{"text": "What does the shelter need?", "goto": "want"},
+				{"text": "What comes to the door?", "goto": "night"},
+				{"text": "You know the ferryman?", "goto": "about"},
+				{"text": "I'll let you work, Sister.", "goto": ""}
+			]
 		}
 	},
 	"idle": [
