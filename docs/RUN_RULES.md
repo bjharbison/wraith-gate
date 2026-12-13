@@ -44,7 +44,12 @@ When the last item of a milestone is done, the run that finishes it:
 
 ## Nightly bot sweep
 
-Build B, once its item is done, runs `"$GODOT_BIN" --headless --path . -- --bot-sweep=10` (about two minutes) (M2-9: the canon seed and ten New Case seeds, each a gated case run with `--bot-case`'s rules) and pastes the `SWEEP` line in its run log entry. A run that is not `done` is a finding: add it to the backlog with its BOT line.
+Build B, once its item is done, runs the sweep twice and pastes both `SWEEP` lines in its run log entry.
+
+1. `"$GODOT_BIN" --headless --path . -- --bot-sweep=10` (about two minutes). M2-9: the canon seed and ten New Case seeds, each a gated case run with `--bot-case`'s rules. This bot ignores every promise, so it is also the worst player: every quest deadline breaks and the case must still close.
+2. `"$GODOT_BIN" --headless --path . -- --bot-sweep=10 --bot-quests` (about five to six minutes; 6:11 measured 2026-12-13 with the test suite running alongside). M3-13: the same eleven seeds with the bot keeping every promise on the slate.
+
+A run that is not `done` is a finding: add it to the backlog with its BOT line. In the second sweep every `QUEST <seed> <id> broken at beat <n>` line is a finding too (a promise that could not be kept in play): add it to the backlog with the line. It does not fail the sweep.
 
 ## Report
 
