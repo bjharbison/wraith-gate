@@ -168,6 +168,7 @@ func sync(delta: float) -> void:
 
 	_sync_projectiles()
 	if people_view != null:
+		people_view.reduced_motion = reduced_motion
 		people_view.sync(_view_space, p["pos"], delta)
 	_sync_evidence(inside)
 	_sync_quest_points()
@@ -553,6 +554,13 @@ func _sync_hack_link(delta: float) -> void:
 	hack_link.visible = _hack_link_frames > 0
 	if delta > 0.0 and not _held and _hack_link_frames > 0:
 		_hack_link_frames -= 1
+
+
+## M3-14: who gets a gold mark ({person: "offer" | "step"}, Quests.people_wanted
+## as main works it out). Stored on the people view; a no-op without one.
+func set_people_wanted(wanted: Dictionary) -> void:
+	if people_view != null:
+		people_view.wanted = wanted.duplicate()
 
 
 func set_reduced_motion(on: bool) -> void:

@@ -13,7 +13,7 @@ extends RefCounted
 ## Props return a root Node3D placed at the origin; the caller sets position.
 
 const ROLES := ["char.clay", "char.bruiser", "char.sniper", "char.swarm", "char.drifter",
-	"prop.street_light", "prop.evidence_marker", "prop.contact_marker", "prop.phone_marker", "prop.pickup_health_small", "prop.pickup_health_large"]
+	"prop.street_light", "prop.evidence_marker", "prop.contact_marker", "prop.phone_marker", "prop.promise_mark", "prop.pickup_health_small", "prop.pickup_health_large"]
 
 const ROLE_COLORS := {
 	"bruiser": Palette.RED, "sniper": Palette.YELLOW,
@@ -36,6 +36,8 @@ static func build(role: String) -> Node3D:
 			return _contact_marker()
 		"prop.phone_marker":
 			return _phone_marker()
+		"prop.promise_mark":
+			return _promise_mark()
 		"prop.pickup_health_small":
 			return _pickup_health(false)
 		"prop.pickup_health_large":
@@ -222,6 +224,32 @@ static func _contact_marker() -> Node3D:
 
 ## A call, not a meeting (M2-4): a small handset on a low post with a yellow
 ## glow, where a person reaches Clay by phone. No light, no collider.
+## M3-14: the gold mark over a person who has something to ask (no band) or
+## who is the person of a promise's current talk step (band). No light (up to
+## three people can be wanted in one place), no collider, shadows off.
+static func _promise_mark() -> Node3D:
+	var root := Node3D.new()
+	var mark := MeshInstance3D.new()
+	mark.name = "Mark"
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.2, 0.2, 0.2)
+	mark.mesh = bm
+	mark.material_override = MaterialLibrary.emissive(Palette.QUEST, 2.0)
+	mark.rotation = Vector3(PI / 4.0, 0, PI / 4.0)
+	root.add_child(mark)
+	var band := MeshInstance3D.new()
+	band.name = "Band"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.2
+	torus.outer_radius = 0.24
+	band.mesh = torus
+	band.material_override = MaterialLibrary.emissive(Palette.QUEST, 2.0)
+	root.add_child(band)
+	for m in [mark, band]:
+		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+
+
 static func _phone_marker() -> Node3D:
 	var root := Node3D.new()
 	root.set_meta("phone", true)

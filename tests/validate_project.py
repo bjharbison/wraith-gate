@@ -647,6 +647,16 @@ if _qpath.exists():
     except Exception as exc:
         errors.append(f"story/text/quests.json: not valid JSON ({exc})")
 
+# M3-14: the views draw who is wanted; they never work it out from the quests.
+for _rel, _banned in (("engine/people_view.gd", ("quests_offered", "quest_slate", "Quests.")),
+                      ("ui/notebook_screen.gd", ("quests_offered",))):
+    _p = ROOT / _rel
+    if _p.exists():
+        _code = "\n".join(line.split("#")[0] for line in _p.read_text(encoding="utf-8").splitlines())
+        for _b in _banned:
+            if _b in _code:
+                errors.append(f"{_rel}: names {_b} (M3-14: the view is handed who is wanted)")
+
 if errors:
     print("validate_project: FAIL")
     for e in errors:

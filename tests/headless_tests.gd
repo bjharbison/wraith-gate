@@ -207,7 +207,8 @@ func _init() -> void:
 		"test_bot_keeps_promises_new_seeds", "test_bot_quests_deterministic", "test_bot_quests_replay_reproduces",
 		"test_bot_quests_off_changes_nothing", "test_bot_quest_lines",
 		"test_promise_urgency", "test_people_wanted", "test_promise_notices", "test_promise_most_urgent",
-		"test_promise_text_table", "test_quest_hints_checked", "test_hud_promise_line", "test_notebook_urgency", "test_quest_offered", "test_quest_start_command",
+		"test_promise_text_table", "test_quest_hints_checked", "test_hud_promise_line", "test_notebook_urgency",
+		"test_people_view_marks", "test_quest_offered", "test_quest_start_command",
 		"test_clear_targets", "test_clear_step_advances", "test_talk_step_needs_its_line", "test_fetch_step",
 		"test_fact_step", "test_deadline_breaks_once", "test_fate_never_core_and_never_unset",
 		"test_quests_save_roundtrip", "test_dialogue_quest_conditions", "test_quest_offer_is_a_choice",
@@ -15267,3 +15268,81 @@ func test_notebook_urgency() -> void:
 		var l := "> %-7s %s  %s" % ["OPEN", longer, q["title"]]
 		var w := font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * 1.5)).x
 		check(w <= room, "the urgent row for '%s' fits at 1.5 (%d of %d)" % [q["title"], w, room])
+
+
+func test_people_view_marks() -> void:
+	var w := _spaces_world()
+	var story: StoryDirector = w["story"]
+	var sp: WorldSpaces = w["spaces"]
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	for id in ["c_call", "c_evidence_kit"]:
+		story.find_clue(id)
+	var c: CombatSystem = w["combat"]
+	var pv := PeopleView.new()
+	pv.setup(story, cw)
+	var car := cw.place_cell("precinct_row", "car_pool")
+	var pos := Iso.cell_center(car["cell"]) + Vector2(0, 2)
+	var office := Iso.cell_center(cw.place_cell("clay_office", "greaves_desk")["cell"])
+	pv.sync("", pos)
+	check(pv.marked_people() == {}, "nobody wanted: no mark")
+	check(pv.has_phone("castellan"), "the street has a handset")
+	pv.wanted = {"brandt": "offer", "castellan": "step"}
+	pv.sync("", pos)
+	check(pv.marked_people() == {"castellan": "step"}, "on the street only the handset is marked (%s)" % [pv.marked_people()])
+	var mp: Node3D = pv._marks.get("castellan")
+	var hp: Node3D = pv._phones["castellan"]
+	if mp != null:
+		check(absf(mp.position.y - hp.position.y - PeopleView.MARK_HEIGHT_PHONE) <= PeopleView.MARK_BOB + 0.001, "the height over a handset")
+		check((mp.get_node("Band") as Node3D).visible, "a step mark has its band")
+	pos = office
+	pv.sync("clay_office", pos)
+	var body := "brandt"
+	check(pv.shown_people().has(body) and pv.marked_people() == {"brandt": "offer"}, "inside: Brandt's body is marked, the street's handset is not (%s)" % [pv.marked_people()])
+	check(mp == null or not is_instance_valid(mp) or mp.is_queued_for_deletion(), "the handset's mark went with it")
+	var mb: Node3D = pv._marks.get(body)
+	var hb: Node3D = pv._bodies[body]
+	if mb != null:
+		check(absf(mb.position.y - hb.position.y - PeopleView.MARK_HEIGHT) <= PeopleView.MARK_BOB + 0.001, "the height over a body")
+		check(not (mb.get_node("Band") as Node3D).visible, "an offer mark has no band")
+	pv.wanted = {body: "offer", "greaves": "step"}
+	pv.sync("clay_office", pos)
+	var two := pv.marked_people()
+	pv.wanted = {body: "offer"}
+	pv.sync("clay_office", pos)
+	check(two == {body: "offer", "greaves": "step"} and pv.marked_people() == {body: "offer"}, "a removed key frees its mark (%s)" % [two])
+	pv.wanted = {body: "offer"}
+	pv.sync("clay_office", pos, 0.2)
+	var y1: float = pv._marks[body].position.y
+	pv.sync("clay_office", pos, 0.2)
+	var y2: float = pv._marks[body].position.y
+	check(not is_equal_approx(y1, y2), "with motion the mark bobs (%f, %f)" % [y1, y2])
+	pv.reduced_motion = true
+	pv.sync("clay_office", pos, 0.2)
+	var g := pv._marks[body].get_node("Mark") as Node3D
+	var r1 := g.rotation.y
+	var z1: float = pv._marks[body].position.y
+	pv.sync("clay_office", pos, 0.2)
+	check(is_equal_approx(z1, hb.position.y + PeopleView.MARK_HEIGHT) and is_equal_approx(pv._marks[body].position.y, z1) and is_equal_approx(g.rotation.y, r1),
+		"reduced motion: the plain height, no turn")
+	pv.reduced_motion = false
+	pv.wanted = {body: "step", "castellan": "offer"}
+	var before := JSON.stringify([c.to_save(), story.to_save()])
+	for i in 120:
+		pv.sync("clay_office", pos, 1.0 / 60.0)
+	check(JSON.stringify([c.to_save(), story.to_save()]) == before, "120 synced frames with marks changed nothing")
+	var bad := 0
+	for n in pv.find_children("*", "", true, false):
+		if n is CollisionObject3D or n is Light3D:
+			bad += 1
+	check(bad == 0, "no collider and no light under the view (%d)" % bad)
+	var spawned := AssetTable.spawn("prop.promise_mark")
+	check(spawned != null and spawned.get_node_or_null("Mark") != null and spawned.get_node_or_null("Band") != null, "the role has Mark and Band")
+	if spawned != null:
+		spawned.free()
+	pv.clear()
+	check(pv.marked_people() == {}, "clear frees the marks")
+	pv.free()
+	story.free()

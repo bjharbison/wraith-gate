@@ -23,6 +23,16 @@ var case_world: CaseWorld
 var _bodies := {}  # person -> ActorView
 var _phones := {}  # person -> Node3D
 var _cells := {}   # person -> Vector2i the drawn node stands on
+## M3-14: a gold mark over a wanted person (an offer, or a promise's talk step).
+## Who is wanted is handed in by the world view (Quests.people_wanted, worked
+## out by main); this view never works it out.
+const MARK_HEIGHT := 2.35        # metres over a body's feet
+const MARK_HEIGHT_PHONE := 1.6   # over a handset
+const MARK_BOB := 0.08
+var wanted := {}                 # person -> "offer" | "step"; set by the world view, never worked out here
+var reduced_motion := false
+var _marks := {}                 # person -> Node3D
+var _time := 0.0
 
 
 static func role_for(person: String) -> String:
@@ -37,6 +47,7 @@ func setup(p_story: StoryDirector, p_case_world: CaseWorld) -> void:
 ## Polls CasePeople.where (through CaseWorld.people_rows, or the rows main
 ## hands the world as rows_source since M3-4); never writes.
 func sync(space: String, player_pos: Vector2, delta: float = 0.0) -> void:
+	_time += delta
 	var want := {}
 	if story != null and story.state != null and case_world != null:
 		var rows: Array = case_world.rows_source.call() if case_world.rows_source.is_valid() \
@@ -86,6 +97,52 @@ func sync(space: String, player_pos: Vector2, delta: float = 0.0) -> void:
 		if to_clay.length() <= FACE_RADIUS and to_clay.length_squared() > 0.0001:
 			v.get_node("Body").rotation.y = atan2(to_clay.x, to_clay.y)
 		v.apply({"logical": "idle", "mode": "loop", "t": 0.0, "speed": 1.0}, delta)
+	_sync_marks()
+
+
+## One mark per wanted person drawn this frame (a body or a handset); others freed.
+func _sync_marks() -> void:
+	for person in _marks.keys():
+		if not wanted.has(person) or not (_bodies.has(person) or _phones.has(person)):
+			_free_mark(person)
+	for person in wanted:
+		var host: Node3D = _bodies.get(person, _phones.get(person, null))
+		if host == null:
+			continue
+		var m: Node3D = _marks.get(person)
+		if m == null:
+			m = AssetTable.spawn("prop.promise_mark")
+			if m == null:
+				continue
+			m.name = "Mark_" + String(person)
+			add_child(m)
+			_marks[person] = m
+		var h := MARK_HEIGHT if _bodies.has(person) else MARK_HEIGHT_PHONE
+		var gem := m.get_node_or_null("Mark") as Node3D
+		if not reduced_motion:
+			h += sin(_time * 2.5) * MARK_BOB
+			if gem != null:
+				gem.rotation.y = _time * 1.8
+		m.position = Vector3(host.position.x, host.position.y + h, host.position.z)
+		var band := m.get_node_or_null("Band") as Node3D
+		if band != null:
+			band.visible = String(wanted[person]) == "step"
+
+
+## {person: "offer" | "step"} for every mark drawn right now (tests).
+func marked_people() -> Dictionary:
+	var out := {}
+	for person in _marks:
+		out[person] = String(wanted.get(person, ""))
+	return out
+
+
+func _free_mark(person: String) -> void:
+	var n: Node = _marks[person]
+	_marks.erase(person)
+	if is_instance_valid(n):
+		remove_child(n)
+		n.queue_free()
 
 
 ## Ids with a body right now (tests).
@@ -104,6 +161,8 @@ func clear() -> void:
 		_drop(_bodies, person)
 	for person in _phones.keys():
 		_drop(_phones, person)
+	for person in _marks.keys():
+		_free_mark(person)
 
 
 func _drop(table: Dictionary, person: String) -> void:
