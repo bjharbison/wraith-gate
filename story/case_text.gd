@@ -19,6 +19,7 @@ const BEATS_PATH := "res://story/text/beats.json"          # {beat id: {card, ob
 const EPILOGUES_PATH := "res://story/text/epilogues.json"  # {outcome: {title, body}, "canon": {outcome[:accused]: {...}}, "new": {outcome:accused: {...}}}
 const HINTS_PATH := "res://story/text/hints.json"          # {key: line}; Story-mode hints (M2-11 shows them)
 const QUESTS_PATH := "res://story/text/quests.json"        # {"version": 1, "quests": [...]}; M3-3 writes it, M3-5 reads it (Quests)
+const PROMISES_PATH := "res://story/text/promises.json"    # {key: word or line}; M3-14 (Quests.PROMISE_KEYS)
 const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}, "new": {beat id: {"<fact>" | "default": {title, body}}}}
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
@@ -153,6 +154,12 @@ static func epilogue(key: String, case: Dictionary = {}, accused: String = "", p
 ## A Story-mode hint line ("" for an unknown key). Whole and fixed: nothing is
 ## ever substituted into a hint.
 static func hint(key: String, path: String = HINTS_PATH) -> String:
+	var line = load_table(path).get(key, "")
+	return line if line is String else ""
+
+
+## A word or line of the promises table (M3-14); "" for an unknown key. Whole and fixed.
+static func promise_word(key: String, path: String = PROMISES_PATH) -> String:
 	var line = load_table(path).get(key, "")
 	return line if line is String else ""
 

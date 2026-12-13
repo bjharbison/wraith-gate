@@ -205,7 +205,9 @@ func _init() -> void:
 		"test_live_quest_offers_through_the_screen", "test_live_quests_break_without_stranding", "test_gone_holder_leaves_a_record", "test_launch_bot_quests_flag", "test_bot_quest_goals_follow_the_slate",
 		"test_bot_quest_commands_need_reach", "test_bot_quest_priority", "test_bot_keeps_promises_canon",
 		"test_bot_keeps_promises_new_seeds", "test_bot_quests_deterministic", "test_bot_quests_replay_reproduces",
-		"test_bot_quests_off_changes_nothing", "test_bot_quest_lines", "test_quest_offered", "test_quest_start_command",
+		"test_bot_quests_off_changes_nothing", "test_bot_quest_lines",
+		"test_promise_urgency", "test_people_wanted", "test_promise_notices", "test_promise_most_urgent",
+		"test_promise_text_table", "test_quest_hints_checked", "test_quest_offered", "test_quest_start_command",
 		"test_clear_targets", "test_clear_step_advances", "test_talk_step_needs_its_line", "test_fetch_step",
 		"test_fact_step", "test_deadline_breaks_once", "test_fate_never_core_and_never_unset",
 		"test_quests_save_roundtrip", "test_dialogue_quest_conditions", "test_quest_offer_is_a_choice",
@@ -15066,3 +15068,132 @@ func test_bot_quest_lines() -> void:
 	var rs := [{"result": "done", "ticks": 7, "quests": {"kept": all}}, {"result": "done", "ticks": 3, "quests": {"kept": all.slice(1)}}]
 	check(BotRunner.sweep_line(rs, false) == "SWEEP done=2 of 2 worst_ticks=7", "the plain SWEEP line (%s)" % BotRunner.sweep_line(rs, false))
 	check(BotRunner.sweep_line(rs, true) == "SWEEP done=2 of 2 worst_ticks=7 kept_all=1 of 2", "with promises (%s)" % BotRunner.sweep_line(rs, true))
+
+
+# --- M3-14: promises on screen ------------------------------------------------------
+
+func _row(state: String, step: int, at: String = "") -> Dictionary:
+	return {"state": state, "step": step, "targets": [], "at": at}
+
+
+func test_promise_urgency() -> void:
+	var q := {"deadline": 11}
+	for b in range(1, 9):
+		check(Quests.urgency(q, b) == "", "deadline 11, beat %d: no word" % b)
+	check(Quests.urgency(q, 9) == "soon" and Quests.urgency(q, 10) == "last", "beat 9 soon, beat 10 last")
+	check(Quests.urgency(q, 11) == "" and Quests.urgency(q, 12) == "", "the deadline reached: no word")
+	for b in range(1, 16):
+		check(Quests.urgency({"deadline": 0}, b) == "", "deadline 0, beat %d: never" % b)
+	check(Quests.urgency({"deadline": 2}, 1) == "last", "deadline 2 at beat 1 is last")
+
+
+func test_people_wanted() -> void:
+	var slate := Quests.load_slate()
+	check(Quests.people_wanted(slate, {}, []) == {}, "nothing: nobody")
+	check(Quests.people_wanted(slate, {}, ["q_licence"]) == {"seo": "offer"}, "an offer marks the giver")
+	var ask := {"q_licence": _row("active", 0, "s_ask")}
+	check(Quests.people_wanted(slate, ask, []) == {"greaves": "step"}, "a talk step marks its person (%s)" % [Quests.people_wanted(slate, ask, [])])
+	check(Quests.people_wanted(slate, ask, ["q_room"]) == {"greaves": "step"}, "step wins over offer")
+	check(Quests.people_wanted(slate, {"q_licence": _row("active", 1, "s_drawer")}, []) == {}, "a fetch step: nobody")
+	var done := {"q_licence": _row("kept", 3), "q_room": _row("broken", 0), "q_street": _row("active", 2)}
+	check(Quests.people_wanted(slate, done, []) == {}, "kept, broken and past the last step: nobody")
+	var mixed := Quests.people_wanted(slate, ask, ["q_street"])
+	var only_strings := true
+	for k in mixed:
+		only_strings = only_strings and k is String and mixed[k] is String
+	check(only_strings and mixed == {"greaves": "step", "dragan": "offer"}, "only strings (%s)" % [mixed])
+
+
+func test_promise_notices() -> void:
+	var seen0 := ["a"]
+	var sn := Quests.seen_now(seen0, 4)
+	seen0.append("b")
+	check(sn == {"offered": ["a"], "beat": 4}, "seen_now is a copy (%s)" % [sn])
+	var slate := Quests.load_slate()
+	var seen := Quests.seen_now([], 6)
+	check(Quests.notices(slate, {}, ["q_licence"], 6, seen) == [{"kind": "offer", "id": "q_licence"}], "a new offer: one notice")
+	check(Quests.notices(slate, {}, ["q_licence"], 6, seen).is_empty(), "the same again: none")
+	check(Quests.notices(slate, {}, ["q_licence", "q_street"], 6, seen) == [{"kind": "offer", "id": "q_street"}], "only the new one")
+	var two := Quests.seen_now([], 6)
+	check(Quests.notices(slate, {}, ["q_street", "q_licence"], 6, two) == [{"kind": "offer", "id": "q_licence"}, {"kind": "offer", "id": "q_street"}],
+		"two at once: slate order")
+	var active := {"q_licence": _row("active", 1, "s_drawer")}
+	seen = Quests.seen_now([], 6)
+	check(Quests.notices(slate, active, [], 10, seen) == [{"kind": "warning", "id": ""}], "beat 6 to 10 with q_licence on its last beat: a warning")
+	check(Quests.notices(slate, active, [], 10, seen).is_empty(), "none again on the same beat")
+	seen = Quests.seen_now(["q_licence"], 6)
+	check(Quests.notices(slate, {}, ["q_licence"], 10, seen) == [{"kind": "warning", "id": ""}], "an offer on its last beat warns too")
+	seen = Quests.seen_now([], 6)
+	check(Quests.notices(slate, active, [], 8, seen).is_empty() and int(seen["beat"]) == 8, "nothing on last: no warning, the beat still moves")
+	seen = Quests.seen_now([], 10)
+	check(Quests.notices(slate, {"q_licence": _row("broken", 1)}, [], 11, seen).is_empty(), "beat 11, broken: none")
+	var fix := _quest_slate()
+	var fseen := Quests.seen_now([], 9)
+	check(Quests.notices(fix, {}, ["q_test_supplies"], 9, fseen) == [{"kind": "offer", "id": "q_test_supplies"}], "the fixture slate gives notices too")
+	var offered := ["q_licence", "q_street"]
+	var s2 := Quests.seen_now(offered, 10)
+	check(Quests.notices(slate, active, offered, 10, s2).is_empty(), "seen_now then notices with the same arguments: nothing")
+
+
+func test_promise_most_urgent() -> void:
+	var slate := Quests.load_slate()
+	var st := {"q_supplies": _row("active", 0, "s_morgue"), "q_licence": _row("active", 0, "s_ask"), "q_street": _row("active", 0, "s_clear")}
+	check(Quests.most_urgent(slate, st, 9) == "q_street", "the fewest beats left (%s)" % Quests.most_urgent(slate, st, 9))
+	st.erase("q_street")
+	check(Quests.most_urgent(slate, st, 9) == "q_licence", "then q_licence")
+	var tie := {"q_licence": _row("active", 0, "s_ask"), "q_room": _row("active", 0, "s_clear")}
+	check(Quests.most_urgent(slate, tie, 9) == "q_room", "a tie: slate order")
+	var fix := _quest_slate()
+	var f := {"q_test_supplies": _row("active", 0, "s_fetch"), "q_test_alley": _row("active", 0, "s_clear")}
+	check(Quests.most_urgent(fix, f, 9) == "q_test_alley", "deadline 0 loses to any deadline")
+	f.erase("q_test_alley")
+	check(Quests.most_urgent(fix, f, 9) == "q_test_supplies", "and wins alone")
+	var dead := {"q_licence": _row("kept", 3), "q_room": _row("broken", 0), "q_street": _row("active", 2)}
+	check(Quests.most_urgent(slate, dead, 9) == "", "kept, broken and past the end: never")
+	check(Quests.most_urgent(slate, {}, 9) == "", "no rows: nothing")
+
+
+func test_promise_text_table() -> void:
+	var t := CaseText.load_table(CaseText.PROMISES_PATH)
+	var keys: Array = t.keys()
+	keys.sort()
+	var want: Array = Quests.PROMISE_KEYS.duplicate()
+	want.sort()
+	check(keys == want, "exactly the promise keys (%s)" % [keys])
+	var most := {"soon": 24, "last": 24, "offer_tag": 12, "step_tag": 12, "warning": 80}
+	for k in Quests.PROMISE_KEYS:
+		var v = t.get(k, null)
+		check(v is String and String(v).strip_edges() != "" and String(v).length() <= int(most[k]) and not String(v).contains("truth:"),
+			"%s is a short line (%s)" % [k, v])
+	check(CaseText.promise_word("nope") == "", "an unknown key is empty")
+	var slate := Quests.load_slate()
+	check(Quests.notice_text(slate, {"kind": "warning", "id": ""}) == CaseText.promise_word("warning"), "the warning line")
+	check(Quests.notice_text(slate, {"kind": "offer", "id": "q_licence"}) == String(Quests.quest(slate, "q_licence")["hint"]), "an offer reads its hint")
+	check(Quests.notice_text(_quest_slate(), {"kind": "offer", "id": "q_test_alley"}) == "", "no hint: no line")
+
+
+func test_quest_hints_checked() -> void:
+	var cast := _cast()
+	var places := _case_world().quest_places()
+	var good := _quest_slate()
+	good["quests"][0]["hint"] = "x".repeat(80)
+	check(Quests.check(good, cast, places).is_empty(), "an 80-character hint is sound")
+	for bad in ["x".repeat(81), "", 7, "Ask about truth:culprit."]:
+		var s := _quest_slate()
+		s["quests"][0]["hint"] = bad
+		check(not Quests.check(s, cast, places).is_empty(), "a bad hint is an error (%s)" % [bad])
+	check(Quests.check(_quest_slate(), cast, places).is_empty(), "no hint is sound")
+	var live := Quests.load_slate()
+	var hints := {}
+	for q in live["quests"]:
+		var h = q.get("hint", null)
+		var ok: bool = h is String and String(h).length() <= Quests.MAX_HINT and String(h).ends_with(".")
+		var name := Dialogue.person_name(cast, String(q["giver"]))
+		var named := false
+		if ok:
+			for word in name.replace("\"", " ").split(" ", false):
+				if word.length() >= 3 and String(h).contains(word):
+					named = true
+		check(ok and named and not hints.has(h), "%s has its own hint naming the giver (%s)" % [q["id"], h])
+		hints[h] = true
+	check(hints.size() == 9, "nine hints")

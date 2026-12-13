@@ -57,6 +57,7 @@ REQUIRED = [
     "ui/level_up_menu.gd", "ui/character_sheet.gd",
     "simulation/city_data.gd",
     "story/quests.gd", "ui/notebook_screen.gd", "story/text/quests.json", "tests/fixtures/quests/quests.json",
+    "story/text/promises.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -127,7 +128,8 @@ else:
         exc = re.search(r'^exclude_filter="([^"]*)"', sec, re.M)
         for data in ("story/data/cast.json", "story/canon_case.json", "story/dialogue/varga.json",
                      "story/text/canon_clues.json", "story/text/clues.json", "story/text/beats.json",
-                     "story/text/epilogues.json", "story/text/hints.json", "story/text/journal.json"):
+                     "story/text/epilogues.json", "story/text/hints.json", "story/text/promises.json",
+                     "story/text/journal.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -638,6 +640,10 @@ if _qpath.exists():
         for _q in _slate.get("quests", []):
             if _q.get("giver") not in _side:
                 errors.append(f"story/text/quests.json: {_q.get('id')} giver {_q.get('giver')!r} is not a side id")
+            # M3-14: every live quest has its offer toast.
+            _h = _q.get("hint")
+            if not isinstance(_h, str) or not (1 <= len(_h) <= 80):
+                errors.append(f"story/text/quests.json: {_q.get('id')} needs a hint of 1 to 80 characters")
     except Exception as exc:
         errors.append(f"story/text/quests.json: not valid JSON ({exc})")
 

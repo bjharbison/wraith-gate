@@ -28,6 +28,11 @@ const MAX_OUTCOME_TEXT := 200
 const MAX_CITY := 20.0
 const MAX_REWARD := 200
 const LAST_BEAT := 15
+## M3-14: promises on screen. The urgency words and toast lines are in
+## story/text/promises.json (CaseText.promise_word); a quest's "hint" is its offer toast.
+const MAX_HINT := 80
+const PROMISE_KEYS := ["soon", "last", "offer_tag", "step_tag", "warning"]
+const URGENT_BEATS := 2          # "soon" at this many beats left, "last" at 1
 
 
 ## The slate as read (CaseText.quests): {} when missing or not an object.
@@ -79,6 +84,8 @@ static func check(slate: Dictionary, cast: Dictionary, places: Dictionary) -> Ar
 			errors.append("%s: giver '%s' is not a side character" % [where, q.get("giver", "")])
 		_check_text(q.get("title", ""), MAX_TITLE, where + " title", errors)
 		_check_text(q.get("ask", ""), MAX_ASK, where + " ask", errors)
+		if q.has("hint"):
+			_check_text(q["hint"], MAX_HINT, where + " hint", errors)
 		var open = q.get("open", [])
 		if not open is Array:
 			errors.append("%s: open must be a list" % where)
@@ -356,3 +363,113 @@ static func parse_effect(effect: String) -> Dictionary:
 				return {}
 			return {"kind": kind, "a": parts[1], "b": "", "n": 0}
 	return {}
+
+
+# --- M3-14: promises on screen (presentation only; nothing here changes a row) ---
+
+## "" (no deadline, 3 or more beats left, or the deadline reached), "soon"
+## (deadline - beat == 2) or "last" (deadline - beat == 1: the next beat breaks it).
+static func urgency(q: Dictionary, beat: int) -> String:
+	var dl := deadline_of(q)
+	if dl <= 0:
+		return ""
+	var left := dl - beat
+	if left == 1:
+		return "last"
+	if left == URGENT_BEATS:
+		return "soon"
+	return ""
+
+
+## The person of an active row's current talk step, else "".
+static func _talk_person(q: Dictionary, row) -> String:
+	if not row is Dictionary:
+		return ""
+	var step := current_step(q, row)
+	var goal = step.get("goal", {})
+	if goal is Dictionary and String(goal.get("kind", "")) == "talk":
+		return String(goal.get("person", ""))
+	return ""
+
+
+## Who gets a mark: {person id: "offer" | "step"}. "offer": the giver of each id
+## in `offered`. "step": the goal person of each active row whose current step
+## is a talk. "step" wins when both. state: StoryDirector.quests.
+static func people_wanted(slate: Dictionary, state: Dictionary, offered: Array) -> Dictionary:
+	var out := {}
+	for id in offered:
+		var giver := String(quest(slate, String(id)).get("giver", ""))
+		if giver != "":
+			out[giver] = "offer"
+	for id in ids(slate):
+		var who := _talk_person(quest(slate, id), state.get(id, null))
+		if who != "":
+			out[who] = "step"
+	return out
+
+
+## The promise the HUD shows: the id of the active row with a current step
+## (current_step not empty) and the fewest beats left (deadline - beat); a quest
+## with deadline 0 counts as never (after every deadline); slate order on a tie.
+## "" when there is none.
+static func most_urgent(slate: Dictionary, state: Dictionary, beat: int) -> String:
+	var best := ""
+	var best_left := 0
+	for id in ids(slate):
+		var row = state.get(id, null)
+		if not row is Dictionary:
+			continue
+		var q := quest(slate, id)
+		if current_step(q, row).is_empty():
+			continue
+		var dl := deadline_of(q)
+		var left := (dl - beat) if dl > 0 else LAST_BEAT + 1000
+		if best == "" or left < best_left:
+			best = id
+			best_left = left
+	return best
+
+
+## The caller's memory, as it is right after a new game or a load: nothing in
+## it is news.
+static func seen_now(offered: Array, beat: int) -> Dictionary:
+	return {"offered": offered.duplicate(), "beat": beat}
+
+
+## What to tell the player this tick; updates `seen` in place.
+##   1. beat != seen["beat"]: seen["beat"] = beat; if any id in `offered` or any
+##      active row has urgency "last", one {"kind": "warning", "id": ""}.
+##   2. every id in `offered` not in seen["offered"], slate order:
+##      {"kind": "offer", "id": id}. Then seen["offered"] = offered.duplicate().
+## The warning comes first; never more than one per call.
+static func notices(slate: Dictionary, state: Dictionary, offered: Array, beat: int, seen: Dictionary) -> Array:
+	var out: Array = []
+	if beat != int(seen.get("beat", 0)):
+		seen["beat"] = beat
+		var warn := false
+		for id in ids(slate):
+			var row = state.get(id, null)
+			var live := offered.has(id) or (row is Dictionary and String(row.get("state", "")) == "active")
+			if live and urgency(quest(slate, id), beat) == "last":
+				warn = true
+				break
+		if warn:
+			out.append({"kind": "warning", "id": ""})
+	var before: Array = seen.get("offered", [])
+	for id in ids(slate):
+		if offered.has(id) and not before.has(id):
+			out.append({"kind": "offer", "id": id})
+	seen["offered"] = offered.duplicate()
+	return out
+
+
+## The line for a notice: "warning" -> the promises table's warning; "offer" ->
+## the quest's "hint", "" when it has none (then no toast).
+static func notice_text(slate: Dictionary, notice: Dictionary) -> String:
+	match String(notice.get("kind", "")):
+		"warning":
+			return CaseText.promise_word("warning")
+		"offer":
+			var h = quest(slate, String(notice.get("id", ""))).get("hint", "")
+			return h if h is String else ""
+	return ""
