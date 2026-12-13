@@ -202,7 +202,10 @@ func _init() -> void:
 		"test_stand_cells", "test_people_rows_do_not_share_a_cell", "test_gone_people",
 		"test_person_slot_and_mood", "test_city_feed_counts_rosters", "test_replay_agrees_with_city_v2",
 		"test_quest_slate_check", "test_live_quest_slate_sound", "test_live_quests_shape", "test_live_quests_can_be_kept",
-		"test_live_quest_offers_through_the_screen", "test_live_quests_break_without_stranding", "test_gone_holder_leaves_a_record", "test_quest_offered", "test_quest_start_command",
+		"test_live_quest_offers_through_the_screen", "test_live_quests_break_without_stranding", "test_gone_holder_leaves_a_record", "test_launch_bot_quests_flag", "test_bot_quest_goals_follow_the_slate",
+		"test_bot_quest_commands_need_reach", "test_bot_quest_priority", "test_bot_keeps_promises_canon",
+		"test_bot_keeps_promises_new_seeds", "test_bot_quests_deterministic", "test_bot_quests_replay_reproduces",
+		"test_bot_quests_off_changes_nothing", "test_bot_quest_lines", "test_quest_offered", "test_quest_start_command",
 		"test_clear_targets", "test_clear_step_advances", "test_talk_step_needs_its_line", "test_fetch_step",
 		"test_fact_step", "test_deadline_breaks_once", "test_fate_never_core_and_never_unset",
 		"test_quests_save_roundtrip", "test_dialogue_quest_conditions", "test_quest_offer_is_a_choice",
@@ -14752,3 +14755,314 @@ func test_outcomes_reach_city_and_combat() -> void:
 	check(city.nudge("the_stacks", "stability", -500.0) and is_equal_approx(float(city.districts["the_stacks"]["stability"]), maxf(0.0, before - 20.0)), "a nudge is clamped to 20 and to the range")
 	city.free()
 	story.free()
+
+
+# --- M3-13: the bot keeps promises --------------------------------------------------
+
+func test_launch_bot_quests_flag() -> void:
+	var good := [{"bot": true, "bot-case": true, "bot-quests": true}, {"bot-sweep": "10", "bot-quests": true}]
+	var bad := [{"bot": true, "bot-quests": true}, {"bot-quests": true}]
+	var replay := {"bot": true, "bot-case": true, "bot-quests": true, "replay": "x.json"}
+	for a in good:
+		check(LaunchArgs.bot_quests(a) and LaunchArgs.bot_quests_error(a) == "", "--bot-quests counts with %s" % [a.keys()])
+	for a in bad:
+		check(not LaunchArgs.bot_quests(a) and LaunchArgs.bot_quests_error(a) == "--bot-quests needs --bot-case or --bot-sweep",
+			"--bot-quests alone is refused (%s)" % [a.keys()])
+	check(not LaunchArgs.bot_quests(replay) and LaunchArgs.bot_quests_error(replay) == "", "with --replay the flag is ignored without an error")
+	check(not LaunchArgs.bot_quests({"bot": true, "bot-case": true}) and LaunchArgs.bot_quests_error({"bot": true}) == "", "no flag, no error")
+
+
+## A live-slate world for the keeper's planner (spec 4): a bound director,
+## the region's combat spawned as the runner spawns it, a BotPlayer with
+## quests on and a runner attached to the same world (its people rows are the
+## bot's). Clay at the spawn. {"story", "combat", "spaces", "bot", "runner"}.
+func _keeper_world(beat: int, seed: String = SEED) -> Dictionary:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(seed, w["district"], 2)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]), seed)
+	Region.spawn_world(w, combat, story.rng)
+	_story_played_to(story, beat)
+	story.quests_tick(BotRunner.quest_world(combat, cw, story))  # the roster
+	var opts := {"case": true, "quests": true}
+	var bot := BotPlayer.new(combat, w["grid"], story, opts)
+	var runner := BotRunner.new()
+	runner.attach(seed, w["district"], w["grid"], combat, story, bot, opts, sp)
+	return {"story": story, "combat": combat, "spaces": sp, "bot": bot, "runner": runner, "world": cw}
+
+
+## Clay onto a walkable cell of `space` within reach (1.6 tiles) of `cell`;
+## the bot forgets its cached goal (a teleport, as after a restore).
+func _keeper_put(k: Dictionary, space: String, cell: Vector2i) -> bool:
+	var sp: WorldSpaces = k["spaces"]
+	var combat: CombatSystem = k["combat"]
+	if sp.current != space:
+		if sp.current != "":
+			sp.leave(combat)
+		if space != "":
+			sp.enter(combat, space)
+	var g: WorldGrid = combat.grid
+	var best := Vector2(INF, INF)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var c := cell + Vector2i(dx, dy)
+			var at := Iso.cell_center(c)
+			if g.is_walkable_point(at) and at.distance_to(Iso.cell_center(cell)) <= CaseWorld.REACH \
+					and (best.x == INF or at.distance_to(Iso.cell_center(cell)) < best.distance_to(Iso.cell_center(cell))):
+				best = at
+	if best.x == INF:
+		return false
+	combat.player["pos"] = best
+	(k["bot"] as BotPlayer).reset()
+	return true
+
+
+func _keeper_free(k: Dictionary) -> void:
+	(k["story"] as StoryDirector).free()
+
+
+func _goals_of(bot: BotPlayer, id: String) -> Array:
+	return bot.quest_goals().filter(func(g: Dictionary) -> bool: return String(g["quest"]) == id)
+
+
+func _row_in(rows: Array, person: String) -> Dictionary:
+	for r in rows:
+		if String(r["person"]) == person:
+			return r
+	return {}
+
+
+func test_bot_quest_goals_follow_the_slate() -> void:
+	var k := _keeper_world(3)
+	var story: StoryDirector = k["story"]
+	var combat: CombatSystem = k["combat"]
+	var bot: BotPlayer = k["bot"]
+	var runner: BotRunner = k["runner"]
+	var tick := func() -> void: story.quests_tick(BotRunner.quest_world(combat, story.world, story))
+	var greaves := _row_in(runner.people_rows_now(), "greaves")
+	check(not greaves.is_empty(), "Greaves stands somewhere at beat 3")
+	var goals := bot.quest_goals()
+	check(goals.size() == 1 and goals[0]["quest"] == "q_room" and goals[0]["kind"] == "hear" and goals[0]["command"] == ["mark", "want_greaves"]
+		and goals[0]["space"] == greaves.get("space") and goals[0]["cell"] == greaves.get("cell"),
+		"beat 3: one goal, hear Greaves's want at his row (%s)" % [goals])
+	story.apply_command("mark", "want_greaves")
+	goals = bot.quest_goals()
+	check(goals.size() == 1 and goals[0]["kind"] == "promise" and goals[0]["command"] == ["quest", "q_room"], "then the promise (%s)" % [goals])
+	check(story.apply_command("quest", "q_room"), "q_room starts")
+	tick.call()
+	goals = bot.quest_goals()
+	var targets: Array = story.quests["q_room"]["targets"]
+	check(goals.size() == 1 and goals[0]["kind"] == "clear" and targets.has(goals[0]["enemy"]) and goals[0]["command"] == []
+		and goals[0]["space"] == "", "then a clear goal on one of the row's targets (%s, %s)" % [goals, targets])
+	for t in targets:
+		combat.defeated.append(String(t))
+	tick.call()
+	goals = bot.quest_goals()
+	check(goals.size() == 1 and goals[0]["kind"] == "talk" and goals[0]["command"] == ["quest", "q_room:s_tell"]
+		and goals[0]["cell"] == greaves.get("cell"), "every target down: tell Greaves (%s)" % [goals])
+	bot.bind_people(func() -> Array:
+		return runner.people_rows_now().filter(func(r: Dictionary) -> bool: return String(r["person"]) != "greaves"))
+	check(_goals_of(bot, "q_room").is_empty(), "Greaves stands nowhere: no goal for q_room")
+	var kind := String(bot.goal()["kind"])
+	check(kind != "blocked" and kind != "dead_end", "and that is not a stall or a block (%s)" % kind)
+	_keeper_free(k)
+
+	k = _keeper_world(9)
+	story = k["story"]
+	bot = k["bot"]
+	story.apply_command("mark", "want_seo")
+	check(story.apply_command("quest", "q_licence") and story.apply_command("quest", "q_licence:s_ask"), "beat 9: q_licence made, Greaves asked")
+	goals = _goals_of(bot, "q_licence")
+	check(goals.size() == 1 and goals[0]["kind"] == "fetch" and goals[0]["space"] == "clay_office" and goals[0]["command"] == ["quest_take", "q_licence"],
+		"the drawer is a fetch goal in Clay's office (%s)" % [goals])
+	_keeper_free(k)
+
+	k = _keeper_world(3)
+	var off := BotPlayer.new(k["combat"], (k["combat"] as CombatSystem).grid, k["story"], {"case": true})
+	off.bind_case(k["spaces"], k["world"])
+	off.bind_people((k["runner"] as BotRunner).people_rows_now)
+	check(off.quest_goals().is_empty() and not off.keep_promises, "with keep_promises off there are no quest goals")
+	_keeper_free(k)
+
+
+func test_bot_quest_commands_need_reach() -> void:
+	var k := _keeper_world(3)
+	var combat: CombatSystem = k["combat"]
+	var bot: BotPlayer = k["bot"]
+	var runner: BotRunner = k["runner"]
+	for e in combat.enemies:
+		e["alive"] = false  # nothing to fight: the planner's answer is about reach
+	var greaves := _row_in(runner.people_rows_now(), "greaves")
+	check(bot.next_command() == [] and not runner.quest_reach_ok("mark", "want_greaves"), "at the spawn: no command, and the audit says no")
+	check(not runner.quest_reach_ok("quest", "q_room:s_tell"), "nor for a talk step with Greaves")
+	check(_keeper_put(k, String(greaves["space"]), greaves["cell"]), "Clay stands by Greaves")
+	check(bot.next_command() == ["mark", "want_greaves"], "in reach: the bot hears the want (%s, goal %s)" % [bot.next_command(), bot.goal()])
+	check(runner.quest_reach_ok("mark", "want_greaves") and runner.quest_reach_ok("quest", "q_room:s_tell"), "and the audit agrees")
+	var e: Dictionary = combat.enemies[0]
+	e["alive"] = true
+	e["aggro"] = true
+	bot.reset()
+	check(bot.next_command() == [], "an enemy with aggro: no command (the calm rule)")
+	e["alive"] = false
+	e["aggro"] = false
+	check(not runner.quest_reach_ok("mark", "want_nobody"), "a mark that is not a giver's want fails the audit")
+	check(runner.quest_reach_ok("find", "x") and runner.quest_reach_ok("quest_take", "q_room"), "other commands carry their own reach check")
+	_keeper_free(k)
+
+
+func test_bot_quest_priority() -> void:
+	# (a) beat 3, q_room on offer (deadline 11): nearest first.
+	var k := _keeper_world(3)
+	var story: StoryDirector = k["story"]
+	var bot: BotPlayer = k["bot"]
+	var runner: BotRunner = k["runner"]
+	for e in (k["combat"] as CombatSystem).enemies:
+		e["alive"] = false
+	story.apply_command("mark", "want_greaves")
+	var greaves := _row_in(runner.people_rows_now(), "greaves")
+	var clue := {}
+	for pt in story.world.points(story.case, story.state):
+		if bool(CaseState.clue(story.case, String(pt["clue"])).get("required", false)) \
+				and (pt["space"] != greaves["space"] or Iso.cell_center(pt["cell"]).distance_to(Iso.cell_center(greaves["cell"])) > 4.0):
+			clue = pt
+			break
+	check(not clue.is_empty(), "a required clue away from Greaves is open at beat 3")
+	check(_keeper_put(k, String(clue["space"]), clue["cell"]), "Clay on the clue's point")
+	check(bot.goal()["kind"] == "case" and bot.goal()["id"] == clue["clue"], "on a clue, the clue first (%s)" % [bot.goal()])
+	check(_keeper_put(k, String(greaves["space"]), greaves["cell"]), "Clay by Greaves")
+	check(bot.goal()["kind"] == "quest" and bot.goal()["id"] == "q_room", "by Greaves, the promise first (%s)" % [bot.goal()])
+	_keeper_free(k)
+
+	# (b) beat 9, q_street on offer with deadline 10: urgent, before any clue.
+	k = _keeper_world(9)
+	story = k["story"]
+	bot = k["bot"]
+	for e in (k["combat"] as CombatSystem).enemies:
+		e["alive"] = false
+	story.apply_command("mark", "want_dragan")
+	clue = {}
+	for pt in story.world.points(story.case, story.state):
+		if bool(CaseState.clue(story.case, String(pt["clue"])).get("required", false)):
+			clue = pt
+			break
+	check(not clue.is_empty() and story.quests_offered().has("q_street"), "beat 9: a required clue open and q_street on offer")
+	check(_keeper_put(k, String(clue["space"]), clue["cell"]), "Clay on the clue's point")
+	check(bot.goal()["kind"] == "quest", "an urgent promise comes before a clue underfoot (%s)" % [bot.goal()])
+	_keeper_free(k)
+
+	# (c) the accusation waits for a promise with a route.
+	k = _keeper_world(15)
+	story = k["story"]
+	bot = k["bot"]
+	runner = k["runner"]
+	for e in (k["combat"] as CombatSystem).enemies:
+		e["alive"] = false
+	story.apply_command("mark", "want_tam")
+	check(story.state.beat == 14 and bot.accusation_ready() and story.quests_offered().has("q_marguerite"),
+		"beat 14: the accusation is ready and q_marguerite is on offer")
+	bot.reset()
+	check(bot.goal()["kind"] == "quest" and bot.goal()["id"] == "q_marguerite", "the promise before the accusation (%s)" % [bot.goal()])
+	bot.bind_people(func() -> Array:
+		return runner.people_rows_now().filter(func(r: Dictionary) -> bool: return String(r["person"]) != "tam"))
+	bot.reset()
+	var g := bot.goal()
+	check(g["kind"] == "case" and Array(g.get("command", [])).size() == 2 and g["command"][0] == "accuse", "with Tam nowhere, the accusation (%s)" % [g])
+	_keeper_free(k)
+
+
+## The cached promise-keeping Canon run (tests 5, 7, 8, 10 share it).
+var _keeper := {}
+
+
+func _keeper_run() -> Dictionary:
+	if _keeper.is_empty():
+		var t := Time.get_ticks_msec()
+		_keeper = _bot_case(SEED, {"quests": true})
+		print("  BOT canon keeper: ticks=%d deaths=%d kept=%d broken=%d hash=%d (%d ms)" % [_keeper["ticks"], _keeper["deaths"],
+			_keeper["quests"]["kept"].size(), _keeper["quests"]["broken"].size(), _keeper["state_hash"], Time.get_ticks_msec() - t])
+	return _keeper
+
+
+func test_bot_keeps_promises_canon() -> void:
+	var r := _keeper_run()
+	var all := Quests.ids(Quests.load_slate())
+	check(r["result"] == "done" and int(r["beat"]) == 15, "the keeper closes the Canon Case (%s, beat %d)" % [r["result"], r["beat"]])
+	check(r["accused"] == "lin" and r["outcome"] == "proven", "it names Lin and proves it (%s, %s)" % [r["accused"], r["outcome"]])
+	check(int(r["deaths"]) == 0 and int(r["ticks"]) < BotRunner.CASE_MAX_TICKS, "no deaths, inside the tick limit (%d, %d)" % [r["deaths"], r["ticks"]])
+	check(r["quests"]["kept"] == all and r["quests"]["broken"].is_empty() and r["quests"]["open"].is_empty(),
+		"all nine promises kept (%s)" % [r["quests"]])
+	check(r["quest_breaks"].is_empty() and int(r["quest_unreached"]) == 0, "nothing broke and the audit stopped nothing (%s, %d)" % [r["quest_breaks"], r["quest_unreached"]])
+	var counts := {"mark": 0, "quest": 0, "step": 0, "quest_take": 0}
+	for row in r["replay"]["story"]:
+		var c := String(row[1])
+		if c == "quest":
+			counts["step" if String(row[2]).contains(":") else "quest"] += 1
+		elif counts.has(c):
+			counts[c] += 1
+	check(counts == {"mark": 9, "quest": 9, "step": 16, "quest_take": 5}, "nine wants, nine promises, sixteen talk steps, five pickups (%s)" % [counts])
+
+
+func test_bot_keeps_promises_new_seeds() -> void:
+	var all := Quests.ids(Quests.load_slate())
+	for i in range(1, 4):
+		var seed := "WG-KEEP-%d" % i
+		var t := Time.get_ticks_msec()
+		var r := _bot_case(seed, {"quests": true})
+		var story := _bound_story(seed)
+		var culprit := String(story.case["truth"]["culprit"])  # the test may read the truth; the bot may not
+		story.free()
+		print("  BOT keeper %s: %s ticks=%d deaths=%d kept=%d broken=%s (%d ms)" % [seed, r["result"], r["ticks"], r["deaths"],
+			r["quests"]["kept"].size(), r["quest_breaks"], Time.get_ticks_msec() - t])
+		check(r["result"] == "done" and r["outcome"] == "proven" and r["accused"] == culprit,
+			"%s closes proven on the culprit (%s, %s, %s / %s)" % [seed, r["result"], r["outcome"], r["accused"], culprit])
+		check(r["quests"]["kept"] == all, "%s keeps all nine (%s)" % [seed, r["quests"]])
+		check(int(r["quest_unreached"]) == 0, "%s: the audit stopped nothing" % seed)
+
+
+func test_bot_quests_deterministic() -> void:
+	var a := _keeper_run()
+	var b := _bot_case(SEED, {"quests": true})
+	check(a["state_hash"] == b["state_hash"] and a["ticks"] == b["ticks"], "two keeper runs agree (%d/%d, %d/%d)" % [a["ticks"], b["ticks"], a["state_hash"], b["state_hash"]])
+
+
+func test_bot_quests_replay_reproduces() -> void:
+	var a := _keeper_run()
+	var replay: Dictionary = ReplayCodec._ints(JSON.parse_string(JSON.stringify(a["replay"])))
+	replay["story"] = ReplayCodec.story_rows(replay["story"])
+	check(bool(replay.get("quests", false)), "the keeper's replay says so in its header")
+	var b := BotRunner.run_headless("ignored", {"replay": replay})
+	check(b["result"] == "done" and b["state_hash"] == a["state_hash"], "the replay reproduces the keeper run (%s)" % b["result"])
+	check(b["quests"] == a["quests"] and b["replay"]["story"] == a["replay"]["story"], "same promises, same story rows")
+	check(BotRunner.bot_line(b).ends_with(" kept=9 broken=0"), "the playback's line ends with the promises (%s)" % BotRunner.bot_line(b))
+
+
+func test_bot_quests_off_changes_nothing() -> void:
+	var plain := _canon_case_run()
+	var r := _bot_case(SEED, {"quests": false})
+	check(r["state_hash"] == plain["state_hash"] and r["ticks"] == plain["ticks"], "quests off is the plain case run (%d/%d)" % [r["ticks"], plain["ticks"]])
+	check(not r["replay"].has("quests") and not BotRunner.bot_line(r).contains(" kept="), "no header key, no line field")
+	check(r["quests"]["kept"].is_empty() and r["quests"]["broken"] == Quests.ids(Quests.load_slate()),
+		"the plain bot keeps nothing and every promise breaks (%s)" % [r["quests"]])
+	check(not bool(r["bot_quests"]) and int(r["quest_unreached"]) == 0, "and it is not a keeper run")
+	var a := BotRunner.run_headless(SEED, {"quests": true})
+	var b := BotRunner.run_headless(SEED)
+	check(a["state_hash"] == b["state_hash"] and a["ticks"] == b["ticks"] and not bool(a["bot_quests"]),
+		"the option does nothing outside case mode")
+
+
+func test_bot_quest_lines() -> void:
+	check(BotRunner.bot_line(_keeper_run()).ends_with(" kept=9 broken=0"), "the keeper's BOT line ends with its promises")
+	check(not BotRunner.bot_line(_canon_case_run()).contains(" kept="), "the plain line is unchanged")
+	check(BotRunner.quest_lines({"seed": "S", "bot_quests": true, "quest_breaks": [["q_x", 11]]}) == ["QUEST S q_x broken at beat 11"],
+		"one QUEST line per break")
+	check(BotRunner.quest_lines({"seed": "S", "quest_breaks": [["q_x", 11]]}).is_empty(), "none unless the run kept promises")
+	var all := Quests.ids(Quests.load_slate())
+	var rs := [{"result": "done", "ticks": 7, "quests": {"kept": all}}, {"result": "done", "ticks": 3, "quests": {"kept": all.slice(1)}}]
+	check(BotRunner.sweep_line(rs, false) == "SWEEP done=2 of 2 worst_ticks=7", "the plain SWEEP line (%s)" % BotRunner.sweep_line(rs, false))
+	check(BotRunner.sweep_line(rs, true) == "SWEEP done=2 of 2 worst_ticks=7 kept_all=1 of 2", "with promises (%s)" % BotRunner.sweep_line(rs, true))

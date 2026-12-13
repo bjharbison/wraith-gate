@@ -52,6 +52,10 @@ extends Node3D
 ##   --bot-case           with --bot (M2-9): play the case, gated, to "case closed": walk,
 ##                        take doors, talk, present, pin a theory, accuse; the BOT line
 ##                        adds beat, clues, accused and outcome
+##   --bot-quests         with --bot --bot-case or --bot-sweep (M3-13): the bot keeps every
+##                        promise on the slate; BOT lines end " kept=K broken=B", one
+##                        "QUEST <seed> <id> broken at beat <n>" line per promise it could
+##                        not keep, and the SWEEP line ends " kept_all=X of N"
 ##   --bot-sweep=N        headless (M2-9): the canon seed, then WG-SWEEP-1..N, each in case
 ##                        mode on Normal; one BOT line each, then "SWEEP done=<n> of <N+1>
 ##                        worst_ticks=<t>"; exit 0 only if every run is done
@@ -177,6 +181,12 @@ func _ready() -> void:
 		rig.set_process(false)  # driven at a fixed step below
 		rig.zoom = float(_args.get("zoom", rig.zoom))
 		rig.camera.size = rig.zoom
+	if (_args.has("bot-sweep") or _args.has("bot")) and LaunchArgs.bot_quests_error(_args) != "":
+		print("BOT " + LaunchArgs.bot_quests_error(_args))  # M3-13
+		if DisplayServer.get_name() == "headless":
+			get_tree().quit(5)
+			return
+		_args.erase("bot-quests")  # with a window the run goes on without it
 	if _args.has("bot-sweep") and DisplayServer.get_name() == "headless":
 		_bot_sweep(int(_args["bot-sweep"]))
 	elif _args.has("bot") or _args.has("replay"):
@@ -454,6 +464,8 @@ func _start_bot() -> void:
 		opts["max_ticks"] = int(_args["bot-ticks"])
 	if _args.has("bot-case") and not _args.has("replay"):
 		opts["case"] = true  # M2-9: generation 2, gated, the bot names a suspect
+	if LaunchArgs.bot_quests(_args):
+		opts["quests"] = true  # M3-13: keep every promise
 	var replay := {}
 	if _args.has("replay"):
 		replay = ReplayCodec.load(String(_args["replay"]))
@@ -479,6 +491,8 @@ func _start_bot() -> void:
 	if DisplayServer.get_name() == "headless":
 		var res := BotRunner.run_headless(seed_text, opts)
 		print(_bot_line(res))
+		for line in BotRunner.quest_lines(res):
+			print(line)
 		if _args.has("record"):
 			ReplayCodec.save(String(_args["record"]), res["replay"])
 		get_tree().quit(bot_exit_code(String(res["result"])))
@@ -519,6 +533,8 @@ func _bot_step() -> void:
 	if r != "":
 		var res := _bot.result()
 		print(_bot_line(res))
+		for line in BotRunner.quest_lines(res):
+			print(line)
 		hud.show_center("Bot: %s\n%d ticks, %d deaths, evidence %d/%d" % [r, res["ticks"],
 			res["deaths"], res["collected"], res["evidence_total"]])
 		_bot = null
@@ -531,17 +547,21 @@ func _bot_sweep(n: int) -> void:
 	var seeds: Array = [DEFAULT_SEED]
 	for i in range(1, maxi(0, n) + 1):
 		seeds.append("WG-SWEEP-%d" % i)
+	var quests := LaunchArgs.bot_quests(_args)  # M3-13
 	var done := 0
-	var worst := 0
+	var results: Array = []
 	for s in seeds:
-		var res := BotRunner.run_headless(String(s), {"case": true, "record": false,
+		var res := BotRunner.run_headless(String(s), {"case": true, "record": false, "quests": quests,
 			"difficulty": CombatData.DIFFICULTY_DEFAULT, "health_steps": 0})
 		print(_bot_line(res))
+		for line in BotRunner.quest_lines(res):
+			print(line)
 		if String(res["result"]) == "done":
 			done += 1
-		worst = maxi(worst, int(res["ticks"]))
-	print("SWEEP done=%d of %d worst_ticks=%d" % [done, seeds.size(), worst])
-	get_tree().quit(0 if done == seeds.size() else 1)
+		res.erase("replay")
+		results.append(res)
+	print(BotRunner.sweep_line(results, quests))
+	get_tree().quit(0 if done == seeds.size() else 1)  # a broken promise never changes it
 
 
 func _process(delta: float) -> void:

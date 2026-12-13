@@ -66,6 +66,13 @@ var on_beat: Callable  # opts["on_beat"]: called with the new beat (tests)
 ## Not in the state hash: the city decides nothing the bot does.
 var city: LivingCity = null
 var _city_defeated := 0
+## M3-13: opts["quests"] (with opts["case"]), or a replay whose header has "quests": true.
+var keep_promises := false
+var _cast_side: Array = []        # cast.json "side", read once in attach when keep_promises
+var _quest_breaks: Array = []     # [[quest id, beat]] in the order they broke; one row per quest
+var _quest_unreached := 0         # bot commands the audit stopped (must stay 0)
+var _rows_key: Array = []
+var _rows_cache: Array = []
 const TICK_SECONDS := 1.0 / 60.0
 
 var ticks := 0
@@ -102,6 +109,7 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 		o["gated"] = true
 		if not o.has("max_ticks"):
 			o["max_ticks"] = CASE_MAX_TICKS
+	o["quests"] = bool(o.get("quests", false)) and bool(o.get("case", false))  # M3-13
 	var gen := int(replay.get("generation_version", o.get("generation_version", StoryDirector.GENERATION_VERSION_STABLE)))
 	if not StoryDirector.is_known_version(gen):
 		gen = StoryDirector.GENERATION_VERSION_STABLE
@@ -193,7 +201,55 @@ static func bot_line(r: Dictionary) -> String:
 			String(r.get("accused", "")), String(r.get("outcome", ""))]
 	if int(r.get("reloads", 0)) != 0:
 		line += " reloads=%d" % int(r["reloads"])
+	if bool(r.get("bot_quests", false)):
+		# M3-13: after every older field, and only for a promise-keeping run.
+		var qs: Dictionary = r.get("quests", {})
+		line += " kept=%d broken=%d" % [(qs.get("kept", []) as Array).size(), (qs.get("broken", []) as Array).size()]
 	return line
+
+
+## M3-13: one line per promise that broke in a promise-keeping run:
+## "QUEST <seed> <id> broken at beat <n>". [] unless r["bot_quests"].
+static func quest_lines(r: Dictionary) -> Array:
+	var out: Array = []
+	if not bool(r.get("bot_quests", false)):
+		return out
+	for row in r.get("quest_breaks", []):
+		out.append("QUEST %s %s broken at beat %d" % [String(r.get("seed", "")), String(row[0]), int(row[1])])
+	return out
+
+
+## "SWEEP done=<d> of <n> worst_ticks=<t>", and with quests " kept_all=<x> of <n>"
+## (x: results whose quests["kept"] holds every slate id).
+static func sweep_line(results: Array, quests: bool) -> String:
+	var done := 0
+	var worst := 0
+	var kept_all := 0
+	var all_ids := Quests.ids(Quests.load_slate()) if quests else []
+	for r in results:
+		if String(r.get("result", "")) == "done":
+			done += 1
+		worst = maxi(worst, int(r.get("ticks", 0)))
+		if quests:
+			var kept: Array = r.get("quests", {}).get("kept", [])
+			if all_ids.all(func(id) -> bool: return kept.has(id)):
+				kept_all += 1
+	var line := "SWEEP done=%d of %d worst_ticks=%d" % [done, results.size(), worst]
+	if quests:
+		line += " kept_all=%d of %d" % [kept_all, results.size()]
+	return line
+
+
+## {"kept", "broken", "open"}: every slate id once, slate order inside each list.
+static func quest_summary(p_story: StoryDirector) -> Dictionary:
+	var out := {"kept": [], "broken": [], "open": []}
+	for id in Quests.ids(p_story.quest_slate):
+		var st := String(p_story.quests.get(id, {}).get("state", ""))
+		if st == "kept" or st == "broken":
+			out[st].append(id)
+		else:
+			out["open"].append(id)
+	return out
 
 
 ## Drives a world that already exists (main.gd uses this for visible runs).
@@ -218,6 +274,12 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	if not replay_expect.is_empty():
 		# A playback may need as long as the run it reproduces (a case runs long).
 		max_ticks = maxi(max_ticks, int(replay_expect.get("ticks", 0)) + 1)
+	keep_promises = bool(replay_expect.get("quests", false)) if not replay_expect.is_empty() \
+		else (bool(opts.get("quests", false)) and case_mode)
+	_cast_side = StoryDirector.load_cast().get("side", []) if keep_promises else []
+	_quest_breaks = []
+	_quest_unreached = 0
+	_rows_key = []
 	_setup_city()
 	world = null
 	if spaces != null:
@@ -238,6 +300,8 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	_follow_beat()
 	if source != null and source.has_method("bind_case") and spaces != null and world != null:
 		source.bind_case(spaces, world)  # M2-9: generation 2, the bot plays the case
+		if keep_promises and source.has_method("bind_people"):
+			source.bind_people(people_rows_now)  # M3-13: the run's own people
 	_beat_seen = story.state.beat if story.state != null else 0
 	_spaces_seen = [spaces.current] if spaces != null else []
 	_take_checkpoint()
@@ -320,6 +384,8 @@ func tick() -> String:
 		_story_tick()  # generation 2: the case's clues (M2-5, M2-9)
 		for change in story.quests_tick(quest_world(combat, world, story)):  # M3-5, as main does
 			apply_quest_effects(change["effects"], city, combat)
+			if String(change["what"]) == "broken" and not _quest_breaks.any(func(b): return b[0] == change["id"]):
+				_quest_breaks.append([String(change["id"]), story.state.beat])
 	_city_tick()
 
 	var beat_now := story.state.beat if story.state != null else 0
@@ -391,10 +457,14 @@ func _story_tick() -> void:
 	if cmd.size() != 2:
 		return
 	var ok := false
-	if String(cmd[0]) == "theory":
+	if keep_promises and not quest_reach_ok(String(cmd[0]), String(cmd[1])):
+		_quest_unreached += 1  # M3-13: a player would not have that button here
+	elif String(cmd[0]) == "theory":
 		ok = bool(CaseWorld.run_theory(story_command, story, String(cmd[1]))["ok"])
 	else:
 		ok = story_command(String(cmd[0]), String(cmd[1]))
+	if source.has_method("command_result"):
+		source.command_result(cmd, ok)
 	if ok:
 		_command_clock = COMMAND_COOLDOWN
 
@@ -451,7 +521,74 @@ func story_command(command: String, arg: String) -> bool:
 	if ok:
 		_follow_beat()
 		_dead_clock = 0
+		if keep_promises and ["mark", "quest", "quest_take"].has(command):
+			_take_checkpoint()  # M3-13: a promise made stays made across a death retry
 	return ok
+
+
+# --- promises (M3-13) -------------------------------------------------------------
+
+## Who stands where now, by the rule main uses for the player (main.people_more /
+## _people_rows_now), from this run's own city. [] with no case or no CaseWorld.
+## Cached until the story or the people's world changes (the rows depend on
+## nothing else), so asking every tick costs a comparison.
+func people_rows_now() -> Array:
+	if world == null or story == null or story.state == null:
+		return []
+	var more := people_more()
+	var key := [story.state.beat, story.state.found.size(), story.state.accused, more]
+	if key != _rows_key:
+		_rows_key = key
+		_rows_cache = world.people_rows(story.case, story.state, _cast_side, more)
+	return _rows_cache
+
+
+func people_more() -> Dictionary:
+	var moods := {}
+	var failed: Array = []
+	if combat != null and combat.region != null:
+		for z in combat.region.zone_ids():
+			moods[z] = city.mood_of(z) if city != null else ""
+	if city != null:
+		failed = city.failed_zones()
+	return {"gone": story.gone_people(), "moods": moods, "failed": failed,
+		"rooms": spaces.interiors.keys() if spaces != null else []}
+
+
+## The audit: would a player standing here have this button? mark "want_<p>" and
+## quest "<id>": the giver's row is in reach. quest "<id>:<step>": the row of
+## that step's goal person is in reach. quest_take and every other command: true
+## (they carry their own reach check). A mark that is not a giver's want: false.
+func quest_reach_ok(command: String, arg: String) -> bool:
+	var person := ""
+	match command:
+		"mark":
+			for id in Quests.ids(story.quest_slate):
+				var giver := String(Quests.quest(story.quest_slate, id).get("giver", ""))
+				if arg == "want_" + giver:
+					person = giver
+			if person == "":
+				return false
+		"quest":
+			var id := arg.get_slice(":", 0)
+			var q := Quests.quest(story.quest_slate, id)
+			if q.is_empty():
+				return false
+			if not arg.contains(":"):
+				person = String(q.get("giver", ""))
+			else:
+				var step_id := arg.substr(arg.find(":") + 1)
+				for st in q.get("steps", []):
+					if String(st.get("id", "")) == step_id and String(st.get("goal", {}).get("kind", "")) == "talk":
+						person = String(st["goal"].get("person", ""))
+				if person == "":
+					return false
+		_:
+			return true
+	for r in people_rows_now():
+		if String(r["person"]) == person:
+			return world.in_reach(r, spaces.current if spaces != null else "", combat.player["pos"])
+	return false
 
 
 ## Gated runs only (M2-8): the gates follow the beat, the beat effects not run
@@ -557,6 +694,12 @@ func result() -> Dictionary:
 			"story": _story.duplicate(true),
 		},
 	}
+	out["quests"] = quest_summary(story)  # M3-13
+	out["quest_breaks"] = _quest_breaks.duplicate(true)
+	out["quest_unreached"] = _quest_unreached
+	out["bot_quests"] = keep_promises
+	if keep_promises:
+		out["replay"]["quests"] = true  # only promise-keeping runs carry it
 	if gated:
 		out["replay"]["gated"] = true  # M2-8: only gated runs carry it, so old replays are unchanged
 	# M3-9: written only when used, so every older replay's header is unchanged.
@@ -694,4 +837,9 @@ func _progress_now() -> Array:
 	var out := [story.collected_count(), combat.defeated.size(), roundi(hp), deaths, combat.pickups.size()]
 	if case_mode and story.state != null:
 		out.append_array([story.state.beat, story.state.found.size()])  # M2-9
+	if keep_promises:
+		var steps := 0
+		for id in story.quests:
+			steps += int(story.quests[id].get("step", 0))
+		out.append_array([story.marks.size(), story.quests.size(), steps])  # M3-13
 	return out

@@ -454,7 +454,8 @@ if accusation_screen.exists():
 bot_player = ROOT / "tools/bot_player.gd"
 if bot_player.exists():
     code = "\n".join(line.split("#")[0] for line in bot_player.read_text().splitlines())
-    for banned in ('["truth"]', "truth_facts", '["accusation"]'):
+    # M3-13: Dialogue.context reads the culprit (guilty); the bot asks the director instead.
+    for banned in ('["truth"]', "truth_facts", '["accusation"]', "Dialogue.context"):
         if banned in code:
             errors.append(f"tools/bot_player.gd: contains {banned} (the bot never reads the truth)")
 # M2-9: the bot's temporary "grant" command is gone (a clue found with no reach check).

@@ -72,3 +72,18 @@ static func wants_title(args: Dictionary) -> bool:
 static func beat_arg(args: Dictionary) -> int:
 	var v := String(args.get("beat", "all")) if typeof(args.get("beat", "all")) == TYPE_STRING else "all"
 	return v.to_int() if v.is_valid_int() else Region.OPEN_ALL
+
+
+## --bot-quests (M3-13) counts only with --bot-sweep, or with --bot and
+## --bot-case, and never with --replay (the replay's header decides).
+static func bot_quests(args: Dictionary) -> bool:
+	if not args.has("bot-quests") or args.has("replay"):
+		return false
+	return args.has("bot-sweep") or (args.has("bot") and args.has("bot-case"))
+
+
+## "" when --bot-quests is absent or valid; else why not.
+static func bot_quests_error(args: Dictionary) -> String:
+	if not args.has("bot-quests") or args.has("replay") or bot_quests(args):
+		return ""
+	return "--bot-quests needs --bot-case or --bot-sweep"

@@ -71,6 +71,17 @@ var _case := {}  # the chosen point plus "command" (and "accuse" for the Finale)
 var _case_refresh := 0
 var _space_seen := ""
 
+## opts["quests"] (M3-13): keep every promise on the slate. Off = the bot before this item.
+var keep_promises := false
+## () -> Array of CaseWorld.people_rows rows. The runner hands in its own (bind_people).
+var people: Callable
+const QUEST_URGENT_BEATS := 2   # a deadline this many beats away or nearer comes before every clue
+const QUEST_TRIES := 3          # refusals of one quest's command in one beat before it is left alone
+var _quest_refused := {}        # quest id -> [beat, count]
+var _quest_enemy := {}          # quest id -> the clear target chosen (kept while it lives)
+var _rows_key: Array = []
+var _rows_cache: Array = []
+
 
 func _init(p_combat: CombatSystem, p_grid: WorldGrid, p_story: StoryDirector, p_opts: Dictionary = {}) -> void:
 	combat = p_combat
@@ -81,6 +92,7 @@ func _init(p_combat: CombatSystem, p_grid: WorldGrid, p_story: StoryDirector, p_
 	use_hack = bool(p_opts.get("use_hack", true))
 	use_perks = bool(p_opts.get("use_perks", true))
 	until_boss = bool(p_opts.get("until_boss", false))
+	keep_promises = bool(p_opts.get("quests", false)) and bool(p_opts.get("case", false))
 
 
 ## Generation 2 (M2-9): the runner hands over the world's spaces and CaseWorld.
@@ -204,7 +216,7 @@ func _next_move() -> Dictionary:
 			return _survive(_enemy(g["id"]))
 		"fight":
 			return _fight(_enemy(g["id"]))
-		"case":
+		"case", "quest":
 			return _case_input(g)
 		"boss":
 			return _boss_input()
@@ -279,12 +291,22 @@ func _case_goal() -> Dictionary:
 		if not accuse and story.state.available(story.case).is_empty():
 			return {"kind": "done", "target": p["pos"], "id": ""}
 		return {"kind": "dead_end", "target": p["pos"], "id": ""}
+	if _case.has("quest"):
+		# M3-13: a clear step on the street is a fight with the chosen target;
+		# anything else walks like a clue point (doors, exits, stand in reach).
+		if String(_case["kind"]) == "clear" and spaces.current == "":
+			var e := _enemy(String(_case["enemy"]))
+			return {"kind": "fight", "target": e.get("pos", p["pos"]), "id": String(_case["enemy"])}
+		return {"kind": "quest", "target": _move_target(_case), "id": String(_case["quest"]),
+			"space": String(_case["space"]), "command": _case["command"]}
 	return {"kind": "case", "target": _move_target(_case), "id": String(_case["clue"]),
 		"space": String(_case["space"]), "command": _case["command"]}
 
 
 ## The chosen point is still worth walking to.
 func _case_open(pt: Dictionary) -> bool:
+	if pt.has("quest"):
+		return _quest_open(pt)
 	if bool(pt.get("accuse", false)):
 		return accusation_ready() and not story.is_case_closed()
 	var c := CaseState.clue(story.case, String(pt["clue"]))
@@ -296,6 +318,29 @@ func _case_open(pt: Dictionary) -> bool:
 func _pick_case() -> Dictionary:
 	var case: Dictionary = story.case
 	var st: CaseState = story.state
+	# M3-13 spec 3.1 "Priority": quest goals with a route, cheapest first.
+	var quest_best := {}
+	var quest_cost := INF
+	var urgent_best := {}
+	var urgent_cost := INF
+	if keep_promises:
+		for g in quest_goals():
+			var cost := _route_cost(g)
+			var key := "quest:" + String(g["quest"])
+			if cost == INF:
+				_empty_paths[key] = int(_empty_paths.get(key, 0)) + 1
+				continue  # a quest goal never sets _blocked_id
+			_empty_paths[key] = 0
+			if cost < quest_cost:
+				quest_best = g
+				quest_cost = cost
+			if bool(g["urgent"]) and cost < urgent_cost:
+				urgent_best = g
+				urgent_cost = cost
+	if not urgent_best.is_empty():
+		return urgent_best
+	if accusation_ready() and accuse and not quest_best.is_empty():
+		return quest_best  # every promise with a route comes before the accusation
 	if accusation_ready() and accuse:
 		var viable := st.viable(case)
 		var at := case_world.accusation_point(case)
@@ -314,6 +359,8 @@ func _pick_case() -> Dictionary:
 		var required := bool(c.get("required", false))
 		if best_required and not required:
 			continue
+		if not required and not quest_best.is_empty():
+			continue  # M3-13: optional points only when no quest goal is left
 		var cost := _route_cost(pt)
 		if cost == INF:
 			var id := String(pt["clue"])
@@ -326,6 +373,8 @@ func _pick_case() -> Dictionary:
 			best = pt.duplicate()
 			best_cost = cost
 			best_required = required
+	if not quest_best.is_empty() and (best.is_empty() or quest_cost <= best_cost):
+		return quest_best  # on an equal cost the quest goal wins
 	if best.is_empty():
 		if stuck_required != "":
 			_blocked_id = stuck_required  # the validator says open, tile space disagrees
@@ -476,7 +525,7 @@ func next_command() -> Array:
 	if not case_mode:
 		return []
 	var g := goal()
-	if String(g["kind"]) != "case" or _case.is_empty():
+	if not ["case", "quest"].has(String(g["kind"])) or _case.is_empty():
 		return []
 	if String(_case["space"]) != spaces.current:
 		return []
@@ -484,7 +533,188 @@ func next_command() -> Array:
 		return []
 	if not CaseWorld.is_calm(combat):
 		return []
+	if _case.has("quest"):
+		if (_case["command"] as Array).is_empty():
+			return []
+		if ["hear", "promise", "talk"].has(String(_case["kind"])):
+			# The person is read again now: a player's button needs them in reach.
+			var row := _row_of(String(_case["person"]))
+			if row.is_empty() or not case_world.in_reach(row, spaces.current, combat.player["pos"]):
+				return []
 	return Array(_case["command"])
+
+
+# --- promises (M3-13) -------------------------------------------------------------
+
+func bind_people(p_people: Callable) -> void:
+	people = p_people
+	_rows_key = []
+
+
+## The people rows now, computed once a frame (and again when the story moved).
+func _rows() -> Array:
+	if not people.is_valid():
+		return []
+	var key := [combat.frame, story.state.beat if story.state != null else 0,
+		story.state.found.size() if story.state != null else 0, story.fates.size(), story.marks.size()]
+	if key != _rows_key:
+		_rows_key = key
+		_rows_cache = people.call()
+	return _rows_cache
+
+
+func _row_of(person: String) -> Dictionary:
+	for r in _rows():
+		if String(r["person"]) == person:
+			return r
+	return {}
+
+
+## Every quest goal open now, in slate order, at most one per quest. [] when
+## keep_promises is off, outside case mode, or with no people Callable. Reads
+## the slate, the rows, story.marks, story.quests_offered(), the people rows and
+## CaseWorld. Never the case's truth.
+func quest_goals() -> Array:
+	var out: Array = []
+	if not keep_promises or not case_mode or not people.is_valid() or story.quest_slate.is_empty():
+		return out
+	var offered := story.quests_offered()
+	for id in Quests.ids(story.quest_slate):
+		var g := _quest_goal(String(id), offered, true)
+		if not g.is_empty():
+			out.append(g)
+	return out
+
+
+## The goal of one quest now, {} for none. choose: pick a clear target by
+## route cost; without it a clear goal keeps only the target already chosen.
+func _quest_goal(id: String, offered: Array, choose: bool) -> Dictionary:
+	var q := Quests.quest(story.quest_slate, id)
+	if q.is_empty():
+		return {}
+	var beat := story.state.beat
+	var refused: Array = _quest_refused.get(id, [])
+	if refused.size() == 2 and int(refused[0]) == beat and int(refused[1]) >= QUEST_TRIES:
+		return {}
+	var dl := Quests.deadline_of(q)
+	var giver := String(q.get("giver", ""))
+	var g := {"quest": id, "kind": "", "clue": "", "source": "quest", "person": "", "space": "",
+		"cell": Vector2i.ZERO, "command": [], "enemy": "", "urgent": dl > 0 and dl - beat <= QUEST_URGENT_BEATS}
+	if not story.quests.has(id):
+		var want := "want_" + giver
+		if offered.has(id):
+			g["kind"] = "promise"
+			g["command"] = ["quest", id]
+		else:
+			if dl > 0 and beat >= dl:
+				return {}
+			if story.marks.has(want):
+				return {}
+			for cond in q.get("open", []):
+				var c := String(cond)
+				if c == "mark:" + want:
+					continue
+				if not c.begins_with("after:") or beat < int(c.substr(6)):
+					return {}
+			g["kind"] = "hear"
+			g["command"] = ["mark", want]
+		return _at_person(g, giver)
+	var row: Dictionary = story.quests[id]
+	var step := Quests.current_step(q, row)
+	if step.is_empty():
+		return {}
+	var goal: Dictionary = step.get("goal", {})
+	match String(goal.get("kind", "")):
+		"talk":
+			g["kind"] = "talk"
+			g["command"] = ["quest", "%s:%s" % [id, String(step.get("id", ""))]]
+			return _at_person(g, String(goal.get("person", "")))
+		"fetch":
+			for pt in case_world.quest_points(story.quest_slate, story.quests):
+				if String(pt["quest"]) == id:
+					g["kind"] = "fetch"
+					g["space"] = String(pt["space"])
+					g["cell"] = Vector2i(pt["cell"])
+					g["command"] = ["quest_take", id]
+					return g
+			return {}
+		"clear":
+			var e := _clear_target(id, row.get("targets", []), choose)
+			if e.is_empty():
+				return {}
+			g["kind"] = "clear"
+			g["cell"] = Iso.cell_of(e["pos"])
+			g["enemy"] = String(e["id"])
+			return g
+	return {}
+
+
+func _at_person(g: Dictionary, person: String) -> Dictionary:
+	var row := _row_of(person)
+	if row.is_empty():
+		return {}  # nobody stands there this beat: a skip, not a stall
+	g["person"] = person
+	g["space"] = String(row["space"])
+	g["cell"] = Vector2i(row["cell"])
+	return g
+
+
+func _clear_wanted(e: Dictionary, targets: Array) -> bool:
+	return not e.is_empty() and targets.has(String(e["id"])) and e["alive"] \
+		and not combat.defeated.has(String(e["id"])) and String(e.get("space", "")) == "" and e["state"] != "vanish"
+
+
+## The clear step's target: the one already chosen while it is still wanted,
+## else (choose) the living street target with the shortest route (ties: the
+## earlier id in targets). {} for none.
+func _clear_target(id: String, targets: Array, choose: bool) -> Dictionary:
+	var kept := _enemy(String(_quest_enemy.get(id, "")))
+	if _clear_wanted(kept, targets):
+		return kept
+	if not choose:
+		return {}
+	_quest_enemy.erase(id)
+	var best := {}
+	var best_cost := INF
+	for t in targets:
+		var e := _enemy(String(t))
+		if not _clear_wanted(e, targets):
+			continue
+		var cost := _route_cost({"space": "", "cell": Iso.cell_of(e["pos"])})
+		if cost < best_cost:
+			best = e
+			best_cost = cost
+	if not best.is_empty():
+		_quest_enemy[id] = String(best["id"])
+	return best
+
+
+## The chosen quest goal is still what that quest asks now (same kind and
+## place; for a clear, the same living target).
+func _quest_open(pt: Dictionary) -> bool:
+	var id := String(pt["quest"])
+	var offered: Array = [] if story.quests.has(id) else story.quests_offered()
+	var now := _quest_goal(id, offered, false)
+	if now.is_empty() or String(now["kind"]) != String(pt["kind"]):
+		return false
+	if String(now["kind"]) == "clear":
+		return String(now["enemy"]) == String(pt["enemy"])
+	return String(now["space"]) == String(pt["space"]) and Vector2i(now["cell"]) == Vector2i(pt["cell"])
+
+
+## The runner reports what a command it was handed did: a refused quest
+## command counts against that quest for this beat and re-picks.
+func command_result(cmd: Array, ok: bool) -> void:
+	if ok or cmd.size() != 2 or not ["quest", "quest_take", "mark"].has(String(cmd[0])):
+		return
+	var id := String(_case.get("quest", ""))
+	if id == "":
+		return
+	var beat := story.state.beat if story.state != null else 0
+	var r: Array = _quest_refused.get(id, [])
+	var n := int(r[1]) + 1 if r.size() == 2 and int(r[0]) == beat else 1
+	_quest_refused[id] = [beat, n]
+	_case_refresh = 0
 
 
 # --- tactics ------------------------------------------------------------------
