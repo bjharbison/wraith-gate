@@ -383,17 +383,18 @@ func _physics_process(_delta: float) -> void:
 		_open_point(pt)
 		if story_screen != "":
 			return
+	# M3-5: a fetch point before people (spec said after; corrected: a fetch
+	# place where someone stands could never be taken), before doors.
+	var fetch := _fetch_point_here()
+	if bool(input["interact"]) and not fetch.is_empty():
+		input["interact"] = false
+		story_command("quest_take", String(fetch["quest"]))
 	var row := CaseWorld.talk_row(case_world, Story, combat, here, input)
 	if not row.is_empty():
 		input["interact"] = false
 		_open_dialogue(String(row["person"]))
 		if story_screen != "":
 			return
-	# M3-5: a fetch point after people, before doors.
-	var fetch := _fetch_point_here()
-	if bool(input["interact"]) and not fetch.is_empty():
-		input["interact"] = false
-		story_command("quest_take", String(fetch["quest"]))
 	combat.step(input)
 	if spaces != null:
 		spaces.step(combat, input)  # the only door logic; the bot runner calls the same
@@ -1037,11 +1038,11 @@ func _prompt() -> String:
 		var pt := case_world.point_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"], CaseWorld.EXAMINE_SOURCES)
 		if not pt.is_empty():
 			return "review the case" if String(pt["source"]) == "board" else "examine"
+		if not _fetch_point_here().is_empty():
+			return "pick up"  # M3-5: before people, as Interact does
 		var row := case_world.person_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"])
 		if not row.is_empty():
 			return "answer the phone" if bool(row["phone"]) else "talk to " + _first_name(String(row["person"]))
-		if not _fetch_point_here().is_empty():
-			return "pick up"  # M3-5
 	return spaces.prompt(combat.player["pos"])
 
 
@@ -2303,16 +2304,7 @@ func _apply_notebook_fixture(name: String) -> void:
 		story_command("mark", "want_amparo")
 		story_command("quest", "q_test_supplies")
 		_quests_tick()
-		# A cell in reach of the point and of nobody to talk to, so the prompt is "pick up".
-		var court: Vector2i = region.landmark("arcade_court")["cell"]
-		var spot := court
-		for off in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
-			var p := Iso.cell_center(court + off)
-			if region.grid.is_walkable_point(p, CombatData.ENEMY_RADIUS) \
-					and case_world.person_in_reach(Story.case, Story.state, "", p).is_empty():
-				spot = court + off
-				break
-		_stand_near(spot)
+		_stand_near(Vector2i(region.landmark("arcade_court")["cell"]) + Vector2i(0, 1))
 		return
 	if name == "notebook:promises":
 		Story.quests = {

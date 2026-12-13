@@ -97,9 +97,9 @@ const PANEL_DIM := Color("#7f8aa8")
 # Story-mode hints (M2-11): a soft amber ring, none of the health, telegraph,
 # evidence or stamina colours.
 const HINT := Color("#f2a65a")
-# M3-5: a quest's fetch point (the evidence marker in this colour): lime, so it
-# reads as neither a clue (cyan) nor the hint ring (amber).
-const QUEST := Color("#c8ff5a")
+# M3-5: a quest's fetch point (the evidence marker in this colour): gold, so it
+# never reads as a clue (the evidence marker is GREEN).
+const QUEST := Color("#ffc93c")
 
 # Building look pass (M1-16): wall tints multiplied over the kit atlases, the
 # colours of code-built facade clutter, and lit windows.

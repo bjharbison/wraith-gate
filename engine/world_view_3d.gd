@@ -220,9 +220,11 @@ func _sync_quest_points() -> void:
 		if not quest_views.has(key):
 			var root := AssetTable.spawn("prop.evidence_marker")
 			root.position = Iso.to_world(Iso.cell_center(pt["cell"]))
-			var mat := MaterialLibrary.emissive(Palette.QUEST, 1.8)
+			var mat := MaterialLibrary.emissive(Palette.QUEST, 0.7)
 			for m in root.find_children("*", "MeshInstance3D", true, false):
 				(m as MeshInstance3D).material_override = mat
+			for l in root.find_children("*", "OmniLight3D", true, false):
+				(l as OmniLight3D).light_color = Palette.QUEST
 			add_child(root)
 			quest_views[key] = root
 		var n: Node3D = quest_views[key]
