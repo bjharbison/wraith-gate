@@ -97,6 +97,9 @@ const PANEL_DIM := Color("#7f8aa8")
 # Story-mode hints (M2-11): a soft amber ring, none of the health, telegraph,
 # evidence or stamina colours.
 const HINT := Color("#f2a65a")
+# M3-5: a quest's fetch point (the evidence marker in this colour): lime, so it
+# reads as neither a clue (cyan) nor the hint ring (amber).
+const QUEST := Color("#c8ff5a")
 
 # Building look pass (M1-16): wall tints multiplied over the kit atlases, the
 # colours of code-built facade clutter, and lit windows.
@@ -149,7 +152,7 @@ const BY_NAME := {
 	"MOOD_LANTERN_AMBIENT": MOOD_LANTERN_AMBIENT, "MOOD_LANTERN_FOG": MOOD_LANTERN_FOG, "MOOD_LANTERN_LAMP": MOOD_LANTERN_LAMP,
 	"WARDEN_RING": WARDEN_RING, "WARDEN_CORE": WARDEN_CORE, "PYLON_GLOW": PYLON_GLOW, "PYLON_SHIELD": PYLON_SHIELD,
 	"RAIN": RAIN, "STEAM": STEAM, "HEALTH": HEALTH,
-	"PANEL_BACK": PANEL_BACK, "PANEL_EDGE": PANEL_EDGE, "PANEL_TEXT": PANEL_TEXT, "PANEL_DIM": PANEL_DIM, "HINT": HINT,
+	"PANEL_BACK": PANEL_BACK, "PANEL_EDGE": PANEL_EDGE, "PANEL_TEXT": PANEL_TEXT, "PANEL_DIM": PANEL_DIM, "HINT": HINT, "QUEST": QUEST,
 	"WALL_RUST": WALL_RUST, "WALL_OCHRE": WALL_OCHRE, "WALL_SLATE": WALL_SLATE, "WALL_PLUM": WALL_PLUM,
 	"WALL_TEAL": WALL_TEAL, "WALL_OLIVE": WALL_OLIVE, "WALL_HELIX_BLUE": WALL_HELIX_BLUE,
 	"METAL_DARK": METAL_DARK, "METAL_RUST": METAL_RUST, "METAL_PALE": METAL_PALE,

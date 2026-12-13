@@ -19,6 +19,7 @@ var enemy_views := {}
 var _last_player_pos := Vector2.INF
 var projectile_views := {}  # projectile id -> MeshInstance3D
 var evidence_views := {}  # evidence id -> Node3D
+var quest_views := {}  # M3-5: "<quest>|<step>" -> the fetch point's marker
 var people_view: PeopleView = null  # region with a case (M2-4): the people Clay talks to
 var _evidence_built := 0  # Story.evidence.size() when the markers were built
 ## Pickups on the ground (M1-15): pickup id -> Node3D. Reconciled with
@@ -169,6 +170,7 @@ func sync(delta: float) -> void:
 	if people_view != null:
 		people_view.sync(_view_space, p["pos"], delta)
 	_sync_evidence(inside)
+	_sync_quest_points()
 	_sync_pickups(p["pos"], cam_basis)
 
 
@@ -193,6 +195,38 @@ func _sync_evidence(inside: bool) -> void:
 		var ghost: Node3D = n.get_node_or_null("Outline")
 		if ghost != null:
 			ghost.visible = people_view == null
+		var gem: Node3D = n.get_node_or_null("Gem")
+		if gem != null and n.visible:
+			gem.rotation.y = _time * 1.8
+			gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
+
+
+## M3-5: a marker on each fetch point of an active quest (CaseWorld.quest_points),
+## the evidence marker in Palette.QUEST, in the space Clay is in. A marker whose
+## step is no longer current is freed.
+func _sync_quest_points() -> void:
+	var want := {}
+	if story.world != null and not story.quests.is_empty():
+		for pt in story.world.quest_points(story.quest_slate, story.quests):
+			want["%s|%s" % [pt["quest"], pt["step"]]] = pt
+	for key in quest_views.keys():
+		if not want.has(key):
+			var old: Node3D = quest_views[key]
+			if is_instance_valid(old):
+				old.queue_free()
+			quest_views.erase(key)
+	for key in want:
+		var pt: Dictionary = want[key]
+		if not quest_views.has(key):
+			var root := AssetTable.spawn("prop.evidence_marker")
+			root.position = Iso.to_world(Iso.cell_center(pt["cell"]))
+			var mat := MaterialLibrary.emissive(Palette.QUEST, 1.8)
+			for m in root.find_children("*", "MeshInstance3D", true, false):
+				(m as MeshInstance3D).material_override = mat
+			add_child(root)
+			quest_views[key] = root
+		var n: Node3D = quest_views[key]
+		n.visible = String(pt["space"]) == _view_space
 		var gem: Node3D = n.get_node_or_null("Gem")
 		if gem != null and n.visible:
 			gem.rotation.y = _time * 1.8

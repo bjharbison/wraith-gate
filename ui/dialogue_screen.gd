@@ -398,10 +398,11 @@ func _end_caught() -> void:
 
 
 ## What the story and the city know about this meeting (M3-2): the marks,
+## M3-5: the quest rows (live) and the quests on offer,
 ## live, and, when the game can say (M3-4: `person_slot`, `person_mood`), the
 ## routine slot the person is met in and their zone's mood.
 func _more() -> Dictionary:
-	var more := {"marks": _story.marks}
+	var more := {"marks": _story.marks, "quests": _story.quests, "offered": _story.quests_offered()}  # M3-5: quests live
 	if _game != null and _game.has_method("person_slot"):
 		more["at"] = String(_game.person_slot(person))
 	if _game != null and _game.has_method("person_mood"):

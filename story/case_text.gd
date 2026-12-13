@@ -18,6 +18,7 @@ const CLUES_PATH := "res://story/text/clues.json"        # {clue id: {"<fact>": 
 const BEATS_PATH := "res://story/text/beats.json"          # {beat id: {card, objective}}; every case (M2-3)
 const EPILOGUES_PATH := "res://story/text/epilogues.json"  # {outcome: {title, body}, "canon": {outcome[:accused]: {...}}, "new": {outcome:accused: {...}}}
 const HINTS_PATH := "res://story/text/hints.json"          # {key: line}; Story-mode hints (M2-11 shows them)
+const QUESTS_PATH := "res://story/text/quests.json"        # {"version": 1, "quests": [...]}; M3-3 writes it, M3-5 reads it (Quests)
 const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}, "new": {beat id: {"<fact>" | "default": {title, body}}}}
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
@@ -256,6 +257,11 @@ static func load_table(path: String) -> Dictionary:
 			out = parsed
 	_tables[path] = out
 	return out
+
+
+## The quest slate (M3-5): {} when missing or not an object. Quests.check judges it.
+static func quests(path: String = QUESTS_PATH) -> Dictionary:
+	return load_table(path)
 
 
 ## Tests write temporary tables; this drops the cache.

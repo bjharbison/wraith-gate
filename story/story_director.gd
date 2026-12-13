@@ -26,6 +26,7 @@ signal beat_changed(beat: int)
 signal lie_caught(person: String, clue_id: String)  # M2-7: emitted only by find_clue
 signal theory_checked(result: Dictionary)  # M2-6: after every board check
 signal accusation_made(result: Dictionary)  # M2-8: once, after a successful accuse
+signal quest_changed(id: String, what: String)  # M3-5: "made", "step", "kept", "broken"
 
 var seed_text := ""
 var generation_version := GENERATION_VERSION_STABLE
@@ -56,6 +57,17 @@ var last_check := {}
 var interviews := {}
 ## Quest ids a dialogue started (M2-4 stores them; M3-5 acts on them).
 var quests_started: Array = []
+## M3-5 (docs/STORY.md section 12). The slate (CaseText.quests from
+## quests_path, read in generate()); the rows (id -> Quests.new_row() shape),
+## saved in flags["quests"] once non-empty; fates (side id -> "gone"), saved in
+## flags["fates"] once non-empty and never unset. Quests decides; this applies.
+var quests_path := CaseText.QUESTS_PATH
+var quest_slate := {}
+var quests := {}
+var fates := {}
+var _quest_roster: Array = []   # the roster quests_tick was last given (clear targets)
+var _quest_place: Callable      # the place lookup quests_tick was last given
+var _quest_changes: Array = []  # changes made by commands, returned by the next quests_tick
 ## M3-2: things said once and remembered (`mark:<id>` in dialogue): who Clay
 ## has met, which want he has heard. Append-only; saved in flags["marks"] once
 ## there is one. Dialogue reads it through the context; nothing else decides on it.
@@ -97,6 +109,11 @@ func generate(seed: String, district: Dictionary, version: int = GENERATION_VERS
 	quests_started = []
 	marks = []
 	flags = {}
+	quests = {}
+	fates = {}
+	_quest_changes = []
+	_quest_roster = []
+	quest_slate = Quests.load_slate(quests_path)
 	# The version 1 roll always draws on this stream: spawn_roster and
 	# spawn_region read the same stream after it, so the draw order must not
 	# move. On generation 2 with a case its three pickups are thrown away (M2-5).
@@ -246,6 +263,10 @@ func to_save() -> Dictionary:
 			f["quests_started"] = quests_started.duplicate()
 		if not marks.is_empty():
 			f["marks"] = marks.duplicate()
+		if not quests.is_empty():
+			f["quests"] = quests.duplicate(true)  # M3-5
+		if not fates.is_empty():
+			f["fates"] = fates.duplicate()
 		if not f.is_empty():
 			out["flags"] = f
 		return out
@@ -292,11 +313,17 @@ func apply_save(data: Dictionary) -> void:
 		quests_started = []
 		marks = []
 		flags = {}
+		quests = {}
+		fates = {}
+		_quest_changes = []
 		var saved_flags = data.get("flags", {})
 		if saved_flags is Dictionary:
 			flags = saved_flags.duplicate(true)
 			flags.erase("quests_started")
 			flags.erase("marks")
+			flags.erase("quests")
+			flags.erase("fates")
+			_load_quests(saved_flags.get("quests", {}), saved_flags.get("fates", {}))
 			if saved_flags.get("marks") is Array:
 				for m in saved_flags["marks"]:
 					if Dialogue.is_mark_id(String(m)) and not marks.has(String(m)):
@@ -390,10 +417,11 @@ func apply_command(command: String, arg: String) -> bool:
 			var before := trust_of(parts[0])
 			return add_trust(parts[0], int(parts[1])) != before
 		"quest":
-			if arg == "" or quests_started.has(arg):
-				return false
-			quests_started.append(arg)
-			return true
+			# M3-5: "<id>" starts a quest on offer; "<id>:<step id>" completes
+			# the current step when it is that talk step.
+			if arg.contains(":"):
+				return _quest_talk(arg.get_slice(":", 0), arg.substr(arg.find(":") + 1))
+			return _quest_start(arg)
 		"mark":
 			if not Dialogue.is_mark_id(arg) or marks.has(arg):
 				return false
@@ -467,6 +495,8 @@ func accuse(suspect: String, links: Dictionary) -> Dictionary:
 func is_gone(person: String) -> bool:
 	if state == null or person == "":
 		return false
+	if String(fates.get(person, "")) == "gone":
+		return true  # M3-5: a quest's broken (or kept) outcome
 	for n in range(1, state.beat + 1):
 		if String(BeatSheet.beat(n)["loses"].get("ally", "")) == person:
 			return true
@@ -478,8 +508,8 @@ func is_gone(person: String) -> bool:
 	return false
 
 
-## Everyone is_gone() is true for, core and side, in cast order (M3-4). M3-5
-## adds fates here.
+## Everyone is_gone() is true for, core and side, in cast order (M3-4). M3-5:
+## a side character whose fate is "gone" is in it through is_gone.
 func gone_people() -> Array:
 	var out: Array = []
 	if state == null:
@@ -514,3 +544,203 @@ func _shuffle(arr: Array) -> void:
 		var t = arr[i]
 		arr[i] = arr[j]
 		arr[j] = t
+
+
+# --- quests (M3-5; docs/STORY.md section 12) -----------------------------------------
+
+## Quest ids on offer now (Quests.offered), judged for each giver with this
+## director's marks and trust. [] with no case.
+func quests_offered() -> Array:
+	if state == null or quest_slate.is_empty():
+		return []
+	return Quests.offered(quest_slate, quests, state.beat, func(person: String) -> Dictionary:
+		return Dialogue.context(case, state, person, trust_of(person), {"marks": marks}))
+
+
+## True while no roster has been given (BotRunner.quest_world builds one then).
+func wants_roster() -> bool:
+	return _quest_roster.is_empty()
+
+
+## "" or "gone".
+func fate_of(person: String) -> String:
+	return String(fates.get(person, ""))
+
+
+func _quest_start(id: String) -> bool:
+	if id == "" or not quests_offered().has(id):
+		return false
+	var row := Quests.new_row()
+	quests[id] = row
+	if not quests_started.has(id):
+		quests_started.append(id)
+	_enter_step(Quests.quest(quest_slate, id), row)
+	_quest_note(id, "made", [])
+	return true
+
+
+## The talk step's command: refused unless that step is current and its goal is talk.
+func _quest_talk(id: String, step_id: String) -> bool:
+	var q := Quests.quest(quest_slate, id)
+	if q.is_empty() or not quests.has(id):
+		return false
+	var row: Dictionary = quests[id]
+	var step := Quests.current_step(q, row)
+	if step.is_empty() or String(step.get("id", "")) != step_id or String(step["goal"].get("kind", "")) != "talk":
+		return false
+	_next_step(id, q, row)
+	return true
+
+
+## Interact at a fetch point (CaseWorld.quest_point_in_reach): the current
+## step is a fetch and its point is in reach of Clay. Main and the runner route
+## the story command "quest_take" (arg: quest id) here.
+func quest_take(id: String, space: String, pos: Vector2) -> bool:
+	if state == null or world == null or not quests.has(id):
+		return false
+	var q := Quests.quest(quest_slate, id)
+	var row: Dictionary = quests[id]
+	var step := Quests.current_step(q, row)
+	if step.is_empty():
+		return false
+	var goal: Dictionary = step.get("goal", {})
+	if String(goal.get("kind", "")) != "fetch":
+		return false
+	var at := world.place_cell(String(goal.get("zone", "")), String(goal.get("place", "")))
+	if at.is_empty() or not world.in_reach(at, space, pos):
+		return false
+	_next_step(id, q, row)
+	return true
+
+
+## Moves a row to its next step (or past the last: kept on the next tick).
+func _next_step(id: String, q: Dictionary, row: Dictionary) -> void:
+	row["step"] = int(row["step"]) + 1
+	_enter_step(q, row)
+	if not Quests.current_step(q, row).is_empty():
+		_quest_note(id, "step", [])
+
+
+## Sets "at" and fixes a clear step's targets (with the roster last given).
+func _enter_step(q: Dictionary, row: Dictionary) -> void:
+	var step := Quests.current_step(q, row)
+	row["at"] = String(step.get("id", ""))
+	row["targets"] = []
+	_fix_targets(step, row)
+
+
+func _fix_targets(step: Dictionary, row: Dictionary) -> void:
+	var goal: Dictionary = step.get("goal", {})
+	if String(goal.get("kind", "")) != "clear" or not (row["targets"] as Array).is_empty():
+		return
+	if _quest_roster.is_empty() or not _quest_place.is_valid():
+		return
+	var at: Array = _quest_place.call(String(goal.get("zone", "")), String(goal.get("place", "")))
+	row["targets"] = Quests.clear_targets(goal, _quest_roster, at)
+
+
+func _quest_note(id: String, what: String, effects: Array) -> void:
+	_quest_changes.append({"id": id, "what": what, "effects": effects})
+	quest_changed.emit(id, what)
+
+
+## Called once a tick by main and the runner, after find and beat work:
+##   1. every active quest whose current step is met (Quests.step_met) moves on;
+##   2. a quest whose last step is done is kept: its `kept` effects are applied;
+##   3. every overdue quest is broken: its `broken` effects are applied.
+## world: {"defeated": Array, "roster": Array (as Quests.clear_targets), "place":
+## Callable(zone, place) -> [x, y] or []}. Returns the changes since the last
+## call, commands' included: [{"id", "what", "effects": [the city and reward
+## effects the caller applies]}]; trust, fate and mark are applied here.
+func quests_tick(world_info: Dictionary) -> Array:
+	if state == null or quest_slate.is_empty():
+		var none := _quest_changes
+		_quest_changes = []
+		return none
+	var roster = world_info.get("roster", [])
+	if roster is Array and not roster.is_empty():
+		_quest_roster = roster
+	var place = world_info.get("place", null)
+	if place is Callable and place.is_valid():
+		_quest_place = place
+	var defeated: Array = world_info.get("defeated", [])
+	var knows := func(f: String) -> bool: return state.knows(f)
+	for id in Quests.ids(quest_slate):
+		if not quests.has(id) or String(quests[id].get("state", "")) != "active":
+			continue
+		var q := Quests.quest(quest_slate, id)
+		var row: Dictionary = quests[id]
+		for _guard in Quests.MAX_STEPS + 1:
+			var step := Quests.current_step(q, row)
+			if step.is_empty():
+				break
+			_fix_targets(step, row)
+			if not Quests.step_met(q, row, defeated, knows):
+				break
+			_next_step(id, q, row)
+		if int(row["step"]) >= (q.get("steps", []) as Array).size():
+			row["state"] = "kept"
+			row["at"] = ""
+			_quest_note(id, "kept", _apply_outcome(q.get("kept", {})))
+	for id in Quests.overdue(quest_slate, quests, state.beat):
+		if not quests.has(id):
+			quests[id] = {"state": "broken", "step": 0, "targets": [], "at": ""}
+		var row: Dictionary = quests[id]
+		row["state"] = "broken"
+		row["at"] = ""
+		_quest_note(id, "broken", _apply_outcome(Quests.quest(quest_slate, id).get("broken", {})))
+	var out := _quest_changes
+	_quest_changes = []
+	return out
+
+
+## Applies trust, fate and mark; returns the city and reward effects for the caller.
+func _apply_outcome(outcome: Dictionary) -> Array:
+	var rest: Array = []
+	for e in outcome.get("effects", []):
+		var p := Quests.parse_effect(String(e))
+		match String(p.get("kind", "")):
+			"trust":
+				add_trust(String(p["a"]), int(p["n"]))
+			"fate":
+				if _is_side(String(p["a"])) and Quests.FATES.has(String(p["b"])):
+					fates[String(p["a"])] = String(p["b"])
+			"mark":
+				if not marks.has(String(p["a"])):
+					marks.append(String(p["a"]))
+			"city", "reward":
+				rest.append(String(e))
+	return rest
+
+
+func _is_side(person: String) -> bool:
+	for c in load_cast().get("side", []):
+		if String(c["id"]) == person:
+			return true
+	return false
+
+
+## Rows and fates from a save: unknown quest ids, step indexes outside the
+## quest, states outside Quests.STATES, fates outside Quests.FATES or for a
+## non-side id are dropped. "at" is worked out again from the slate.
+func _load_quests(saved_quests, saved_fates) -> void:
+	if saved_quests is Dictionary:
+		for id in saved_quests:
+			var q := Quests.quest(quest_slate, String(id))
+			var r = saved_quests[id]
+			if q.is_empty() or not r is Dictionary or not Quests.STATES.has(String(r.get("state", ""))):
+				continue
+			var step := int(r.get("step", 0))
+			if step < 0 or step > (q.get("steps", []) as Array).size():
+				continue
+			var targets: Array = []
+			if r.get("targets") is Array:
+				for t in r["targets"]:
+					targets.append(String(t))
+			var row := {"state": String(r["state"]), "step": step, "targets": targets, "at": ""}
+			row["at"] = String(Quests.current_step(q, row).get("id", ""))
+			quests[String(id)] = row
+	if saved_fates is Dictionary:
+		for person in saved_fates:
+			if Quests.FATES.has(String(saved_fates[person])) and _is_side(String(person)):
+				fates[String(person)] = String(saved_fates[person])

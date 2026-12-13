@@ -1,0 +1,24 @@
+{ "version": 1, "quests": [
+	{ "id": "q_test_alley", "giver": "dragan", "title": "The alley behind the Lantern",
+	  "ask": "Vesna Dragan wants the things in her alley gone.",
+	  "open": ["after:6", "mark:want_dragan"], "deadline": 11,
+	  "steps": [
+		{ "id": "s_clear", "text": "Clear the alley behind the Paper Lantern.", "goal": {"kind": "clear", "zone": "neon_arcade", "place": "paper_lantern", "radius": 9, "least": 3} },
+		{ "id": "s_tell", "text": "Tell Vesna Dragan it is done.", "goal": {"kind": "talk", "person": "dragan"} } ],
+	  "kept": { "text": "The alley is empty. She sang with the back door open.", "effects": ["trust:dragan:+2", "city:neon_arcade:hope:+10", "reward:xp:60", "mark:test_alley_kept"] },
+	  "broken": { "text": "The stage is dark. She did not say where she was going.", "effects": ["fate:dragan:gone", "city:neon_arcade:panic:+8"] } },
+	{ "id": "q_test_supplies", "giver": "amparo", "title": "A cupboard of cough sweets",
+	  "ask": "Sister Amparo needs dressings for the shelter.",
+	  "open": ["after:9", "mark:want_amparo"], "deadline": 0,
+	  "steps": [
+		{ "id": "s_fetch", "text": "Find the allocated stock at Arcade Court.", "goal": {"kind": "fetch", "zone": "neon_arcade", "place": "arcade_court"} },
+		{ "id": "s_give", "text": "Take it to Sister Amparo.", "goal": {"kind": "talk", "person": "amparo"} } ],
+	  "kept": { "text": "The cupboard is full.", "effects": ["trust:amparo:+1", "city:the_stacks:stability:+6", "reward:credits:40"] },
+	  "broken": { "text": "The shelter turned people away.", "effects": ["city:the_stacks:stability:-6"] } },
+	{ "id": "q_test_believed", "giver": "finch", "title": "Eleven seconds",
+	  "ask": "Barrow Finch wants someone to watch the tape.",
+	  "open": ["mark:want_finch"], "deadline": 13,
+	  "steps": [ { "id": "s_watch", "text": "Sit through the shuttle dock recording.", "goal": {"kind": "fact", "fact": "standing:aperture_open"} } ],
+	  "kept": { "text": "I watched it. I wrote down what was on it.", "effects": ["trust:finch:+1"] },
+	  "broken": { "text": "He has stopped talking to police.", "effects": ["trust:finch:-2"] } }
+] }

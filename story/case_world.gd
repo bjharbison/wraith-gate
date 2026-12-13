@@ -95,6 +95,52 @@ func _site_cell(zone: String, site: int) -> Dictionary:
 	return {"space": "", "cell": sites[site]}
 
 
+## M3-5: every landmark a quest goal may name, {zone or interior id:
+## [landmark ids]} (what Quests.check is given).
+func quest_places() -> Dictionary:
+	var out := {}
+	if region == null:
+		return out
+	for z in region.zone_ids():
+		out[String(z)] = region.landmark_names(String(z))
+	for id in interiors:
+		var room: Interior = interiors[id]
+		out[String(id)] = (room.layout.get("landmarks", {}) as Dictionary).keys()
+	return out
+
+
+## M3-5: the fetch points of active quests whose current step is a fetch:
+## [{"quest", "step", "space", "cell"}], slate order.
+func quest_points(slate: Dictionary, quests: Dictionary) -> Array:
+	var out: Array = []
+	for id in Quests.ids(slate):
+		if not quests.has(id):
+			continue
+		var step := Quests.current_step(Quests.quest(slate, id), quests[id])
+		var goal: Dictionary = step.get("goal", {})
+		if String(goal.get("kind", "")) != "fetch":
+			continue
+		var at := place_cell(String(goal.get("zone", "")), String(goal.get("place", "")))
+		if at.is_empty():
+			continue
+		out.append({"quest": id, "step": String(step["id"]), "space": at["space"], "cell": at["cell"]})
+	return out
+
+
+## The nearest fetch point in reach (the reach examine points use), {} if none.
+func quest_point_in_reach(slate: Dictionary, quests: Dictionary, space: String, pos: Vector2) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for pt in quest_points(slate, quests):
+		if not in_reach(pt, space, pos):
+			continue
+		var d := pos.distance_to(Iso.cell_center(pt["cell"]))
+		if d < best_d:
+			best = pt
+			best_d = d
+	return best
+
+
 ## Points of every clue CaseState.available(case) returns, in case order.
 func points(case: Dictionary, state: CaseState) -> Array:
 	var out: Array = []

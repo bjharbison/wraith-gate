@@ -62,6 +62,10 @@ extends Node3D
 ##   --quality=deck|pc    quality preset for this run only (not saved); default is the
 ##                        stored setting, or auto-detect. --fixture=pause opens the menu.
 ##                        M3-8: --fixture=levelup (the offer), --fixture=sheet (the Character Sheet).
+##                        M3-5: --fixture=notebook[:promises] (the Notebook at beat 9 of the Canon Case;
+##                        promises from the fixture slate: one open, one kept, one broken),
+##                        --fixture=quest_fetch (the fixture slate's fetch step current, Clay at
+##                        Arcade Court); --quests=PATH reads another quest slate for one run.
 ##                        M3-10: --fixture=roles2 --fixture-step=shield|jam|vanish (the Hacker and the Stalker).
 ##                        M3-4: --fixture=people:<beat>[:afraid|:hopeful] (the Canon Case at that beat, every
 ##                        earlier clue found, every zone's mood forced; Clay at Mama Seo's cart;
@@ -103,6 +107,7 @@ var beat_card: BeatCard  # M2-8: not a story screen; the game keeps running unde
 var title_screen: TitleScreen  # M3-6
 var level_menu: LevelUpMenu  # M3-8: the level-up choice; the world holds while it is open
 var character_sheet: CharacterSheet  # M3-8: opened from the pause menu
+var notebook: NotebookScreen  # M3-5: opened from the pause menu
 var choosing := false  # M3-8: the level-up offer is up
 var _pick := 0  # M3-8: the slot chosen, passed as the "pick" input on the next tick
 var at_title := false  # M3-6: the title is up; the simulation holds as when paused
@@ -209,6 +214,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 		case_world.setup(region, spaces.interiors)
 		case_world.rows_source = _people_rows_now  # M3-4: routines, moods and stand cells
 	Story.bind_world(case_world)  # before generate: the case's clues become points (M2-5)
+	Story.quests_path = quests_path()  # M3-5: --quests=PATH for one run
 	Story.generate(seed, district, version)
 	if region != null:
 		var zone_names := {}
@@ -383,12 +389,18 @@ func _physics_process(_delta: float) -> void:
 		_open_dialogue(String(row["person"]))
 		if story_screen != "":
 			return
+	# M3-5: a fetch point after people, before doors.
+	var fetch := _fetch_point_here()
+	if bool(input["interact"]) and not fetch.is_empty():
+		input["interact"] = false
+		story_command("quest_take", String(fetch["quest"]))
 	combat.step(input)
 	if spaces != null:
 		spaces.step(combat, input)  # the only door logic; the bot runner calls the same
 		_space_changed(true)
 	City.advance(DT)
 	_check_evidence()
+	_quests_tick()
 	_enter_zone(true)
 
 
@@ -770,6 +782,10 @@ func _setup_pause_menu() -> void:
 	layer.add_child(character_sheet)
 	character_sheet.closed.connect(_on_sheet_closed)
 	pause_menu.sheet_requested.connect(_open_sheet)
+	notebook = NotebookScreen.new()  # M3-5: in the menu's place, like the sheet
+	layer.add_child(notebook)
+	notebook.closed.connect(_on_sheet_closed)
+	pause_menu.notebook_requested.connect(_open_notebook)
 
 
 ## M3-8: shows the offer for the next pending choice (once).
@@ -790,6 +806,13 @@ func _on_level_chosen(slot: int) -> void:
 func _open_sheet() -> void:
 	pause_menu.close()
 	character_sheet.open(combat.player, combat.stats, text_scale())
+
+
+## M3-5: the Notebook (case pages and promises), read-only.
+func _open_notebook(page: String = "case") -> void:
+	pause_menu.close()
+	notebook.open(Story.case, Story.state.beat if Story.state != null else 0, Story.quest_slate, Story.quests,
+		_cast, text_scale(), page)
 
 
 func _on_sheet_closed() -> void:
@@ -917,6 +940,9 @@ func story_command(command: String, arg: String) -> bool:
 			return case_world.try_find(Story, arg, spaces.current if spaces != null else "", combat.player["pos"])
 		"trust", "quest", "mark":
 			return Story.apply_command(command, arg)  # M2-4, M3-2; BotRunner applies replays the same way
+		"quest_take":
+			# M3-5: a fetch point, with Clay's space and position.
+			return Story.quest_take(arg, spaces.current if spaces != null else "", combat.player["pos"])
 		"present":
 			# M2-7: "<person>|<clue id>", with Clay's space and position.
 			var parts := arg.split("|")
@@ -1014,6 +1040,8 @@ func _prompt() -> String:
 		var row := case_world.person_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"])
 		if not row.is_empty():
 			return "answer the phone" if bool(row["phone"]) else "talk to " + _first_name(String(row["person"]))
+		if not _fetch_point_here().is_empty():
+			return "pick up"  # M3-5
 	return spaces.prompt(combat.player["pos"])
 
 
@@ -1094,7 +1122,8 @@ func _on_beat_changed(beat: int) -> void:
 	_show_beat_card(beat)
 
 
-## M3-5 starts the beat's quests here; until then it does nothing.
+## Beats name no quests (BeatSheet "quests" is empty everywhere); M3-5 offers
+## quests through dialogue and Quests.offered instead, so this stays empty.
 func _start_quests(_quests: Array) -> void:
 	pass
 
@@ -1218,6 +1247,9 @@ func _apply_fixture(name: String) -> void:
 		rig.target = cast
 		view.sync(0.0)
 		rig.snap_to_target()
+		return
+	if name == "notebook" or name.begins_with("notebook:") or name == "quest_fetch":
+		_apply_notebook_fixture(name)
 		return
 	if name.begins_with("people:"):
 		_apply_people_fixture(int(name.get_slice(":", 1)) if name.get_slice(":", 1).is_valid_int() else 7,
@@ -1362,7 +1394,7 @@ func _apply_fixture(name: String) -> void:
 			_apply_hack_fixture(true)
 		"pause":
 			_set_paused(true)
-			pause_menu.select(2)  # difficulty (the board row is 1 since M2-6)
+			pause_menu.select(PauseMenu.ITEMS.find("difficulty"))  # the board row is 1 since M2-6, the notebook 2 since M3-5
 		"levelup":
 			_apply_levelup_fixture()
 		"sheet":
@@ -2202,3 +2234,92 @@ func _apply_boss_fixture(which: String) -> void:
 		w["wait"] = 0
 	view.sync(0.0)
 	rig.snap_to_target()
+
+
+# --- quests (M3-5) -------------------------------------------------------------------
+
+## --quests=PATH loads another slate for one run (fixtures and tests).
+func quests_path() -> String:
+	var p := String(_args.get("quests", ""))
+	if p == "":
+		return CaseText.QUESTS_PATH
+	return p if p.begins_with("res://") or p.begins_with("/") else "res://" + p
+
+
+## The nearest fetch point in reach while calm, {} if none.
+func _fetch_point_here() -> Dictionary:
+	if case_world == null or Story.state == null or Story.quests.is_empty() or not CaseWorld.is_calm(combat):
+		return {}
+	return case_world.quest_point_in_reach(Story.quest_slate, Story.quests, spaces.current if spaces != null else "",
+		combat.player["pos"])
+
+
+## After the story work of a tick: StoryDirector.quests_tick, then the city and
+## reward effects (BotRunner.apply_quest_effects, as the runner does) and a toast
+## per change.
+func _quests_tick() -> void:
+	if Story.state == null:
+		return
+	for change in Story.quests_tick(BotRunner.quest_world(combat, case_world, Story)):
+		BotRunner.apply_quest_effects(change["effects"], City, combat)
+		var text := quest_toast(Story.quest_slate, Story.quests, String(change["id"]), String(change["what"]))
+		if text != "":
+			hud.toast(text)
+
+
+## The toast for one change: "Promise made: <title>", "<title>: <step text>"
+## (one line, cut), "Promise kept: <title>", "Promise broken: <title>".
+static func quest_toast(slate: Dictionary, quests: Dictionary, id: String, what: String) -> String:
+	var q := Quests.quest(slate, id)
+	if q.is_empty():
+		return ""
+	var title := String(q.get("title", id))
+	match what:
+		"made":
+			return "Promise made: %s" % title
+		"kept":
+			return "Promise kept: %s" % title
+		"broken":
+			return "Promise broken: %s" % title
+		"step":
+			var step := Quests.current_step(q, quests.get(id, {}))
+			var line := "%s: %s" % [title, String(step.get("text", ""))]
+			return line if line.length() <= 72 else line.substr(0, 71) + "…"
+	return ""
+
+
+const QUEST_FIXTURE_SLATE := "res://tests/fixtures/quests/quests.json"
+
+## M3-5 fixtures (region): --fixture=notebook[:promises] and --fixture=quest_fetch.
+## Both use the fixture slate when --quests gave none with any quest in it.
+func _apply_notebook_fixture(name: String) -> void:
+	if case_world == null or Story.state == null:
+		push_warning("Wraith Gate: --fixture=%s needs --gen=2." % name)
+		return
+	if Story.quest_slate.get("quests", []).is_empty():
+		Story.quest_slate = Quests.load_slate(QUEST_FIXTURE_SLATE)
+	_play_case_to(9, true)
+	if name == "quest_fetch":
+		story_command("mark", "want_amparo")
+		story_command("quest", "q_test_supplies")
+		_quests_tick()
+		# A cell in reach of the point and of nobody to talk to, so the prompt is "pick up".
+		var court: Vector2i = region.landmark("arcade_court")["cell"]
+		var spot := court
+		for off in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+			var p := Iso.cell_center(court + off)
+			if region.grid.is_walkable_point(p, CombatData.ENEMY_RADIUS) \
+					and case_world.person_in_reach(Story.case, Story.state, "", p).is_empty():
+				spot = court + off
+				break
+		_stand_near(spot)
+		return
+	if name == "notebook:promises":
+		Story.quests = {
+			"q_test_alley": {"state": "active", "step": 1, "targets": [], "at": "s_tell"},
+			"q_test_supplies": {"state": "kept", "step": 2, "targets": [], "at": ""},
+			"q_test_believed": {"state": "broken", "step": 0, "targets": [], "at": ""},
+		}
+	_set_paused(true)
+	pause_menu.select(PauseMenu.ITEMS.find("notebook"))
+	_open_notebook("promises" if name == "notebook:promises" else "case")

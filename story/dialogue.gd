@@ -20,13 +20,15 @@ const MAX_DEFLECTS := 6
 const LAST_BEAT := 15
 const FILE_KEYS := ["person", "version", "entries", "nodes", "idle", "interview"]
 const CONDITIONS := ["fact", "found", "can_find", "clue", "after", "before", "guilty", "innocent", "caught", "trust", "accused",
-	"mark", "at", "mood"]
+	"mark", "at", "mood", "quest"]
 const BARE_CONDITIONS := ["guilty", "innocent", "caught", "accused"]
 const EFFECTS := ["find", "trust", "quest", "mark"]
 ## M3-2. Where a person is met (their routine's slot) and how their zone feels.
 ## Both come in through the context; "" (never met by routine, a steady zone)
 ## holds for neither, so every `at:` and `mood:` line needs a plain one beside it.
 const AT_SLOTS := ["home", "work", "haunt"]
+## M3-5: the second part of a `quest:<id>:<part>` condition, besides a step id.
+const QUEST_PARTS := ["offered", "active", "kept", "broken"]
 const MOODS := ["afraid", "hopeful"]
 const INTERVIEW_CLUES := ["c_catch_first", "c_catch_castellan", "c_catch_keystone"]
 const SPEAKERS := ["clay", "note"]
@@ -226,7 +228,19 @@ static func cond_error(cond: String) -> String:
 		"mood":
 			if not MOODS.has(arg):
 				return "condition '%s' must be mood:afraid or mood:hopeful" % cond
+		"quest":
+			var qid := arg.get_slice(":", 0)
+			var part := arg.substr(qid.length() + 1)
+			if not is_quest_id(qid) or part == "" or part.contains(":"):
+				return "condition '%s' must be quest:<q_ id>:offered|active|kept|broken|<step id>" % cond
+			if not QUEST_PARTS.has(part) and not (part.begins_with("s_") and is_mark_id(part)):
+				return "condition '%s' must be quest:<q_ id>:offered|active|kept|broken|<step id>" % cond
 	return ""
+
+
+## M3-5: a quest id is q_ then a-z, 0-9 and underscores.
+static func is_quest_id(id: String) -> bool:
+	return id.begins_with("q_") and id.length() > 2 and is_mark_id(id)
 
 
 ## A mark is something said once and remembered (M3-2): `mark:<id>` as an effect
@@ -255,6 +269,12 @@ static func effect_error(effect: String) -> String:
 			return "effect '%s' must be trust:+n or trust:-n, n from 1 to %d" % [effect, TRUST_MAX]
 	if word == "mark" and not is_mark_id(arg):
 		return "effect '%s' needs a mark id (lower case, digits, underscores)" % effect
+	if word == "quest":
+		# M3-5: quest:<id> starts it (a choice), quest:<id>:<step id> completes a talk step.
+		var qid := arg.get_slice(":", 0)
+		var step := arg.substr(qid.length() + 1)
+		if not is_quest_id(qid) or (arg.contains(":") and not (step.begins_with("s_") and is_mark_id(step))):
+			return "effect '%s' must be quest:<q_ id> or quest:<q_ id>:<step id>" % effect
 	return ""
 
 
@@ -311,7 +331,8 @@ static func _goto_loops(nodes: Dictionary) -> Array:
 ## `more` (M3-2) carries what the story and the city know and the case state
 ## does not: "marks" (Array of mark ids, StoryDirector.marks, passed live so a
 ## mark set mid-conversation is seen), "at" (one of AT_SLOTS or "") and "mood"
-## (one of MOODS or ""). Anything else in it is ignored.
+## (one of MOODS or ""). M3-5: "quests" (StoryDirector.quests, live: id -> row)
+## and "offered" (Array of quest ids on offer). Anything else in it is ignored.
 static func context(case: Dictionary, state: CaseState, person: String, trust: int, more: Dictionary = {}) -> Dictionary:
 	var marks = more.get("marks", [])
 	var at := String(more.get("at", ""))
@@ -323,6 +344,8 @@ static func context(case: Dictionary, state: CaseState, person: String, trust: i
 		"marks": marks if marks is Array else [],
 		"at": at if AT_SLOTS.has(at) else "",
 		"mood": mood if MOODS.has(mood) else "",
+		"quests": more["quests"] if more.get("quests") is Dictionary else {},
+		"offered": more["offered"] if more.get("offered") is Array else [],
 	}
 
 
@@ -364,7 +387,28 @@ static func holds(cond: String, ctx: Dictionary) -> bool:
 			return String(ctx.get("at", "")) == arg
 		"mood":
 			return String(ctx.get("mood", "")) == arg
+		"quest":
+			return quest_holds(arg, ctx)
 	return false
+
+
+## M3-5: quest:<id>:offered (on offer and not taken), active, kept, broken, or
+## <step id> (active and that step is current: the row's "at").
+static func quest_holds(arg: String, ctx: Dictionary) -> bool:
+	var qid := arg.get_slice(":", 0)
+	var part := arg.substr(qid.length() + 1)
+	var rows = ctx.get("quests", {})
+	var row = rows.get(qid, null) if rows is Dictionary else null
+	if part == "offered":
+		var offered = ctx.get("offered", [])
+		return row == null and offered is Array and offered.has(qid)
+	if not row is Dictionary:
+		return false
+	var st := String(row.get("state", ""))
+	match part:
+		"active", "kept", "broken":
+			return st == part
+	return st == "active" and String(row.get("at", "")) == part
 
 
 ## True when this case's clue with that id reveals the fact, or a fact below it

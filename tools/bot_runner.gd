@@ -318,6 +318,8 @@ func tick() -> String:
 		collect_nearby(combat, story)  # generation 1: walk over a pickup
 	else:
 		_story_tick()  # generation 2: the case's clues (M2-5, M2-9)
+		for change in story.quests_tick(quest_world(combat, world, story)):  # M3-5, as main does
+			apply_quest_effects(change["effects"], city, combat)
 	_city_tick()
 
 	var beat_now := story.state.beat if story.state != null else 0
@@ -418,6 +420,7 @@ func _dead_end_tick() -> bool:
 ## (through main.story_command) and the bot both end here.
 ##   find <clue id>: CaseWorld.try_find, reach and availability checked.
 ##   trust <person|signed int>, quest <id> (M2-4), mark <id> (M3-2): StoryDirector.apply_command.
+##   quest <id>:<step id> (M3-5, a talk step): the same. quest_take <id> (M3-5): StoryDirector.quest_take.
 ##   present <person|clue id> (M2-7): StoryDirector.present with Clay's space and position.
 ##   link <clue a|clue b>, theory <suspect|means|opportunity|motive> (M2-6):
 ##     StoryDirector.board_command. The bot issues theory (M2-9), never link.
@@ -430,6 +433,9 @@ func story_command(command: String, arg: String) -> bool:
 				ok = world.try_find(story, arg, spaces.current if spaces != null else "", combat.player["pos"])
 		"trust", "quest", "mark":
 			ok = story.apply_command(command, arg)  # M2-4, M3-2: the same function main uses
+		"quest_take":
+			# M3-5: a fetch point, with Clay's space and position.
+			ok = story.quest_take(arg, spaces.current if spaces != null else "", combat.player["pos"])
 		"present":
 			var parts := arg.split("|")
 			if parts.size() == 2:
@@ -458,6 +464,48 @@ func _follow_beat() -> void:
 	BeatGate.run_pending(story, city)
 	if combat.space == "":
 		combat.player["pos"] = BeatGate.eject(combat.region, combat.player["pos"])
+
+
+## M3-5: what StoryDirector.quests_tick reads, built the same way by main and
+## the runner. {} when the slate is empty (nothing to judge). The roster (every
+## region enemy: id, zone (the id's prefix), home cell as two ints) is built
+## only while the director has none.
+static func quest_world(p_combat: CombatSystem, p_world: CaseWorld, p_story: StoryDirector) -> Dictionary:
+	if p_story == null or p_story.quest_slate.is_empty() or p_combat == null:
+		return {}
+	var out := {"defeated": p_combat.defeated}
+	if p_story.wants_roster():
+		var roster: Array = []
+		for e in p_combat.enemies:
+			var cell := Iso.cell_of(e["home"])
+			roster.append({"id": String(e["id"]), "zone": String(e["id"]).get_slice("/", 0), "cell": [cell.x, cell.y]})
+		out["roster"] = roster
+	if p_world != null:
+		out["place"] = func(zone: String, place: String) -> Array:
+			var at := p_world.place_cell(zone, place)
+			return [] if at.is_empty() else [int(at["cell"].x), int(at["cell"].y)]
+	return out
+
+
+## M3-5: a kept or broken quest's city and reward effects (StoryDirector applies
+## the rest). city: LivingCity.nudge (clamped there); reward:xp through
+## grant_xp; reward:credits to the credits field. Main and the runner share it.
+## Either collaborator may be null (no city in an ungated run).
+static func apply_quest_effects(effects: Array, p_city: LivingCity, p_combat: CombatSystem) -> void:
+	for e in effects:
+		var p := Quests.parse_effect(String(e))
+		match String(p.get("kind", "")):
+			"city":
+				if p_city != null:
+					p_city.nudge(String(p["a"]), String(p["b"]), float(p["n"]))
+			"reward":
+				if p_combat == null:
+					continue
+				var n := mini(int(p["n"]), Quests.MAX_REWARD)
+				if String(p["a"]) == "xp":
+					p_combat.grant_xp(n)
+				else:
+					p_combat.player["credits"] = int(p_combat.player["credits"]) + n
 
 
 ## Clues available and not yet found (generation 2).

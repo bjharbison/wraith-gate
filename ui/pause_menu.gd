@@ -11,8 +11,10 @@ extends Control
 ## settings["case_label"]: this is where the seed is shown.
 ## M3-8: "Character sheet" directly above load; accept emits sheet_requested
 ## and main shows the read-only CharacterSheet in the menu's place.
+## M3-5: "Notebook" directly after the board (the case pages and the promises);
+## dim and inert with no case, like the board; accept emits notebook_requested.
 
-const ITEMS := ["resume", "board", "difficulty", "health", "quality", "reduced_motion", "sheet", "load", "title", "quit"]
+const ITEMS := ["resume", "board", "notebook", "difficulty", "health", "quality", "reduced_motion", "sheet", "load", "title", "quit"]
 const VALUE_ITEMS := ["difficulty", "health", "quality", "reduced_motion"]
 const NOTE := "Difficulty and health change the fight, never the case."
 const TITLE_LABEL := "Quit to title"
@@ -34,6 +36,7 @@ signal load_requested
 signal quit_requested
 signal title_requested  # M3-6: the second press on "Quit to title"
 signal sheet_requested  # M3-8
+signal notebook_requested  # M3-5
 signal setting_changed(key: String, value)
 
 var index := 0
@@ -61,6 +64,8 @@ static func item_label(item: String, settings: Dictionary) -> String:
 			return "Resume"
 		"board":
 			return "Investigation Board"
+		"notebook":
+			return "Notebook"
 		"difficulty":
 			var d := String(settings.get("difficulty", CombatData.DIFFICULTY_DEFAULT))
 			if not CombatData.is_difficulty(d):
@@ -204,6 +209,9 @@ func handle_action(action: String) -> void:
 				"board":
 					if bool(_settings.get("has_case", false)):
 						board_requested.emit()
+				"notebook":
+					if bool(_settings.get("has_case", false)):
+						notebook_requested.emit()
 				"sheet":
 					sheet_requested.emit()
 				"load":
@@ -261,7 +269,7 @@ func _refresh() -> void:
 		_markers[i].modulate.a = 1.0 if selected else 0.0
 		_rows[i].text = title_label() if ITEMS[i] == "title" else item_label(ITEMS[i], _settings)
 		var col := Palette.CYAN if selected else ROW_COLOR
-		if ITEMS[i] == "board" and not bool(_settings.get("has_case", false)):
+		if ITEMS[i] in ["board", "notebook"] and not bool(_settings.get("has_case", false)):
 			col = DIM_COLOR
 		_rows[i].add_theme_color_override("font_color", col)
 	_footer.text = footer_text(_pad)

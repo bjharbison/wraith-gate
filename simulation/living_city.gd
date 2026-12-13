@@ -202,6 +202,23 @@ func apply_beat_effect(effect: Dictionary) -> void:
 			d["stability"] = clampf(float(d["stability"]) + delta, 0.0, 100.0)
 
 
+## M3-5: a quest outcome's "city:<zone>:<key>:<delta>". key is stability,
+## panic or hope; delta is clamped to [-NUDGE_MAX, NUDGE_MAX] and the value to
+## [0, 100] (panic never below the floor). False for an unknown zone or key.
+const NUDGE_KEYS := ["stability", "panic", "hope"]
+const NUDGE_MAX := 20.0
+
+func nudge(zone_id: String, key: String, delta: float) -> bool:
+	if not districts.has(zone_id) or not NUDGE_KEYS.has(key):
+		return false
+	var d: Dictionary = districts[zone_id]
+	var v := clampf(float(d.get(key, 0.0)) + clampf(delta, -NUDGE_MAX, NUDGE_MAX), 0.0, 100.0)
+	if key == "panic":
+		v = maxf(v, panic_floor)
+	d[key] = v
+	return true
+
+
 ## Raises the floor (clamped to [0, PANIC_FLOOR_MAX]) and lifts every record's panic to it.
 func raise_panic_floor(step: float) -> void:
 	panic_floor = clampf(panic_floor + step, 0.0, PANIC_FLOOR_MAX)

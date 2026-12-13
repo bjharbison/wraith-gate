@@ -342,3 +342,24 @@ Rules, held by `test_side_cast_trees`, `test_side_cast_meetings` and `test_side_
 ### Routines
 
 `story/data/cast.json` gives each side character a `routine` (day-part -> `{zone, place, as, inside?}`; `place` is a landmark of the zone, `as` is `home`, `work` or `haunt`, `inside` names a room and a landmark in it for when that interior exists) and a `home_at`. The older `schedule` (day-part -> zone) stays and must agree. Day-parts follow beats, so the routine needs no clock and no saved state; the table and the three exceptions are in the bible (section 8), and the rules that place people are built by M3-4 (`CasePeople.where` with the roster and `more`; `docs/specs/M3-4.md`).
+
+
+## 12. Quests (M3-5)
+
+A quest is a promise Clay makes to someone in the city: one to four steps, a deadline in beats, and two endings, **kept** and **broken**, both permanent and both written in the Notebook. There is no "abandon". The machine is built and proved on a fixture slate (`tests/fixtures/quests/quests.json`); the real slate is `story/text/quests.json` (M3-3 writes it; until then it is `{"version": 1, "quests": []}` and the game has no quests).
+
+- **Data and judgement**: `Quests` (`story/quests.gd`, pure, in `CASE_FILES`). `check(slate, cast, places)` is the schema (spec `docs/specs/M3-5.md`); `offered`, `current_step`, `step_met`, `clear_targets`, `overdue` and `parse_effect` decide; nothing in it changes state. Read through `CaseText.quests(path)`.
+- **State**: `StoryDirector.quests` (id -> `{"state", "step", "targets", "at"}`; `at` is the current step's id, what the `quest:<id>:<step id>` condition reads) and `fates` (side id -> `"gone"`, never unset), saved in `flags["quests"]` / `flags["fates"]` only once non-empty, so a save with no quest writes the bytes it wrote before.
+- **Commands** (recorded in replays; main and the runner route them the same way): `quest <id>` starts a quest on offer; `quest <id>:<step id>` completes the current talk step; `quest_take <id>` takes a fetch point in reach. Clear and fact steps, keeping and the deadline are derived once a tick by `StoryDirector.quests_tick(world)`, which both main and `BotRunner` call after the story work, so they need no record.
+- **Outcomes**: `trust`, `fate:<side id>:gone` and `mark` are applied by the director; `city:<zone>:<key>:<±n>` (`LivingCity.nudge`, at most 20) and `reward:xp|credits:<n>` (at most 200) by the caller through `BotRunner.apply_quest_effects`. No outcome finds a clue, reveals a fact, opens or closes a zone, or removes a core character: the checker refuses `find:` and `quest:` outcomes, a fate for a core id and a `fact` goal on `truth:`. A side character gone by a quest leaves `CasePeople` through `Story.gone_people()`; if they held a required clue, its `fallback` record covers it (bible section 5).
+- **Deadlines**: reaching the deadline beat with the quest not kept breaks it, **started or not**: the city does not wait for Clay to say yes. Deadline 0 never breaks.
+- **The bot ignores quests.** It proves the case; the case never needs a quest.
+
+Rules for writers (M3-3 and later):
+
+1. The offer is an entry in the giver's file conditioned on `quest:<id>:offered`; its node fires `quest:<id>` **only from a choice** ("I'll see what I can do."), never on the forced path, so walking up to someone never binds Clay to anything. Give the other choice a way out that starts nothing.
+2. A talk step is an entry conditioned on `quest:<id>:<step id>` in that person's file whose node fires `quest:<id>:<step id>` **on the forced path**. `test_live_quest_slate_sound` checks both rules against every quest on the slate.
+3. `open` uses the dialogue conditions judged for the giver, except `guilty`, `innocent`, `can_find`, `at`, `mood` and `quest` (an offer never depends on guilt, on where someone stands, or on another quest).
+4. After the ending, lines conditioned on `quest:<id>:kept` / `quest:<id>:broken` tell the rest ("shut", "hurt" and the like are told in text, not modelled).
+5. Quest text is authored whole (title 40, ask 200, step 160, ending 200 characters at most); nothing is assembled.
+

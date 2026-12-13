@@ -196,6 +196,12 @@ func _init() -> void:
 		"test_city_model_two", "test_city_model_one_unchanged", "test_city_gates_and_save",
 		"test_stand_cells", "test_people_rows_do_not_share_a_cell", "test_gone_people",
 		"test_person_slot_and_mood", "test_city_feed_counts_rosters", "test_replay_agrees_with_city_v2",
+		"test_quest_slate_check", "test_live_quest_slate_sound", "test_quest_offered", "test_quest_start_command",
+		"test_clear_targets", "test_clear_step_advances", "test_talk_step_needs_its_line", "test_fetch_step",
+		"test_fact_step", "test_deadline_breaks_once", "test_fate_never_core_and_never_unset",
+		"test_quests_save_roundtrip", "test_dialogue_quest_conditions", "test_quest_offer_is_a_choice",
+		"test_quest_commands_replay", "test_no_quests_changes_nothing", "test_notebook_pages",
+		"test_notebook_fits_1280x800", "test_pause_notebook_row", "test_outcomes_reach_city_and_combat",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -1223,7 +1229,7 @@ func test_settings_roundtrip() -> void:
 func test_pause_menu_navigation() -> void:
 	check(PauseMenu.next_index(0, -1, 7) == 6, "up from the top wraps")
 	check(PauseMenu.next_index(6, 1, 7) == 0, "down from the bottom wraps")
-	check(PauseMenu.ITEMS.size() == 10, "ten rows (the board under Resume, difficulty and health above quality, Quit to title M3-6, Character sheet M3-8)")
+	check(PauseMenu.ITEMS.size() == 11, "eleven rows (the board under Resume, difficulty and health above quality, Quit to title M3-6, Character sheet M3-8, Notebook M3-5)")
 	check(PauseMenu.item_label("quality", {"quality": "pc"}).contains("PC"), "quality label names PC")
 	var auto_label: String = QualityPresets.LABELS[QualityPresets.detect_default()]
 	check(PauseMenu.item_label("quality", {"quality": ""}).contains(auto_label), "auto shows the detected preset")
@@ -1234,7 +1240,7 @@ func test_pause_menu_navigation() -> void:
 	m.setting_changed.connect(func(k, v): got.append([k, v]))
 	m.resume_requested.connect(func(): got.append(["resume"]))
 	m.open({"quality": "deck", "reduced_motion": false})
-	for i in 4:  # board (M2-6), difficulty, health, quality
+	for i in 5:  # board (M2-6), notebook (M3-5), difficulty, health, quality
 		m.handle_action("down")
 	m.handle_action("right")
 	check(got.size() == 1 and got[0] == ["quality", "pc"], "right on quality asks for the next preset")
@@ -2921,6 +2927,7 @@ func test_pause_menu_difficulty_rows() -> void:
 	m.setting_changed.connect(func(k, v): got.append([k, v]))
 	m.open({"difficulty": "normal", "health_steps": 0, "quality": "deck", "reduced_motion": false})
 	m.handle_action("down")  # the board row (M2-6)
+	m.handle_action("down")  # the notebook row (M3-5)
 	m.handle_action("down")
 	m.handle_action("right")
 	check(got.size() == 1 and got[0] == ["difficulty", "hard"], "right on difficulty asks for hard (%s)" % [got])
@@ -2932,7 +2939,7 @@ func test_pause_menu_difficulty_rows() -> void:
 	var got2 := []
 	m2.setting_changed.connect(func(k, v): got2.append([k, v]))
 	m2.open({"difficulty": "normal", "health_steps": 0})
-	for i in 3:  # board (M2-6), difficulty, health
+	for i in 4:  # board (M2-6), notebook (M3-5), difficulty, health
 		m2.handle_action("down")
 	m2.handle_action("left")
 	check(got2.size() == 1 and got2[0] == ["health_steps", 4], "left from Standard wraps to +200%% (%s)" % [got2])
@@ -8264,10 +8271,11 @@ func test_trust_clamped_and_saved() -> void:
 	check(story.apply_command("trust", "lin|+1") and story.trust_of("lin") == 1, "trust command")
 	check(not story.apply_command("trust", "lin|+0"), "a zero step changes nothing")
 	check(not story.apply_command("trust", "varga|+1"), "a step past the cap changes nothing")
-	check(story.apply_command("quest", "q_two") and not story.apply_command("quest", "q_two"), "quest appends once")
+	# M3-5: only a quest on offer starts; the live slate is empty, so any id is refused.
+	check(not story.apply_command("quest", "q_two") and not story.quests_started.has("q_two"), "a quest not on offer is refused")
 	check(not story.apply_command("trust", "nonsense"), "a malformed arg is refused")
 	var packed := SaveStore.pack_region(SEED, 2, "new", 0, "precinct_row", {}, {}, story.to_save(), {}, {})
-	check(packed["story"]["interviews"]["lin"]["trust"] == 1 and packed["story"]["flags"]["quests_started"].has("q_two"), "the save file carries both")
+	check(packed["story"]["interviews"]["lin"]["trust"] == 1 and packed["story"]["flags"]["quests_started"].has("q_test"), "the save file carries both")
 	story.free()
 	other.free()
 	fresh.free()
@@ -10510,7 +10518,7 @@ func test_director_flags_save() -> void:
 	var story := _bound_story()
 	_story_played_to(story, 3)
 	story.flags = {"beats_applied": 3, "gates": ["gate:x:open"], "varga_out": false}
-	story.apply_command("quest", "q_one")
+	story.quests_started.append("q_one")  # M3-5: the command only starts a quest on offer
 	var saved := story.to_save()
 	check(saved["flags"]["beats_applied"] == 3 and saved["flags"]["quests_started"] == ["q_one"], "flags and quests share the key (%s)" % [saved["flags"]])
 	var back := _bound_story()
@@ -13879,3 +13887,605 @@ func test_new_roles_view() -> void:
 	var h := PrimitiveKit.telegraph(Node3D.new(), "hacker")
 	check(h.mesh is BoxMesh, "a Hacker's telegraph is an aim line")
 	h.get_parent().free()
+
+
+# --- M3-5: quests, fates and the Notebook ---------------------------------------------
+
+const QUEST_FIXTURE := "res://tests/fixtures/quests/quests.json"
+const QUEST_FIXTURE_DIR := "res://tests/fixtures/quests/"
+
+
+func _quest_slate() -> Dictionary:
+	return Quests.load_slate(QUEST_FIXTURE).duplicate(true)
+
+
+## A bound generation 2 director reading the fixture slate.
+func _quest_story(seed: String = SEED) -> StoryDirector:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.quests_path = QUEST_FIXTURE
+	story.generate(seed, w["district"], 2)
+	return story
+
+
+## The region's combat for a story (spawned as main and the runner do).
+func _quest_combat(story: StoryDirector) -> CombatSystem:
+	var w := Region.world_for(2)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(story.seed_text)
+	Region.spawn_world(w, combat, rng)
+	return combat
+
+
+func _alley_open(story: StoryDirector) -> void:
+	_story_played_to(story, 6)
+	story.apply_command("mark", "want_dragan")
+
+
+func test_quest_slate_check() -> void:
+	var cast := _cast()
+	var places := _case_world().quest_places()
+	var good := _quest_slate()
+	check(Quests.check(good, cast, places).is_empty(), "the fixture slate is sound (%s)" % [Quests.check(good, cast, places)])
+	var breaks := {
+		"a duplicate id": func(s: Dictionary) -> void: s["quests"][1]["id"] = "q_test_alley",
+		"an id without q_": func(s: Dictionary) -> void: s["quests"][0]["id"] = "test_alley",
+		"a giver who is not side cast": func(s: Dictionary) -> void: s["quests"][0]["giver"] = "kade",
+		"five steps": func(s: Dictionary) -> void:
+			var st: Array = s["quests"][0]["steps"]
+			for i in 3:
+				var extra: Dictionary = st[1].duplicate(true)
+				extra["id"] = "s_more%d" % i
+				st.append(extra),
+		"no steps": func(s: Dictionary) -> void: s["quests"][0]["steps"] = [],
+		"an unknown goal kind": func(s: Dictionary) -> void: s["quests"][0]["steps"][0]["goal"]["kind"] = "escort",
+		"a fact goal on truth": func(s: Dictionary) -> void: s["quests"][2]["steps"][0]["goal"]["fact"] = "truth:culprit:kade",
+		"a clear with radius 0": func(s: Dictionary) -> void: s["quests"][0]["steps"][0]["goal"]["radius"] = 0,
+		"a place not of its zone": func(s: Dictionary) -> void: s["quests"][0]["steps"][0]["goal"]["place"] = "shuttle_dock",
+		"a fate for a core id": func(s: Dictionary) -> void: s["quests"][0]["broken"]["effects"] = ["fate:lin:gone"],
+		"a fate other than gone": func(s: Dictionary) -> void: s["quests"][0]["broken"]["effects"] = ["fate:dragan:hurt"],
+		"a city step of 21": func(s: Dictionary) -> void: s["quests"][0]["kept"]["effects"] = ["city:neon_arcade:hope:+21"],
+		"a reward of 201": func(s: Dictionary) -> void: s["quests"][0]["kept"]["effects"] = ["reward:xp:201"],
+		"an open condition that is refused": func(s: Dictionary) -> void: s["quests"][0]["open"] = ["guilty"],
+		"an open condition on mood": func(s: Dictionary) -> void: s["quests"][0]["open"] = ["mood:afraid"],
+		"a malformed condition": func(s: Dictionary) -> void: s["quests"][0]["open"] = ["after:sixteen"],
+		"a title of 41 characters": func(s: Dictionary) -> void: s["quests"][0]["title"] = "x".repeat(41),
+		"find in an outcome": func(s: Dictionary) -> void: s["quests"][0]["kept"]["effects"] = ["find:c_x"],
+		"quest in an outcome": func(s: Dictionary) -> void: s["quests"][0]["kept"]["effects"] = ["quest:q_test_supplies"],
+		"a deadline of 16": func(s: Dictionary) -> void: s["quests"][0]["deadline"] = 16,
+		"version 2": func(s: Dictionary) -> void: s["version"] = 2,
+	}
+	for why in breaks:
+		var bad := _quest_slate()
+		breaks[why].call(bad)
+		check(not Quests.check(bad, cast, places).is_empty(), "%s breaks the slate" % why)
+	check(Quests.parse_effect("trust:seo:+1") == {"kind": "trust", "a": "seo", "b": "", "n": 1}, "trust parses")
+	check(is_equal_approx(float(Quests.parse_effect("city:the_stacks:stability:-6")["n"]), -6.0), "city parses signed")
+	check(Quests.parse_effect("trust:seo:1").is_empty() and Quests.parse_effect("reward:gold:5").is_empty(), "malformed effects are {}")
+
+
+func test_live_quest_slate_sound() -> void:
+	var slate := Quests.load_slate()
+	check(not slate.is_empty(), "story/text/quests.json loads")
+	var cast := _cast()
+	check(Quests.check(slate, cast, _case_world().quest_places()).is_empty(), "the live slate passes check (%s)" % [Quests.check(slate, cast, _case_world().quest_places())])
+	for id in Quests.ids(slate):
+		var q := Quests.quest(slate, id)
+		# The offer: an entry on quest:<id>:offered whose node fires quest:<id> from a choice, never forced.
+		var file := Dialogue.load_file(String(q["giver"]))
+		var offer_ok := false
+		for e in file.get("entries", []):
+			if not (e.get("when", []) as Array).has("quest:%s:offered" % id):
+				continue
+			var node: Dictionary = file["nodes"].get(String(e["node"]), {})
+			var forced := (node.get("effects", []) as Array).has("quest:%s" % id)
+			var chosen := false
+			for c in node.get("choices", []):
+				chosen = chosen or (c.get("effects", []) as Array).has("quest:%s" % id)
+			offer_ok = offer_ok or (chosen and not forced)
+		check(offer_ok, "%s: the giver's file offers it from a choice" % id)
+		for s in q["steps"]:
+			if String(s["goal"]["kind"]) != "talk":
+				continue
+			var who := String(s["goal"]["person"])
+			var f := Dialogue.load_file(who)
+			var fires := false
+			for e in f.get("entries", []):
+				if not (e.get("when", []) as Array).has("quest:%s:%s" % [id, s["id"]]):
+					continue
+				var at := String(e["node"])
+				var seen := {}
+				while at != "" and f["nodes"].has(at) and not seen.has(at):
+					seen[at] = true
+					if (f["nodes"][at].get("effects", []) as Array).has("quest:%s:%s" % [id, s["id"]]):
+						fires = true
+					if not (f["nodes"][at].get("choices", []) as Array).is_empty():
+						break
+					at = String(f["nodes"][at].get("goto", ""))
+			check(fires, "%s %s: %s's file fires the step on the forced path" % [id, s["id"], who])
+
+
+func test_quest_offered() -> void:
+	var story := _quest_story()
+	check(story.quests_offered().is_empty(), "nothing on offer at beat 1 (%s)" % [story.quests_offered()])
+	story.apply_command("mark", "want_finch")
+	check(story.quests_offered() == ["q_test_believed"], "the tape once Finch's want is heard (%s)" % [story.quests_offered()])
+	story.apply_command("mark", "want_dragan")
+	check(not story.quests_offered().has("q_test_alley"), "the alley waits for beat 6")
+	_story_played_to(story, 6)
+	check(story.quests_offered().has("q_test_alley"), "the alley at beat 6 with the want heard (%s)" % [story.quests_offered()])
+	check(story.apply_command("quest", "q_test_believed") and not story.quests_offered().has("q_test_believed"), "a started quest is no longer on offer")
+	var late := _quest_story()
+	late.apply_command("mark", "want_finch")
+	late.apply_command("mark", "want_dragan")
+	_story_played_to(late, 13)
+	check(late.state.beat >= 13 and late.quests_offered().is_empty(), "none on offer at or after its deadline (%s at beat %d)" % [late.quests_offered(), late.state.beat])
+	story.free()
+	late.free()
+
+
+func test_quest_start_command() -> void:
+	var story := _quest_story()
+	var heard: Array = []
+	story.quest_changed.connect(func(id: String, what: String) -> void: heard.append([id, what]))
+	check(not story.apply_command("quest", "q_test_alley"), "refused when not on offer")
+	_alley_open(story)
+	check(story.apply_command("quest", "q_test_alley"), "accepted once on offer")
+	check(not story.apply_command("quest", "q_test_alley"), "refused twice")
+	check(story.quests_started == ["q_test_alley"], "quests_started has it (%s)" % [story.quests_started])
+	var row: Dictionary = story.quests["q_test_alley"]
+	check(row["state"] == "active" and int(row["step"]) == 0 and row["at"] == "s_clear", "active at step 0 (%s)" % [row])
+	check(heard == [["q_test_alley", "made"]], "quest_changed fired made (%s)" % [heard])
+	check(not story.apply_command("quest", "q_nothing") and not story.apply_command("quest", "q_test_alley:s_clear"), "an unknown quest and a clear step are refused")
+	story.free()
+
+
+func test_clear_targets() -> void:
+	var roster := [
+		{"id": "z/b", "zone": "z", "cell": [12, 10]}, {"id": "z/a", "zone": "z", "cell": [10, 12]},
+		{"id": "z/far", "zone": "z", "cell": [40, 40]}, {"id": "z/mid", "zone": "z", "cell": [20, 10]},
+		{"id": "y/near", "zone": "y", "cell": [10, 10]},
+	]
+	var goal := {"kind": "clear", "zone": "z", "place": "p", "radius": 5, "least": 2}
+	var t := Quests.clear_targets(goal, roster, [10, 10])
+	check(t == ["z/a", "z/b"], "inside the radius, by distance then id (%s)" % [t])
+	goal["least"] = 3
+	t = Quests.clear_targets(goal, roster, [10, 10])
+	check(t == ["z/a", "z/b", "z/mid"], "fewer than least inside: the least nearest of the zone (%s)" % [t])
+	goal["least"] = 9
+	t = Quests.clear_targets(goal, roster, [10, 10])
+	check(t.size() == 4 and not t.has("y/near"), "never another zone; fewer when the zone has fewer (%s)" % [t])
+	check(Quests.clear_targets(goal, roster, [10, 10]) == t, "the same list twice")
+	for id in t:
+		check(typeof(id) == TYPE_STRING, "targets are plain ids")
+
+
+func test_clear_step_advances() -> void:
+	var story := _quest_story()
+	var combat := _quest_combat(story)
+	_alley_open(story)
+	story.apply_command("quest", "q_test_alley")
+	var world := BotRunner.quest_world(combat, story.world, story)
+	var first := story.quests_tick(world)
+	check(first.size() == 1 and first[0]["what"] == "made", "the first tick carries the command's change (%s)" % [first])
+	var targets: Array = story.quests["q_test_alley"]["targets"]
+	check(not targets.is_empty(), "targets are fixed once the roster is known (%s)" % [targets])
+	for id in targets:
+		check(String(id).begins_with("neon_arcade/"), "%s is an Arcade enemy" % id)
+	world = BotRunner.quest_world(combat, story.world, story)
+	check(story.quests_tick(world).is_empty() and story.quests["q_test_alley"]["at"] == "s_clear", "none defeated: nothing changes")
+	world["defeated"] = targets.duplicate()
+	var moved := story.quests_tick(world)
+	check(moved.size() == 1 and moved[0]["what"] == "step" and story.quests["q_test_alley"]["at"] == "s_tell", "all defeated: on to s_tell (%s)" % [moved])
+	# Targets already defeated when the quest starts move it on the first tick.
+	var again := _quest_story()
+	again.quests_tick(BotRunner.quest_world(combat, again.world, again))  # the roster, before any quest
+	_alley_open(again)
+	var goal: Dictionary = Quests.quest(again.quest_slate, "q_test_alley")["steps"][0]["goal"]
+	var cell := again.world.place_cell("neon_arcade", "paper_lantern")["cell"] as Vector2i
+	var roster: Array = []
+	for e in combat.enemies:
+		var c := Iso.cell_of(e["home"])
+		roster.append({"id": String(e["id"]), "zone": String(e["id"]).get_slice("/", 0), "cell": [c.x, c.y]})
+	var gone := Quests.clear_targets(goal, roster, [cell.x, cell.y])
+	again.apply_command("quest", "q_test_alley")
+	var w2 := BotRunner.quest_world(combat, again.world, again)
+	w2["defeated"] = gone
+	var ch := again.quests_tick(w2)
+	check(again.quests["q_test_alley"]["at"] == "s_tell" and ch.size() == 2, "already-defeated targets move it on the first tick (%s)" % [ch])
+	story.free()
+	again.free()
+
+
+func test_talk_step_needs_its_line() -> void:
+	var story := _quest_story()
+	var combat := _quest_combat(story)
+	_alley_open(story)
+	story.apply_command("quest", "q_test_alley")
+	var world := BotRunner.quest_world(combat, story.world, story)
+	story.quests_tick(world)
+	check(not story.apply_command("quest", "q_test_alley:s_tell"), "the talk step is refused while s_clear is current")
+	world["defeated"] = (story.quests["q_test_alley"]["targets"] as Array).duplicate()
+	story.quests_tick(world)
+	story.add_trust("dragan", 2)
+	check(story.apply_command("quest", "q_test_alley:s_tell"), "accepted once it is current")
+	check(not story.apply_command("quest", "q_test_alley:s_tell"), "and only once")
+	var done := story.quests_tick(world)
+	check(done.size() == 1 and done[0]["what"] == "kept" and story.quests["q_test_alley"]["state"] == "kept", "kept on the next tick (%s)" % [done])
+	check(story.trust_of("dragan") == Dialogue.TRUST_MAX, "trust moved by 2, clamped (%d)" % story.trust_of("dragan"))
+	check(story.marks.has("test_alley_kept"), "the mark is set")
+	check(done[0]["effects"] == ["city:neon_arcade:hope:+10", "reward:xp:60"], "the caller gets exactly the city and reward effects (%s)" % [done[0]["effects"]])
+	story.free()
+
+
+func test_fetch_step() -> void:
+	var story := _quest_story()
+	var cw: CaseWorld = story.world
+	_story_played_to(story, 9)
+	story.apply_command("mark", "want_amparo")
+	check(cw.quest_points(story.quest_slate, story.quests).is_empty(), "no fetch point before the quest starts")
+	check(story.apply_command("quest", "q_test_supplies"), "the supplies quest starts (beat %d)" % story.state.beat)
+	var pts := cw.quest_points(story.quest_slate, story.quests)
+	var court: Vector2i = cw.region.landmark("arcade_court")["cell"]
+	check(pts.size() == 1 and pts[0]["cell"] == court and pts[0]["space"] == "" and pts[0]["step"] == "s_fetch", "one point at Arcade Court (%s)" % [pts])
+	var at := Iso.cell_center(court)
+	check(not story.quest_take("q_test_supplies", "", at + Vector2(4, 0)), "out of reach: refused")
+	check(not story.quest_take("q_test_supplies", "clay_office", at), "from another space: refused")
+	check(cw.quest_point_in_reach(story.quest_slate, story.quests, "", at)["quest"] == "q_test_supplies", "in reach: the point")
+	check(story.quest_take("q_test_supplies", "", at), "in reach: taken")
+	check(story.quests["q_test_supplies"]["at"] == "s_give", "the step moved on")
+	check(cw.quest_points(story.quest_slate, story.quests).is_empty(), "no fetch point after")
+	check(not story.quest_take("q_test_supplies", "", at), "and it cannot be taken twice")
+	story.free()
+
+
+func test_fact_step() -> void:
+	var story := _quest_story()
+	story.apply_command("mark", "want_finch")
+	story.apply_command("quest", "q_test_believed")
+	story.quests_tick({})
+	var kept_at := -1
+	var known_at := -1
+	var guard := 0
+	while story.state.beat < 13 and guard < 200:
+		guard += 1
+		var c := story.state.available(story.case)
+		if c.is_empty() or not story.find_clue(String(c[0]["id"])):
+			break
+		var knows := story.state.knows("standing:aperture_open")
+		for ch in story.quests_tick({}):
+			if ch["what"] == "kept":
+				kept_at = guard
+		if knows and known_at == -1:
+			known_at = guard
+		if kept_at != -1:
+			break
+	check(known_at != -1 and kept_at == known_at, "kept on the tick after the fact is known, not before (known %d, kept %d)" % [known_at, kept_at])
+	check(story.trust_of("finch") == 1, "trust +1")
+	story.free()
+
+
+func test_deadline_breaks_once() -> void:
+	var story := _quest_story()
+	story.apply_command("mark", "want_dragan")
+	_story_played_to(story, 11)
+	var ch := story.quests_tick({})
+	var broken: Array = ch.filter(func(c: Dictionary) -> bool: return c["id"] == "q_test_alley")
+	check(broken.size() == 1 and broken[0]["what"] == "broken", "one broken change at beat 11 for a quest nobody took (%s)" % [ch])
+	check(broken.size() == 1 and broken[0]["effects"] == ["city:neon_arcade:panic:+8"], "the city effect goes to the caller")
+	check(story.fate_of("dragan") == "gone" and story.is_gone("dragan") and story.gone_people().has("dragan"), "Dragan is gone (%s)" % [story.gone_people()])
+	var cw: CaseWorld = story.world
+	var rows := cw.people_rows(story.case, story.state, _cast()["side"], {"gone": story.gone_people(), "rooms": cw.interiors.keys()})
+	check(not rows.any(func(r: Dictionary) -> bool: return r["person"] == "dragan"), "people_rows has no Dragan")
+	check(story.quests_tick({}).is_empty(), "a second tick returns nothing")
+	var active := _quest_story()
+	_alley_open(active)
+	active.apply_command("quest", "q_test_alley")
+	active.quests_tick({})
+	_story_played_to(active, 11)
+	var ch2 := active.quests_tick({})
+	check(ch2.size() == 1 and ch2[0]["what"] == "broken" and active.quests["q_test_alley"]["state"] == "broken", "an active quest breaks too (%s)" % [ch2])
+	var kept := _quest_story()
+	var combat := _quest_combat(kept)
+	_alley_open(kept)
+	kept.apply_command("quest", "q_test_alley")
+	var w := BotRunner.quest_world(combat, kept.world, kept)
+	kept.quests_tick(w)
+	w["defeated"] = (kept.quests["q_test_alley"]["targets"] as Array).duplicate()
+	kept.quests_tick(w)
+	kept.apply_command("quest", "q_test_alley:s_tell")
+	kept.quests_tick(w)
+	_story_played_to(kept, 11)
+	check(kept.quests_tick(w).is_empty() and kept.quests["q_test_alley"]["state"] == "kept" and not kept.is_gone("dragan"), "a kept quest is never broken")
+	story.free()
+	active.free()
+	kept.free()
+
+
+func test_fate_never_core_and_never_unset() -> void:
+	var story := _quest_story()
+	var data := story.to_save()
+	data["flags"] = {"fates": {"lin": "gone", "seo": "moved"}}
+	story.apply_save(data)
+	check(story.fates.is_empty() and not story.is_gone("lin") and not story.is_gone("seo"), "a core fate and an unknown fate are dropped (%s)" % [story.fates])
+	story.fates["dragan"] = "gone"
+	var back := _quest_story()
+	back.apply_save(JSON.parse_string(JSON.stringify(story.to_save())))
+	check(back.fate_of("dragan") == "gone" and back.is_gone("dragan"), "a gone fate survives a round trip")
+	back.generate(SEED, Region.world_for(2)["district"], 2)
+	check(back.fates.is_empty() and back.quests.is_empty(), "generate clears fates and quests")
+	story.free()
+	back.free()
+
+
+func test_quests_save_roundtrip() -> void:
+	var story := _quest_story()
+	story.quests = {
+		"q_test_alley": {"state": "active", "step": 0, "targets": ["neon_arcade/e01_bruiser", "neon_arcade/e02_swarm"], "at": "s_clear"},
+		"q_test_supplies": {"state": "kept", "step": 2, "targets": [], "at": ""},
+		"q_test_believed": {"state": "broken", "step": 0, "targets": [], "at": ""},
+	}
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(story.to_save()))
+	saved["flags"]["quests"]["q_nope"] = {"state": "active", "step": 0, "targets": []}
+	saved["flags"]["quests"]["q_test_believed"]["state"] = "abandoned"
+	var back := _quest_story()
+	back.apply_save(saved)
+	check(back.quests.size() == 2, "an unknown id and a bad state are dropped (%s)" % [back.quests.keys()])
+	check(back.quests.get("q_test_alley", {}) == story.quests["q_test_alley"], "the active row comes back with its targets (%s)" % [back.quests.get("q_test_alley")])
+	check(back.quests.get("q_test_supplies", {}).get("state", "") == "kept" and int(back.quests["q_test_supplies"]["step"]) == 2, "the kept row comes back")
+	var plain := _bound_story()
+	var fs := plain.to_save()
+	check(not fs.has("flags") and not JSON.stringify(fs).contains("quests") and not JSON.stringify(fs).contains("fates"), "a director with no quest writes no quests or fates key")
+	var none := _quest_story()
+	check(JSON.stringify(none.to_save()) == JSON.stringify(fs), "a slate with no quest taken writes the same bytes as no slate")
+	story.free()
+	back.free()
+	plain.free()
+	none.free()
+
+
+func test_dialogue_quest_conditions() -> void:
+	for good in ["quest:q_a:offered", "quest:q_a:active", "quest:q_a:kept", "quest:q_a:broken", "quest:q_a:s_go", "!quest:q_a:kept"]:
+		check(Dialogue.cond_error(good) == "", "%s is a condition" % good)
+	for bad in ["quest:x:offered", "quest:q_a", "quest:q_a:", "quest:q_a:done", "quest:q_a:s_go:x", "quest:Q_A:kept"]:
+		check(Dialogue.cond_error(bad) != "", "%s is refused" % bad)
+	check(Dialogue.effect_error("quest:q_a") == "" and Dialogue.effect_error("quest:q_a:s_go") == "", "both effect forms")
+	check(Dialogue.effect_error("quest:x") != "" and Dialogue.effect_error("quest:q_a:go") != "", "a bad quest effect is refused")
+	var story := _bound_story()
+	var ctx := func(rows: Dictionary, offered: Array) -> Dictionary:
+		return Dialogue.context(story.case, story.state, "seo", 0, {"quests": rows, "offered": offered})
+	check(Dialogue.holds("quest:q_a:offered", ctx.call({}, ["q_a"])), "offered")
+	check(not Dialogue.holds("quest:q_a:offered", ctx.call({"q_a": {"state": "active", "step": 0, "at": "s_go"}}, ["q_a"])), "a taken quest is not offered")
+	var active: Dictionary = ctx.call({"q_a": {"state": "active", "step": 0, "at": "s_go"}}, [])
+	check(Dialogue.holds("quest:q_a:active", active) and Dialogue.holds("quest:q_a:s_go", active) and not Dialogue.holds("quest:q_a:s_two", active), "active and its current step")
+	check(Dialogue.holds("quest:q_a:kept", ctx.call({"q_a": {"state": "kept", "step": 1, "at": ""}}, [])), "kept")
+	check(Dialogue.holds("quest:q_a:broken", ctx.call({"q_a": {"state": "broken", "step": 0, "at": ""}}, [])), "broken")
+	check(not Dialogue.holds("quest:q_a:s_go", ctx.call({"q_a": {"state": "kept", "step": 1, "at": "s_go"}}, [])), "a step holds only while active")
+	var bare := Dialogue.context(story.case, story.state, "seo", 0)
+	var any := false
+	for c in ["quest:q_a:offered", "quest:q_a:active", "quest:q_a:kept", "quest:q_a:broken", "quest:q_a:s_go"]:
+		any = any or Dialogue.holds(c, bare)
+	check(not any, "no context keys: nothing holds")
+	story.free()
+
+
+func test_quest_offer_is_a_choice() -> void:
+	var game := StubGame.new()
+	game.story = _quest_story()
+	_alley_open(game.story)
+	game.story.apply_command("mark", "met_dragan")
+	var walk := func(choice_text: String) -> String:
+		var screen := DialogueScreen.new()
+		screen.dir = QUEST_FIXTURE_DIR
+		if not screen.open("dragan", game):
+			screen.free()
+			return "(closed)"
+		var first := String(screen.session.view()["node"])
+		var guard := 0
+		while screen.is_open() and guard < 30:
+			guard += 1
+			var choices: Array = screen.shown()["choices"]
+			if not choices.is_empty():
+				var pick := choices.size() - 1
+				for i in choices.size():
+					if String(choices[i]).contains(choice_text):
+						pick = i
+				screen.index = pick
+			screen.handle_action("ui_accept")
+		screen.free()
+		return first
+	check(walk.call("Not tonight") == "ask_alley", "with the quest on offer the conversation starts at the ask")
+	check(not game.commands.any(func(c: Array) -> bool: return c[0] == "quest"), "leaving by the other choice starts nothing (%s)" % [game.commands])
+	check(walk.call("see what I can do") == "ask_alley", "the ask again")
+	check(game.commands.has(["quest", "q_test_alley"]), "taking the choice sends the quest command (%s)" % [game.commands])
+	check(walk.call("") != "ask_alley", "afterwards the entry no longer holds")
+	game.story.free()
+
+
+## A short gated-off runner with the fixture slate: starts the supplies quest,
+## takes the fetch at Arcade Court and completes the talk step (when replay is {}).
+func _quest_run(replay: Dictionary = {}) -> Dictionary:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.quests_path = QUEST_FIXTURE
+	story.generate(SEED, w["district"], 2)
+	_story_played_to(story, 9)
+	story.apply_command("mark", "want_amparo")
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	combat.player["pos"] = Iso.cell_center(w["region"].landmark("arcade_court")["cell"])
+	var inputs: Array = []
+	for i in 20:
+		inputs.append({"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false})
+	var src = BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"])) if not replay.is_empty() else BotRunner.ReplaySource.new(inputs)
+	var opts := {"replay": replay} if not replay.is_empty() else {"record": true}
+	var runner := BotRunner.new()
+	runner.attach(SEED, w["district"], w["grid"], combat, story, src, opts, sp)
+	var res := ""
+	var t := 0
+	while res == "" and t < 30:
+		res = runner.tick()
+		t += 1
+		if replay.is_empty():
+			if t == 2:
+				check(runner.story_command("quest", "q_test_supplies"), "the quest starts in the runner")
+			if t == 4:
+				check(runner.story_command("quest_take", "q_test_supplies"), "the fetch is taken in reach")
+			if t == 6:
+				check(runner.story_command("quest", "q_test_supplies:s_give"), "the talk step completes")
+	var out := {"hash": runner.state_hash(), "quests": story.quests.duplicate(true), "replay": runner.result()["replay"],
+		"credits": int(combat.player["credits"])}
+	story.free()
+	return out
+
+
+func test_quest_commands_replay() -> void:
+	var a := _quest_run()
+	check(a["quests"].get("q_test_supplies", {}).get("state", "") == "kept", "the run kept the promise (%s)" % [a["quests"]])
+	check(a["credits"] >= 40, "the reward reached combat (%d credits)" % a["credits"])
+	var rows: Array = a["replay"]["story"]
+	check(rows.size() == 3 and rows[1][1] == "quest_take", "three commands recorded (%s)" % [rows])
+	var replay: Dictionary = ReplayCodec._ints(JSON.parse_string(JSON.stringify(a["replay"])))
+	var b := _quest_run(replay)
+	check(b["hash"] == a["hash"] and b["quests"] == a["quests"], "played back: same hash and quests (%s / %s)" % [b["hash"], a["hash"]])
+
+
+func test_no_quests_changes_nothing() -> void:
+	check(not Quests.load_slate().is_empty(), "the live slate is read")
+	if not Quests.ids(Quests.load_slate()).is_empty():
+		return  # M3-3's slate is on main: its deadlines may move the case runs (re-recorded on purpose)
+	var r := BotRunner.run_headless("REGION-0", {"generation_version": 2})
+	check(int(r["state_hash"]) == int(BOT_HASHES["REGION-0"][1]), "REGION-0 keeps its recorded hash with the empty slate (%d)" % r["state_hash"])
+
+
+func test_notebook_pages() -> void:
+	var story := _bound_story()
+	check(NotebookScreen.case_pages(story.case, 1).size() == 1, "beat 1: one page")
+	var pages := NotebookScreen.case_pages(story.case, 9)
+	check(pages.size() == 9, "beat 9: nine pages")
+	check(pages[0]["body"] == CaseText.journal(story.case, String(BeatSheet.beat(9)["id"]))["body"]
+		and pages[8]["body"] == CaseText.journal(story.case, String(BeatSheet.beat(1)["id"]))["body"], "newest first, each the journal's page")
+	check(NotebookScreen.case_pages({}, 9).is_empty(), "no case: no pages")
+	var slate := _quest_slate()
+	var quests := {
+		"q_test_believed": {"state": "broken", "step": 0, "targets": [], "at": ""},
+		"q_test_supplies": {"state": "kept", "step": 2, "targets": [], "at": ""},
+		"q_test_alley": {"state": "active", "step": 1, "targets": [], "at": "s_tell"},
+	}
+	var rows := NotebookScreen.promise_rows(slate, quests, _cast())
+	check(rows.size() == 3 and rows[0]["state"] == "active" and rows[1]["state"] == "kept" and rows[2]["state"] == "broken", "active, kept, broken (%s)" % [rows])
+	check(String(rows[0]["body"]).ends_with("Tell Vesna Dragan it is done."), "an active row ends with its current step")
+	check(String(rows[2]["body"]).ends_with("He has stopped talking to police."), "a broken row ends with its ending")
+	check(rows[0]["giver"] == Dialogue.person_name(_cast(), "dragan"), "the giver by name")
+	check(NotebookScreen.promise_rows(slate, {}, _cast()).is_empty(), "an untaken offer is never listed")
+	var screen := NotebookScreen.new()
+	var closed := [0]
+	screen.closed.connect(func() -> void: closed[0] += 1)
+	screen.open(story.case, 9, slate, quests, _cast(), 1.0)
+	check(screen.page == "case" and screen.shown()["body"] == pages[0]["body"], "opens on the newest case page")
+	screen.handle_action("down")
+	check(screen.shown()["body"] == pages[1]["body"], "down turns the page")
+	screen.handle_action("right")
+	check(screen.page == "promises" and screen.shown()["rows"].size() == 3 and String(screen.shown()["rows"][0]).begins_with("OPEN"), "right: the promises, tagged (%s)" % [screen.shown()["rows"]])
+	screen.handle_action("down")
+	check(String(screen.shown()["body"]).ends_with("The cupboard is full."), "down picks the next promise")
+	screen.handle_action("cancel")
+	check(not screen.is_open() and closed[0] == 1, "B closes it")
+	screen.open({}, 0, {}, {}, _cast(), 1.0)
+	check(screen.shown()["body"] == NotebookScreen.EMPTY_CASE, "nothing written yet")
+	screen.handle_action("right")
+	check(screen.shown()["body"] == NotebookScreen.EMPTY_PROMISES, "no promises made")
+	screen.free()
+	story.free()
+
+
+func test_notebook_fits_1280x800() -> void:
+	var story := _bound_story()
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var pages := NotebookScreen.case_pages(story.case, BeatSheet.COUNT)
+	var longest := 0
+	var at := 0
+	for i in pages.size():
+		if String(pages[i]["body"]).length() > longest:
+			longest = String(pages[i]["body"]).length()
+			at = i
+	for scale in [1.0, 1.5]:
+		var content := NotebookScreen.case_content(pages, at)
+		var size := CasePanel.panel_size(content, scale, true)
+		check(size.x <= room.x and size.y <= room.y and CasePanel.body_fits(content, scale), "the longest journal page (%d characters) fits whole at %.1f (%s)" % [longest, scale, size])
+		var quests := {
+			"q_test_believed": {"state": "broken", "step": 0, "targets": [], "at": ""},
+			"q_test_supplies": {"state": "active", "step": 0, "targets": [], "at": "s_fetch"},
+			"q_test_alley": {"state": "kept", "step": 2, "targets": [], "at": ""},
+		}
+		var rows := NotebookScreen.promise_rows(_quest_slate(), quests, _cast())
+		for i in rows.size():
+			var pc := NotebookScreen.promises_content(rows, i)
+			var ps := CasePanel.panel_size(pc, scale, true)
+			check(ps.x <= room.x and ps.y <= room.y and CasePanel.body_fits(pc, scale), "a three-row promises page fits at %.1f (row %d)" % [scale, i])
+			var font := ThemeDB.fallback_font
+			for line in pc["rows"]:
+				var lw := font.get_string_size("> " + String(line), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * scale)).x
+				check(lw <= CasePanel.panel_width(scale) - 2.0 * CasePanel.PAD, "the row '%s' fits its width at %.1f" % [line, scale])
+		check(font_fits(NotebookScreen.tabs_text("promises"), CasePanel.TAG_SIZE, scale), "the tabs fit at %.1f" % scale)
+	story.free()
+
+
+func font_fits(text: String, size: int, scale: float) -> bool:
+	var w := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(size * scale)).x
+	return w <= CasePanel.panel_width(scale) - 2.0 * CasePanel.PAD
+
+
+func test_pause_notebook_row() -> void:
+	var i := PauseMenu.ITEMS.find("notebook")
+	check(i != -1 and PauseMenu.ITEMS[i - 1] == "board", "notebook directly after the board (%s)" % [PauseMenu.ITEMS])
+	var m := PauseMenu.new()
+	var got: Array = []
+	m.notebook_requested.connect(func() -> void: got.append("notebook"))
+	m.open({"has_case": false})
+	m.select(i)
+	m.handle_action("accept")
+	check(got.is_empty(), "dim and inert with no case")
+	m.open({"has_case": true})
+	m.select(i)
+	m.handle_action("accept")
+	check(got == ["notebook"], "accepting it emits notebook_requested")
+	m.free()
+
+
+func test_outcomes_reach_city_and_combat() -> void:
+	var r := Region.downtown()
+	var city := LivingCity.new()
+	city.setup("Q", r.zone_ids(), {}, 2)
+	city.districts["neon_arcade"]["hope"] = 95.0
+	var story := _quest_story()
+	var combat := _quest_combat(story)
+	var xp := int(combat.player["xp"])
+	var kept: Array = []
+	for e in Quests.quest(_quest_slate(), "q_test_alley")["kept"]["effects"]:
+		var k := String(Quests.parse_effect(String(e))["kind"])
+		if k == "city" or k == "reward":
+			kept.append(e)
+	BotRunner.apply_quest_effects(kept, city, combat)
+	check(is_equal_approx(float(city.districts["neon_arcade"]["hope"]), 100.0), "hope +10, clamped at 100 (%s)" % city.districts["neon_arcade"]["hope"])
+	check(int(combat.player["xp"]) == xp + 60, "60 XP through grant_xp")
+	BotRunner.apply_quest_effects(["reward:credits:40"], null, combat)
+	check(int(combat.player["credits"]) == 40, "credits to the field")
+	check(not city.nudge("neon_arcade", "threat", 5.0) and not city.nudge("nowhere", "hope", 5.0), "nudge refuses an unknown key or zone")
+	var before := float(city.districts["the_stacks"]["stability"])
+	check(city.nudge("the_stacks", "stability", -500.0) and is_equal_approx(float(city.districts["the_stacks"]["stability"]), maxf(0.0, before - 20.0)), "a nudge is clamped to 20 and to the range")
+	city.free()
+	story.free()

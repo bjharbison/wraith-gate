@@ -56,6 +56,7 @@ REQUIRED = [
     "assets/materials/shaders/glitch.gdshader",
     "ui/level_up_menu.gd", "ui/character_sheet.gd",
     "simulation/city_data.gd",
+    "story/quests.gd", "ui/notebook_screen.gd", "story/text/quests.json", "tests/fixtures/quests/quests.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -417,7 +418,7 @@ CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator
               "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd",
               "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
               "story/interview.gd", "story/interview_templates.gd", "story/board_logic.gd",
-              "story/case_flow.gd", "story/case_hints.gd", "story/new_game.gd"]
+              "story/case_flow.gd", "story/case_hints.gd", "story/new_game.gd", "story/quests.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():
@@ -626,6 +627,18 @@ backlog = (ROOT / "docs/BACKLOG.md").read_text(encoding="utf-8") if (ROOT / "doc
 for item_id in re.findall(r"^- \[ \] (M\d+-\d+) \[O\].*\(spec: yes\)", backlog, re.M):
     if not (ROOT / f"docs/specs/{item_id}.md").exists():
         errors.append(f"docs/BACKLOG.md says {item_id} has a spec, but docs/specs/{item_id}.md is missing")
+
+# M3-5: the live quest slate parses and every giver is a side character.
+_qpath = ROOT / "story/text/quests.json"
+if _qpath.exists():
+    try:
+        _slate = json.loads(_qpath.read_text())
+        _side = {c["id"] for c in json.loads((ROOT / "story/data/cast.json").read_text())["side"]}
+        for _q in _slate.get("quests", []):
+            if _q.get("giver") not in _side:
+                errors.append(f"story/text/quests.json: {_q.get('id')} giver {_q.get('giver')!r} is not a side id")
+    except Exception as exc:
+        errors.append(f"story/text/quests.json: not valid JSON ({exc})")
 
 if errors:
     print("validate_project: FAIL")
