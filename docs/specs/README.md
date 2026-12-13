@@ -72,6 +72,16 @@ M2-5 evidence v2 ──┬─> M2-4 dialogue ──> M2-7 interviews ──┐
 
 ## Specced ahead (later milestones)
 
+**2026-12-13:** three M3 items written with M3-3, to land before M3-11 (CP3), in this order; each was drafted by a helper from a brief with the decisions in it and ends with what its writer could not check:
+
+```
+M3-3 quest slate [F] ──┬─> M3-13 the bot keeps promises   (tools/bot_player.gd, tools/bot_runner.gd, launch_args.gd)
+                       ├─> M3-14 promises on screen       (story/quests.gd, case_text.gd, hud, people_view, notebook, main)
+M3-4 living city ──────┴─> M3-15 the city shows its mood  (city_data.gd, MaterialLibrary, zone_view, hud, main)
+```
+
+M3-14 and M3-15 both touch `hud.gd` and `main.gd` (M3-14 adds a promise line and moves the toast; M3-15 adds a zone banner in place of the zone-name toast): whoever lands second rebases and re-runs the HUD fit tests. M3-14's note that the M3-5 fixtures no longer load is out of date: `--fixture=notebook:promises` and `--fixture=quest_fetch` show the live slate since M3-3, and `--fixture=talk:<giver>:<beat> --fixture-step=ask` opens a conversation at the ask.
+
 **2026-12-12:** M3-4 (Living City v2: routines by day-part, moods, a city that can be lost; needs M3-2, which is on main; touches `beat_sheet.gd`, `case_people.gd`, `case_world.gd`, `living_city.gd`, `main.gd`, `bot_runner.gd`; will move the region's recorded hashes once, on purpose), M3-5 (quest runtime, fates and the Notebook; needs M3-4; proves itself on a fixture slate, so it does not wait for M3-3's quests) and M4-2 (lessons taught by the beat, a Settings page behind a shorter pause menu, text size across the HUD, sprint hold or toggle; an M4 item, large: its order of work has six commits, and a Build run may land the first three and split the rest in the backlog). Order: M3-10 (independent), M3-4, then M3-5; M4-8, M4-3 and M4-2 share `pause_menu.gd` and `settings_store.gd`, and M4-2's section 8 says what each does whichever lands first.
 
 ```

@@ -437,6 +437,24 @@ Every side character has a tree in `story/dialogue/<id>.json`: a first meeting, 
 - *Old Tam's* brother is **Eli Whitlock** and the boat is the **Marguerite**, moored by the outflow. The rope's cut end is smooth, with no fray; Tam keeps it in a tin. The Row wrote "vessel adrift".
 - *Felix Auberon* took the job because his mother thought it respectable. *Corporal Marsh's* fourth transfer request came back refused over her own signature, which she does not remember giving.
 
+### Promises (M3-3)
+
+Nine things Clay can promise, one per giver (`story/text/quests.json`; the machine is `docs/STORY.md` section 12). Each has a deadline in beats; a promise nobody made breaks as surely as one nobody kept. Four broken promises take the giver out of the city, as the table above always said they would.
+
+| Promise | Asked by | What it takes | Kept | Broken |
+| --- | --- | --- | --- | --- |
+| Mind my room | Greaves, from the first echoes on the Row | clear the two standing at the car pool, facing her evidence door | the surge at beat 11 goes round her room; no write-up | it comes in by the car pool and the pension board opens a file |
+| The cart licence | Mama Seo | Greaves names the drawer (third, left of the evidence room door; the clerk never filed his charge, so it is property and goes home on a signature); Clay brings the paper back | the licence on its nail, the lamp lit | the drawer goes with the wall at beat 11; the cart is shut and she is gone |
+| An audience that doesn't breathe | Vesna Dragan | clear the alley behind her stage door | she sings with the back door open; eleven covers | she leaves the keys on the till at beat 10 |
+| Pallet's paper | Dex Moreau | Okafor's price is the envelope Dex dropped behind Nine's feed booth, seal unbroken; Clay does not look inside | a line through the page; Dex carries for wages | Dex takes a job through the yard to clear the page and is not seen again |
+| Eleven seconds | Barrow Finch | Corporal Marsh countersigns the log in full; Greaves runs the recording, gives it a number and does not write "lens" | on a shelf on the Row under a number | sealed in the dock at beat 11; he keeps the folder shut |
+| The pay window | Theo Ansah | Sister Amparo gives the table by the stove; Clay clears the road from the yard | Adjoa pays the yard from the shelter, cash box chained to a radiator | the Stacks lock down with her at the window |
+| Allocated | Sister Amparo | Felix Auberon writes the examiner's field kits out as "issued at scene"; they are in the van at the car pool | six kits; the boy's fever breaks; a receipt pinned to the cupboard | no dressings; she says "we're full" at the door |
+| The Kessler | Ruk Tanaka | clear the nest in the container yard (third row, where he was cutting locks for the yard office) and lift the rig by the bed | the rig on its bench; he gives the first key away, to the shelter | SOLD AS SEEN in the window; he sells his stove to Amparo and goes |
+| The Marguerite | Old Tam | a hull came up under the west bridge when the water turned; clear the reach and search it | half a nameboard, cut as smooth as the rope: she was divided, not wrecked. It goes in the tin | the hull goes out on the turn; Tam walks the banks |
+
+Details this writing fixed: the examiner's van carries six field kits that have expired twice unopened; the yard's pay window is forty wage packets and one cash box; Tam's stage lamp was Eli's; Pim has known Tam six years and goes down to the ferry stage in the mornings. Nobody in these lines says what was in Dex's envelope, and nothing a promise does finds a clue or reveals a fact.
+
 ## 9. Writing rules for everyone who adds text
 
 1. **Authored variants, never assembled sentences.** A line is written whole for a situation and tagged (`guilty`, `innocent`, `lying_about:<fact>`, `caught`, `after:<beat>`). The director picks a line; it never fills a blank inside one. The only substitutions allowed are proper nouns and clock times.

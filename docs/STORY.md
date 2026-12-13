@@ -351,7 +351,7 @@ A quest is a promise Clay makes to someone in the city: one to four steps, a dea
 - **Data and judgement**: `Quests` (`story/quests.gd`, pure, in `CASE_FILES`). `check(slate, cast, places)` is the schema (spec `docs/specs/M3-5.md`); `offered`, `current_step`, `step_met`, `clear_targets`, `overdue` and `parse_effect` decide; nothing in it changes state. Read through `CaseText.quests(path)`.
 - **State**: `StoryDirector.quests` (id -> `{"state", "step", "targets", "at"}`; `at` is the current step's id, what the `quest:<id>:<step id>` condition reads) and `fates` (side id -> `"gone"`, never unset), saved in `flags["quests"]` / `flags["fates"]` only once non-empty, so a save with no quest writes the bytes it wrote before.
 - **Commands** (recorded in replays; main and the runner route them the same way): `quest <id>` starts a quest on offer; `quest <id>:<step id>` completes the current talk step; `quest_take <id>` takes a fetch point in reach. Clear and fact steps, keeping and the deadline are derived once a tick by `StoryDirector.quests_tick(world)`, which both main and `BotRunner` call after the story work, so they need no record.
-- **Outcomes**: `trust`, `fate:<side id>:gone` and `mark` are applied by the director; `city:<zone>:<key>:<±n>` (`LivingCity.nudge`, at most 20) and `reward:xp|credits:<n>` (at most 200) by the caller through `BotRunner.apply_quest_effects`. No outcome finds a clue, reveals a fact, opens or closes a zone, or removes a core character: the checker refuses `find:` and `quest:` outcomes, a fate for a core id and a `fact` goal on `truth:`. A side character gone by a quest leaves `CasePeople` through `Story.gone_people()`; if they held a required clue, its `fallback` record covers it (bible section 5).
+- **Outcomes**: `trust`, `fate:<side id>:gone` and `mark` are applied by the director; `city:<zone>:<key>:<±n>` (`LivingCity.nudge`, at most 20) and `reward:xp|credits:<n>` (at most 200) by the caller through `BotRunner.apply_quest_effects`. No outcome finds a clue, reveals a fact, opens or closes a zone, or removes a core character: the checker refuses `find:` and `quest:` outcomes, a fate for a core id and a `fact` goal on `truth:`. A side character gone by a quest leaves `CasePeople` through `Story.gone_people()`. Since M3-3 the record that covers their clues is real: `CaseWorld.point` gives a talk clue whose holder is in `Story.fated()` as a `record` at the clue's `fallback` landmark (where the holder stood when it names none), so Interact examines it and nothing is lost with them (`CaseWorld.absent_source`, set by `bind_world`; the beat's lost ally and the accused are not "absent": the case is cast around them).
 - **Deadlines**: reaching the deadline beat with the quest not kept breaks it, **started or not**: the city does not wait for Clay to say yes. Deadline 0 never breaks.
 - **The bot ignores quests.** It proves the case; the case never needs a quest.
 
@@ -362,4 +362,31 @@ Rules for writers (M3-3 and later):
 3. `open` uses the dialogue conditions judged for the giver, except `guilty`, `innocent`, `can_find`, `at`, `mood` and `quest` (an offer never depends on guilt, on where someone stands, or on another quest).
 4. After the ending, lines conditioned on `quest:<id>:kept` / `quest:<id>:broken` tell the rest ("shut", "hurt" and the like are told in text, not modelled).
 5. Quest text is authored whole (title 40, ask 200, step 160, ending 200 characters at most); nothing is assembled.
+
+### The live slate (M3-3)
+
+Nine promises in `story/text/quests.json`, one per giver, each opening on the giver's `want_<id>` mark and each ending by telling somebody. Details and the fiction are in the bible (section 8, "Promises").
+
+| Id | Giver | Open from | Breaks at | Steps | Broken |
+| --- | --- | --- | --- | --- | --- |
+| `q_room` | Greaves | 3 | 11 | clear the car pool; tell her | trust, Row stability |
+| `q_licence` | Seo | 6 | 11 | ask Greaves; the evidence room drawer; back to the cart | **Seo gone** |
+| `q_street` | Dragan | 6 | 10 | clear the alley at the Lantern; tell her | **Dragan gone** |
+| `q_debt` | Moreau | 7 | 11 | Okafor; the envelope at the feed booth; Okafor; tell Dex | **Moreau gone** |
+| `q_tape` | Finch | 8 | 11 | Marsh signs; Greaves files; tell Finch | trust, Plaza panic |
+| `q_adjoa` | Ansah | 9 | 11 | Amparo's table; clear the shelter road; tell Theo | trust, Stacks panic |
+| `q_supplies` | Amparo | 9 | 13 | Auberon; the van at the car pool; back to the shelter | Stacks stability |
+| `q_rig` | Ruk | 9 | 13 | clear the yard; lift the rig; back to the shop | **Ruk gone** |
+| `q_marguerite` | Tam | 13 | 15 | clear the west reach; the hull; tell Tam | trust, canal hope |
+
+How the files carry a quest (the tests hold all of it: `test_live_quest_slate_sound`, `test_live_quests_shape`, `test_live_quests_can_be_kept`, `test_live_quest_offers_through_the_screen`, `test_live_quests_break_without_stranding`, `test_gone_holder_leaves_a_record`):
+
+6. **Entry order.** After the clue entries: the talk steps, then the offer (`quest:<id>:offered` -> `ask_<x>`). After `hello`: the one-time lines about an ending. So a clue always comes first, a person Clay has not met is introduced before they remark on anything, and a step never waits behind small talk.
+7. **The ask has two answers**: the first promises (`quest:<id>`, then one closing line), the second goes to `more` and promises nothing. The ask comes up the next time Clay walks up after hearing the want; nothing on screen says so yet (M3-14).
+8. **A step node may meet a stranger.** Where the step's person may not have been met (Marsh, Amparo, Auberon), the node opens with a pair of lines tagged `!mark:met_<id>` and sets the mark.
+9. **Endings are said once.** `quest:<id>:kept` / `broken` with `!mark:said_<x>` enters a node that sets the mark and offers the hub. The giver speaks of both endings unless the ending takes the giver away; one other person speaks of both.
+10. **Quest text is true when it is shown.** A `kept` text is read the moment the promise is kept, which may be many beats before its deadline: it does not mention what happens later. What the deadline's beat did is told by a line conditioned on the beat (`room_kept` needs `after:11`).
+11. **No new line in a side file names a suspect** (Marsh says "the security office", Moreau "the man with the booth"), so rule 14 of section 11 needs no guard.
+
+A bot that promises nothing breaks all nine, loses four people and still reaches the Finale on every seed tried; that is the default bot and its recorded hashes (re-recorded with M3-3). The keeper is M3-13.
 

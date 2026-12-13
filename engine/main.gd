@@ -27,7 +27,7 @@ extends Node3D
 ##                        is available, Clay one tile south of its point, enemies parked)
 ##                        | examine:<clue id> (the same, with the examine view open)
 ##                        | talk:<person>[:<beat>] (region, M2-4: the conversation open;
-##                        --fixture-step=choices|template|closed|met)
+##                        --fixture-step=choices|template|closed|met|ask)
 ##                        | interview:<person>[:<beat>] (region, M2-7: as talk, interview clues
 ##                        left unfound, the evidence list open; --fixture-step=deflect|caught)
 ##                        | board[:<beat>[:<page>[:checked]]] (region, M2-6: the case played to
@@ -1763,10 +1763,14 @@ func _apply_talk_fixture(person: String, beat: int, step: String, interview: boo
 		dialogue_screen.dir = TALK_FIXTURE_NO_FILES
 	if step == "met":
 		story_command("mark", "met_" + person)  # M3-4: past the first meeting, to the routine's line
+	if step == "ask":
+		# M3-3: the want has been heard, so the conversation opens at the promise asked.
+		story_command("mark", "met_" + person)
+		story_command("mark", "want_" + person)
 	_open_dialogue(person)
 	if step == "template" and story_screen == "dialogue":
 		dialogue_screen.handle_action("ui_accept")  # to the giving line
-	if step == "choices":
+	if step == "choices" or step == "ask":
 		var guard := 0
 		while story_screen == "dialogue" and dialogue_screen.shown()["choices"].is_empty() and guard < 20:
 			dialogue_screen.handle_action("ui_accept")
@@ -2297,21 +2301,38 @@ func _apply_notebook_fixture(name: String) -> void:
 	if case_world == null or Story.state == null:
 		push_warning("Wraith Gate: --fixture=%s needs --gen=2." % name)
 		return
-	if Story.quest_slate.get("quests", []).is_empty():
+	# M3-3: the live slate is written, so the fixtures show the real promises.
+	# An empty slate (a --quests file with none) still falls to the test slate.
+	var live: bool = not (Story.quest_slate.get("quests", []) as Array).is_empty()
+	if not live:
 		Story.quest_slate = Quests.load_slate(QUEST_FIXTURE_SLATE)
 	_play_case_to(9, true)
 	if name == "quest_fetch":
 		story_command("mark", "want_amparo")
+		if live:
+			story_command("quest", "q_supplies")
+			story_command("quest", "q_supplies:s_morgue")
+			_quests_tick()
+			_stand_near(Vector2i(region.landmark("car_pool")["cell"]) + Vector2i(0, 1))
+			return
 		story_command("quest", "q_test_supplies")
 		_quests_tick()
 		_stand_near(Vector2i(region.landmark("arcade_court")["cell"]) + Vector2i(0, 1))
 		return
 	if name == "notebook:promises":
-		Story.quests = {
-			"q_test_alley": {"state": "active", "step": 1, "targets": [], "at": "s_tell"},
-			"q_test_supplies": {"state": "kept", "step": 2, "targets": [], "at": ""},
-			"q_test_believed": {"state": "broken", "step": 0, "targets": [], "at": ""},
-		}
+		if live:
+			Story.quests = {
+				"q_room": {"state": "kept", "step": 2, "targets": [], "at": ""},
+				"q_licence": {"state": "active", "step": 1, "targets": [], "at": "s_drawer"},
+				"q_street": {"state": "broken", "step": 0, "targets": [], "at": ""},
+				"q_supplies": {"state": "active", "step": 0, "targets": [], "at": "s_morgue"},
+			}
+		else:
+			Story.quests = {
+				"q_test_alley": {"state": "active", "step": 1, "targets": [], "at": "s_tell"},
+				"q_test_supplies": {"state": "kept", "step": 2, "targets": [], "at": ""},
+				"q_test_believed": {"state": "broken", "step": 0, "targets": [], "at": ""},
+			}
 	_set_paused(true)
 	pause_menu.select(PauseMenu.ITEMS.find("notebook"))
 	_open_notebook("promises" if name == "notebook:promises" else "case")

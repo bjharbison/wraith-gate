@@ -11159,7 +11159,7 @@ func test_hints_change_nothing() -> void:
 	# and talks instead of the retired "grant" (was 9538 / 3230348178). Re-recorded with M3-7: the bot hacks (was 13923 / 3558462316). Re-recorded with M3-8: the bot picks perks (was 14018 / 4003689684).
 	var r := BotRunner.run_headless(SEED, {"generation_version": 2, "difficulty": "story"})
 	print("  BOT canon walk difficulty=story: ticks=%d hash=%d" % [int(r["ticks"]), int(r["state_hash"])])
-	check(String(r["result"]) == "done" and int(r["state_hash"]) == 1012416199 and int(r["ticks"]) == 14315, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])  # M3-10 (was 14091 / 761929489: Hackers and Stalkers, the Lantern's clues inside; M3-9 13974 / 1395214850)
+	check(String(r["result"]) == "done" and int(r["state_hash"]) == 1747160469 and int(r["ticks"]) == 14280, "the bot's canon walk on Story keeps its hash (%s, %s)" % [r["ticks"], r["state_hash"]])  # M3-3: every promise breaks (with the slate emptied 14315 / 1012416199 came back, 2026-12-13). M3-10 (was 14091 / 761929489: Hackers and Stalkers, the Lantern's clues inside; M3-9 13974 / 1395214850)
 
 
 ## The board at beat 10 of the Canon Case with nothing linked: Kade's page.
