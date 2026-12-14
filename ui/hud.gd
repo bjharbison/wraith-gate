@@ -97,12 +97,39 @@ static func stamina_color(p: Dictionary, jammed := false) -> Color:
 	return Palette.CYAN
 
 
+## M4-2: id -> [controller label, keyboard label]; today's bindings, moved out
+## of the old hint_text strings. "move", "zoom" and "quick_load" are groups
+## (ACTION_GROUPS). The short form is the part before " / ".
+const DEFAULT_LABELS := {
+	"move": ["L-stick / D-pad", "WASD"], "sprint": ["LT", "Ctrl"], "attack": ["X / RT", "J / click"],
+	"dash": ["A", "Space"], "swap_weapon": ["Y", "Q"], "hack": ["LB", "K"], "interact": ["B", "E"],
+	"zoom": ["R-stick", "Wheel"], "board": ["R3", "Tab"], "pause": ["Start", "Esc"],
+	"quick_save": ["Back", "F5"], "quick_load": ["Start, then Back", "F9 / R when paused"],
+}
+const ACTION_GROUPS := {"move": ["move_left", "move_right", "move_up", "move_down"], "zoom": ["zoom_in", "zoom_out"],
+	"quick_load": ["quick_load", "restart"]}
+## The read-only controls list (SettingsMenu), in order: [id, name].
+const CONTROL_ROWS := [["move", "Move"], ["sprint", "Sprint"], ["attack", "Attack"], ["dash", "Dash"], ["swap_weapon", "Swap weapon"],
+	["hack", "Hack"], ["interact", "Interact"], ["zoom", "Zoom"], ["board", "Investigation Board"], ["pause", "Pause"],
+	["quick_save", "Save"], ["quick_load", "Load last save"]]
+const LESSON_SIZE := 18
+
+
+## M4-2: the one place a button is named. short: the part before " / ".
+## An unknown id gives "". overrides is M4-8's seam (ignored until it lands).
+static func action_label(action: String, pad: bool, _overrides: Dictionary = {}, short: bool = true) -> String:
+	if not DEFAULT_LABELS.has(action):
+		return ""
+	var label := String(DEFAULT_LABELS[action][0 if pad else 1])
+	return label.get_slice(" / ", 0) if short else label
+
+
 ## The prompt line for what Interact would do: "E: enter the precinct" /
 ## "B: leave". "" hides it.
 static func prompt_text(action: String, pad: bool) -> String:
 	if action == "":
 		return ""
-	return "%s: %s" % ["B" if pad else "E", action]
+	return "%s: %s" % [action_label("interact", pad), action]
 
 
 ## The Cyberdeck on the stats line (M3-7): "HACK" when off cooldown, else

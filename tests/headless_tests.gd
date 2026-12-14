@@ -219,6 +219,9 @@ func _init() -> void:
 		"test_look_groups_register", "test_set_look_moves_only_its_group", "test_neon_unrest_uniform",
 		"test_zone_look_snaps_then_eases", "test_zone_perf_budget_looks", "test_look_air_follows_clays_zone",
 		"test_look_group_forgotten_on_unload", "test_zone_change_shows_banner", "test_city_look_changes_no_state",
+		"test_lessons_well_formed", "test_lesson_text_fits_one_line", "test_tutorial_shows_once", "test_tutorial_done_and_timeout",
+		"test_tutorial_early_action_skips", "test_tutorial_waits_for_card_and_screens", "test_tutorial_off_shows_nothing",
+		"test_action_labels_cover_every_action",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -16018,3 +16021,188 @@ func test_city_look_changes_no_state() -> void:
 		MaterialLibrary.forget_look(z)
 	var run := BotRunner.run_headless("REGION-0", {"generation_version": 2})
 	check(run["state_hash"] == BOT_HASHES["REGION-0"][1], "REGION-0 keeps its recorded hash (%s)" % run["state_hash"])
+
+
+# --- M4-2: tutorial, settings, accessibility ----------------------------------
+
+## A snapshot where nothing but what is given holds: no case, calm, on the street.
+func _tut_snap(extra: Dictionary = {}) -> Dictionary:
+	var s := {"has_case": false, "beat": 0, "clues": 0, "level": 1, "aggro": false, "weapon": "pulse", "hurt": false,
+		"pickup_near": false, "hack_ok": false, "inside": true, "point": "", "present_near": false, "prompt": false,
+		"screen": "", "card": false}
+	s.merge(extra, true)
+	return s
+
+
+func test_lessons_well_formed() -> void:
+	var rows: Array = TutorialData.LESSONS
+	check(rows.size() >= 12 and rows.size() <= 16, "12 to 16 lessons (%d)" % rows.size())
+	var keys := ["id", "text", "when", "after", "done", "timeout"]
+	var seen_ids: Array = []
+	var done_used := {}
+	var slot_re := RegEx.create_from_string("\\{([a-z_]+)\\}")
+	for row in rows:
+		check(row.size() == 6 and keys.all(func(k: String) -> bool: return row.has(k)), "%s has exactly the six keys" % row.get("id"))
+		check(not seen_ids.has(row["id"]), "%s is unique" % row["id"])
+		for k in row["when"]:
+			var base := String(k).trim_suffix("_min")
+			check(TutorialData.WHEN_KEYS.has(k), "%s: when key %s is known" % [row["id"], k])
+			check(not (base in ["screen", "card"]), "%s: never writes screen or card" % row["id"])
+		check(TutorialData.DONE_EVENTS.has(row["done"]), "%s: done %s is an event" % [row["id"], row["done"]])
+		for a in row["after"]:
+			check(seen_ids.has(a), "%s: after %s is an earlier row" % [row["id"], a])
+		check(float(row["timeout"]) >= 10.0 and float(row["timeout"]) <= 60.0, "%s: timeout in 10..60" % row["id"])
+		for m in slot_re.search_all(String(row["text"])):
+			var slot := m.get_string(1)
+			check(Hud.DEFAULT_LABELS.has(slot) or slot == "hold_sprint", "%s: slot {%s} is known" % [row["id"], slot])
+		seen_ids.append(row["id"])
+		done_used[row["done"]] = true
+	for e in TutorialData.DONE_EVENTS:
+		check(done_used.has(e), "event %s completes some lesson" % e)
+	check(TutorialData.ids() == seen_ids, "ids() in LESSONS order")
+	check(TutorialData.lesson("dash")["done"] == "dash" and TutorialData.lesson("nope").is_empty(), "lesson() by id, {} when unknown")
+	check(TutorialData.clean_seen(["dash", "move", "nope", "move", 3]) == ["move", "dash"], "clean_seen: known strings once, in LESSONS order")
+	check(TutorialData.clean_seen("move") == null and TutorialData.clean_seen(null) == null, "clean_seen: not an Array gives null")
+
+
+func test_lesson_text_fits_one_line() -> void:
+	var font := ThemeDB.fallback_font
+	var room := 1280.0 - 2.0 * Hud.MARGIN
+	for row in TutorialData.LESSONS:
+		for pad in [true, false]:
+			for mode in ["hold", "toggle"]:
+				var line := Tutorial.render(row["text"], pad, mode)
+				check(not line.contains("{"), "%s renders every slot (%s)" % [row["id"], line])
+				check(line.length() <= 70, "%s at most 70 characters (%d: %s)" % [row["id"], line.length(), line])
+				var w := font.get_string_size("> " + line, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(Hud.LESSON_SIZE * 1.5)).x + 32.0
+				check(w <= room, "%s fits one line at 1.5 (%d of %d, pad=%s)" % [row["id"], w, room, pad])
+	check(Tutorial.render("{interact} x", true) == "B x", "render fills the short pad label")
+	check(Tutorial.render("{hold_sprint}", false, "toggle") == "Press Ctrl", "hold_sprint in toggle mode on keys")
+	check(Tutorial.render("{hold_sprint}", true) == "Hold LT", "hold_sprint in hold mode on a pad")
+	check(Tutorial.render("{nope} y", true) == "{nope} y", "an unknown slot is left as written")
+
+
+func test_tutorial_shows_once() -> void:
+	var t := Tutorial.new()
+	t.setup([], true)
+	var snap := _tut_snap()  # inside, calm, no prompt: only move can show
+	check(t.tick(snap, [], 0.1) == "move", "move shows first")
+	t.tick(snap, ["move"], 0.1)
+	check(t.current == "" and t.seen == ["move"], "doing it ends it and marks it seen (%s)" % [t.seen])
+	check(t.take_new() == ["move"] and t.take_new().is_empty(), "take_new gives it once")
+	var shown_again := false
+	for i in 100:
+		if t.tick(snap, [], 0.1) == "move":
+			shown_again = true
+	check(not shown_again, "never shown again")
+	var t2 := Tutorial.new()
+	t2.setup(t.seen, true)
+	var any := false
+	for i in 100:
+		if t2.tick(snap, [], 0.1) == "move":
+			any = true
+	check(not any, "a new Tutorial set up with that seen list never shows it")
+
+
+func test_tutorial_done_and_timeout() -> void:
+	var t := Tutorial.new()
+	t.setup([], true)
+	var snap := _tut_snap()
+	var timeout := float(TutorialData.lesson("move")["timeout"])
+	check(t.tick(snap, [], 0.0) == "move", "move up")
+	var steps := int(round(timeout / 0.5))
+	for i in steps:
+		t.tick(snap, [], 0.5)
+	check(t.seen == ["move"] and t.current == "", "timed out into seen")
+	# Next: interact needs a prompt and after move. It waits for the gap.
+	var p := _tut_snap({"prompt": true})
+	check(t.tick(p, [], 1.0) == "", "gap holds the next lesson (1 s)")
+	check(t.tick(p, [], 1.0) == "interact", "after GAP_SECONDS the next shows (%s)" % t.current)
+	# Hidden and back: clock kept.
+	var t2 := Tutorial.new()
+	t2.setup(["move"], true)
+	var tl := float(TutorialData.lesson("interact")["timeout"])
+	check(t2.tick(p, [], 0.0) == "interact", "interact up")
+	for i in 20:
+		t2.tick(p, [], 0.5)  # 10 s shown
+	check(t2.tick(_tut_snap({"prompt": false}), [], 0.5) == "" and not t2.seen.has("interact"), "its moment gone: hidden, not seen")
+	check(t2.tick(p, [], 0.0) == "interact", "back with no gap when it holds again")
+	var n := int(round((tl - 10.0) / 0.5))
+	for i in n - 1:
+		t2.tick(p, [], 0.5)
+	check(not t2.seen.has("interact"), "still up just before timeout - 10 more seconds")
+	t2.tick(p, [], 0.5)
+	check(t2.seen.has("interact"), "seen after timeout - 10 more seconds (clock kept)")
+
+
+func test_tutorial_early_action_skips() -> void:
+	var t := Tutorial.new()
+	t.setup([], true)
+	check(t.tick(_tut_snap({"card": true}), ["move"], 0.1) == "", "nothing shows under the card")
+	check(t.seen.has("move"), "moving under the card marks move seen without showing it")
+	t.tick(_tut_snap({"card": true}), ["dash"], 0.1)
+	check(not t.seen.has("dash"), "a dash with no aggro does not mark dash")
+	t.tick(_tut_snap({"card": true, "aggro": true}), ["dash"], 0.1)
+	check(t.seen.has("dash"), "a dash in a fight does, before pulse is seen (early rule ignores after)")
+
+
+func test_tutorial_waits_for_card_and_screens() -> void:
+	var t := Tutorial.new()
+	t.setup([], true)
+	var under_card := ""
+	for i in 50:
+		under_card += t.tick(_tut_snap({"card": true}), [], 1.0)
+	check(under_card == "", "card: nothing for 50 s")
+	check(t.tick(_tut_snap({"screen": "board"}), [], 1.0) == "", "a screen: nothing")
+	check(t.tick(_tut_snap(), [], 0.0) == "move", "move shows when clear")
+	# The clock did not run under the card: still up after 19 s.
+	for i in 19:
+		t.tick(_tut_snap(), [], 1.0)
+	check(t.current == "move", "no clock ran while it could not show")
+	var t2 := Tutorial.new()
+	t2.setup([], true)
+	check(t2.tick(_tut_snap({"aggro": true, "inside": false}), [], 0.0) == "move", "with move, pulse and others showable the first row (move) wins")
+	var t3 := Tutorial.new()
+	t3.setup(["move", "sprint", "zoom", "interact"], true)
+	check(t3.tick(_tut_snap({"aggro": true}), [], 0.0) == "pulse", "pulse in a fight")
+	t3.tick(_tut_snap({"aggro": true}), ["pulse"], 0.0)
+	check(t3.tick(_tut_snap({"aggro": true}), [], 2.0) == "dash", "dash only after pulse is seen")
+	var t4 := Tutorial.new()
+	t4.setup(["move"], true)
+	check(t4.tick(_tut_snap({"aggro": true, "weapon": "katana"}), [], 0.0) == "", "dash waits for pulse (after)")
+
+
+func test_tutorial_off_shows_nothing() -> void:
+	var t := Tutorial.new()
+	t.setup([], false)
+	var snaps := [_tut_snap(), _tut_snap({"aggro": true}), _tut_snap({"prompt": true}), _tut_snap({"inside": false}),
+		_tut_snap({"hurt": true, "pickup_near": true}), _tut_snap({"has_case": true, "clues": 3, "beat": 6})]
+	var any := false
+	for i in 1000:
+		if t.tick(snaps[i % snaps.size()], TutorialData.DONE_EVENTS.duplicate(), 0.1) != "":
+			any = true
+	check(not any and t.seen.is_empty(), "off: nothing shown, nothing seen")
+
+
+func test_action_labels_cover_every_action() -> void:
+	var grouped := {}
+	for g in Hud.ACTION_GROUPS:
+		for a in Hud.ACTION_GROUPS[g]:
+			grouped[a] = true
+	for a in InputSetup.ACTIONS:
+		check(Hud.DEFAULT_LABELS.has(a) or grouped.has(a), "%s has a label" % a)
+	var covered := {}
+	for row in Hud.CONTROL_ROWS:
+		check(Hud.DEFAULT_LABELS.has(row[0]), "control row %s is labelled" % row[0])
+		covered[row[0]] = true
+		for a in Hud.ACTION_GROUPS.get(row[0], []):
+			covered[a] = true
+	for a in InputSetup.ACTIONS:
+		check(covered.has(a), "%s is on the controls list" % a)
+	for id in Hud.DEFAULT_LABELS:
+		for pad in [true, false]:
+			var l := Hud.action_label(id, pad)
+			check(l != "" and not l.contains("/"), "%s short label has no slash (%s)" % [id, l])
+	check(Hud.action_label("nope", true) == "", "unknown id gives empty")
+	check(Hud.action_label("attack", true, {}, false) == "X / RT", "long form keeps both")
+	check(Hud.prompt_text("leave", true) == "B: leave" and Hud.prompt_text("leave", false) == "E: leave", "prompt_text unchanged")
