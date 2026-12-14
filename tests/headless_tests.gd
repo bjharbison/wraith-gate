@@ -224,6 +224,7 @@ func _init() -> void:
 		"test_action_labels_cover_every_action", "test_tutorial_settings_roundtrip", "test_sprint_toggle",
 		"test_settings_menu_rows", "test_settings_menu_navigation", "test_settings_menu_fits_1280x800", "test_pause_menu_top_level",
 		"test_hud_layout_fits_every_text_scale", "test_lessons_occur_in_canon_case", "test_tutorial_changes_no_hash",
+		"test_reduced_motion_audit",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -16683,3 +16684,79 @@ func test_tutorial_changes_no_hash() -> void:
 			shown[id] = true
 		check(shown.size() >= 3, "%s: at least three lessons were shown or seen (%s; seen %s)" % [pair[0], shown.keys(), tut.seen])
 		r["story"].free()
+
+
+## M4-2 test 19: the least a Hud needs from its game.
+class _HudGame:
+	extends RefCounted
+	var combat: CombatSystem
+	var seed_text := "HELIX-ALPHA-2049"
+	func get_story():
+		return null
+
+
+func test_reduced_motion_audit() -> void:
+	for reduced in [true, false]:
+		var w := _fx_view()
+		var view: WorldView3D = w["view"]
+		var c: CombatSystem = w["combat"]
+		view.set_reduced_motion(reduced)
+		view.sync(0.0)
+		view.sync(0.5)
+		var gem: Node3D = null
+		for id in view.evidence_views:
+			var n: Node3D = view.evidence_views[id]
+			if n.visible and n.get_node_or_null("Gem") != null:
+				gem = n.get_node("Gem")
+				break
+		check(gem != null, "a visible evidence gem on the slice")
+		if gem != null:
+			var r1 := gem.rotation.y
+			var y1 := gem.position.y
+			view.sync(0.5)
+			if reduced:
+				check(gem.rotation.y == 0.0 and is_equal_approx(gem.position.y, 0.7), "reduced: the gem is still (%.3f, %.3f)" % [gem.rotation.y, gem.position.y])
+			else:
+				check(gem.rotation.y != r1 or gem.position.y != y1, "motion on: the gem spins")
+		var hovering := 0
+		for e in c.enemies:
+			if not (e["role"] in ["swarm", "drifter"]) or not e["alive"]:
+				continue
+			var v: ActorView = view.enemy_views[e["id"]]
+			if v.anim != null:
+				continue  # a rig never hovers
+			hovering += 1
+			var ya := v.position.y
+			view.sync(0.37)
+			if reduced:
+				check(is_equal_approx(v.position.y, 0.0) and is_equal_approx(ya, 0.0), "reduced: %s sits at hover 0" % e["id"])
+			else:
+				check(not is_equal_approx(v.position.y, ya), "motion on: %s hovers" % e["id"])
+		if hovering == 0:
+			check(true, "every swarm and drifter is a rig here (no hover to test)")
+		_free_view(w)
+	# The Hud.
+	for reduced in [true, false]:
+		var game := _HudGame.new()
+		var w2 := make_world()
+		game.combat = w2["combat"]
+		var hud := Hud.new()
+		hud.setup(game)
+		hud.reduced_motion = reduced
+		hud.hurt()
+		hud._process(0.0)
+		var peak := hud._vignette.color.a
+		if reduced:
+			check(peak <= Hud.VIGNETTE_PEAK_REDUCED + 0.0001, "reduced: the hurt vignette peaks at %.2f (%.3f)" % [Hud.VIGNETTE_PEAK_REDUCED, peak])
+		else:
+			check(is_equal_approx(peak, Hud.VIGNETTE_PEAK), "motion on: the vignette peaks at %.2f (%.3f)" % [Hud.VIGNETTE_PEAK, peak])
+		hud.toast("Case file saved.")
+		hud._process(3.5)
+		if reduced:
+			check(is_equal_approx(hud._toast.modulate.a, 1.0), "reduced: a toast 0.5 s from its end is fully lit (%.2f)" % hud._toast.modulate.a)
+		else:
+			check(hud._toast.modulate.a < 1.0, "motion on: it fades")
+		hud._process(1.0)
+		check(hud._toast.modulate.a == 0.0, "gone when its time is up")
+		hud.free()
+		w2["story"].free()

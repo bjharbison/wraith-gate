@@ -696,6 +696,18 @@ for _rel in ("ui/tutorial.gd", "ui/tutorial_data.gd"):
         for _b in ("Story.", "City.", "Settings.", "SaveSystem.", "Narrative.", "Input.", "Vector2", "Vector3", "extends Node"):
             if _b in _code:
                 errors.append(f"{_rel}: names {_b} (M4-2: the tutorial reads a snapshot, nothing else)")
+# M4-2: every shader that moves with TIME honours reduced motion; only Hud.action_label names a button.
+for _p in sorted((ROOT / "assets/materials/shaders").glob("*.gdshader*")):
+    _t = _p.read_text(encoding="utf-8")
+    if "TIME" in _t and "wg_motion" not in _t:
+        errors.append(f"{_p.relative_to(ROOT).as_posix()}: uses TIME without wg_motion (M4-2: reduced motion)")
+for _p in sorted(list((ROOT / "ui").glob("*.gd")) + [ROOT / "engine/main.gd"]):
+    _rel = _p.relative_to(ROOT).as_posix()
+    if _rel == "ui/hud.gd":
+        continue
+    _code = "\n".join(line.split("#")[0] for line in _p.read_text(encoding="utf-8").splitlines())
+    if '"B" if' in _code or '"E" if' in _code:
+        errors.append(f"{_rel}: picks a button by hand (M4-2: only Hud.action_label names a button)")
 _tp = ROOT / "ui/tutorial_probe.gd"
 if _tp.exists():
     _code = "\n".join(line.split("#")[0] for line in _tp.read_text(encoding="utf-8").splitlines())

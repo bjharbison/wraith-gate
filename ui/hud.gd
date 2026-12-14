@@ -121,6 +121,8 @@ const CONTROL_ROWS := [["move", "Move"], ["sprint", "Sprint"], ["attack", "Attac
 	["hack", "Hack"], ["interact", "Interact"], ["zoom", "Zoom"], ["board", "Investigation Board"], ["pause", "Pause"],
 	["quick_save", "Save"], ["quick_load", "Load last save"]]
 const LESSON_SIZE := 18
+const VIGNETTE_PEAK := 0.35
+const VIGNETTE_PEAK_REDUCED := 0.15  # M4-2: the hurt flash under reduced motion
 
 
 ## M4-2: the one place a button is named. short: the part before " / ".
@@ -289,8 +291,8 @@ func _build_lesson(root: Control) -> void:
 
 ## M4-2: "" hides the strip. It appears and goes at once (no fade).
 func set_lesson(text: String) -> void:
-	if _lesson == null:
-		return
+	if _lesson == null or (text == _lesson_label.text and _lesson.visible == (text != "")):
+		return  # main calls this every frame
 	_lesson_label.text = text
 	_lesson.visible = text != ""
 	_place_lesson()
@@ -622,9 +624,13 @@ func _process(delta: float) -> void:
 	_update_promise(st)
 	if not toast_hold:
 		_toast_time = maxf(0.0, _toast_time - delta)
-	_toast.modulate.a = clampf(_toast_time, 0.0, 1.0)
+	# M4-2: under reduced motion the toast holds full alpha, then goes at once.
+	if reduced_motion:
+		_toast.modulate.a = 1.0 if _toast_time > 0.0 else 0.0
+	else:
+		_toast.modulate.a = clampf(_toast_time, 0.0, 1.0)
 	_hurt_time = maxf(0.0, _hurt_time - delta)
-	_vignette.color.a = 0.35 * (_hurt_time / 0.35)
+	_vignette.color.a = (VIGNETTE_PEAK_REDUCED if reduced_motion else VIGNETTE_PEAK) * (_hurt_time / 0.35)
 
 
 ## The promise line (M3-14): hidden with no case (the slice), with a story

@@ -212,8 +212,7 @@ func _sync_evidence(inside: bool) -> void:
 			ghost.visible = people_view == null
 		var gem: Node3D = n.get_node_or_null("Gem")
 		if gem != null and n.visible:
-			gem.rotation.y = _time * 1.8
-			gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
+			_spin_gem(gem)
 
 
 ## M3-5: a marker on each fetch point of an active quest (CaseWorld.quest_points),
@@ -246,8 +245,17 @@ func _sync_quest_points() -> void:
 		n.visible = String(pt["space"]) == _view_space
 		var gem: Node3D = n.get_node_or_null("Gem")
 		if gem != null and n.visible:
-			gem.rotation.y = _time * 1.8
-			gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
+			_spin_gem(gem)
+
+
+## The evidence gem's spin and bob; M4-2: still under reduced motion.
+func _spin_gem(gem: Node3D) -> void:
+	if reduced_motion:
+		gem.rotation.y = 0.0
+		gem.position.y = 0.7
+	else:
+		gem.rotation.y = _time * 1.8
+		gem.position.y = 0.7 + sin(_time * 2.5) * 0.08
 
 
 func _rebuild_evidence() -> void:
@@ -356,7 +364,7 @@ func _sync_enemy(v: ActorView, e: Dictionary, cam_basis: Basis, delta: float = 0
 		_place_actor(v, e["pos"], e["facing"])
 		return
 	var hover := 0.0
-	if v.anim == null and e["role"] in ["swarm", "drifter"]:
+	if v.anim == null and e["role"] in ["swarm", "drifter"] and not reduced_motion:  # M4-2: still under reduced motion
 		hover = sin(_time * 3.0 + e["index"]) * 0.08
 	_place_actor(v, e["pos"], e["facing"], hover)
 	_flash(v, e["flash"] > 0, false)

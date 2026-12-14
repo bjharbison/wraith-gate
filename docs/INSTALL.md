@@ -55,9 +55,9 @@ The game is laid out for the Deck's 1280x800 screen and scales up on larger disp
 | Save | Back (during play) | F5 |
 | Load last save | Start, then Back (or Back when Clay is down) | F9, or R while paused |
 
-Quality (Deck or PC) and reduced motion are changed in the pause menu (Start / Esc); the D-pad chooses a row and left/right changes it. The game picks Deck on a Steam Deck or a 1280x800 screen and PC otherwise until you choose. The choice is kept in `settings.json` next to the save; delete it to go back to automatic.
+**Settings** is a row of the pause menu (Start / Esc) and of the title screen; B (Esc) goes back one level. Quality (Deck or PC) and reduced motion are changed there; the D-pad chooses a row and left/right changes it. Text size (Small to Largest), Tutorial hints (On, Off, Show again) and Sprint (Hold or Toggle) are there too, with a list of the controls. The game picks Deck on a Steam Deck or a 1280x800 screen and PC otherwise until you choose. The choice is kept in `settings.json` next to the save; delete it to go back to automatic.
 
-Difficulty (Story, Normal, Hard) and Clay's health (Standard up to +200%) are in the same pause menu and can be changed at any time; they change the fight, never the case or the save. Story also marks what your own evidence already shows: on the Investigation Board, two clues that belong together and, after three failed theory checks, which part of the theory does not hold; in a conversation, a line your evidence contradicts.
+Difficulty (Story, Normal, Hard) and Clay's health (Standard up to +200%) are on the same Settings page and can be changed at any time; they change the fight, never the case or the save. Story also marks what your own evidence already shows: on the Investigation Board, two clues that belong together and, after three failed theory checks, which part of the theory does not hold; in a conversation, a line your evidence contradicts.
 
 ## Playing the case
 
