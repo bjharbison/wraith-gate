@@ -29,6 +29,7 @@ var _scale := 1.0  # M4-2: the text scale (set_text_scale)
 var _lesson: PanelContainer  # M4-2: the lesson strip
 var _lesson_mark: Label
 var _lesson_label: Label
+var _lesson_row: HBoxContainer
 var _hint_context := "explore"
 var _hint_case := true
 
@@ -272,6 +273,7 @@ func _build_lesson(root: Control) -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lesson.add_child(row)
+	_lesson_row = row
 	_lesson_mark = Label.new()
 	_lesson_mark.text = ">"
 	_lesson_mark.add_theme_color_override("font_color", Palette.CYAN)
@@ -331,6 +333,7 @@ func set_text_scale(s: float) -> void:
 	_prompt.offset_bottom = _prompt.offset_top + roundi(PROMPT_SIZE * _scale) + 8
 	_font(_center, 28)
 	_font(_lesson_mark, LESSON_SIZE)
+	_lesson_row.add_theme_constant_override("separation", roundi(8 * _scale))
 	_font(_lesson_label, LESSON_SIZE)
 	_place_lesson()
 	_place_boss()

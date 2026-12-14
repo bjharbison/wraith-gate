@@ -34,10 +34,13 @@ extends Node3D
 ##                        <beat> (default 10), Clay at his desk, the Investigation Board open on
 ##                        <page> (default theory, suspect set); checked runs the theory check)
 ##                        | beatcard:<beat> (M2-8: the case played to <beat>, its card shown)
+##                        | settings[:controls|:tutorial] (slice, M4-2: the Settings page from pause)
+##                        | tutorial:<lesson id> (region, M4-2: beat 1, card dismissed, the strip set)
 ##                        | accuse[:links|:confirm] (M2-8: Canon Case at the Finale, Clay at the
 ##                        outflow door, the accusation screen open on step 0, 2 or the confirm)
 ##                        | epilogue:proven|unproven|wrong (M2-8: accused, the epilogue open)
 ##   --text-scale=S       text size for this run only (not saved), like --quality
+##   --tutorial=off|fresh M4-2: no lessons this run, or every lesson from the start without saving
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
 ##   --perf=PATH          region (M1-10): freeze the sim, stand Clay at each PerfProbe.SPOTS
@@ -124,6 +127,8 @@ var sprint_toggle := SprintToggle.new()  # M4-2: Sprint Hold or Toggle, resolved
 var settings_menu: SettingsMenu  # M4-2: the Settings page, from the pause menu and the title
 var tutorial := Tutorial.new()  # M4-2: the lessons; never written to the simulation
 var _settings_from := ""  # M4-2: "pause" or "title", who opened the Settings page
+var _tutorial_fresh := false  # M4-2: --tutorial=fresh: nothing seen, nothing written
+var _lesson_fixture := ""  # M4-2: --fixture=tutorial:<id> holds the strip
 var at_title := false  # M3-6: the title is up; the simulation holds as when paused
 var _cast := {}  # the cast file, read once (M3-6: case labels, the canon seed, the seed check)
 ## M2-8: the story's beat runs the region's gates (BeatGate) in plain play only.
@@ -172,6 +177,9 @@ func _ready() -> void:
 	add_child(hud)
 	hud.setup(self)
 	hud.set_text_scale(text_scale())  # M4-2: the HUD follows the text size
+	hud.reduced_motion = bool(Settings.get_value("reduced_motion"))
+	_tutorial_fresh = String(_args.get("tutorial", "")) == "fresh"
+	tutorial.setup([] if _tutorial_fresh else Array(Settings.get_value("tutorial_seen")), bool(Settings.get_value("tutorial")) or _tutorial_fresh)
 	_setup_pause_menu()
 	Story.evidence_collected.connect(_on_evidence)
 	Story.case_file_complete.connect(_on_case_complete)
@@ -299,9 +307,11 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	if beat_card != null:
 		beat_card.dismiss()
 	if region != null:
-		hud.toast("Precinct Row, 02:40. The phone, then the rain.")
+		# M4-2: on a gated start the beat 1 card alone speaks; the toast only when not gated.
 		if gated:
 			_show_beat_card(Story.state.beat)
+		else:
+			hud.toast("Precinct Row, 02:40. The phone, then the rain.")
 	else:
 		hud.toast("Downtown, 02:40. Dr. Elara Voss is dead. Three leads glow green in the rain.")
 	_promises_seed()
@@ -407,6 +417,19 @@ func _physics_process(_delta: float) -> void:
 		"pick": _pick,  # M3-8: 0, or the slot just chosen
 	}
 	_pick = 0
+	# M4-2: what the player did this tick, for the lessons (never the simulation).
+	if move_dir.length_squared() > 0.01:
+		_note("move")
+	if bool(input["attack"]) and String(combat.player["weapon"]) == "pulse":
+		_note("pulse")
+	if dash_now:
+		_note("dash")
+	if bool(input["swap"]):
+		_note("swap")
+	if bool(input["hack"]):
+		_note("hack")
+	if bool(input["interact"]):
+		_note("interact")
 	if _swallow_interact:
 		input["interact"] = false
 		_swallow_interact = false
@@ -440,6 +463,8 @@ func _physics_process(_delta: float) -> void:
 		if story_screen != "":
 			return
 	combat.step(input)
+	if combat.is_sprinting():
+		_note("sprint")
 	if spaces != null:
 		spaces.step(combat, input)  # the only door logic; the bot runner calls the same
 		_space_changed(true)
@@ -697,10 +722,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _stick_zoom != a and event.is_action_pressed(a):
 			_stick_zoom = a
 			rig.zoom_by(-1.5 if a == "zoom_in" else 1.5)
+			_note("zoom")
 	elif event.is_action_pressed("zoom_in"):
 		rig.zoom_by(-1.5)
+		_note("zoom")
 	elif event.is_action_pressed("zoom_out"):
 		rig.zoom_by(1.5)
+		_note("zoom")
 	else:
 		for action in ["restart", "quick_save", "quick_load"]:
 			if not event.is_action_pressed(action):
@@ -883,16 +911,85 @@ func _on_menu_save() -> void:
 	pause_menu.set_note(PauseMenu.SAVED_NOTE if ok else PauseMenu.SAVE_FAILED_NOTE)
 
 
-## M4-2: the bottom hint line follows what Clay is doing (the tutorial strip joins in part 5).
-func _tutorial_tick(_delta: float) -> void:
-	var aggro := false
-	for e in combat.enemies:
-		if bool(e.get("alive", true)) and bool(e.get("aggro", false)):
-			aggro = true
-			break
+## M4-2: --fixture=tutorial:<id>: the strip set directly for that lesson (it
+## does not run the tutorial); the card dismissed. Unknown id: a warning and move.
+func _apply_tutorial_fixture(id: String) -> void:
+	if TutorialData.lesson(id).is_empty():
+		push_warning("Wraith Gate: no lesson '%s'; showing move." % id)
+		id = "move"
+	if beat_card != null:
+		beat_card.dismiss()
+	if id in ["pulse", "dash", "katana", "hack"]:
+		# The fight lessons over a fight: the nearest enemy awake.
+		var best = null
+		for e in combat.enemies:
+			if bool(e.get("alive", false)) and (best == null or combat.player["pos"].distance_to(e["pos"]) < combat.player["pos"].distance_to(best["pos"])):
+				best = e
+		if best != null:
+			best["aggro"] = true
+	_lesson_fixture = id
+	hud.set_lesson(Tutorial.render(String(TutorialData.lesson(id)["text"]), not Input.get_connected_joypads().is_empty(),
+		String(Settings.get_value("sprint_mode"))))
+
+
+## M4-2: which screen covers the world now ("" for none). A lesson waits for "".
+func _ui_screen() -> String:
+	if at_title:
+		return "title"
+	if downed:
+		return "down"
+	if settings_menu != null and settings_menu.is_open():
+		return "settings"
+	if character_sheet != null and character_sheet.visible:
+		return "sheet"
+	if paused:
+		return "pause"
+	if choosing:
+		return "levelup"
+	return story_screen
+
+
+## M4-2: lessons only for a person playing: never a bot, replay, screenshot,
+## capture, perf or fixture run, nor with --tutorial=off.
+func _tutorial_on() -> bool:
+	var arg := String(_args.get("tutorial", "")) if typeof(_args.get("tutorial", "")) == TYPE_STRING else ""
+	if arg == "off":
+		return false
+	if not (bool(Settings.get_value("tutorial")) or _tutorial_fresh):
+		return false
+	return _bot == null and _shot_path == "" and _capture_dir == "" and _perf_path == "" and not _args.has("fixture") \
+		and not _args.has("replay")
+
+
+## M4-2: once per rendered frame: the lesson strip and the hint line's context.
+func _tutorial_tick(delta: float) -> void:
 	var card := beat_card != null and beat_card.is_open()
-	hud.set_hint_context(Hud.hint_context(aggro, card or downed or at_title), Story.state != null)
+	if not _tutorial_on():
+		_did.clear()
+		if _lesson_fixture == "":
+			hud.set_lesson("")
+		var aggro := false
+		for e in combat.enemies:
+			if bool(e.get("alive", false)) and bool(e.get("aggro", false)):
+				aggro = true
+				break
+		var quiet := card or downed or at_title or _lesson_fixture != ""
+		hud.set_hint_context(Hud.hint_context(aggro, quiet), Story.state != null)
+		return
+	var snap := TutorialProbe.snapshot(combat, Story, case_world, spaces)
+	snap["screen"] = _ui_screen()
+	snap["card"] = card
+	tutorial.enabled = true
+	var id := tutorial.tick(snap, _did, delta)
 	_did.clear()
+	var text := ""
+	if id != "":
+		text = Tutorial.render(String(TutorialData.lesson(id)["text"]), not Input.get_connected_joypads().is_empty(),
+			String(Settings.get_value("sprint_mode")))
+	hud.set_lesson(text)
+	if not tutorial.take_new().is_empty() and not _tutorial_fresh:
+		Settings.set_value("tutorial_seen", tutorial.seen)
+	hud.set_hint_context(Hud.hint_context(bool(snap["aggro"]), id != "" or card or downed or at_title), Story.state != null)
 
 
 ## M4-2: an event a lesson can complete on (TutorialData.DONE_EVENTS), noted once a tick.
@@ -918,6 +1015,7 @@ func _on_level_chosen(slot: int) -> void:
 
 
 func _open_sheet() -> void:
+	_note("sheet")
 	pause_menu.close()
 	character_sheet.open(combat.player, combat.stats, text_scale())
 
@@ -1073,13 +1171,17 @@ func story_command(command: String, arg: String) -> bool:
 			return Story.quest_take(arg, spaces.current if spaces != null else "", combat.player["pos"])
 		"present":
 			# M2-7: "<person>|<clue id>", with Clay's space and position.
+			_note("present")
 			var parts := arg.split("|")
 			if parts.size() != 2:
 				return false
 			return bool(Story.present(parts[0], parts[1], spaces.current if spaces != null else "",
 				combat.player["pos"])["changed"])
 		"link", "theory":
-			return Story.board_command(command, arg)  # M2-6; BotRunner applies replays the same way
+			var done := Story.board_command(command, arg)  # M2-6; BotRunner applies replays the same way
+			if done:
+				_note(command)  # M4-2
+			return done
 		"accuse":
 			# M2-8: CaseFlow.pack_accusation(...). The consequences follow from
 			# Story.accusation_made (_on_accusation_made), once.
@@ -1126,6 +1228,7 @@ func _open_point(pt: Dictionary) -> void:
 			var c := CaseState.clue(Story.case, String(pt["clue"]))
 			var text := CaseText.clue(Story.case, c, StoryDirector.load_cast())
 			story_screen = "examine"
+			_note("examine")
 			case_panel.show_panel({"tag": "%s evidence" % CaseText.KIND_LABEL.get(String(c["kind"]), "Case"),
 				"title": text["title"], "body": text["body"], "rows": [], "hints": [["accept", "Close"]]},
 				text_scale())
@@ -1198,6 +1301,7 @@ func _open_board(page_id: String = "") -> void:
 	if Story.state == null:
 		return
 	story_screen = "board"
+	_note("board_open")
 	board_screen.set_hints(hints_on())
 	board_screen.open(Story.case, Story.state, Story.board, StoryDirector.load_cast(), text_scale(), page_id)
 
@@ -1353,6 +1457,7 @@ func _on_enemy_defeated(id: String, xp: int, credits: int) -> void:
 ## M1-15: a drop has no toast (the kill's toast stands and the cell is visible).
 func _on_pickup_collected(_id: String, _kind: String, _pos: Vector2, healed: float) -> void:
 	hud.toast("+%d HP" % roundi(healed))
+	_note("pickup")
 
 
 func _on_player_died() -> void:
@@ -1409,6 +1514,9 @@ func _apply_fixture(name: String) -> void:
 		return
 	if name.begins_with("beatcard:"):
 		_apply_beat_card_fixture(int(name.get_slice(":", 1)))
+		return
+	if name.begins_with("tutorial:"):
+		_apply_tutorial_fixture(name.get_slice(":", 1))
 		return
 	if name == "accuse" or name.begins_with("accuse:"):
 		_apply_accuse_fixture(name.get_slice(":", 1) if name.contains(":") else "")

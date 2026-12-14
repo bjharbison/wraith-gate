@@ -223,7 +223,7 @@ func _init() -> void:
 		"test_tutorial_early_action_skips", "test_tutorial_waits_for_card_and_screens", "test_tutorial_off_shows_nothing",
 		"test_action_labels_cover_every_action", "test_tutorial_settings_roundtrip", "test_sprint_toggle",
 		"test_settings_menu_rows", "test_settings_menu_navigation", "test_settings_menu_fits_1280x800", "test_pause_menu_top_level",
-		"test_hud_layout_fits_every_text_scale",
+		"test_hud_layout_fits_every_text_scale", "test_lessons_occur_in_canon_case", "test_tutorial_changes_no_hash",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -16571,3 +16571,115 @@ func test_hud_layout_fits_every_text_scale() -> void:
 	hud.set_text_scale(9.0)
 	check(is_equal_approx(hud.text_scale_now(), SettingsStore.TEXT_SCALE_MAX), "clamped")
 	hud.free()
+
+
+## M4-2 tests 10 and 11: a run built as BotRunner.run_headless builds it.
+func _tutorial_run(seed: String, opts: Dictionary) -> Dictionary:
+	var gen := int(opts.get("generation_version", 1))
+	var world := Region.world_for(gen)
+	var spaces: WorldSpaces = null
+	var case_world: CaseWorld = null
+	if world.get("region") != null:
+		spaces = WorldSpaces.new()
+		spaces.setup(world["region"], DowntownRegion.interiors())
+		case_world = CaseWorld.new()
+		case_world.setup(world["region"], spaces.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(case_world)
+	story.generate(seed, world["district"], gen)
+	var combat := CombatSystem.new()
+	combat.set_tuning(CombatData.DIFFICULTY_DEFAULT, 0)
+	combat.setup(world["grid"], Iso.cell_center(world["district"]["player_spawn"]), seed)
+	Region.spawn_world(world, combat, story.rng)
+	combat.set_boss_shields(0)
+	var runner := BotRunner.new()
+	runner.attach(seed, world["district"], world["grid"], combat, story, BotPlayer.new(combat, world["grid"], story, opts), opts, spaces)
+	return {"runner": runner, "combat": combat, "story": story, "case_world": case_world, "spaces": spaces}
+
+
+## The DONE_EVENTS a tick's recorded input (and the sprint it caused) stand for, as main notes them.
+func _tutorial_events(input: Dictionary, combat: CombatSystem, weapon_before: String) -> Array:
+	var did: Array = []
+	if (input.get("move", Vector2.ZERO) as Vector2).length_squared() > 0.01:
+		did.append("move")
+	if bool(input.get("attack", false)) and weapon_before == "pulse":
+		did.append("pulse")
+	for pair in [["dash", "dash"], ["swap", "swap"], ["hack", "hack"], ["interact", "interact"]]:
+		if bool(input.get(pair[0], false)):
+			did.append(pair[1])
+	if combat.is_sprinting():
+		did.append("sprint")
+	return did
+
+
+func test_lessons_occur_in_canon_case() -> void:
+	var r := _tutorial_run(SEED, {"case": true, "gated": true, "generation_version": 2, "max_ticks": BotRunner.CASE_MAX_TICKS})
+	var runner: BotRunner = r["runner"]
+	var story_keyed := ["move", "interact", "sprint", "zoom", "clue", "examine", "board", "theory", "present", "pause"]
+	var first := {}  # lesson id -> first tick it held
+	var last := {}  # lesson id -> last tick it held
+	var res := ""
+	var t := 0
+	while res == "":
+		res = runner.tick()
+		t += 1
+		var snap := TutorialProbe.snapshot(r["combat"], r["story"], r["case_world"], r["spaces"])
+		snap["screen"] = ""
+		snap["card"] = false
+		for row in TutorialData.LESSONS:
+			if Tutorial.holds(row, snap):
+				if not first.has(row["id"]):
+					first[row["id"]] = t
+				last[row["id"]] = t
+	check(res == "done", "the canon run ends done (%s)" % res)
+	for id in story_keyed:
+		check(first.has(id), "%s holds on some tick of the Canon Case" % id)
+		if first.has(id):
+			# Some tick where it holds comes on or after the first tick of each after id.
+			for a in TutorialData.lesson(id)["after"]:
+				check(first.has(a) and int(first[a]) <= int(last[id]), "%s: its after %s held by then" % [id, a])
+	r["story"].free()
+	# The fight lessons and the sheet on a built slice state.
+	var w := duel("bruiser", Vector2(3, 0))
+	var c: CombatSystem = w["combat"]
+	w["enemy"]["aggro"] = true
+	c.player["hp"] = c.player["max_hp"] * 0.5
+	c.pickups.append({"id": "tut_cell", "kind": "health_small", "pos": c.player["pos"] + Vector2(2, 0), "zone": ""})
+	c.grant_xp(100)
+	var snap2 := TutorialProbe.snapshot(c, null, null, null)
+	snap2["screen"] = ""
+	snap2["card"] = false
+	for id in ["pulse", "dash", "katana", "hack", "heal"]:
+		check(Tutorial.holds(TutorialData.lesson(id), snap2), "%s holds on the built fight (%s)" % [id, snap2])
+	var calm := snap2.duplicate()
+	calm["aggro"] = false
+	check(int(snap2["level"]) >= 2 and Tutorial.holds(TutorialData.lesson("sheet"), calm), "sheet holds at level 2, calm (level %d)" % int(snap2["level"]))
+	w["story"].free()
+
+
+func test_tutorial_changes_no_hash() -> void:
+	for pair in [["HELIX-ALPHA-2049", {}], ["REGION-0", {"generation_version": 2}]]:
+		var r := _tutorial_run(pair[0], pair[1])
+		var runner: BotRunner = r["runner"]
+		var combat: CombatSystem = r["combat"]
+		var tut := Tutorial.new()
+		tut.setup([], true)
+		var res := ""
+		var shown := {}
+		while res == "":
+			var weapon := String(combat.player["weapon"])
+			res = runner.tick()
+			var input: Dictionary = runner._inputs.back() if not runner._inputs.is_empty() else {}
+			var snap := TutorialProbe.snapshot(combat, r["story"], r["case_world"], r["spaces"])
+			snap["screen"] = ""
+			snap["card"] = false
+			var up := tut.tick(snap, _tutorial_events(input, combat, weapon), 1.0 / 60.0)
+			if up != "":
+				shown[up] = true
+		var out := runner.result()
+		check(int(out["state_hash"]) == int(BOT_HASHES[pair[0]][1]), "%s keeps its recorded hash with the tutorial watching (%s)" % [pair[0], out["state_hash"]])
+		# The slice run is 664 ticks: too short for a third lesson to time out, so shown counts too.
+		for id in tut.seen:
+			shown[id] = true
+		check(shown.size() >= 3, "%s: at least three lessons were shown or seen (%s; seen %s)" % [pair[0], shown.keys(), tut.seen])
+		r["story"].free()
