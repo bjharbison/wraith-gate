@@ -59,7 +59,7 @@ REQUIRED = [
     "story/quests.gd", "ui/notebook_screen.gd", "story/text/quests.json", "tests/fixtures/quests/quests.json",
     "story/text/promises.json",
     "story/text/city.json",
-    "ui/tutorial_data.gd", "ui/tutorial.gd",
+    "ui/tutorial_data.gd", "ui/tutorial.gd", "engine/sprint_toggle.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -696,6 +696,12 @@ for _rel in ("ui/tutorial.gd", "ui/tutorial_data.gd"):
         for _b in ("Story.", "City.", "Settings.", "SaveSystem.", "Narrative.", "Input.", "Vector2", "Vector3", "extends Node"):
             if _b in _code:
                 errors.append(f"{_rel}: names {_b} (M4-2: the tutorial reads a snapshot, nothing else)")
+_st = ROOT / "engine/sprint_toggle.gd"
+if _st.exists():
+    _code = "\n".join(line.split("#")[0] for line in _st.read_text(encoding="utf-8").splitlines())
+    for _b in ("Input.", "Settings."):
+        if _b in _code:
+            errors.append(f"engine/sprint_toggle.gd: names {_b} (M4-2: main reads the button and the setting)")
 _tut_banned_dirs = ("tools/", "combat/", "story/")
 for _p in sorted(ROOT.rglob("*.gd")):
     _rel = _p.relative_to(ROOT).as_posix()

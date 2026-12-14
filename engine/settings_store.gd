@@ -5,14 +5,18 @@ extends Node
 
 const SETTINGS_VERSION := 1
 const DEFAULTS := {"quality": "", "reduced_motion": false, "text_scale": 1.0,
-	"difficulty": "normal", "health_steps": 0}
+	"difficulty": "normal", "health_steps": 0,
+	"tutorial": true, "tutorial_seen": [], "sprint_mode": "hold"}
 const TEXT_SCALE_MIN := 0.8
 const TEXT_SCALE_MAX := 1.5
+const TEXT_SCALES := [0.8, 1.0, 1.25, 1.5]      # the menu's steps (M4-2); first and last are TEXT_SCALE_MIN and TEXT_SCALE_MAX
+const SPRINT_MODES := ["hold", "toggle"]        # M4-2
 
 signal changed(key: String)
 
 var path := "user://settings.json"
 var values := {}
+var _extra := {}  # M4-2: keys in the file this build does not know, written back untouched
 
 
 func _ready() -> void:
@@ -22,6 +26,7 @@ func _ready() -> void:
 ## Missing or corrupt file -> defaults; never errors.
 func load_settings() -> void:
 	values = DEFAULTS.duplicate(true)
+	_extra = {}
 	if not FileAccess.file_exists(path):
 		return
 	var text := FileAccess.get_file_as_string(path)
@@ -33,12 +38,16 @@ func load_settings() -> void:
 			var v = _validated(key, json.data[key])
 			if v != null:
 				values[key] = v
+	for key in json.data:
+		if not DEFAULTS.has(key) and key != "settings_version":
+			_extra[key] = json.data[key]
 
 
 ## Written to a .tmp file, then renamed into place, like SaveStore.
 func save_settings() -> bool:
 	var out := {"settings_version": SETTINGS_VERSION}
-	out.merge(values)
+	out.merge(_extra.duplicate(true))
+	out.merge(values, true)  # a known key always wins
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
@@ -96,4 +105,13 @@ static func _validated(key: String, value):
 			# JSON reads numbers back as floats; only whole numbers are steps.
 			if value is int or (value is float and value == floorf(value)):
 				return clampi(int(value), 0, CombatData.HEALTH_STEPS_MAX)
+		"tutorial":
+			if value is bool:
+				return value
+		"tutorial_seen":
+			if value is Array:
+				return TutorialData.clean_seen(value)  # a cleaned copy, never the caller's array
+		"sprint_mode":
+			if value is String and SPRINT_MODES.has(value):
+				return value
 	return null

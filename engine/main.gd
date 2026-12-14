@@ -120,6 +120,7 @@ var character_sheet: CharacterSheet  # M3-8: opened from the pause menu
 var notebook: NotebookScreen  # M3-5: opened from the pause menu
 var choosing := false  # M3-8: the level-up offer is up
 var _pick := 0  # M3-8: the slot chosen, passed as the "pick" input on the next tick
+var sprint_toggle := SprintToggle.new()  # M4-2: Sprint Hold or Toggle, resolved where input is read
 var at_title := false  # M3-6: the title is up; the simulation holds as when paused
 var _cast := {}  # the cast file, read once (M3-6: case labels, the canon seed, the seed check)
 ## M2-8: the story's beat runs the region's gates (BeatGate) in plain play only.
@@ -215,6 +216,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	seed_text = seed
 	playtime_ticks = 0
 	_last_save = {}
+	sprint_toggle.reset()  # M4-2
 	if not StoryDirector.is_known_version(version):
 		version = StoryDirector.GENERATION_VERSION_STABLE
 	# The generation version picks the map: 1 the slice street, 2 Downtown.
@@ -365,26 +367,36 @@ func load_game() -> void:
 func _physics_process(_delta: float) -> void:
 	# Screenshot runs freeze the simulation: software rendering is slow and
 	# physics catch-up would otherwise fast-forward the fight.
+	# M4-2: every early return before the input line ends a toggled sprint.
 	if paused or downed or at_title or _shot_path != "" or _capture_dir != "" or _perf_path != "":
+		sprint_toggle.reset()
 		return
 	if _bot:
+		sprint_toggle.reset()
 		_bot_step()
 		return
 	if story_screen != "":
+		sprint_toggle.reset()
 		return  # a story screen holds the world still (M2-5)
 	# M3-8: a pending level-up choice stops the action until one is taken. This
 	# also covers a load with a choice pending. The pick reaches combat only as input.
 	if _pick == 0 and combat.pending_choices() > 0:
+		sprint_toggle.reset()
 		_open_level_up()
 		return
 	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	playtime_ticks += 1
+	var move_dir := Iso.screen_to_tile_dir(stick, rig.yaw_deg)
+	var dash_now := Input.is_action_just_pressed("dash")
 	var input := {
-		"move": Iso.screen_to_tile_dir(stick, rig.yaw_deg),
+		"move": move_dir,
 		"attack": Input.is_action_just_pressed("attack"),
-		"dash": Input.is_action_just_pressed("dash"),
+		"dash": dash_now,
 		"swap": Input.is_action_just_pressed("swap_weapon"),
-		"sprint": Input.is_action_pressed("sprint"),  # held, not just-pressed (M1-14)
+		# Held, not just-pressed (M1-14); M4-2: Hold or Toggle is resolved here, so
+		# the simulation still gets one bool and replays and hashes are untouched.
+		"sprint": sprint_toggle.resolve(String(Settings.get_value("sprint_mode")), Input.is_action_pressed("sprint"),
+			Input.is_action_just_pressed("sprint"), move_dir.length_squared() > 0.01, dash_now, combat.player),
 		"interact": Input.is_action_just_pressed("interact"),  # doors (M1-9), clues (M2-5)
 		"hack": Input.is_action_just_pressed("hack"),  # the Cyberdeck (M3-7)
 		"pick": _pick,  # M3-8: 0, or the slot just chosen

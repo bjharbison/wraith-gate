@@ -221,7 +221,7 @@ func _init() -> void:
 		"test_look_group_forgotten_on_unload", "test_zone_change_shows_banner", "test_city_look_changes_no_state",
 		"test_lessons_well_formed", "test_lesson_text_fits_one_line", "test_tutorial_shows_once", "test_tutorial_done_and_timeout",
 		"test_tutorial_early_action_skips", "test_tutorial_waits_for_card_and_screens", "test_tutorial_off_shows_nothing",
-		"test_action_labels_cover_every_action",
+		"test_action_labels_cover_every_action", "test_tutorial_settings_roundtrip", "test_sprint_toggle",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -16206,3 +16206,132 @@ func test_action_labels_cover_every_action() -> void:
 	check(Hud.action_label("nope", true) == "", "unknown id gives empty")
 	check(Hud.action_label("attack", true, {}, false) == "X / RT", "long form keeps both")
 	check(Hud.prompt_text("leave", true) == "B: leave" and Hud.prompt_text("leave", false) == "E: leave", "prompt_text unchanged")
+
+
+func test_tutorial_settings_roundtrip() -> void:
+	var path := "user://test_settings_m42.json"
+	_remove(path)
+	var s := SettingsStore.new()
+	s.path = path
+	s.load_settings()
+	check(s.get_value("tutorial") == true and s.get_value("tutorial_seen") == [] and s.get_value("sprint_mode") == "hold", "defaults true, [], hold")
+	var given := ["dash", "move", "nope", "move", 3]
+	s.set_value("tutorial_seen", given)
+	check(s.get_value("tutorial_seen") == ["move", "dash"], "stored cleaned (%s)" % [s.get_value("tutorial_seen")])
+	check(given.size() == 5, "the caller's array is not touched")
+	var s2 := SettingsStore.new()
+	s2.path = path
+	s2.load_settings()
+	check(s2.get_value("tutorial_seen") == ["move", "dash"], "survives a new store")
+	s2.set_value("tutorial_seen", "move")
+	s2.set_value("tutorial", "maybe")
+	s2.set_value("sprint_mode", "run")
+	check(s2.get_value("tutorial_seen") == ["move", "dash"] and s2.get_value("tutorial") == true and s2.get_value("sprint_mode") == "hold", "bad values ignored")
+	s2.set_value("sprint_mode", "toggle")
+	s2.set_value("tutorial", false)
+	check(s2.get_value("sprint_mode") == "toggle" and s2.get_value("tutorial") == false, "good values kept")
+	check(SettingsStore.TEXT_SCALES == [0.8, 1.0, 1.25, 1.5] and SettingsStore.SPRINT_MODES == ["hold", "toggle"], "the steps")
+	# A file from an older build: none of the keys.
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"settings_version": 1, "quality": "pc"}))
+	f.close()
+	var s3 := SettingsStore.new()
+	s3.path = path
+	s3.load_settings()
+	check(s3.get_value("tutorial") == true and s3.get_value("tutorial_seen") == [] and s3.get_value("sprint_mode") == "hold" and s3.get_value("quality") == "pc", "an older file loads the new keys at their defaults")
+	# A file from a newer build: unknown keys survive a save.
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"settings_version": 1, "quality": "deck", "future_key": 7, "bindings": {"pad": {}}}))
+	f.close()
+	var s4 := SettingsStore.new()
+	s4.path = path
+	s4.load_settings()
+	s4.set_value("quality", "pc")
+	var s5 := SettingsStore.new()
+	s5.path = path
+	s5.load_settings()
+	var raw = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check(raw is Dictionary and int(raw.get("future_key", 0)) == 7 and raw.get("bindings") is Dictionary and raw["bindings"].has("pad"), "unknown keys kept after a save (%s)" % [raw])
+	check(s5.get_value("quality") == "pc", "the known key was written")
+	s5.set_value("tutorial", false)
+	raw = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check(int(raw.get("future_key", 0)) == 7 and int(raw.get("settings_version", 0)) == SettingsStore.SETTINGS_VERSION, "and again after another store's save")
+	_remove(path)
+	for st in [s, s2, s3, s4, s5]:
+		st.free()
+	# Never in a save or a replay.
+	var w := make_world()
+	var payload := SaveStore.pack(SEED, w["story"].generation_version, "new", 0, SaveStore.DEFAULT_ZONE,
+		w["combat"].to_save(), w["story"].to_save(), {})
+	var ptext := JSON.stringify(payload)
+	check(not ptext.contains("tutorial") and not ptext.contains("sprint_mode"), "a save names neither")
+	w["story"].free()
+	var run := BotRunner.run_headless(SEED)
+	var rtext := JSON.stringify(run["replay"])
+	check(not rtext.contains("tutorial") and not rtext.contains("sprint_mode"), "a replay names neither")
+
+
+func test_sprint_toggle() -> void:
+	var t := SprintToggle.new()
+	var p := {"stamina": 100.0, "sprint_lock": false, "sprinting": false}
+	check(t.resolve("hold", true, true, true, false, p) and not t.resolve("hold", false, false, true, false, p), "hold: the button as held")
+	check(not t.resolve("hold", false, true, false, false, p), "hold ignores presses")
+	check(not t.latched, "hold clears the latch")
+	check(t.resolve("toggle", true, true, true, false, p), "toggle: a press latches")
+	p["sprinting"] = true
+	check(t.resolve("toggle", false, false, true, false, p), "it stays on with the button up")
+	check(not t.resolve("toggle", true, true, true, false, p), "a second press ends it")
+	p["sprinting"] = false
+	t.resolve("toggle", true, true, true, false, p)
+	check(not t.resolve("toggle", false, false, true, true, p) and not t.latched, "a dash ends it")
+	t.resolve("toggle", true, true, true, false, p)
+	p["sprint_lock"] = true
+	check(not t.resolve("toggle", false, false, true, false, p) and not t.latched, "sprint_lock ends it")
+	check(not t.resolve("toggle", false, false, true, false, p), "and the next tick is false")
+	p["sprint_lock"] = false
+	t.resolve("toggle", true, true, true, false, p)
+	var kept := true
+	for i in 5:
+		kept = kept and t.resolve("toggle", false, false, false, false, p)
+	check(kept, "five still ticks keep it")
+	check(not t.resolve("toggle", false, false, false, false, p), "the sixth ends it")
+	var low := {"stamina": 10.0, "sprint_lock": false, "sprinting": false}
+	check(not t.resolve("toggle", true, true, true, false, low) and not t.latched, "a press with too little stamina does not latch")
+	t.resolve("toggle", true, true, true, false, p)
+	t.reset()
+	check(not t.latched, "reset clears it")
+	# Through a real CombatSystem.
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	for e in c.enemies:
+		e["hp"] = 0
+		e["state"] = "defeated"
+	var tog := SprintToggle.new()
+	var dir := Vector2.ZERO
+	for cand in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		var probe_pos: Vector2 = w["grid"].move_and_slide(c.player["pos"], cand * 0.5, 0.3)
+		if probe_pos.distance_to(c.player["pos"]) > 0.4:
+			dir = cand
+			break
+	var first := true
+	var sprinted_released := false
+	var lock_seen_at := -1
+	var cleared_after := false
+	for i in 600:
+		var s := tog.resolve("toggle", first, first, true, false, c.player)
+		first = false
+		c.step({"move": dir, "attack": false, "dash": false, "swap": false, "sprint": s})
+		if c.is_sprinting() and i > 2:
+			sprinted_released = true
+		if lock_seen_at < 0 and bool(c.player["sprint_lock"]):
+			lock_seen_at = i
+		elif lock_seen_at >= 0 and i == lock_seen_at + 1:
+			cleared_after = not bool(c.player["sprint_lock"]) and not tog.latched
+			break
+		var ahead: Vector2 = w["grid"].move_and_slide(c.player["pos"], dir * 0.5, 0.3)
+		if ahead.distance_to(c.player["pos"]) <= 0.2:
+			dir = -dir
+	check(sprinted_released, "Clay sprints with the button released")
+	check(lock_seen_at >= 0, "a run to empty stamina locks sprint (tick %d)" % lock_seen_at)
+	check(cleared_after, "latch off and sprint_lock cleared one tick later")
+	w["story"].free()
