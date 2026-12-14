@@ -233,6 +233,28 @@ Every casting of a talk clue the tables can produce is spoken from an authored e
 10. **A caught lie leaves a mark on the rest of the file.** Lines that restate a lie are tagged `!caught`, with a `caught` variant beside them (Lin on the 01:38 argument, Rhee's "Thursday", Kade's stonewall). In the Canon Case none of these three is ever caught, so nothing there changed.
 11. **Okafor only speaks as her courier once `secret:okafor` is known.** In a case where the bar camera clears him before anyone has caught his lie, he goes on performing.
 
+### The second theory answers back (M3-12)
+
+At the Midpoint a second herring puts someone at the top of the board. That person has a node of their own for it, entered on the herring fact while the theory stands:
+
+| Herring | Person | Node | Where and when it can be heard |
+| --- | --- | --- | --- |
+| `herring:kade:badge_0205` | Kade | `cornered` (M2-2, the Canon Case's; no mark, repeats) | plaza gate, beats 9 and 10 |
+| `herring:kade:token_custody` | Kade | `the_book` | plaza gate, beats 9 and 10 |
+| `herring:lin:lattice_key_log` | Lin | `the_reader` | Helix Tower, beats 9 and 10 |
+| `herring:rhee:board_token_reader` | Rhee | `the_plate` | plaza gate, beats 9 and 10 |
+| `herring:rhee:car_on_quay` | Rhee | `the_car` | plaza gate, beats 9 and 10 |
+| `herring:okafor:token_fenced` | Okafor | `the_token` | his booth, beats 9 to 13 |
+| `herring:castellan:van_on_shuttle_lane` | Castellan | `the_van` | the morgue, beats 9 to 13 |
+
+The Plaza shuts at beat 11, so four of them have two beats. Rules, held by `test_second_theory_answers_back`:
+
+17. **The entry is `after:9`, the herring fact, `!fact:herring_explained:<id>` and `!mark:cornered_<id>`.** The node sets `cornered_<id>`, so it is said once and the rest of the file (the hub, the other topics) comes back; it is never said to someone the record has already cleared. In Okafor's file it sits after the promise entries, so a step with a deadline is heard first.
+18. **It gives no clue, starts nothing and reads no guilt.** A herring never points at the culprit, so the speaker did not do it, but they can be the accomplice: no line says they did nothing else that night. What they offer about the herring is the explanation the clearing record proves at beat 13, said as their own unproved word (Lin: the reader keeps a key, not an hour; Rhee: a seal need not be applied by the name on the token; Okafor: a token that opened doors would not be for sale at Ruk's prices; Castellan: not her hands on the wheel; Kade: he signed for a report, and answered an alarm).
+19. **No hour that is not already in the file**: every clock time said is in the text of a required clue of beat 9 or earlier.
+20. **`caught` variants only where the lie can be caught while the node plays.** That is Castellan alone (her lie breaks at beat 10 when the keystone is not hers): `the_van` has a `!caught` and a `caught` line. The others can only be second theories in cases where nothing catches their lie before the Finale; the test proves it over the 100 combinations and will ask for the variant if the tables ever change that. Lin concedes the timetable in `the_reader`, so her one line elsewhere that restates it (`argument`) has a third variant on `mark:cornered_lin`.
+21. Trust may move on a choice inside the node, since the mark makes it a thing said once.
+
 **`Dialogue.for_person` asks about every clue held** (M3-1b). A person can hold an optional clue from an earlier beat and a required one from a later beat at once (Ansah: the 01:38 argument and Lin's clearing link). The file is used when it gives any clue the person holds, in the file's entry order; the template is for a person none of whose held clues the file gives. Before this the first held clue in case order decided, and an authored required clue could fall to a template behind an optional one.
 
 ## 10. The frozen Canon Case and the authored text (M2-3)
@@ -268,7 +290,7 @@ All under `story/text/`, all read through `CaseText` (pure; cached per path; eve
 2. **A clue's text states what the clue reveals and nothing it does not.** Every clock time in the clue's facts is in its text (`alibi_true:lin:shuttle_0210` -> "02:10"), everyone its facts are about is named, and a talk clue names who said it. The true time of death is in `c_catch_keystone`'s text because the caught dialogue node never says it.
 3. **It agrees with the conversation.** A clock time in a talk or interview clue's text is one that person's dialogue file says, or one of the clue's own facts.
 4. **A journal page knows only what the walk to that beat must have found.** Its clock times are in the text of required clues of earlier beats, and it names a suspect only once Clay has met them or the file names them. So a page can be shown the moment its beat starts, whatever optional clues the player skipped.
-5. **Beat cards are the same in every case**, so they name no suspect (Okafor's booth is a standing fact and is the one exception). Titles are chapter names of our own; the sheet's terms are never shown.
+5. **Beat cards are the same in every case**, so they name no suspect and promise nothing a case can recast (the Midpoint's objective is "Run your theory to ground in the container yard.": the clearing record is in the yard in every case, the first theory in person only when it is Okafor; M3-12). They name no suspect (Okafor's booth is a standing fact and is the one exception). Titles are chapter names of our own; the sheet's terms are never shown.
 6. **Canon epilogues name the Canon culprit**, and a `wrong:<suspect>` page may say Clay already held what cleared that suspect, because the Finale cannot open without that clue. There is no `wrong:` page for the culprit. General epilogues name nobody.
 7. **Everything shows whole.** Every authored page fits the panel without scrolling at the largest text size (`test_canon_text_fits_the_panel`): a clue body is at most 480 characters and a title at most 40; a journal page or epilogue at most 520.
 8. Hints are whole fixed lines; nothing is ever substituted into one (M2-11).
@@ -292,11 +314,11 @@ Rules 1, 2, 7 and 8 above hold for these rows too (`test_new_case_clue_text`, `t
 
 **Journal.** A New Case reads `journal.json`'s `new` block: for each beat a `default` page or pages keyed by a fact. `CaseText.journal` shows the first page whose key is revealed (prefix rule) by a **required clue of an earlier beat** of this case (`CaseText.facts_before`), else `default`, else the beat card. So a page is chosen by what the walk to that beat must already have found, and the truth block is never read (a test changes the truth block and gets the same page).
 
-- Beats 1 to 4, 6 and 11 to 15: one page each, true of every case. They name nobody a case could recast and quote no hour a case could move (the Finale page says "the hour she really died").
+- Beats 1 to 4, 6, 11, 12, 14 and 15: one page each, true of every case. They name nobody a case could recast and quote no hour a case could move (the Finale page says "the hour she really died").
 - Beat 5 (`debate`): three pages keyed by the early trace (`trace:purge_lock`, `trace:emitter_surge`, `trace:suit_feed`), since that is the mark that ends the accident story.
 - Beats 7 to 10: three pages each, keyed by the first sighting (`seen:okafor`, `seen:lin`, `seen:rhee`): who was seen, whose story is being checked, what the caught lie was hiding, and how that name came off the board in the container yard.
 - Rules 1, 4 and 7 above hold for these pages over all 1200 truths (`test_new_case_journal`): Clay's own hand, no clock time that is not already in a required clue's text, no suspect named before they are met, everything fits the panel. No page is the Canon page for that beat, and no page is dead text.
-- From beat 10 the pages do not say who the second theory is ("another has gone to the top"). Keying those by the second herring would take seven more pages a beat; left for the M4-5 writing pass to judge once the journal screen exists.
+- Beat 13 (`break_into_three`, M3-12): seven pages keyed by the second herring (`herring:kade:badge_0205` and the six others), no `default`. It is the page Clay writes with the case put up again, so it names who the board points at and what points at them, then says the same thing in every case: all of it hangs from one thing he was told and never tested. It names no other suspect and does not say which thing (`test_journal_names_the_second_theory`). The pages of beats 10 to 12 still say only "another has gone to the top": naming the second theory there would take seven pages a beat for no new information, and one page, at the moment the theory is about to break, is where it pays.
 
 **Epilogues.** A New Case reads `new["<outcome>:<suspect>"]`: five pages each for `proven`, `unproven` and `wrong`. The key is the outcome the accusation screen was given and the name the player said, nothing else.
 
@@ -312,7 +334,7 @@ Fourteen side characters, twenty files in all. The core six talk when the case g
 
 ### Marks
 
-A **mark** is something said once and remembered: `mark:<id>` as an effect sets it, as a condition reads it (ids: a to z, digits, underscores, 40 at most). Marks live in `StoryDirector.marks`, are set only through the story command `mark` (`Story.apply_command`, the same door as `trust` and `quest`, so a replay records them), are saved in `flags["marks"]` once there is one, and are never unset. `Dialogue.context(case, state, person, trust, more)` takes them in `more["marks"]`; the screen passes the director's own list, so a mark set by a node is seen by the next node of the same conversation. Nothing but dialogue reads a mark. Two families exist: `met_<id>` (Clay has spoken to this person) and `want_<id>` (he has heard what they want; M3-3's quests open on these). `brandt_report` makes the Captain's easy report a thing he offers once.
+A **mark** is something said once and remembered: `mark:<id>` as an effect sets it, as a condition reads it (ids: a to z, digits, underscores, 40 at most). Marks live in `StoryDirector.marks`, are set only through the story command `mark` (`Story.apply_command`, the same door as `trust` and `quest`, so a replay records them), are saved in `flags["marks"]` once there is one, and are never unset. `Dialogue.context(case, state, person, trust, more)` takes them in `more["marks"]`; the screen passes the director's own list, so a mark set by a node is seen by the next node of the same conversation. Nothing but dialogue reads a mark. Two families exist: `met_<id>` (Clay has spoken to this person) and `want_<id>` (he has heard what they want; M3-3's quests open on these). `brandt_report` makes the Captain's easy report a thing he offers once. `cornered_<id>` (M3-12) is set when a second theory has answered for their herring (section 9).
 
 `more` also carries `at` (`home`, `work`, `haunt` or `""`) and `mood` (`afraid`, `hopeful` or `""`), which main fills from the routine and the city since M3-4 (`person_slot`, `person_mood`). Every `at:` or `mood:` line still has a plain line beside it, for screens opened without a game (tests) and for a person met holding a clue somewhere their routine does not name.
 

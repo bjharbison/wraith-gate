@@ -72,6 +72,8 @@ M2-5 evidence v2 ──┬─> M2-4 dialogue ──> M2-7 interviews ──┐
 
 ## Specced ahead (later milestones)
 
+**2026-12-14:** three M4 items pulled forward from M4-1's polish list to keep six specs ready, each drafted by a helper from a brief with the decisions in it and ending with what its writer could not check: M4-10 (the city map: `engine/city_map.gd` pure, `ui/map_screen.gd`, a `map` action on RB / M, a pause row, `story/text/map.json`), M4-11 (the case file: `story/case_file.gd` pure, `story/text/casefile.json`, a third Notebook page, one flag) and M4-12 (credits buy a meal: `CombatData.VENDORS`, `CombatSystem.buy_meal`, vend points in `CaseWorld`, a `buy` story command, `story/text/vendors.json`). They are independent of each other. All three touch `main.gd`; M4-10 touches `pause_menu.gd` and `input_setup.gd` with M4-2 and M4-8 (its section 3.8 says what to do whichever lands first); M4-11 touches `notebook_screen.gd` and `case_panel.gd`; M4-12 touches `combat_data.gd`, `combat_system.gd`, `case_world.gd`, `hud.gd`. None saves a JPEG screenshot unless M4-9 has landed: each says how.
+
 **2026-12-13:** three M3 items written with M3-3, to land before M3-11 (CP3), in this order; each was drafted by a helper from a brief with the decisions in it and ends with what its writer could not check:
 
 ```
