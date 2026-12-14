@@ -32,6 +32,8 @@ No texture files were added. Every pattern is computed in the shader from world 
 - `STYLES[style]["windows"]`: `glow` (emission) and `lit` (share of windows on). City buildings: 1.3 and 0.38. Dirt dims a lit pane.
 - Known limit: drawn side windows do not know where the roof is, so a tank or a stair head on a kit roof can carry a window fragment. Small at play zoom; the fix, if Brian minds, is a per-building wall height in the material (costs the shared material).
 
+- **City looks (M3-15).** A zone's lit clutter (`FacadeLit`) dims with its signs, and its windows follow the look's share (`CityData.LOOKS`, 0.38 steady): kit and tower windows by the shader's hash against the share, container cabins and open containers by `FacadeKit.roll(key, "look")`. Nothing is re-planned and no clutter moves; a hopeful zone lights more windows of the same buildings, an afraid one fewer. See `docs/SHADERS.md` "Look groups".
+
 ## Zones
 
 | Zone | Wall looks | Clutter character |

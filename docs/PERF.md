@@ -57,6 +57,20 @@ Visible lights at those spots (all loaded zones, plus Clay's key light and the f
 
 The Stacks has the most draw items: 104 painted-code labels and 69 door-hardware multimeshes (M1-19). The switches if the Deck needs it: `BuildingKit.CONTAINER_OPEN_EVERY` / `CONTAINER_CABIN_EVERY`, and the labels could become one multimesh of decals. Not done: the Deck counts are now below the Arcade's PC counts before this pass.
 
+### City looks (M3-15)
+
+A look adds no node, light or draw item on either preset (`test_zone_perf_budget_looks` compares every count of `zone_report` for afraid, hopeful and fallen with the steady report, Deck and PC). What it costs is materials: each loaded zone owns copies of its window and mist materials (one per wall look with windows, one or two mist sheets), dropped when the zone unloads. Registered per zone (`look_mats`, headless, seed HELIX-ALPHA-2049):
+
+| Zone | sign | lit | window | pane | fog |
+| --- | --- | --- | --- | --- | --- |
+| Precinct Row | 8 | 34 | 4 | 0 | 1 |
+| Neon Arcade | 48 | 78 | 6 | 0 | 1 |
+| Helix Plaza | 14 | 5 | 1 | 0 | 1 |
+| the Stacks | 4 | 1 | 0 | 30 | 1 |
+| Canal Edge | 16 | 24 | 4 | 0 | 2 |
+
+While a look eases (2 s) a zone makes one `set_look` a frame: about 140 parameter writes in the Arcade. A settled zone costs nothing. Not measured: whether per-zone window materials let Forward+ merge fewer kit buildings across zones (the headless count cannot see instancing); compare `--perf` on the Deck at CP3.
+
 ### Simulation (AI tiering, M1-8)
 
 `test_combat_step_timing`, 56 enemies at the spawn, 3600 ticks: 0.11 ms a tick with tiering (far, calm enemies dormant), 1.04 ms without, on the cloud CPU. A whole `--bot` region run (2346 ticks) takes about 3 s of wall time including start-up. Tiering is left as it is.

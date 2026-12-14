@@ -259,6 +259,7 @@ All under `story/text/`, all read through `CaseText` (pure; cached per path; eve
 | `beats.json` | `CaseText.beat(beat_id)` | `{beat id: {title, card, objective}}`, every case | beat card and HUD objective (M2-8) |
 | `epilogues.json` | `CaseText.epilogue(outcome, case, accused)` | `{proven, unproven, wrong}` for any case; `canon: {proven, unproven, wrong, "wrong:<suspect>"}`; `new: {"<outcome>:<suspect>"}`, fifteen pages (M3-1b) | the epilogue panel (M2-8) |
 | `hints.json` | `CaseText.hint(key)` | `{key: line}`, seven lines | Story-mode hints (M2-11) |
+| `city.json` (M3-15) | `CaseText.city_line(zone, look)` | `{"version": 1, "lines": {zone id: {afraid, hopeful, fallen}}}`, fifteen lines; the steady look, a room and an unknown key give `""` | the zone banner under the zone's name (`Hud.banner`) |
 | `journal.json` | `CaseText.journal(case, beat_id)` | `{canon: {beat id: {title, body}}, new: {beat id: {"<fact>" or "default": {title, body}}}}` (M3-1b: 25 New Case pages) | the journal screen (M3-5) |
 
 ### Rules for this text (the tests hold them)

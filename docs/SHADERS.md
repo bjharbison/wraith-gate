@@ -41,6 +41,17 @@ What makes Downtown look wet, dirty and lit. Everything here is presentation: no
 - `BuildingKit`: sign boards and facade signs use `neon`; containers use `grimy`.
 - `CameraRig._set_fade` calls `MaterialLibrary.set_fade` for every fade material.
 
+## Look groups (M3-15)
+
+A zone's look (afraid, hopeful, fallen; `CityData.LOOKS`) moves materials the zone already has; it adds none.
+
+- **Groups.** `ZoneView.build_step` opens the group `<zone id>` around its building (`MaterialLibrary.open_look_group` / `close_look_group`); `InteriorView.setup` opens `in:<interior id>`. While a group is open, `neon()` registers a `sign`, `detail_lit()` a `lit`, `_set_surface_detail` with windows a `window`, `window_glow()` a `pane` and `fog_card()` a `fog`. With no group open (the slice street, props, actors) every builder returns what it always did from the same cache key.
+- **Per-zone copies.** Inside a group, styled kit materials whose style has `windows` and mist sheets get `|<group>` on their cache key, so each zone owns its window and mist materials (shared inside the zone). `faded()` remembers its twins so a faded building's windows move with it. `RegionView` calls `forget_look(id)` when it frees a zone.
+- **`set_look(group, sign_dim, window_lit, fog, flicker)`** is the only call that moves them (clamped): sign energy times `sign_dim` and `unrest = flicker`; lit clutter's colour times `sign_dim` (alpha untouched: the fade owns it); window share `base * window_lit / 0.38` (the shader picks lit windows by a hash against the share, so a lower share is a subset of a higher one: nothing is re-rolled); a pane is on while its `roll` (from `hash()` of the building's tile) is below that share; mist density times `fog`. `set_look(g, 1, 0.38, 1, 0)` restores every base exactly.
+- **Who calls it.** `ZoneView.sync_look` (eases over `LOOK_EASE`, 2 s; snaps on arrival, a fixture or reduced motion) and `InteriorView.sync_look` (sign_dim only, at once). A static check holds it, and nothing outside `assets/materials/` names `unrest` or `window_lit`.
+- **`unrest`** (`neon_sign.gdshaderinc`, default 0): more signs have a bad tube (one in four up to three in four) and they stutter more often (14% of the time up to 44%). Still scaled by `flicker * wg_motion`, so reduced motion and steady signs stay still.
+- Lights and `Label3D` colours are nodes: `ZoneView` sets them itself (sign lights to `energy * sign_dim`, lamps toward the tint, sign letters keep at least 15%). The air (`WorldView3D._drift_mood`) follows Clay's zone or room; fog density is capped at `LOOK_FOG_DENSITY_MAX` 0.016.
+
 ## Adding a shader
 
 1. Put `name.gdshader` in `assets/materials/shaders/`, add `name` to `SHADERS` (and a new include to `SHADER_INCLUDES`: the export smoke test checks a pack carries every file in `MaterialLibrary.shader_files()`). Includes use full `res://` paths.
