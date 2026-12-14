@@ -1,0 +1,30 @@
+{
+	"version": 1,
+	"lines": {
+		"precinct_row": {
+			"afraid": "Blinds down along the Row. The sodium lamps light nobody.",
+			"hopeful": "Doors propped open on the Row. Somebody is frying onions.",
+			"fallen": "Wet brick and shut doors. The Row has stopped calling it in."
+		},
+		"helix_plaza": {
+			"afraid": "Helix has pulled its people inside. The cameras still turn.",
+			"hopeful": "Lights on behind the white glass. Someone wiped the benches dry.",
+			"fallen": "White glass, no lights. The cameras watch an empty plaza."
+		},
+		"neon_arcade": {
+			"afraid": "Half the signs are dark. The rest buzz like they want to leave.",
+			"hopeful": "Every sign is lit and the steam smells of broth again.",
+			"fallen": "The signs are off. Steam rises over shutters nobody will lift."
+		},
+		"the_stacks": {
+			"afraid": "Container doors chained from inside. Nobody here looks up.",
+			"hopeful": "Work lamps burning in the yard. Somebody is stacking again.",
+			"fallen": "The yard lamps light empty rows. Whoever lived here did not stay."
+		},
+		"canal_edge": {
+			"afraid": "Shutters closed along the quay. The water goes uphill unwatched.",
+			"hopeful": "Lamps lit along the quay. Somebody is fishing the uphill water.",
+			"fallen": "The quay is empty. The canal climbs toward the tower by itself."
+		}
+	}
+}

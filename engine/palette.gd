@@ -120,6 +120,10 @@ const AWNING_CANVAS := Color("#a9a493")
 const SOLAR := Color("#172a52")
 const WINDOW_WARM := Color("#ffc27a")
 const WINDOW_COOL := Color("#9ee6ff")
+# City looks (M3-15): the air of an afraid, hopeful or fallen zone (CityData.LOOKS names them).
+const LOOK_AFRAID := Color("#6d8fc7")   # a pale steel blue
+const LOOK_HOPEFUL := Color("#ffc98a")  # lamp amber
+const LOOK_FALLEN := Color("#56607a")   # grey slate
 
 const SIGNS := {
 	"magenta": MAGENTA,
@@ -158,6 +162,7 @@ const BY_NAME := {
 	"METAL_DARK": METAL_DARK, "METAL_RUST": METAL_RUST, "METAL_PALE": METAL_PALE,
 	"AWNING_RED": AWNING_RED, "AWNING_TEAL": AWNING_TEAL, "AWNING_MUSTARD": AWNING_MUSTARD, "AWNING_CANVAS": AWNING_CANVAS,
 	"SOLAR": SOLAR, "WINDOW_WARM": WINDOW_WARM, "WINDOW_COOL": WINDOW_COOL,
+	"LOOK_AFRAID": LOOK_AFRAID, "LOOK_HOPEFUL": LOOK_HOPEFUL, "LOOK_FALLEN": LOOK_FALLEN,
 }
 
 

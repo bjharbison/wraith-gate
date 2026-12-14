@@ -50,6 +50,16 @@ var _time := 0.0
 const PICKUP_HEIGHT := 0.55  # the cell's centre above the ground
 const PICKUP_SWAY := 0.5  # radians either side of facing the camera
 var _mood_zone := ""
+# City looks (M3-15): main hands over the moods people_more() already holds; the
+# view never reads City. The air follows Clay's zone or room; each zone's signs,
+# windows, mist and lamps follow its own look (ZoneView.sync_look).
+const LOOK_AMBIENT_TINT := 0.4        # ambient colour toward the tint
+const LOOK_FOG_TINT := 0.25           # fog colour toward the tint
+const LOOK_FOG_DENSITY_MAX := 0.016   # the thickest the air gets, whatever the zone and look
+var _moods := {}
+var _failed: Array = []
+var _look_snap := false
+var _air_look := ""                   # the look id of the air last frame
 ## Interiors (M1-9): the simulation's spaces (null on the slice). The view
 ## follows spaces.current: inside, the region is hidden and taken out of the
 ## physics space, and the matching InteriorView (built on first entry, kept)
@@ -131,7 +141,11 @@ func sync(delta: float) -> void:
 		_drift_mood(spaces.interior(_view_space).layout.get("mood", {}), "in:" + _view_space, delta)
 	elif region_view != null:
 		region_view.update(p["pos"])
+		region_view.sync_looks(_moods, _failed, delta, reduced_motion or _look_snap)
+		_look_snap = false
 		_sync_mood(p["pos"], delta)
+	if inside and interior_views.has(_view_space):
+		(interior_views[_view_space] as InteriorView).sync_look(look_id_at(_view_space))
 	_place_actor(player_view, p["pos"], p["facing"])
 	var tiles_per_sec := 0.0
 	if _last_player_pos != Vector2.INF and delta > 0.0:
@@ -675,8 +689,30 @@ func snap_streaming() -> void:
 	if region_view == null:
 		return
 	region_view.load_now(combat.player["pos"])
+	region_view.sync_looks(_moods, _failed, 0.0, true)
+	_look_snap = true
 	_mood_zone = ""
 	_sync_mood(combat.player["pos"], 0.0)
+
+
+## M3-15: main hands over what people_more() already holds ({zone: mood} and the
+## failed zone ids); kept until the next call. Read only.
+func set_city(moods: Dictionary, failed: Array) -> void:
+	_moods = moods
+	_failed = failed
+
+
+## The look of a zone id, or of a room ("in:<id>" or the bare interior id): its
+## street door's zone. "" with no region.
+func look_id_at(key: String) -> String:
+	if region == null:
+		return ""
+	var id := key.trim_prefix("in:")
+	if not region.has_zone(id):
+		id = String(region.door(id).get("zone", ""))
+	if id == "":
+		return ""
+	return CityData.look_id(String(_moods.get(id, "")), _failed.has(id))
 
 
 ## Ambient and fog drift toward the mood of the zone Clay stands in.
@@ -689,14 +725,32 @@ func _sync_mood(pos: Vector2, delta: float) -> void:
 
 ## The one mood blend, for zones and interiors: snaps on the first call after
 ## _mood_zone is cleared, then drifts.
+## M3-15: the zone's (or room's street zone's) look tints the air and, outdoors
+## only, thickens or thins the fog up to LOOK_FOG_DENSITY_MAX. A steady zone
+## gives exactly the mood's own three targets.
 func _drift_mood(mood: Dictionary, key: String, delta: float) -> void:
 	if mood.is_empty():
 		return
+	var look := look_id_at(key)
+	var row := CityData.look_of(look, look == "fallen")
 	var k := 1.0 if _mood_zone == "" else 1.0 - exp(-1.5 * delta)
+	if reduced_motion and key == _mood_zone and look != _air_look:
+		k = 1.0
+	_air_look = look
 	_mood_zone = key
-	env.ambient_light_color = env.ambient_light_color.lerp(Palette.get_color(String(mood["ambient"])), k)
-	env.fog_light_color = env.fog_light_color.lerp(Palette.get_color(String(mood["fog"])), k)
-	env.fog_density = lerpf(env.fog_density, float(mood["fog_density"]), k)
+	var ambient := Palette.get_color(String(mood["ambient"]))
+	var fog := Palette.get_color(String(mood["fog"]))
+	var density := float(mood["fog_density"])
+	var tint := String(row["tint"])
+	if tint != "":
+		var c := Palette.get_color(tint)
+		ambient = ambient.lerp(c, LOOK_AMBIENT_TINT)
+		fog = fog.lerp(c, LOOK_FOG_TINT)
+	if not key.begins_with("in:"):
+		density = minf(density * float(row["fog"]), LOOK_FOG_DENSITY_MAX)
+	env.ambient_light_color = env.ambient_light_color.lerp(ambient, k)
+	env.fog_light_color = env.fog_light_color.lerp(fog, k)
+	env.fog_density = lerpf(env.fog_density, density, k)
 
 
 # --- interiors (M1-9) ---------------------------------------------------------------

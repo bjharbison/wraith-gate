@@ -23,6 +23,39 @@ const MOOD_HOPEFUL_PANIC := 45.0   # hopeful needs panic below this,
 const MOOD_HOPEFUL_HOPE := 55.0    # hope at or above this,
 const MOOD_HOPEFUL_CLEARED := 0.5  # and at least this share of the zone's echoes gone
 
+## How a zone looks for a mood (M3-15). Read by the view; decides nothing.
+## sign_dim: 0..1 times a sign's energy. window_lit: 0..1 share of windows lit for the
+## city style (0.38 today); other bases scale by the same ratio. fog: times the zone's
+## fog density. tint: a Palette name ("" = none). flicker: 0..1 extra sign flicker.
+const LOOK_FOG_MIN := 0.5
+const LOOK_FOG_MAX := 2.0
+const LOOKS := {
+	"":        {"sign_dim": 1.0,  "window_lit": 0.38, "fog": 1.0, "tint": "",             "flicker": 0.0},
+	"afraid":  {"sign_dim": 0.55, "window_lit": 0.20, "fog": 1.5, "tint": "LOOK_AFRAID",  "flicker": 0.7},
+	"hopeful": {"sign_dim": 1.0,  "window_lit": 0.62, "fog": 0.7, "tint": "LOOK_HOPEFUL", "flicker": 0.0},
+	"fallen":  {"sign_dim": 0.0,  "window_lit": 0.03, "fog": 2.0, "tint": "LOOK_FALLEN",  "flicker": 0.0},
+}
+
+
+## "fallen" when failed, else the mood when LOOKS has it, else "".
+static func look_id(mood: String, failed: bool) -> String:
+	if failed:
+		return "fallen"
+	return mood if LOOKS.has(mood) else ""
+
+
+## A copy of the LOOKS row for look_id(mood, failed), clamped: sign_dim, window_lit and
+## flicker to [0, 1], fog to [LOOK_FOG_MIN, LOOK_FOG_MAX]. Exactly the five keys.
+static func look_of(mood: String, failed: bool) -> Dictionary:
+	var row: Dictionary = LOOKS[look_id(mood, failed)]
+	return {
+		"sign_dim": clampf(float(row["sign_dim"]), 0.0, 1.0),
+		"window_lit": clampf(float(row["window_lit"]), 0.0, 1.0),
+		"fog": clampf(float(row["fog"]), LOOK_FOG_MIN, LOOK_FOG_MAX),
+		"tint": String(row["tint"]),
+		"flicker": clampf(float(row["flicker"]), 0.0, 1.0),
+	}
+
 ## How many of each zone's echoes stand, from a combat roster: {zone id:
 ## {"alive", "total"}}. Enemies inside interiors (a "space"), the Warden and its
 ## pylons (CombatData.is_boss_role) do not count; the zone is the id's prefix before "/".

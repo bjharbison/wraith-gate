@@ -12,6 +12,7 @@ const CHUNK := 4  # floor tiles per mesh side: lights are assigned per mesh
 var interior: Interior
 var budget_lights: Array[OmniLight3D] = []
 var rows := 0  # layout rows built
+var look_id := ""  # M3-15: the look last applied (a room takes its street door's zone's)
 
 
 func setup(p_interior: Interior) -> void:
@@ -22,9 +23,13 @@ func setup(p_interior: Interior) -> void:
 	_build_floor(size)
 	_build_outer_walls(size)
 	var i := 0
+	var group := "in:" + interior.id
+	MaterialLibrary.forget_look(group)  # a room is drawn by one view at a time
+	MaterialLibrary.open_look_group(group)
 	for b in layout.get("buildings", []):
 		BuildingKit.build(self, b, i, budget_lights)
 		i += 1
+	MaterialLibrary.close_look_group()
 	rows = i
 	_build_water(layout.get("water", []))
 	var lamp := Palette.get_color(String(layout.get("mood", {}).get("lamp", "LAMP_LIGHT")))
@@ -38,6 +43,16 @@ func setup(p_interior: Interior) -> void:
 		budget_lights.append(light)
 	_build_lamp_shades(layout)
 	_build_exit_marks()
+
+
+## M3-15: rooms take sign_dim only, at once (no ease, no fog or window change),
+## when id differs from the last one applied.
+func sync_look(id: String) -> void:
+	if id == look_id:
+		return
+	look_id = id
+	var row := CityData.look_of(id, id == "fallen")
+	MaterialLibrary.set_look("in:" + interior.id, float(row["sign_dim"]), MaterialLibrary.LOOK_WINDOW_NEUTRAL, 1.0, 0.0)
 
 
 func apply_quality(preset: Dictionary) -> void:

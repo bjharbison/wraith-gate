@@ -214,6 +214,10 @@ func _init() -> void:
 		"test_quests_save_roundtrip", "test_dialogue_quest_conditions", "test_quest_offer_is_a_choice",
 		"test_quest_commands_replay", "test_no_quests_changes_nothing", "test_notebook_pages",
 		"test_notebook_fits_1280x800", "test_pause_notebook_row", "test_outcomes_reach_city_and_combat",
+		"test_city_looks_table", "test_city_line_text", "test_hud_banner",
+		"test_look_groups_register", "test_set_look_moves_only_its_group", "test_neon_unrest_uniform",
+		"test_zone_look_snaps_then_eases", "test_zone_perf_budget_looks", "test_look_air_follows_clays_zone",
+		"test_look_group_forgotten_on_unload", "test_zone_change_shows_banner", "test_city_look_changes_no_state",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -1322,6 +1326,12 @@ func test_view_light_budget() -> void:
 	check(_visible_count(view.budget_lights) == total, "pc shows every light")
 	check(view.budget_lights[0].shadow_enabled, "pc lights cast shadows")
 	check(view.env != null and view.moon != null, "view exposes env and moon")
+	# M3-15: the slice street has no looks.
+	var lit := _visible_count(view.budget_lights)
+	var fog := view.env.fog_density
+	view.set_city({"downtown": "afraid"}, ["downtown"])
+	view.sync(0.016)
+	check(_visible_count(view.budget_lights) == lit and view.env.fog_density == fog, "a city look changes nothing on the slice street")
 	view.free()
 	rig.free()
 	w["story"].free()
@@ -15386,3 +15396,455 @@ func test_promise_prompt_words() -> void:
 			var line := Hud.prompt_text(said + "  [%s]" % tag, true)
 			var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.PROMPT_SIZE).x
 			check(w <= 1280.0 - 2.0 * Hud.MARGIN, "'%s' fits 1280 wide (%d)" % [line, w])
+
+
+# --- M3-15: the city shows its mood ---------------------------------------------
+
+func test_city_looks_table() -> void:
+	var keys: Array = CityData.LOOKS.keys()
+	keys.sort()
+	check(keys == ["", "afraid", "fallen", "hopeful"], "LOOKS has exactly the four looks (%s)" % [keys])
+	var fields := ["flicker", "fog", "sign_dim", "tint", "window_lit"]
+	for id in CityData.LOOKS:
+		var row: Dictionary = CityData.LOOKS[id]
+		var rk: Array = row.keys()
+		rk.sort()
+		check(rk == fields, "%s: exactly the five fields (%s)" % [id, rk])
+		for f in ["sign_dim", "window_lit", "flicker"]:
+			check(float(row[f]) >= 0.0 and float(row[f]) <= 1.0, "%s.%s in 0..1" % [id, f])
+		check(float(row["fog"]) >= CityData.LOOK_FOG_MIN and float(row["fog"]) <= CityData.LOOK_FOG_MAX, "%s.fog in range" % id)
+		var tint := String(row["tint"])
+		check(tint == "" or Palette.BY_NAME.has(tint), "%s.tint is a Palette name (%s)" % [id, tint])
+	var st: Dictionary = CityData.LOOKS[""]
+	var af: Dictionary = CityData.LOOKS["afraid"]
+	var ho: Dictionary = CityData.LOOKS["hopeful"]
+	var fa: Dictionary = CityData.LOOKS["fallen"]
+	check(af["sign_dim"] < st["sign_dim"] and af["window_lit"] < st["window_lit"] and af["fog"] > st["fog"] and af["flicker"] > st["flicker"], "afraid: dimmer, darker, thicker, jumpier")
+	check(ho["window_lit"] > st["window_lit"] and ho["fog"] < st["fog"], "hopeful: more windows, thinner air")
+	var lowest := true
+	var thickest := true
+	for id in ["", "afraid", "hopeful"]:
+		if CityData.LOOKS[id]["window_lit"] <= fa["window_lit"]:
+			lowest = false
+		if CityData.LOOKS[id]["fog"] >= fa["fog"]:
+			thickest = false
+	check(fa["sign_dim"] == 0.0 and lowest and thickest and fa["flicker"] == 0.0, "fallen: dead signs, fewest windows, thickest air, no flicker")
+	check(CityData.look_id("afraid", true) == "fallen" and CityData.look_id("", true) == "fallen", "failed outranks the mood")
+	check(CityData.look_id("nonsense", false) == "" and CityData.look_id("hopeful", false) == "hopeful", "unknown moods are steady")
+	var row := CityData.look_of("afraid", false)
+	row["sign_dim"] = 9.0
+	check(CityData.LOOKS["afraid"]["sign_dim"] == 0.55, "look_of returns a copy")
+	check(CityData.look_of("", true) == CityData.look_of("afraid", true), "the fallen row either way")
+	check(is_equal_approx(float(CityData.LOOKS[""]["window_lit"]), MaterialLibrary.LOOK_WINDOW_NEUTRAL)
+		and is_equal_approx(MaterialLibrary.LOOK_WINDOW_NEUTRAL, float(MaterialLibrary.STYLES["city_night"]["windows"]["lit"])),
+		"the steady window share is the city style's")
+
+
+func test_city_line_text() -> void:
+	var t := CaseText.load_table(CaseText.CITY_PATH)
+	var zones := ["precinct_row", "helix_plaza", "neon_arcade", "the_stacks", "canal_edge"]
+	var looks := ["afraid", "hopeful", "fallen"]
+	var tk: Array = t.keys()
+	tk.sort()
+	check(tk == ["lines", "version"], "the file holds version and lines (%s)" % [tk])
+	var lz: Array = (t.get("lines", {}) as Dictionary).keys()
+	lz.sort()
+	var want := zones.duplicate()
+	want.sort()
+	check(lz == want, "a block per zone, nothing else (%s)" % [lz])
+	var banned := ["cold", "I", "you"]
+	var cast: Dictionary = _cast()
+	for group in ["core", "side"]:
+		for p in cast[group]:
+			var parts := String(p["name"]).split(" ", false)
+			banned.append(parts[parts.size() - 1].replace("\"", ""))
+	var font := ThemeDB.fallback_font
+	var seen := {}
+	for z in zones:
+		var lk: Array = (t["lines"][z] as Dictionary).keys()
+		lk.sort()
+		check(lk == ["afraid", "fallen", "hopeful"], "%s: the three looks only" % z)
+		for l in looks:
+			var line := CaseText.city_line(z, l)
+			check(line.length() >= 20 and line.length() <= 70 and line.ends_with("."), "%s %s: 20 to 70 characters, a full stop (%s)" % [z, l, line])
+			var digit := RegEx.create_from_string("[0-9]")
+			check(digit.search(line) == null, "%s %s: no digit" % [z, l])
+			for w in banned:
+				var re := RegEx.create_from_string("\\b" + w + "\\b")
+				check(re.search(line) == null, "%s %s: never the word %s" % [z, l, w])
+			var wide := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.BANNER_LINE_SIZE).x
+			check(wide <= Hud.BANNER_LINE_RECT.size.x, "%s %s fits the banner (%.0f px)" % [z, l, wide])
+			check(not seen.has(line), "%s %s is its own line" % [z, l])
+			seen[line] = true
+	check(seen.size() == 15, "fifteen lines")
+	check(CaseText.city_line("neon_arcade", "") == "" and CaseText.city_line("nowhere", "afraid") == "" and CaseText.city_line("paper_lantern", "afraid") == "", "steady, unknown and a room: nothing")
+	check(CaseText.city_line("neon_arcade", "afraid") == "Half the signs are dark. The rest buzz like they want to leave.", "the spec's Arcade line")
+
+
+func test_hud_banner() -> void:
+	var screen := Rect2(0, 0, 1280, 800)
+	var hp_rect := Rect2(Hud.MARGIN, Hud.MARGIN, Hud.hp_bar_width(float(CombatData.STAT_CLAMPS["max_hp"][1])), 12)
+	var st_rect := Rect2(Hud.MARGIN, 44, Hud.BAR_W, 12)
+	var stats := Rect2(24, 62, 560, 44)
+	var toast_rect := Rect2(Hud.MARGIN, Hud.TOAST_TOP, Hud.TOAST_W, 80)
+	for r in [Hud.BANNER_NAME_RECT, Hud.BANNER_LINE_RECT]:
+		check(screen.encloses(r) and r.position.y >= 14.0, "the banner is inside the screen, 14 px down (%s)" % [r])
+		check(not r.intersects(hp_rect) and not r.intersects(st_rect) and not r.intersects(stats) and not r.intersects(toast_rect), "clear of the bars, stats and toasts (%s)" % [r])
+		check(is_equal_approx(r.position.x + r.size.x / 2.0, 640.0), "centred on x 640")
+	var names: Array = []
+	for n in CaseText.ZONE_NAMES.values():
+		names.append(String(n).capitalize())
+	var region := Region.downtown()
+	for z in region.zone_ids():
+		names.append(region.zone_name(z))
+	var font := ThemeDB.fallback_font
+	for n in names:
+		var wide := font.get_string_size(String(n), HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.BANNER_NAME_SIZE).x
+		check(wide <= Hud.BANNER_NAME_RECT.size.x, "%s fits the name rect (%.0f px)" % [n, wide])
+	var hud := Hud.new()
+	hud.setup(null)
+	hud.banner("Neon Arcade", "x")
+	check(hud.banner_shown() == ["Neon Arcade", "x"], "the banner shows both (%s)" % [hud.banner_shown()])
+	for i in 130:
+		hud._process(1.0 / 60.0)
+	check(hud.banner_shown() == ["", ""], "gone after BANNER_SECONDS (%s)" % [hud.banner_shown()])
+	hud.banner("Precinct Row")
+	check(hud.banner_shown() == ["Precinct Row", ""], "a name alone")
+	hud.banner("The Stacks", "y")
+	check(hud.banner_shown() == ["The Stacks", "y"], "a second banner replaces the first")
+	hud.banner("Canal Edge", "z", true)
+	for i in 300:
+		hud._process(1.0 / 60.0)
+	check(hud.banner_shown() == ["Canal Edge", "z"], "hold keeps it up")
+	hud._boss_root.visible = true
+	hud._process(0.0)
+	check(hud.banner_shown() == ["", ""], "not while the boss bar shows")
+	hud._boss_root.visible = false
+	hud._process(0.0)
+	check(hud.banner_shown() == ["Canal Edge", "z"], "back once the bar is gone")
+	hud.free()
+
+
+func _built_zone(zone: String) -> ZoneView:
+	MaterialLibrary.forget_look(zone)
+	var zv := ZoneView.new()
+	zv.setup(Region.downtown(), zone, SEED)
+	while not zv.build_step(1000):
+		pass
+	return zv
+
+
+func test_look_groups_register() -> void:
+	var arcade := _built_zone("neon_arcade")
+	var c := MaterialLibrary.look_counts("neon_arcade")
+	print("  LOOK neon_arcade: %s" % [c])
+	for k in ["sign", "lit", "window", "fog"]:
+		check(int(c[k]) > 0, "the Arcade registers %s materials (%d)" % [k, int(c[k])])
+	arcade.free()
+	var stacks := _built_zone("the_stacks")
+	check(int(MaterialLibrary.look_counts("the_stacks")["pane"]) > 0, "the Stacks register lit panes (%s)" % [MaterialLibrary.look_counts("the_stacks")])
+	stacks.free()
+	var helix := _built_zone("helix_plaza")
+	check(int(MaterialLibrary.look_counts("helix_plaza")["window"]) > 0, "Helix registers the tower's windows")
+	helix.free()
+	check(MaterialLibrary.look_group == "", "no group is left open")
+	var before := MaterialLibrary.look_counts("")
+	MaterialLibrary.neon(Palette.CYAN, 2.2)
+	MaterialLibrary.detail_lit()
+	MaterialLibrary.fog_card(Palette.LAMP_LIGHT, 0.2)
+	var a := AssetTable.spawn("building.block_c")
+	var b := AssetTable.spawn("building.block_c")
+	MaterialLibrary.restyle(a, "city_night", 1)
+	MaterialLibrary.restyle(b, "city_night", 1)
+	check(MaterialLibrary.look_counts("") == before and not MaterialLibrary._look_mats.has(""), "with no group open nothing registers")
+	check(_first_override(a) == _first_override(b), "two ungrouped restyles share one material")
+	arcade = _built_zone("neon_arcade")
+	var grouped: Array = MaterialLibrary.look_materials("neon_arcade", "window")
+	check(not grouped.has(_first_override(a)), "the Arcade's window materials are its own")
+	MaterialLibrary.forget_look("neon_arcade")
+	var zero := true
+	for k in MaterialLibrary.LOOK_KINDS:
+		if int(MaterialLibrary.look_counts("neon_arcade")[k]) != 0:
+			zero = false
+	check(zero, "forget_look leaves every count 0")
+	arcade.free()
+	a.free()
+	b.free()
+
+
+func test_set_look_moves_only_its_group() -> void:
+	var g := "test:look"
+	MaterialLibrary.forget_look(g)
+	MaterialLibrary.forget_look("test:other")
+	MaterialLibrary.open_look_group(g)
+	var sign := MaterialLibrary.neon(Palette.CYAN, 2.2)
+	var lit := MaterialLibrary.detail_lit()
+	var tower := MaterialLibrary.grimy(Palette.FACADE, 0.8, 0.5, "panel", {"mode": "grid", "glow": 1.0, "lit": 0.3})
+	var pane_on := MaterialLibrary.window_glow(Palette.WINDOW_WARM, 0.6, 0.4)
+	var pane_off := MaterialLibrary.window_glow(Palette.WINDOW_WARM, 0.6, 0.6)
+	var mist := MaterialLibrary.fog_card(Palette.LAMP_LIGHT, 0.3)
+	MaterialLibrary.close_look_group()
+	MaterialLibrary.open_look_group("test:other")
+	var other := MaterialLibrary.neon(Palette.CYAN, 2.2)
+	MaterialLibrary.close_look_group()
+	var loose := MaterialLibrary.neon(Palette.CYAN, 2.2)
+	var twin := MaterialLibrary.faded(tower, 0.3)
+	check(is_equal_approx(MaterialLibrary.look_value(sign, "energy"), 2.2), "a sign reads its energy")
+	MaterialLibrary.set_look(g, 0.55, 0.20, 1.5, 0.7)
+	check(is_equal_approx(MaterialLibrary.look_value(sign, "energy"), 1.21) and is_equal_approx(MaterialLibrary.look_value(sign, "unrest"), 0.7), "afraid: 1.21 and unrest 0.7")
+	MaterialLibrary.set_fade(lit, true, 0.4)
+	check(is_equal_approx(MaterialLibrary.look_value(lit, "energy"), 0.88) and is_equal_approx((lit as StandardMaterial3D).albedo_color.a, 0.4), "lit clutter 0.88, its alpha kept")
+	MaterialLibrary.set_look(g, 0.55, 0.20, 1.5, 0.7)
+	check(is_equal_approx((lit as StandardMaterial3D).albedo_color.a, 0.4), "set_look never touches the fade's alpha")
+	MaterialLibrary.set_fade(lit, false, 1.0)
+	check(absf(MaterialLibrary.look_value(tower, "window_lit") - 0.158) < 0.001, "the tower's windows 0.158 (%.4f)" % MaterialLibrary.look_value(tower, "window_lit"))
+	check(absf(MaterialLibrary.look_value(twin, "window_lit") - 0.158) < 0.001, "and its faded twin")
+	check(is_equal_approx(MaterialLibrary.look_value(pane_on, "energy"), 0.6) and MaterialLibrary.look_value(pane_off, "energy") == 0.0, "ratio 0.526: roll 0.4 on, 0.6 off")
+	check(is_equal_approx(MaterialLibrary.look_value(mist, "density"), 0.45), "mist 0.45")
+	check(is_equal_approx(MaterialLibrary.look_value(other, "energy"), 2.2) and MaterialLibrary.look_value(other, "unrest") == 0.0, "another group never moves")
+	check(is_equal_approx(MaterialLibrary.look_value(loose, "energy"), 2.2), "an ungrouped sign never moves")
+	MaterialLibrary.set_look(g, -1.0, 9.0, 9.0, 9.0)
+	check(MaterialLibrary.look_value(sign, "energy") == 0.0 and MaterialLibrary.look_value(sign, "unrest") == 1.0, "sign_dim and flicker clamp")
+	check(MaterialLibrary.look_value(tower, "window_lit") <= 1.0 and is_equal_approx(MaterialLibrary.look_value(mist, "density"), 0.6), "window share and fog clamp (fog at 2.0)")
+	MaterialLibrary.set_look(g, 1.0, MaterialLibrary.LOOK_WINDOW_NEUTRAL, 1.0, 0.0)
+	check(MaterialLibrary.look_value(sign, "energy") == 2.2 and MaterialLibrary.look_value(sign, "unrest") == 0.0, "neutral restores the sign exactly")
+	check(is_equal_approx(MaterialLibrary.look_value(lit, "energy"), 1.6), "and the lit clutter")
+	check(MaterialLibrary.look_value(tower, "window_lit") == float(0.3) and MaterialLibrary.look_value(twin, "window_lit") == float(0.3), "and the windows (%f)" % MaterialLibrary.look_value(tower, "window_lit"))
+	check(is_equal_approx(MaterialLibrary.look_value(pane_off, "energy"), 0.6) and is_equal_approx(MaterialLibrary.look_value(mist, "density"), 0.3), "and panes and mist")
+	MaterialLibrary.forget_look(g)
+	MaterialLibrary.forget_look("test:other")
+
+
+func test_neon_unrest_uniform() -> void:
+	var src := _shader_source("neon_sign")
+	check(src.contains("uniform float unrest") and src.contains("= 0.0;   // M3-15"), "the sign include declares unrest, default 0")
+	check(src.contains("flicker * wg_motion"), "the stutter is still scaled by flicker and the motion global")
+	var mat := MaterialLibrary.neon(Palette.CYAN, 2.2)
+	check((mat.get_meta("wg_params", []) as Array).has("unrest"), "neon passes unrest to shader_material")
+
+
+func test_zone_look_snaps_then_eases() -> void:
+	var zv := _built_zone("neon_arcade")
+	var energies := {}
+	var colors := {}
+	var mods := {}
+	for l in zv.sign_lights:
+		energies[l] = l.light_energy
+	for l in zv.lamp_lights:
+		colors[l] = l.light_color
+		energies[l] = l.light_energy
+	for t in zv.find_children("Text", "Label3D", true, false):
+		mods[t] = t.modulate
+	check(not zv.sign_lights.is_empty() and not zv.lamp_lights.is_empty() and not mods.is_empty(), "the Arcade has sign lights, lamps and sign text")
+	zv.sync_look("afraid", 0.016)
+	var af := CityData.look_of("afraid", false)
+	var now := zv.look_now()
+	check(is_equal_approx(float(now["sign_dim"]), af["sign_dim"]) and is_equal_approx(float(now["fog"]), af["fog"]), "the first sync shows the afraid row at once")
+	zv.sync_look("hopeful", 1.0)
+	now = zv.look_now()
+	check(float(now["window_lit"]) > 0.20 and float(now["window_lit"]) < 0.62 and float(now["fog"]) < 1.5 and float(now["fog"]) > 0.7, "half way: between the rows (%s)" % [now])
+	zv.sync_look("hopeful", 1.0)
+	now = zv.look_now()
+	check(float(now["window_lit"]) == float(0.62) and float(now["fog"]) == float(0.7) and float(now["sign_dim"]) == 1.0, "after two seconds: hopeful exactly")
+	zv.sync_look("fallen", 0.0, true)
+	check(float(zv.look_now()["sign_dim"]) == 0.0, "a snap is immediate")
+	var ok := true
+	for l in zv.sign_lights:
+		if l.light_energy != 0.0:
+			ok = false
+	check(ok, "fallen: every sign light at 0")
+	ok = true
+	for l in zv.lamp_lights:
+		if l.light_energy != energies[l]:
+			ok = false
+	check(ok, "lamps keep their energy")
+	ok = true
+	for t in mods:
+		var base: Color = mods[t]
+		if t.modulate.r < base.r * ZoneView.SIGN_TEXT_FLOOR - 0.0001 or t.modulate.a != base.a:
+			ok = false
+	check(ok, "sign text keeps its floor")
+	zv.apply_quality(QualityPresets.get_preset("deck"))
+	var vis := _visible_count(zv.budget_lights)
+	zv.sync_look("afraid", 0.0, true)
+	check(_visible_count(zv.budget_lights) == vis, "a look never shows or hides a light")
+	zv.sync_look("", 0.0, true)
+	ok = true
+	for l in energies:
+		if l.light_energy != energies[l]:
+			ok = false
+	for l in colors:
+		if l.light_color != colors[l]:
+			ok = false
+	for t in mods:
+		if t.modulate != mods[t]:
+			ok = false
+	check(ok, "steady again: every light and label exactly as before any look")
+	zv.free()
+	MaterialLibrary.forget_look("neon_arcade")
+	var late := ZoneView.new()
+	late.setup(Region.downtown(), "the_stacks", SEED)
+	late.build_step(5)
+	late.sync_look("fallen", 0.016)
+	while not late.build_step(1000):
+		pass
+	late.sync_look("fallen", 0.016)
+	check(float(late.look_now()["sign_dim"]) == 0.0 and late.look_id == "fallen", "a zone still building arrives in its look")
+	late.free()
+	MaterialLibrary.forget_look("the_stacks")
+
+
+func test_zone_perf_budget_looks() -> void:
+	var r := Region.downtown()
+	var keys := ["nodes", "draw_items", "multimeshes", "labels", "shadow_casters", "particles", "lights", "lights_visible", "budget_lights"]
+	for preset in ["deck", "pc"]:
+		for zone in DRESSED_ZONES:
+			var steady := PerfProbe.zone_report(r, zone, SEED, QualityPresets.get_preset(preset))
+			if preset == "deck":
+				print("  LOOK_MATS %s: %s" % [zone, steady["look_mats"]])
+			for look in ["afraid", "hopeful", "fallen"]:
+				var rep := PerfProbe.zone_report(r, zone, SEED, QualityPresets.get_preset(preset), look)
+				var same := true
+				for k in keys:
+					if rep[k] != steady[k]:
+						same = false
+				check(same, "%s %s %s costs what steady costs" % [preset, zone, look])
+
+
+func test_look_air_follows_clays_zone() -> void:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	var r: Region = w["region"]
+	var sp: WorldSpaces = w["spaces"]
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(w["district"], c, w["story"], rig, r, sp)
+	c.player["pos"] = Iso.cell_center(r.landmark("arcade_court")["cell"])
+	view.snap_streaming()
+	view.sync(0.0)
+	var mood: Dictionary = r.zone("neon_arcade")["mood"]
+	check(is_equal_approx(view.env.fog_density, 0.008) and view.env.ambient_light_color == Palette.get_color(String(mood["ambient"])), "steady Arcade: today's air exactly")
+	view.set_city({"neon_arcade": "afraid"}, [])
+	view.snap_streaming()
+	view.sync(0.0)
+	var want := Palette.get_color(String(mood["ambient"])).lerp(Palette.LOOK_AFRAID, WorldView3D.LOOK_AMBIENT_TINT)
+	check(is_equal_approx(view.env.fog_density, 0.012) and view.env.ambient_light_color.is_equal_approx(want), "afraid Arcade: 0.012 and a steel-blue air (%f)" % view.env.fog_density)
+	var arcade: ZoneView = view.region_view.zones["neon_arcade"]
+	check(arcade.look_id == "afraid" and float(arcade.look_now()["sign_dim"]) == 0.55, "the zone's signs follow")
+	c.player["pos"] = Iso.cell_center(r.landmark("container_yard")["cell"])
+	view.set_city({}, ["the_stacks"])
+	view.snap_streaming()
+	view.sync(0.0)
+	check(is_equal_approx(view.env.fog_density, 0.016), "the fallen Stacks are capped at 0.016 (%f)" % view.env.fog_density)
+	# Inside the Paper Lantern with the Arcade fallen.
+	c.player["pos"] = Iso.cell_center(r.landmark("paper_lantern")["cell"])
+	view.snap_streaming()
+	view.set_city({}, ["neon_arcade"])
+	sp.enter(c, "paper_lantern")
+	view.sync(0.016)
+	view.sync(0.016)
+	var room: Dictionary = sp.interior("paper_lantern").layout["mood"]
+	var amb := Palette.get_color(String(room["ambient"])).lerp(Palette.LOOK_FALLEN, WorldView3D.LOOK_AMBIENT_TINT)
+	check(is_equal_approx(view.env.fog_density, float(room["fog_density"])) and view.env.ambient_light_color.is_equal_approx(amb), "the room keeps its fog and takes the tint")
+	var strip := view.interior_view("paper_lantern").find_child("Strip", true, false) as MeshInstance3D
+	var strip_mat: Material = strip.get_surface_override_material(0) if strip != null and strip.get_surface_override_material(0) != null else (strip.material_override if strip != null else null)
+	if strip_mat == null and strip != null and strip.mesh != null:
+		strip_mat = strip.mesh.surface_get_material(0)
+	check(strip_mat != null and MaterialLibrary.look_value(strip_mat, "energy") == 0.0, "the stage strip is dark")
+	view.set_city({}, [])
+	view.sync(0.016)
+	check(strip_mat != null and is_equal_approx(MaterialLibrary.look_value(strip_mat, "energy"), 1.6), "and lit at 1.6 when the Arcade is steady")
+	sp.leave(c)
+	view.set_reduced_motion(true)
+	view.sync(0.016)
+	c.player["pos"] = Iso.cell_center(r.landmark("arcade_court")["cell"])
+	view.set_city({}, [])
+	view.snap_streaming()
+	view.sync(0.0)
+	view.set_city({"neon_arcade": "hopeful"}, [])
+	view.sync(0.016)
+	arcade = view.region_view.zones["neon_arcade"]
+	check(is_equal_approx(view.env.fog_density, 0.0056) and float(arcade.look_now()["window_lit"]) == float(0.62), "reduced motion: done after one sync (%f)" % view.env.fog_density)
+	view.free()
+	rig.free()
+	w["story"].free()
+	for z in DRESSED_ZONES:
+		MaterialLibrary.forget_look(z)
+
+
+func test_look_group_forgotten_on_unload() -> void:
+	MaterialLibrary.forget_look("neon_arcade")
+	var r := Region.downtown()
+	var rv := RegionView.new()
+	rv.setup(r)
+	rv.load_now(Iso.cell_center(r.landmark("arcade_court")["cell"]))
+	var first := MaterialLibrary.look_counts("neon_arcade")
+	check(int(first["sign"]) > 0, "loaded: the Arcade's group is filled")
+	rv.load_now(Vector2(5.5, 115.5))
+	check(not rv.zones.has("neon_arcade"), "far in the Row the Arcade is freed")
+	var zero := true
+	for k in MaterialLibrary.LOOK_KINDS:
+		if int(MaterialLibrary.look_counts("neon_arcade")[k]) != 0:
+			zero = false
+	check(zero, "its group is forgotten")
+	rv.load_now(Iso.cell_center(r.landmark("arcade_court")["cell"]))
+	check(MaterialLibrary.look_counts("neon_arcade") == first, "loaded again: the same counts (%s)" % [MaterialLibrary.look_counts("neon_arcade")])
+	rv.free()
+	for z in DRESSED_ZONES:
+		MaterialLibrary.forget_look(z)
+
+
+## main.gd has no class_name and needs the autoloads, so this reads the three
+## banner sites in its source and proves the words they choose.
+func test_zone_change_shows_banner() -> void:
+	var src := FileAccess.get_file_as_string("res://engine/main.gd")
+	check(src.count("hud.banner(region.zone_name(id), CaseText.city_line(id, zone_look(id)))") == 1, "_enter_zone shows the zone banner with its line")
+	check(src.count("hud.banner(region.zone_name(zone_id), CaseText.city_line(zone_id, zone_look(zone_id)))") == 1, "_space_changed does the same on the street")
+	check(src.contains("hud.banner(spaces.interior(spaces.current).display_name().capitalize())"), "a room shows its name alone")
+	check(not src.contains("hud.toast(region.zone_name") and not src.contains("hud.toast(spaces.interior(spaces.current).display_name"), "a place name is no longer a toast")
+	check(CaseText.city_line("neon_arcade", CityData.look_id("afraid", false)) == "Half the signs are dark. The rest buzz like they want to leave.", "an afraid Arcade: its afraid line")
+	check(CaseText.city_line("precinct_row", CityData.look_id("", false)) == "", "a steady zone: no line")
+	check(CaseText.city_line("the_stacks", CityData.look_id("afraid", true)) == CaseText.city_line("the_stacks", "fallen"), "a failed zone: its fallen line")
+	var hud := Hud.new()
+	hud.setup(null)
+	hud.banner("Neon Arcade", CaseText.city_line("neon_arcade", "afraid"))
+	check(hud.banner_shown()[1] != "" and hud.toast_left() == 0.0, "the banner, not a toast")
+	hud.free()
+
+
+func test_city_look_changes_no_state() -> void:
+	var city := LivingCity.new()
+	city.setup(SEED, DRESSED_ZONES, {}, 2)
+	for z in DRESSED_ZONES:
+		city.set_roster(z, 10, 10)
+		city.set_gate(z, "open")
+	for i in 260:
+		city._turn()
+	check(city.mood_of("neon_arcade") == "afraid" and not city.failed_zones().is_empty(), "the city is driven afraid and fallen (%s, %s)" % [city.mood_of("neon_arcade"), city.failed_zones()])
+	var before := JSON.stringify(city.to_save())
+	for z in DRESSED_ZONES:
+		CityData.look_of(city.mood_of(z), city.failed_zones().has(z))
+		CityData.look_id(city.mood_of(z), true)
+	var zv := _built_zone("canal_edge")
+	for look in ["afraid", "hopeful", "fallen", ""]:
+		zv.sync_look(look, 0.5)
+		zv.sync_look(look, 3.0)
+	zv.free()
+	MaterialLibrary.forget_look("canal_edge")
+	var w := make_region_world()
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(w["district"], w["combat"], w["story"], rig, w["region"])
+	var moods := {}
+	for z in DRESSED_ZONES:
+		moods[z] = city.mood_of(z)
+	view.set_city(moods, city.failed_zones())
+	view.sync(0.016)
+	check(JSON.stringify(city.to_save()) == before, "the city's save is the same after every look call")
+	view.free()
+	rig.free()
+	w["story"].free()
+	for z in DRESSED_ZONES:
+		MaterialLibrary.forget_look(z)
+	var run := BotRunner.run_headless("REGION-0", {"generation_version": 2})
+	check(run["state_hash"] == BOT_HASHES["REGION-0"][1], "REGION-0 keeps its recorded hash (%s)" % run["state_hash"])

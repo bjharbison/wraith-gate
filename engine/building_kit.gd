@@ -602,7 +602,7 @@ static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
 		var end := length * 0.5 - inset * 0.5 + 0.02  # the door end toward +X (or +Z)
 		var half := (depth - inset) * 0.5  # half the door end's width
 		if i == 0 and look["open"]:
-			_open_doors(body, mat, fade, at, sized, end, cy, step, half)
+			_open_doors(body, mat, fade, at, sized, end, cy, step, half, FacadeKit.roll(key, "look"))
 			continue
 		for rod in [-0.3, -0.1, 0.1, 0.3]:
 			var o: float = rod * depth
@@ -623,7 +623,7 @@ static func _container(parent: Node3D, b: Array, key: int) -> StaticBody3D:
 	fade.append(hw_mat)
 	_boxes(hardware, hw_mat, body, "DoorHardware")
 	if look["cabin"]:
-		_yard_cabin(body, fade, at, sized, height * 0.5, length, depth)
+		_yard_cabin(body, fade, at, sized, height * 0.5, length, depth, FacadeKit.roll(key, "look"))
 	body.set_meta("fade_materials", fade)
 	return body
 
@@ -648,8 +648,8 @@ static func container_code(key: int) -> String:
 ## The bottom container stands open: a warm glow where the doors were (an
 ## emissive panel just inside the end, no light) and both leaves folded flat
 ## against the long sides, so nothing leaves the footprint.
-static func _open_doors(body: Node3D, mat: Material, fade: Array, at: Callable, sized: Callable, end: float, cy: float, step: float, half: float) -> void:
-	var glow := MaterialLibrary.emissive(Palette.MOOD_STACKS_LAMP.darkened(0.25), 0.75)
+static func _open_doors(body: Node3D, mat: Material, fade: Array, at: Callable, sized: Callable, end: float, cy: float, step: float, half: float, roll: float) -> void:
+	var glow := MaterialLibrary.window_glow(Palette.MOOD_STACKS_LAMP.darkened(0.25), 0.75, roll)  # M3-15: dark when the yard's lights go
 	var dark := MaterialLibrary.solid(Palette.MOOD_STACKS_LAMP.darkened(0.85), 0.9)
 	fade.append_array([glow, dark])
 	# A dark frame (the container's open mouth) and the lit inside within it.
@@ -695,10 +695,10 @@ static func _painted_code(body: Node3D, code: String, along_x: bool, end: float,
 ## A yard office on the stack's roof, at the end away from the doors: a cabin
 ## box, a roof slab and lit windows on the two camera-facing sides (emissive,
 ## no light). Inside the footprint; CABIN_HEIGHT above the row.
-static func _yard_cabin(body: Node3D, fade: Array, at: Callable, sized: Callable, top: float, length: float, depth: float) -> void:
+static func _yard_cabin(body: Node3D, fade: Array, at: Callable, sized: Callable, top: float, length: float, depth: float, roll: float) -> void:
 	var shell := MaterialLibrary.grimy(Palette.get_color("CONTAINER_SLATE").lightened(0.2), 0.7, 0.5)
 	var roof := MaterialLibrary.unique("facade_roof")
-	var lit := MaterialLibrary.emissive(Palette.LAMP.lerp(Palette.MOOD_STACKS_LAMP, 0.35).darkened(0.1), 0.6)
+	var lit := MaterialLibrary.window_glow(Palette.LAMP.lerp(Palette.MOOD_STACKS_LAMP, 0.35).darkened(0.1), 0.6, roll)
 	fade.append_array([shell, roof, lit])
 	var cl := minf(CABIN_LENGTH, length - 0.4)
 	var cd := depth - 0.3
@@ -1033,7 +1033,7 @@ static func _stage(parent: Node3D, b: Array) -> Node3D:
 	var root := _low_root(parent, b, "Stage")
 	var wood := MaterialLibrary.solid(Palette.OFFICE_WOOD.darkened(0.45), 0.7)
 	PrimitiveKit.box(Vector3(0, height * 0.5, 0), Vector3(w - 0.04, height, d - 0.04), wood, root).name = "Slab"
-	var strip := MaterialLibrary.emissive(Palette.MOOD_LANTERN_LAMP, 1.6)
+	var strip := MaterialLibrary.neon(Palette.MOOD_LANTERN_LAMP, 1.6, 0.0)  # M3-15: steady; the room's one sign
 	var m := PrimitiveKit.box(Vector3(0, height - 0.06, d * 0.5 - 0.01), Vector3(w - 0.1, 0.05, 0.04), strip, root)
 	m.name = "Strip"
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

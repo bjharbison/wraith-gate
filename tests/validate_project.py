@@ -58,6 +58,7 @@ REQUIRED = [
     "simulation/city_data.gd",
     "story/quests.gd", "ui/notebook_screen.gd", "story/text/quests.json", "tests/fixtures/quests/quests.json",
     "story/text/promises.json",
+    "story/text/city.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -129,7 +130,7 @@ else:
         for data in ("story/data/cast.json", "story/canon_case.json", "story/dialogue/varga.json",
                      "story/text/canon_clues.json", "story/text/clues.json", "story/text/beats.json",
                      "story/text/epilogues.json", "story/text/hints.json", "story/text/promises.json",
-                     "story/text/journal.json"):
+                     "story/text/journal.json", "story/text/city.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -656,6 +657,35 @@ for _rel, _banned in (("engine/people_view.gd", ("quests_offered", "quest_slate"
         for _b in _banned:
             if _b in _code:
                 errors.append(f"{_rel}: names {_b} (M3-14: the view is handed who is wanted)")
+
+# M3-15: the city's looks are data the view reads; only the material library moves a
+# material, and the views never write to the city.
+_cd = ROOT / "simulation/city_data.gd"
+if _cd.exists():
+    _code = "\n".join(line.split("#")[0] for line in _cd.read_text(encoding="utf-8").splitlines())
+    for _b in ("Palette.", "MaterialLibrary", "Color("):
+        if _b in _code:
+            errors.append(f"simulation/city_data.gd: names {_b} (M3-15: a look's tint is a Palette name string)")
+_look_ok = {"engine/zone_view.gd", "engine/interior_view.gd"}
+# The LOOKS row and ZoneView.look_now carry a "window_lit" key: a field of the look, not the uniform.
+_look_keys_ok = {"simulation/city_data.gd", "engine/zone_view.gd"}
+for _p in sorted(ROOT.rglob("*.gd")):
+    _rel = _p.relative_to(ROOT).as_posix()
+    if _rel.startswith("assets/materials/") or _rel.startswith("tests/") or _rel.startswith(".godot/"):
+        continue
+    _code = "\n".join(line.split("#")[0] for line in _p.read_text(encoding="utf-8").splitlines())
+    for _b in ('"unrest"', '"window_lit"'):
+        if _b in _code and _rel not in _look_keys_ok:
+            errors.append(f"{_rel}: names {_b} (M3-15: only MaterialLibrary names a look's uniforms)")
+    if "set_look(" in _code and _rel not in _look_ok:
+        errors.append(f"{_rel}: calls set_look( (M3-15: only ZoneView and InteriorView move a look group)")
+for _rel in ("engine/zone_view.gd", "engine/region_view.gd", "engine/world_view_3d.gd", "ui/hud.gd"):
+    _p = ROOT / _rel
+    if _p.exists():
+        _code = "\n".join(line.split("#")[0] for line in _p.read_text(encoding="utf-8").splitlines())
+        for _b in ("nudge(", "set_roster(", "set_gate(", "raise_panic_floor(", "apply_beat_effect("):
+            if _b in _code:
+                errors.append(f"{_rel}: calls {_b} (M3-15: the view reads the city and writes nothing back)")
 
 if errors:
     print("validate_project: FAIL")

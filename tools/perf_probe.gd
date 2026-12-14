@@ -66,7 +66,10 @@ static func _count(n: Node, shown: bool, c: Dictionary) -> void:
 ## Builds one zone off-screen the way RegionView streams it (at most
 ## BUILD_ITEMS_PER_FRAME items or BUILD_MS_PER_FRAME a step), applies the preset and counts it. build_ms is the whole build and
 ## worst_step_ms the slowest step, on this machine (the cloud CPU, not a Deck).
-static func zone_report(region: Region, zone_id: String, seed: String, preset: Dictionary) -> Dictionary:
+## look (M3-15): a CityData.LOOKS id applied at once after the preset; the report's
+## "look_mats" is MaterialLibrary.look_counts for the zone.
+static func zone_report(region: Region, zone_id: String, seed: String, preset: Dictionary, look := "") -> Dictionary:
+	MaterialLibrary.forget_look(zone_id)
 	var zv := ZoneView.new()
 	zv.setup(region, zone_id, seed)
 	var steps := 0
@@ -80,12 +83,15 @@ static func zone_report(region: Region, zone_id: String, seed: String, preset: D
 		steps += 1
 	var build_ms := (Time.get_ticks_usec() - t_all) / 1000.0
 	zv.apply_quality(preset)
+	zv.sync_look(look, 0.0, true)
 	var c := count(zv)
+	c["look_mats"] = MaterialLibrary.look_counts(zone_id)
 	c["budget_lights"] = zv.budget_lights.size()
 	c["build_frames"] = steps
 	c["build_ms"] = snappedf(build_ms, 0.1)
 	c["worst_step_ms"] = snappedf(worst, 0.1)
 	zv.free()
+	MaterialLibrary.forget_look(zone_id)
 	return c
 
 

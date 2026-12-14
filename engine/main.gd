@@ -74,6 +74,8 @@ extends Node3D
 ##                        M3-4: --fixture=people:<beat>[:afraid|:hopeful] (the Canon Case at that beat, every
 ##                        earlier clue found, every zone's mood forced; Clay at Mama Seo's cart;
 ##                        --fixture-at=<landmark> puts him at another landmark instead).
+##                        M3-15: people:<beat>:fallen (every zone failed: the fallen look);
+##                        --fixture-step=banner holds the zone banner with its mood line.
 ##                        M3-14: --fixture=promise:offer|last|step|notebook (live slate: Mama Seo's
 ##                        offer toast and mark at beat 7; at beat 9 q_street on its last beat and
 ##                        q_licence running short: the HUD line and warning, Greaves's step mark in
@@ -146,6 +148,8 @@ var _cast_side: Array = []  # M3-4: cast.json "side", handed to CaseWorld.people
 var _rows_cache: Array = []  # M3-4: people_rows of this frame (the view, the prompt and Interact share it)
 var _rows_key: Array = []
 var _forced_mood := ""  # M3-4: --fixture=people:<beat>:<mood>
+var _forced_failed := false  # M3-15: --fixture=people:<beat>:fallen (every zone failed)
+var _more_cache := {}  # M3-15: the people_more() _people_rows_now last computed (one city question a frame)
 ## M3-14: promises on screen. Presentation only: never saved or recorded.
 var _promise_seen := {"offered": [], "beat": 0}
 var _promise_queue: Array = []    # lines waiting for the toast to be free
@@ -252,6 +256,8 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	Region.spawn_world(world, combat, Story.rng)
 	_rows_key = []
 	_forced_mood = ""
+	_forced_failed = false
+	_more_cache = {}
 	_feed_city()
 	combat.impact.connect(func(s): rig.shake(s))
 	combat.player_hurt.connect(func(_a): hud.hurt())
@@ -275,6 +281,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	_apply_quality()
 	MaterialLibrary.set_motion(not bool(Settings.get_value("reduced_motion")))
 	view.set_reduced_motion(bool(Settings.get_value("reduced_motion")))
+	hud.reduced_motion = bool(Settings.get_value("reduced_motion"))
 	downed = false
 	if level_menu != null:
 		level_menu.close()
@@ -436,11 +443,11 @@ func _space_changed(announce: bool) -> void:
 	if spaces.current != "":
 		zone_id = spaces.current
 		if announce:
-			hud.toast(spaces.interior(spaces.current).display_name().capitalize())
+			hud.banner(spaces.interior(spaces.current).display_name().capitalize())  # M3-15: a room shows its name alone
 	else:
 		zone_id = region.zone_of(combat.player["pos"])
 		if announce:
-			hud.toast(region.zone_name(zone_id))
+			hud.banner(region.zone_name(zone_id), CaseText.city_line(zone_id, zone_look(zone_id)))
 	view.sync(0.0)
 	rig.snap_to_target()
 
@@ -462,7 +469,7 @@ func _enter_zone(announce: bool) -> void:
 		return
 	zone_id = id
 	if announce:
-		hud.toast(region.zone_name(id))
+		hud.banner(region.zone_name(id), CaseText.city_line(id, zone_look(id)))  # M3-15: the zone banner
 
 
 ## --bot / --replay. Headless: a private world, one line, exit code. With a
@@ -579,6 +586,7 @@ func _process(delta: float) -> void:
 		_capture_step()
 		return
 	if view:
+		_push_city_look()
 		view.sync(delta)
 	# Door and clue prompt (M1-9, M2-5): a read-only query, set per rendered
 	# frame so frozen screenshot runs show it too.
@@ -941,6 +949,7 @@ func _on_setting_changed(key: String, value) -> void:
 		rig.reduced_motion = bool(Settings.get_value("reduced_motion"))
 		MaterialLibrary.set_motion(not rig.reduced_motion)
 		view.set_reduced_motion(rig.reduced_motion)
+		hud.reduced_motion = rig.reduced_motion
 	pause_menu.update_settings(_menu_settings())
 
 
@@ -1591,6 +1600,7 @@ func _stand_near(cell: Vector2i) -> void:
 		if Iso.cell_center(cell) != combat.player["pos"] else Vector2(0, -1)
 	_space_changed(false)
 	_enter_zone(false)
+	_push_city_look()
 	view.snap_streaming()
 	view.sync(0.0)
 	rig.snap_to_target()
@@ -1723,7 +1733,11 @@ func _apply_people_fixture(beat: int, mood: String, at: String) -> void:
 				moved = true
 				break
 	_forced_mood = mood if mood in ["afraid", "hopeful"] else ""
+	_forced_failed = mood == "fallen"  # M3-15: every zone failed (fallen outranks afraid)
+	if _forced_failed:
+		_forced_mood = "afraid"
 	_rows_key = []
+	_more_cache = {}
 	for e in combat.enemies:
 		e["alive"] = false
 		e["aggro"] = false
@@ -1742,7 +1756,10 @@ func _apply_people_fixture(beat: int, mood: String, at: String) -> void:
 	combat.player["facing"] = Vector2(0, -1)
 	_space_changed(false)
 	_enter_zone(false)
+	_push_city_look()
 	view.snap_streaming()
+	if String(_args.get("fixture-step", "")) == "banner":
+		hud.banner(region.zone_name(zone_id), CaseText.city_line(zone_id, zone_look(zone_id)), true)
 	view.sync(0.0)
 	rig.snap_to_target()
 
@@ -2069,6 +2086,7 @@ func _apply_hack_fixture(still: bool) -> void:
 	if still:
 		MaterialLibrary.set_motion(false)
 		view.set_reduced_motion(true)
+		hud.reduced_motion = true
 	view.hold_effects_after(6)
 	var p := combat.player
 	p["pos"] = Vector2(14.5, 12.5)
@@ -2171,7 +2189,7 @@ func people_more() -> Dictionary:
 	if region != null:
 		for z in region.zone_ids():
 			moods[z] = _forced_mood if _forced_mood != "" else City.mood_of(z)
-		failed = City.failed_zones()
+		failed = region.zone_ids() if _forced_failed else City.failed_zones()
 	return {"gone": Story.gone_people(), "moods": moods, "failed": failed,
 		"rooms": spaces.interiors.keys() if spaces != null else []}
 
@@ -2185,8 +2203,32 @@ func _people_rows_now() -> Array:
 		Story.state.accused, City.turn]
 	if key != _rows_key:
 		_rows_key = key
-		_rows_cache = case_world.people_rows(Story.case, Story.state, _cast_side, people_more())
+		_more_cache = people_more()
+		_rows_cache = case_world.people_rows(Story.case, Story.state, _cast_side, _more_cache)
 	return _rows_cache
+
+
+## M3-15: hands the view each zone's mood and the failed zones, from the same
+## people_more() the rows used this frame (no second question to City). Nothing
+## on the slice street.
+func _push_city_look() -> void:
+	if region == null or view == null:
+		return
+	var more := _city_more()
+	view.set_city(more["moods"], more["failed"])
+
+
+func _city_more() -> Dictionary:
+	_people_rows_now()
+	return _more_cache if not _more_cache.is_empty() else people_more()
+
+
+## The look a zone shows now (CityData.look_id): "", "afraid", "hopeful" or "fallen".
+func zone_look(zone: String) -> String:
+	if region == null:
+		return ""
+	var more := _city_more()
+	return CityData.look_id(String(more["moods"].get(zone, "")), (more["failed"] as Array).has(zone))
 
 
 func _row_of(person: String) -> Dictionary:

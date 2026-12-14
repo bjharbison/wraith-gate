@@ -18,6 +18,11 @@ var _vignette: ColorRect
 var _promise: Label  # M3-14: the most urgent promise's current step, under the objective
 var _promise_scale := -1.0
 var _toast_time := 0.0
+var _banner_name: Label  # M3-15: the place Clay walked into, top centre
+var _banner_line: Label  # M3-15: one authored line about its mood, under the name
+var _banner_time := 0.0
+var _banner_hold := false
+var reduced_motion := false  # M3-15: main sets it where it sets the view's; the banner does not fade
 var toast_hold := false  # M3-14 fixtures: a frozen screenshot keeps the toast lit
 var _hurt_time := 0.0
 
@@ -36,6 +41,13 @@ const PROMISE_W := 620.0
 const PROMISE_LINES := 2
 const PROMISE_GAP := 6.0         # between the line's room and the toast
 const ELLIPSIS := "…"
+# Zone banner (M3-15): a place name and one line about its mood, top centre.
+const BANNER_SECONDS := 2.0
+const BANNER_FADE := 0.4            # the last part of BANNER_SECONDS; no fade with reduced motion
+const BANNER_NAME_SIZE := 18
+const BANNER_LINE_SIZE := 13
+const BANNER_NAME_RECT := Rect2(520, 14, 240, 24)   # 1280x800 pixels, both centred on x 640
+const BANNER_LINE_RECT := Rect2(420, 40, 440, 19)
 ## Stamina bar (M1-14): yellow while Clay sprints, dim cyan while sprint is locked.
 const STAMINA_SPRINT := Palette.YELLOW
 const STAMINA_SPENT_ALPHA := 0.45
@@ -151,6 +163,8 @@ func setup(orchestrator) -> void:
 	_prompt.offset_top = -PROMPT_BOTTOM
 	_prompt.offset_bottom = -PROMPT_BOTTOM + PROMPT_SIZE + 8
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_name = _banner_label(root, BANNER_NAME_RECT, BANNER_NAME_SIZE, Palette.PANEL_TEXT)
+	_banner_line = _banner_label(root, BANNER_LINE_RECT, BANNER_LINE_SIZE, Palette.PANEL_DIM)
 	_build_boss(root)
 	_center = _label(root, Vector2.ZERO, 28, Color("#ffffff"))
 	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -215,6 +229,49 @@ func boss_shown() -> bool:
 func _on_joy_changed(_device: int, _connected: bool) -> void:
 	_pad = not Input.get_connected_joypads().is_empty()
 	_hint.text = hint_text(_pad)
+
+
+func _banner_label(root: Control, rect: Rect2, font_size: int, col: Color) -> Label:
+	var l := _label(root, rect.position, font_size, col)
+	l.size = rect.size
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.visible = false
+	return l
+
+
+## The place Clay just walked into, and one line under it ("" shows the name alone)
+## (M3-15). hold keeps it up until the next banner (fixtures).
+func banner(title: String, line: String = "", hold: bool = false) -> void:
+	if _banner_name == null:
+		return
+	_banner_name.text = title
+	_banner_line.text = line
+	_banner_time = BANNER_SECONDS
+	_banner_hold = hold
+	_update_banner(0.0)
+
+
+## [title, line], or ["", ""] when it is not showing (tests).
+func banner_shown() -> Array:
+	if _banner_name == null or not _banner_name.visible:
+		return ["", ""]
+	return [_banner_name.text, _banner_line.text if _banner_line.visible else ""]
+
+
+func _update_banner(delta: float) -> void:
+	if _banner_name == null:
+		return
+	if not _banner_hold:
+		_banner_time = maxf(0.0, _banner_time - delta)
+	var on := _banner_time > 0.0 and _banner_name.text != "" and not boss_shown()
+	var a := 1.0
+	if not reduced_motion and not _banner_hold:
+		a = clampf(_banner_time / BANNER_FADE, 0.0, 1.0)
+	_banner_name.visible = on
+	_banner_line.visible = on and _banner_line.text != ""
+	_banner_name.modulate.a = a
+	_banner_line.modulate.a = a
 
 
 func toast(text: String) -> void:
@@ -303,6 +360,7 @@ func show_center(text: String) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_banner(delta)
 	if game == null:
 		return
 	var p: Dictionary = game.combat.player

@@ -192,6 +192,7 @@ func _retarget(pos: Vector2) -> bool:
 		if not want.has(id):
 			zones[id].queue_free()
 			zones.erase(id)
+			MaterialLibrary.forget_look(id)  # M3-15: its per-zone window and mist copies go with it
 			changed = true
 	for id in want:
 		if not zones.has(id):
@@ -201,6 +202,14 @@ func _retarget(pos: Vector2) -> bool:
 			zones[id] = zv
 			changed = true
 	return changed
+
+
+## M3-15: for every zone view, sync_look(CityData.look_id(moods.get(id, ""),
+## failed.has(id)), delta, snap). The moods come from main (people_more); the
+## view never reads the city.
+func sync_looks(moods: Dictionary, failed: Array, delta: float, snap: bool) -> void:
+	for id in zones:
+		(zones[id] as ZoneView).sync_look(CityData.look_id(String(moods.get(id, "")), failed.has(id)), delta, snap)
 
 
 func _sync_gates() -> void:

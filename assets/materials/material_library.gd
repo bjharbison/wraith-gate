@@ -116,6 +116,14 @@ static var _faded := {}  # [source material, alpha] key -> transparent twin
 static var _warned := {}
 static var _shaders := {}  # name -> Shader
 static var _shader_mats := {}  # key -> shared ShaderMaterial
+# City looks (M3-15; docs/SHADERS.md "Look groups"): while a group is open (a zone id or
+# "in:<interior id>") the builders below register what they make under it, and
+# set_look later moves those materials and nothing else.
+const LOOK_KINDS := ["sign", "lit", "window", "pane", "fog"]
+const LOOK_WINDOW_NEUTRAL := 0.38   # = STYLES.city_night.windows.lit and CityData.LOOKS[""].window_lit (tested)
+static var look_group := ""         # the open group; "" = nothing registers
+static var _look_mats := {}         # group -> {kind: Array of Material}
+static var _twins := {}             # source material instance id -> Array of faded() twins
 static var motion := 1.0  # mirror of the wg_motion global (for tests and the menu)
 static var wet := 1.0  # mirror of the wg_wet global
 
@@ -216,6 +224,8 @@ static func _styled_material(tex: Texture2D, style: String, variant := -1) -> Ma
 	if variant >= 0:
 		variant = posmod(variant, variants.size()) if not variants.is_empty() else -1
 	var key := "%s|%s|%d" % [tex.get_instance_id() if tex else 0, style, variant]
+	if look_group != "" and variant >= 0 and d.has("windows"):
+		key += "|" + look_group  # M3-15: each zone owns its window materials
 	if not _styled.has(key):
 		var look: Dictionary = variants[variant] if variant >= 0 else {}
 		var tint := Palette.get_color(String(look.get("tint", d["tint"])))
@@ -256,6 +266,11 @@ static func faded(src: Material, a: float) -> Material:
 			mat = solid(Palette.FACADE, 0.85)
 		set_fade(mat, true, a)
 		_faded[key] = mat
+		if src != null:
+			var sid := src.get_instance_id()
+			if not _twins.has(sid):
+				_twins[sid] = []
+			(_twins[sid] as Array).append(mat)
 	return _faded[key]
 
 
@@ -424,6 +439,8 @@ static func _set_surface_detail(mat: ShaderMaterial, pattern: String, roof: floa
 		params["window_cool"] = Palette.WINDOW_COOL
 		if windows.has("size"):
 			params["window_size"] = windows["size"]
+		mat.set_meta("wg_window_lit", float(params["window_lit"]))
+		_register("window", mat)
 	var keys: Array = mat.get_meta("wg_params", [])
 	for k in params.keys():
 		mat.set_shader_parameter(String(k), params[k])
@@ -457,6 +474,9 @@ static func detail() -> StandardMaterial3D:
 static func detail_lit(energy := 1.6) -> StandardMaterial3D:
 	var mat := bulbs()
 	mat.albedo_color = Color(energy, energy, energy, 1.0)
+	if look_group != "":
+		mat.set_meta("wg_energy", energy)
+		_register("lit", mat)
 	return mat
 
 
@@ -482,14 +502,24 @@ static func surface(name: String, reflect: Color) -> ShaderMaterial:
 ## A fresh sign light: emissive like emissive(), plus the hum and the odd bad
 ## tube. Safe to fade. flicker 0 holds it steady (beacons, safety lights).
 static func neon(col: Color, energy: float, flicker := 1.0) -> ShaderMaterial:
-	return shader_material("neon_sign", {"color": col, "energy": energy, "flicker": flicker})
+	var mat := shader_material("neon_sign", {"color": col, "energy": energy, "flicker": flicker, "unrest": 0.0})
+	if look_group != "":
+		mat.set_meta("wg_energy", energy)
+		_register("sign", mat)
+	return mat
 
 
 ## Shared mist sheet per (colour, density). Never mutate it.
 static func fog_card(col: Color, density: float) -> ShaderMaterial:
 	var key := "fog|%s|%.3f" % [col.to_html(false), density]
+	if look_group != "":
+		key += "|" + look_group  # M3-15: each zone owns its mist
 	if not _shader_mats.has(key):
-		_shader_mats[key] = shader_material("fog_card", {"color": col, "density": density})
+		var mat := shader_material("fog_card", {"color": col, "density": density})
+		_shader_mats[key] = mat
+		if look_group != "":
+			mat.set_meta("wg_density", density)
+			_register("fog", mat)
 	return _shader_mats[key]
 
 
@@ -587,3 +617,126 @@ static func tint_of(mat: Material) -> Color:
 		var t = (mat as ShaderMaterial).get_shader_parameter("tint")
 		return t if t is Color else Color.WHITE
 	return Color.WHITE
+
+
+# --- city looks (M3-15) ---------------------------------------------------------------
+
+static func open_look_group(group: String) -> void:
+	look_group = group
+
+
+static func close_look_group() -> void:
+	look_group = ""
+
+
+static func _register(kind: String, mat: Material) -> void:
+	if look_group == "" or mat == null:
+		return
+	if not _look_mats.has(look_group):
+		var empty := {}
+		for k in LOOK_KINDS:
+			empty[k] = []
+		_look_mats[look_group] = empty
+	var list: Array = _look_mats[look_group][kind]
+	if not list.has(mat):
+		list.append(mat)
+
+
+## A lit pane on a code-built piece (cabin windows, an open container's glow):
+## emissive() plus, in an open group, a "pane" entry. roll is 0..1 from the
+## building's tile; the pane goes dark when the look's window share is below it.
+static func window_glow(col: Color, energy: float, roll: float) -> StandardMaterial3D:
+	var mat := emissive(col, energy)
+	if look_group != "":
+		mat.set_meta("wg_energy", energy)
+		mat.set_meta("wg_roll", clampf(roll, 0.0, 1.0))
+		_register("pane", mat)
+	return mat
+
+
+## Moves every material of the group. Arguments are clamped as in CityData.look_of.
+## set_look(group, 1.0, LOOK_WINDOW_NEUTRAL, 1.0, 0.0) restores every base value.
+static func set_look(group: String, sign_dim: float, window_lit: float, fog: float, flicker: float) -> void:
+	if not _look_mats.has(group):
+		return
+	sign_dim = clampf(sign_dim, 0.0, 1.0)
+	window_lit = clampf(window_lit, 0.0, 1.0)
+	fog = clampf(fog, CityData.LOOK_FOG_MIN, CityData.LOOK_FOG_MAX)
+	flicker = clampf(flicker, 0.0, 1.0)
+	var g: Dictionary = _look_mats[group]
+	for m in g["sign"]:
+		var sm: ShaderMaterial = m
+		sm.set_shader_parameter("energy", float(sm.get_meta("wg_energy", 1.0)) * sign_dim)
+		sm.set_shader_parameter("unrest", flicker)
+	for m in g["lit"]:
+		var st: StandardMaterial3D = m
+		var e := float(st.get_meta("wg_energy", 1.0)) * sign_dim
+		st.albedo_color = Color(e, e, e, st.albedo_color.a)
+	var share := window_lit / LOOK_WINDOW_NEUTRAL
+	for m in g["window"]:
+		var v := clampf(float(m.get_meta("wg_window_lit", LOOK_WINDOW_NEUTRAL)) * share, 0.0, 1.0)
+		(m as ShaderMaterial).set_shader_parameter("window_lit", v)
+		for twin in _twins.get(m.get_instance_id(), []):
+			if twin is ShaderMaterial:
+				(twin as ShaderMaterial).set_shader_parameter("window_lit", v)
+	var ratio := clampf(share, 0.0, 1.0)
+	for m in g["pane"]:
+		var st: StandardMaterial3D = m
+		var on := float(st.get_meta("wg_roll", 0.0)) < ratio
+		st.emission_energy_multiplier = float(st.get_meta("wg_energy", 1.0)) if on else 0.0
+	for m in g["fog"]:
+		var sm: ShaderMaterial = m
+		sm.set_shader_parameter("density", clampf(float(sm.get_meta("wg_density", 0.0)) * fog, 0.0, 1.0))
+
+
+## Drops the group's registry, its entries in _styled and _shader_mats, and their twins.
+static func forget_look(group: String) -> void:
+	if group == "":
+		return
+	var suffix := "|" + group
+	var dropped := {}
+	if _look_mats.has(group):
+		for k in LOOK_KINDS:
+			for m in _look_mats[group][k]:
+				dropped[m.get_instance_id()] = true
+	for cache in [_styled, _shader_mats]:
+		for key in (cache as Dictionary).keys():
+			if String(key).ends_with(suffix):
+				dropped[(cache[key] as Material).get_instance_id()] = true
+				cache.erase(key)
+	for sid in dropped:
+		_twins.erase(sid)
+		var prefix := "%s|" % sid
+		for key in _faded.keys():
+			if String(key).begins_with(prefix):
+				_faded.erase(key)
+	_look_mats.erase(group)
+
+
+## {kind: int} for every kind (tests, PerfProbe).
+static func look_counts(group: String) -> Dictionary:
+	var out := {}
+	for k in LOOK_KINDS:
+		out[k] = (_look_mats[group][k] as Array).size() if _look_mats.has(group) else 0
+	return out
+
+
+## Tests only.
+static func look_materials(group: String, kind: String) -> Array:
+	if not _look_mats.has(group):
+		return []
+	return (_look_mats[group].get(kind, []) as Array).duplicate()
+
+
+## Tests only. key: "energy" (sign, lit, pane), "unrest" (sign), "window_lit" (window), "density" (fog).
+static func look_value(mat: Material, key: String) -> float:
+	if mat is ShaderMaterial:
+		var v = (mat as ShaderMaterial).get_shader_parameter(key)
+		return float(v) if v != null else 0.0
+	if mat is StandardMaterial3D:
+		var st: StandardMaterial3D = mat
+		if key == "energy":
+			if st.emission_enabled:
+				return st.emission_energy_multiplier
+			return st.albedo_color.r
+	return 0.0

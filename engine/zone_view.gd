@@ -58,6 +58,21 @@ var seed := ""
 var _clutter: Array[MultiMeshInstance3D] = []  # facade clutter that may cast (M1-10)
 var _steps: Array = []  # pending build items: [kind, payload]
 var _built := false
+# City looks (M3-15; docs/specs/M3-15.md): the zone's signs, windows, mist and lamps
+# follow the city's mood for it. The view is handed a look id; it never reads City.
+const LOOK_EASE := 2.0          # seconds from one look to the next
+const LOOK_LAMP_TINT := 0.35    # how far a lamp's colour goes toward the tint
+const SIGN_TEXT_FLOOR := 0.15   # a dead sign's letters keep this much of their colour
+var sign_lights: Array[OmniLight3D] = []   # what BuildingKit.build appended during "building" steps
+var lamp_lights: Array[OmniLight3D] = []   # street lamps and the yard's work lights
+var sign_texts: Array[Label3D] = []        # every Label3D named "Text" (sign boards), found once when built
+var look_id := ""                          # the look this zone is going to
+var _look_applied := false
+var _look_now := {}
+var _look_from := {}
+var _look_to := {}
+var _look_t := 0.0
+var _look_easing := false
 
 
 func setup(p_region: Region, p_zone_id: String, p_seed := "") -> void:
@@ -102,6 +117,7 @@ func is_built() -> bool:
 func build_step(max_items: int, max_ms := 0.0) -> bool:
 	var n := 0
 	var t0 := Time.get_ticks_usec()
+	MaterialLibrary.open_look_group(zone_id)
 	while n < max_items and not _steps.is_empty():
 		if n > 0 and max_ms > 0.0 and (Time.get_ticks_usec() - t0) >= max_ms * 1000.0:
 			break
@@ -115,7 +131,10 @@ func build_step(max_items: int, max_ms := 0.0) -> bool:
 				_build_paint(step[1])
 			"building":
 				var b: Array = step[1]
+				var before := budget_lights.size()
 				BuildingKit.build(self, b, int(b[0]) * 1000 + int(b[1]), budget_lights, _sign_opts(b))
+				for i in range(before, budget_lights.size()):
+					sign_lights.append(budget_lights[i])
 				building_count += 1
 			"kerb":
 				_build_kerb(step[1])
@@ -130,8 +149,94 @@ func build_step(max_items: int, max_ms := 0.0) -> bool:
 			"flavour":
 				_build_flavour()
 		n += 1
+	MaterialLibrary.close_look_group()
 	_built = _steps.is_empty()
 	return _built
+
+
+## Call every rendered frame once the zone exists (M3-15). Not built: remembers id.
+## First call after the build completes, or snap: applies id at once. Later, when
+## id differs from look_id: eases from the values shown now to the new row over
+## LOOK_EASE (smoothstep on elapsed / LOOK_EASE). Does nothing in a frame where
+## nothing is changing.
+func sync_look(id: String, delta: float, snap := false) -> void:
+	if not _built:
+		look_id = id
+		return
+	if not _look_applied:
+		_snap_look(id)
+		return
+	if id != look_id:
+		_look_from = _look_now.duplicate()
+		_look_to = _look_values(id, _look_now.get("tint", Color.WHITE))
+		_look_t = 0.0
+		_look_easing = true
+		look_id = id
+	if not _look_easing:
+		return
+	if snap:
+		_snap_look(id)
+		return
+	_look_t += maxf(delta, 0.0)
+	if _look_t >= LOOK_EASE:
+		_look_easing = false
+		_look_now = _look_to.duplicate()
+	else:
+		var k := smoothstep(0.0, 1.0, _look_t / LOOK_EASE)
+		var v := {}
+		for key in ["sign_dim", "window_lit", "fog", "flicker", "tint_k"]:
+			v[key] = lerpf(float(_look_from[key]), float(_look_to[key]), k)
+		v["tint"] = (_look_from["tint"] as Color).lerp(_look_to["tint"], k)
+		_look_now = v
+	_apply_look(_look_now)
+
+
+## The values shown now: {"sign_dim", "window_lit", "fog", "flicker", "tint": Color, "tint_k": float}.
+## tint_k is 0 for the row with tint "", else 1; a row with tint "" keeps the last colour.
+func look_now() -> Dictionary:
+	if _look_now.is_empty():
+		return _look_values(look_id, Color.WHITE)
+	return _look_now.duplicate()
+
+
+func _snap_look(id: String) -> void:
+	look_id = id
+	_look_easing = false
+	_look_now = _look_values(id, _look_now.get("tint", Color.WHITE))
+	_look_applied = true
+	_apply_look(_look_now)
+
+
+## The row for a look id, as values (CityData.look_of is the one source).
+func _look_values(id: String, last_tint: Color) -> Dictionary:
+	var row := CityData.look_of(id, id == "fallen")
+	var tint := String(row["tint"])
+	return {"sign_dim": row["sign_dim"], "window_lit": row["window_lit"], "fog": row["fog"], "flicker": row["flicker"],
+		"tint": Palette.get_color(tint) if tint != "" else last_tint, "tint_k": 1.0 if tint != "" else 0.0}
+
+
+func _apply_look(v: Dictionary) -> void:
+	if sign_texts.is_empty():
+		for l in find_children("Text", "Label3D", true, false):
+			sign_texts.append(l)
+	MaterialLibrary.set_look(zone_id, float(v["sign_dim"]), float(v["window_lit"]), float(v["fog"]), float(v["flicker"]))
+	var dim := float(v["sign_dim"])
+	for l in sign_lights:
+		if not l.has_meta("look_energy"):
+			l.set_meta("look_energy", l.light_energy)
+		l.light_energy = float(l.get_meta("look_energy")) * dim
+	var tint: Color = v["tint"]
+	var tk := LOOK_LAMP_TINT * float(v["tint_k"])
+	for l in lamp_lights:
+		if not l.has_meta("look_color"):
+			l.set_meta("look_color", l.light_color)
+		l.light_color = (l.get_meta("look_color") as Color).lerp(tint, tk)
+	var text_k := maxf(dim, SIGN_TEXT_FLOOR)
+	for t in sign_texts:
+		if not t.has_meta("look_modulate"):
+			t.set_meta("look_modulate", t.modulate)
+		var base: Color = t.get_meta("look_modulate")
+		t.modulate = Color(base.r * text_k, base.g * text_k, base.b * text_k, t.modulate.a)
 
 
 ## Every water tile of the zone, as a set.
@@ -375,6 +480,7 @@ func _build_street_light(cell: Vector2i) -> void:
 	light.shadow_enabled = false
 	lamp.add_child(light)
 	budget_lights.append(light)
+	lamp_lights.append(light)
 	_add_shaft(lamp, light.position, light.light_color)
 
 
@@ -744,6 +850,7 @@ func _build_yard_flavour(yard: Rect2i) -> void:
 		_add_shaft(self, light.position, light.light_color)
 	for i in work.size():
 		budget_lights.insert(i, work[i])
+		lamp_lights.append(work[i])
 	var number := Label3D.new()
 	number.name = "YardNumber"
 	number.text = "7"
