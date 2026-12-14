@@ -3,6 +3,7 @@
 	"entries": [
 		{"when": ["can_find:c_tod_report"], "node": "phone_report"},
 		{"when": ["can_find:c_castellan_morgue"], "node": "morgue_first"},
+		{"when": ["after:9", "fact:herring:castellan:van_on_shuttle_lane", "!fact:herring_explained:castellan", "!mark:cornered_castellan"], "node": "the_van"},
 		{"when": ["caught"], "node": "after_caught"},
 		{"when": ["after:10", "fact:tod_reported"], "node": "holds_window"},
 		{"when": ["found:c_castellan_morgue"], "node": "morgue_again"}
@@ -120,6 +121,32 @@
 		"annex": {
 			"lines": [
 				{"who": "castellan", "text": "The beds will. They don't know whose name is over the door. That's the only comfortable thought I've had all night, so don't examine it."}
+			]
+		},
+		"the_van": {
+			"lines": [
+				{"who": "clay", "text": "The Shuttle Lane camera, Wren. Your van, pointed at the tower, before anyone had reported a death. County has it out of the yard at {time:0130}."},
+				{"who": "castellan", "text": "My van. Not my hands on the wheel. I keep a night crew, Clay, and they don't ring me before they answer a radio."},
+				{"who": "clay", "text": "You told me you were at County all night."},
+				{"who": "castellan", "text": "I was. Signing transfers until my hand went. Ask the forms. They've a better memory than either of us.", "when": ["!caught"]},
+				{"who": "castellan", "text": "I did. And you've caught me improving one number already, so I won't ask you to take a second thing on trust. The transfers are in ink. Check them.", "when": ["caught"]},
+				{"who": "castellan", "text": "You're looking at me the way I look at a chart that won't add up. Keep doing it. I'd sooner be checked by you than believed by you."}
+			],
+			"effects": ["mark:cornered_castellan"],
+			"choices": [
+				{"text": "Who had the van?", "goto": "van_crew"},
+				{"text": "I don't want it to be you.", "effects": ["trust:+1"], "goto": "van_friend"},
+				{"text": "That's all, Wren.", "goto": ""}
+			]
+		},
+		"van_crew": {
+			"lines": [
+				{"who": "castellan", "text": "Two of the night crew, on a river call. Where they went after is on the county sheet, and Felix Auberon files what I forget."}
+			]
+		},
+		"van_friend": {
+			"lines": [
+				{"who": "castellan", "text": "Then do what you're good at and make sure. Don't do me the favour of not looking. I've seen what that favour costs."}
 			]
 		},
 		"named": {

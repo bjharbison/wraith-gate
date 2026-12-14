@@ -3,6 +3,7 @@
 	"entries": [
 		{"when": ["can_find:c_lie_kade"], "node": "gate_line"},
 		{"when": ["after:9", "fact:herring:kade:badge_0205"], "node": "cornered"},
+		{"when": ["after:9", "fact:herring:kade:token_custody", "!fact:herring_explained:kade", "!mark:cornered_kade"], "node": "the_book"},
 		{"when": ["found:c_lie_kade"], "node": "stonewall"}
 	],
 	"nodes": {
@@ -91,6 +92,31 @@
 		"threat": {
 			"lines": [
 				{"who": "kade", "text": "It's a head count. Forty of mine, one of you. I don't make threats, Detective. I make rosters."}
+			]
+		},
+		"the_book": {
+			"lines": [
+				{"who": "clay", "text": "The gatehouse custody book. One board token, reported lost, received M. Kade. And tonight's door sheet has your badge on Sublevel Seven at {time:0205}."},
+				{"who": "kade", "text": "Lost credentials are signed to security. I signed for a report, Detective. Nobody put a token in my hand, and the book doesn't say they did."},
+				{"who": "clay", "text": "And the door? You gave me the gate until {time:0235}."},
+				{"who": "kade", "text": "I gave you my post. An alarm doesn't ask where your post is."},
+				{"who": "kade", "text": "You get this part once. I answered a door alarm. What was behind that door was already behind it.", "when": ["after:10"]}
+			],
+			"effects": ["mark:cornered_kade"],
+			"choices": [
+				{"text": "Where is the token now?", "goto": "book_token"},
+				{"text": "Who saw you leave the gate?", "goto": "book_marsh"},
+				{"text": "We're not finished.", "goto": ""}
+			]
+		},
+		"book_token": {
+			"lines": [
+				{"who": "kade", "text": "Wherever Ms. Rhee lost it. Ask her. She'll find you a Thursday."}
+			]
+		},
+		"book_marsh": {
+			"lines": [
+				{"who": "kade", "text": "Corporal Marsh. She'll give you the minute, and she doesn't like me enough to round it."}
 			]
 		},
 		"caught_wipe": {

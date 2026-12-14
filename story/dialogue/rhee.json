@@ -2,6 +2,8 @@
 	"person": "rhee", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_lie_rhee"], "node": "with_counsel"},
+		{"when": ["after:9", "fact:herring:rhee:board_token_reader", "!fact:herring_explained:rhee", "!mark:cornered_rhee"], "node": "the_plate"},
+		{"when": ["after:9", "fact:herring:rhee:car_on_quay", "!fact:herring_explained:rhee", "!mark:cornered_rhee"], "node": "the_car"},
 		{"when": ["after:10", "found:c_lie_rhee"], "node": "called_brandt"},
 		{"when": ["found:c_lie_rhee"], "node": "thursday"}
 	],
@@ -73,6 +75,57 @@
 		"warning": {
 			"lines": [
 				{"who": "rhee", "text": "It's a courtesy. A warning would come from counsel, on paper, and you would have to sign for it."}
+			]
+		},
+		"the_plate": {
+			"lines": [
+				{"who": "clay", "text": "The sealed lift's reader has a board token's mark on the plate. Fresh. The board keeps one token on site, Ms. Rhee, and it's yours."},
+				{"who": "rhee", "text": "It is the board's. I am its custodian, Detective, not its chaperone."},
+				{"who": "clay", "text": "The gatehouse sheet has a call out to you at {time:0208}."},
+				{"who": "rhee", "text": "A sheet records that a telephone was used. What was said on it is a matter for counsel, and counsel is free on Thursday."},
+				{"who": "rhee", "text": "I'll offer you one thing unprompted, since you have been diligent. A seal is applied with a token. It need not be applied by the name on the token's paperwork."}
+			],
+			"effects": ["mark:cornered_rhee"],
+			"choices": [
+				{"text": "Then who applied it?", "goto": "plate_who"},
+				{"text": "You're taking this calmly.", "goto": "plate_calm"},
+				{"text": "Thursday.", "goto": ""}
+			]
+		},
+		"plate_who": {
+			"lines": [
+				{"who": "rhee", "text": "Someone on the premises. That is a description I cannot be made to fit, and I'd be obliged if you tested it before Thursday."}
+			]
+		},
+		"plate_calm": {
+			"lines": [
+				{"who": "rhee", "text": "I have been at the head of lists before. One learns to ask who is holding the pen, and for how long."}
+			]
+		},
+		"the_car": {
+			"lines": [
+				{"who": "clay", "text": "A Helix board car stood on Quay Road with its lights off. The driver says you took a call at {time:0208} and told him to stand by."},
+				{"who": "rhee", "text": "Drivers say a great deal, Detective. It is why one employs them to drive."},
+				{"who": "clay", "text": "It's a short walk from there to the tower's back door."},
+				{"who": "rhee", "text": "A car is wherever it has been sent. That is the least informative thing about a car. Your witness spoke to a driver. Had she spoken to me, you would have opened with it."},
+				{"who": "clay", "text": "You told me six."},
+				{"who": "rhee", "text": "And you wrote it down, so it is quite safe. I don't amend statements at a gate. Counsel amends. I attend."}
+			],
+			"effects": ["mark:cornered_rhee"],
+			"choices": [
+				{"text": "Where were you when that call came?", "goto": "car_where"},
+				{"text": "Who was the car waiting for?", "goto": "car_who"},
+				{"text": "Thursday.", "goto": ""}
+			]
+		},
+		"car_where": {
+			"lines": [
+				{"who": "rhee", "text": "Answering a telephone, on your own account of it. They are generally fixed to a wall, Detective. Do follow that up."}
+			]
+		},
+		"car_who": {
+			"lines": [
+				{"who": "rhee", "text": "For whoever the evening turned out to require. It required nobody. I should have thought that the point in my favour."}
 			]
 		},
 		"caught_call": {

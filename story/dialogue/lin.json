@@ -2,6 +2,7 @@
 	"person": "lin", "version": 1,
 	"entries": [
 		{"when": ["can_find:c_lie_lin"], "node": "on_the_bench"},
+		{"when": ["after:9", "fact:herring:lin:lattice_key_log", "!fact:herring_explained:lin", "!mark:cornered_lin"], "node": "the_reader"},
 		{"when": ["after:9", "fact:standing:figures_falsified"], "node": "the_figures"},
 		{"when": ["after:8", "found:c_lie_lin"], "node": "the_work"},
 		{"when": ["found:c_lie_lin"], "node": "grieving"}
@@ -84,7 +85,8 @@
 			"lines": [
 				{"who": "lin", "text": "Someone heard raised voices on the console loop? Elara raised her voice at the weather."},
 				{"who": "clay", "text": "She said it hadn't closed."},
-				{"who": "lin", "text": "Then she was frightened, and I am sorry I was not there to tell her what she was looking at. I had left, as I said.", "when": ["!caught"]},
+				{"who": "lin", "text": "Then she was frightened, and I am sorry I was not there to tell her what she was looking at. I had left, as I said.", "when": ["!caught", "!mark:cornered_lin"]},
+				{"who": "lin", "text": "Then she was frightened, and I was in the building and no use to her. You have corrected my timetable once already. I shan't make you do it twice.", "when": ["!caught", "mark:cornered_lin"]},
 				{"who": "lin", "text": "Then she was frightened, and I was two floors above her with my back to the glass. I have had some time to consider that.", "when": ["caught"]}
 			]
 		},
@@ -118,6 +120,31 @@
 		"notes": {
 			"lines": [
 				{"who": "lin", "text": "Most. Not the last week. I find I mind that more than I can decently explain to a homicide detective."}
+			]
+		},
+		"the_reader": {
+			"lines": [
+				{"who": "clay", "text": "The sealed lift's reader kept the last credential to ride down before the alarm. A lattice key. Two were cut, and Dr. Voss already had hers downstairs."},
+				{"who": "lin", "text": "Then it kept mine. That is accurate, and it is smaller than you hope. We all rode down before the run. A reader remembers a key, Detective. It does not remember an hour."},
+				{"who": "clay", "text": "The lobby turnstile remembers one. You left for the {time:0210}. You told me the {time:0140}."},
+				{"who": "lin", "text": "I told you a timetable, and I see it has been marked wrong. I would ask you to notice that a later shuttle is not a ride in that lift."},
+				{"who": "lin", "text": "If it keeps only the last key shown to it, it would keep mine. I was last through most doors, near Elara."}
+			],
+			"effects": ["mark:cornered_lin"],
+			"choices": [
+				{"text": "What kept you until the last shuttle?", "goto": "reader_stayed"},
+				{"text": "I think the reader is wrong about you.", "effects": ["trust:+1"], "goto": "reader_kind"},
+				{"text": "That's all, Doctor.", "goto": ""}
+			]
+		},
+		"reader_stayed": {
+			"lines": [
+				{"who": "lin", "text": "Something that does me no credit. I would rather say it to you than to Helix, and I would rather not say it tonight."}
+			]
+		},
+		"reader_kind": {
+			"lines": [
+				{"who": "lin", "text": "That is kind, and it is not evidence. Find out what that reader keeps, Detective. I should like to be cleared by a fact."}
 			]
 		},
 		"caught_shuttle": {

@@ -129,7 +129,8 @@ func _init() -> void:
 		"test_case_panel_body_shows_whole", "test_canon_text_fits_the_panel",
 		"test_every_combination_validates", "test_new_case_clue_text", "test_new_case_text_fits_the_panel",
 		"test_new_case_reads_no_fallback", "test_new_case_dialogue_is_authored", "test_new_case_interviews_are_authored",
-		"test_for_person_uses_any_held_clue", "test_new_case_journal", "test_new_case_epilogues",
+		"test_for_person_uses_any_held_clue", "test_new_case_journal", "test_second_theory_answers_back",
+		"test_journal_names_the_second_theory", "test_new_case_epilogues",
 		"test_case_world_places_every_clue", "test_case_world_points_follow_state", "test_case_world_reach",
 		"test_try_find_rules", "test_is_calm", "test_case_text_fallbacks", "test_case_panel_navigation",
 		"test_case_panel_fits_1280x800", "test_story_save_carries_case", "test_story_save_generation_1_unchanged",
@@ -9932,6 +9933,175 @@ func test_new_case_journal() -> void:
 			for s in [1.0, SettingsStore.TEXT_SCALE_MAX]:
 				var size := CasePanel.panel_size(content, s, true)
 				check(CasePanel.body_fits(content, s) and size.x <= room.x and size.y <= room.y, "journal new %s [%s] shows whole at %.1f (%s)" % [id, key, s, size])
+	CaseText.clear_cache()
+
+
+## M3-12: the second herring -> [who answers for it, their node, the mark that
+## makes it a thing said once]. The first row is the Canon Case's own node,
+## which repeats (no mark) and is left as M2-2 wrote it.
+const SECOND_NODES := {
+	"herring:kade:badge_0205": ["kade", "cornered", ""],
+	"herring:kade:token_custody": ["kade", "the_book", "cornered_kade"],
+	"herring:lin:lattice_key_log": ["lin", "the_reader", "cornered_lin"],
+	"herring:rhee:board_token_reader": ["rhee", "the_plate", "cornered_rhee"],
+	"herring:rhee:car_on_quay": ["rhee", "the_car", "cornered_rhee"],
+	"herring:okafor:token_fenced": ["okafor", "the_token", "cornered_okafor"],
+	"herring:castellan:van_on_shuttle_lane": ["castellan", "the_van", "cornered_castellan"],
+}
+
+
+## The node and every node its choices lead to.
+func _node_tree(file: Dictionary, start: String) -> Array:
+	var out: Array = []
+	var todo: Array = [start]
+	while not todo.is_empty():
+		var id := String(todo.pop_back())
+		if id == "" or out.has(id) or not file["nodes"].has(id):
+			continue
+		out.append(id)
+		todo.append(String(file["nodes"][id].get("goto", "")))
+		for choice in file["nodes"][id].get("choices", []):
+			todo.append(String(choice.get("goto", "")))
+	return out
+
+
+## M3-12: in every case the tables allow, the person the Midpoint puts at the
+## top of the board answers for it: a node of their own, entered on the second
+## herring while it stands, heard once, giving no clue and reading no guilt.
+func test_second_theory_answers_back() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var used := {}
+	var both_ways := {}
+	for case in _one_case_per_combination():
+		var second := String(case["truth"]["second_theory"])
+		var herring := ""
+		var known := ""
+		for c in case["clues"]:
+			if String(c["id"]) == "c_herring_second":
+				herring = String(c["reveals"][0])
+			if bool(c["required"]) and int(c["beat"]) <= CaseData.BEAT_MIDPOINT:
+				var t := CaseText.clue(case, c, cast)
+				known += " " + String(t["title"]) + " " + String(t["body"])
+		check(SECOND_NODES.has(herring), "%s has a node written for it" % herring)
+		if not SECOND_NODES.has(herring):
+			continue
+		var row: Array = SECOND_NODES[herring]
+		var node_id := String(row[1])
+		var mark := String(row[2])
+		check(String(row[0]) == second, "%s is answered by the second theory (%s)" % [herring, second])
+		var file := Dialogue.load_file(second)
+		check(file.get("nodes", {}).has(node_id), "%s.json has the node %s" % [second, node_id])
+		if not file.get("nodes", {}).has(node_id):
+			continue
+		var first_time := not used.has(herring)
+		used[herring] = true
+		var tree := _node_tree(file, node_id)
+		for beat in [9, 10, 11, 12, 13]:
+			# Beat 13 is looked at as it opens, before the record that clears them.
+			var state := _case_played_to(case, beat) if beat < 13 else _case_played_to(case, 12)
+			if beat == 13:
+				state.advance(case)
+			var ctx := Dialogue.context(case, state, second, 0)
+			check(state.knows(herring) and not state.knows("herring_explained:%s" % second), "beat %d: the second theory stands (%s)" % [beat, herring])
+			check(Dialogue.entry_node(file, ctx) == node_id, "beat %d: %s answers from %s (%s)" % [beat, second, node_id, Dialogue.entry_node(file, ctx)])
+			var forced := Dialogue.forced_effects(file, ctx)
+			for effect in forced:
+				check(not String(effect).begins_with("find:"), "%s gives no clue (%s)" % [node_id, effect])
+			if mark != "":
+				check(forced.has("mark:%s" % mark), "%s is said once: it sets %s" % [node_id, mark])
+				var after := Dialogue.context(case, state, second, 0, {"marks": [mark]})
+				check(Dialogue.entry_node(file, after) != node_id, "beat %d: once said, %s goes back to the rest of the file" % [beat, second])
+				check(Dialogue.entry_node(file, after) != "" or Dialogue.idle_line(file, after) != "", "and still has something to say")
+			if beat <= 10:
+				var standing := false
+				for r in CasePeople.where(case, state, cast.get("side", [])):
+					standing = standing or String(r["person"]) == second
+				check(standing, "beat %d: %s can be walked up to" % [beat, second])
+			# What is said: no hour the file does not already hold, and where
+			# the lie can be caught while the node plays, a line for each way.
+			var caught := state.knows("caught:%s" % second)
+			both_ways["%s %s" % [node_id, caught]] = true
+			for id in tree:
+				for line in file["nodes"][id]["lines"]:
+					if not Dialogue.all_hold(line.get("when", []), ctx):
+						continue
+					for clock in _times_in(Dialogue.render(String(line["text"]), cast)):
+						check(known.contains(clock), "%s: %s is already in the file (%s)" % [id, clock, herring])
+		if mark != "":
+			var cleared := _case_played_to(case, 14)
+			check(cleared.knows("herring_explained:%s" % second) and Dialogue.entry_node(file, Dialogue.context(case, cleared, second, 0)) != node_id,
+				"%s is not said to someone the record has cleared" % node_id)
+		if not first_time:
+			continue
+		for id in tree:
+			var node: Dictionary = file["nodes"][id]
+			var effects: Array = (node.get("effects", []) as Array).duplicate()
+			for choice in node.get("choices", []):
+				effects.append_array(choice.get("effects", []))
+			for effect in effects:
+				check(not String(effect).begins_with("find:") and not String(effect).begins_with("quest:"), "%s: %s finds nothing and starts nothing (%s)" % [second, id, effect])
+			check(id == node_id or (node["lines"] as Array).size() <= 2, "%s: the follow-up %s is short" % [second, id])
+		check((file["nodes"][node_id]["lines"] as Array).size() <= 7 and not (file["nodes"][node_id].get("choices", []) as Array).is_empty(), "%s is one exchange and ends in choices" % node_id)
+		var entry_ok := false
+		for e in file["entries"]:
+			if String(e["node"]) == node_id:
+				entry_ok = (e["when"] as Array).has("fact:%s" % herring) and (e["when"] as Array).has("after:9")
+				if mark != "":
+					entry_ok = entry_ok and (e["when"] as Array).has("!mark:%s" % mark) and (e["when"] as Array).has("!fact:herring_explained:%s" % second)
+		check(entry_ok, "%s is entered on its own herring after the Midpoint, while it stands" % node_id)
+	check(used.size() == SECOND_NODES.size(), "every second herring the tables can cast is answered (%d of %d)" % [used.size(), SECOND_NODES.size()])
+	# A node that can be heard before and after the person's lie is caught says
+	# the disputed thing both ways (STORY.md section 9, rule 10).
+	for herring in SECOND_NODES:
+		var row: Array = SECOND_NODES[herring]
+		if String(row[2]) == "" or not both_ways.has("%s true" % row[1]):
+			continue
+		var file := Dialogue.load_file(String(row[0]))
+		var held := 0
+		var open := 0
+		for line in file["nodes"][row[1]]["lines"]:
+			held += 1 if (line.get("when", []) as Array).has("caught") else 0
+			open += 1 if (line.get("when", []) as Array).has("!caught") else 0
+		check(held >= 1 and held == open, "%s can be heard after the lie is caught: a line for each way (%d, %d)" % [row[1], open, held])
+	check(both_ways.has("the_van true") and both_ways.has("the_van false"), "Castellan's node is the one heard both ways")
+	# The Canon Case hears only its own.
+	var canon := _case()
+	for beat in range(1, 16):
+		var state := _case_played_to(canon, beat)
+		for herring in SECOND_NODES:
+			var row: Array = SECOND_NODES[herring]
+			if String(row[2]) != "":
+				var file := Dialogue.load_file(String(row[0]))
+				check(Dialogue.entry_node(file, Dialogue.context(canon, state, String(row[0]), 0)) != String(row[1]), "the Canon Case never enters %s (beat %d)" % [row[1], beat])
+	# Lin's one restated line knows she has been corrected (mark, not catch).
+	var lin := Dialogue.load_file("lin")
+	for marks in [[], ["cornered_lin"]]:
+		var shown := 0
+		var ctx := Dialogue.context(canon, CaseState.new(), "lin", 0, {"marks": marks})
+		for line in lin["nodes"]["argument"]["lines"]:
+			shown += 1 if Dialogue.all_hold(line.get("when", []), ctx) else 0
+		check(shown == 3, "Lin on the argument: three lines whether or not the reader was put to her (%d)" % shown)
+	CaseText.clear_cache()
+
+
+## M3-12: the page written as Break into Three opens names who the board
+## points at, and nobody else; every other page still names no second theory.
+func test_journal_names_the_second_theory() -> void:
+	CaseText.clear_cache()
+	var cast := _cast()
+	var block: Dictionary = CaseText.load_table(CaseText.JOURNAL_PATH).get("new", {})
+	var pages: Dictionary = block.get("break_into_three", {})
+	check(pages.size() == SECOND_NODES.size() and not pages.has("default"), "one page per second herring, and no page for nobody (%d)" % pages.size())
+	for key in SECOND_NODES:
+		check(pages.has(key), "break_into_three has a page for %s" % key)
+	for case in _one_case_per_combination():
+		var second := String(case["truth"]["second_theory"])
+		var body := String(CaseText.journal(case, "break_into_three")["body"])
+		check(_has_word(body, _surname(cast, second)), "the page names %s" % second)
+		for other in CaseData.SUSPECTS:
+			if other != second:
+				check(not _has_word(body, _surname(cast, other)), "and not %s (%s second)" % [other, second])
 	CaseText.clear_cache()
 
 

@@ -5,6 +5,7 @@
 		{"when": ["quest:q_debt:s_okafor"], "node": "debt_ask"},
 		{"when": ["quest:q_debt:s_settle"], "node": "debt_settle"},
 		{"when": ["quest:q_debt:broken", "!mark:said_debt_o"], "node": "debt_open"},
+		{"when": ["after:9", "fact:herring:okafor:token_fenced", "!fact:herring_explained:okafor", "!mark:cornered_okafor"], "node": "the_token"},
 		{"when": ["after:13", "fact:clears:okafor"], "node": "canal_tip"},
 		{"when": ["fact:clears:okafor", "fact:secret:okafor"], "node": "courier"},
 		{"when": ["caught"], "node": "after_caught"},
@@ -190,6 +191,37 @@
 		"caught_counts": {
 			"lines": [
 				{"who": "okafor", "text": "Does it? Put that in writing. Tobi has never had a reference before."}
+			]
+		},
+		"the_token": {
+			"lines": [
+				{"who": "clay", "text": "Ruk Tanaka says you tried to sell him a Helix board token. The real article, and you wanted it copied first."},
+				{"who": "okafor", "text": "Ruk! Ruk charges by the word and it shows. Tobi sells souvenirs, Detective. Conversation pieces. Things a man puts on a shelf."},
+				{"who": "clay", "text": "And tonight you were on the Helix shuttle dock at {time:0115}, pleased with yourself."},
+				{"who": "okafor", "text": "Tobi is often pleased with himself. It's most of his overheads. A man collects a parcel, a man has a drink. That's commerce, not a conspiracy."},
+				{"who": "okafor", "text": "Think it through. A token that opened doors at Helix, would Tobi be hawking it in the Stacks at Ruk's prices? Tobi thought it through first. He nearly always does."}
+			],
+			"effects": ["mark:cornered_okafor"],
+			"choices": [
+				{"text": "Where is the token now?", "goto": "token_where"},
+				{"text": "What was in the parcel?", "goto": "token_parcel"},
+				{"text": "You had business at the tower that night.", "effects": ["trust:-1"], "goto": "token_tower"},
+				{"text": "Later.", "goto": ""}
+			]
+		},
+		"token_where": {
+			"lines": [
+				{"who": "okafor", "text": "Gone the way of all souvenirs. Tobi doesn't keep stock. Stock is how they find you."}
+			]
+		},
+		"token_parcel": {
+			"lines": [
+				{"who": "okafor", "text": "A client's business, and sealed. Tobi doesn't open them. Opening them is a different trade, with worse hours."}
+			]
+		},
+		"token_tower": {
+			"lines": [
+				{"who": "okafor", "text": "At the dock. The dock is not the tower, the way the kerb is not the bank. Tobi knows which side of a door he's on. He's made a career of it."}
 			]
 		},
 		"named": {

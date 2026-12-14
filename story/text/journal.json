@@ -175,9 +175,33 @@
 			}
 		},
 		"break_into_three": {
-			"default": {
+			"herring:kade:badge_0205": {
 				"title": "One nail",
-				"body": "Laid out again, the case against my best name is tidy. Every line of it hangs from the same nail: one thing I was told, by one person, and never tested. Pull that and nothing on the board stays where it was. So it gets tested. Somebody in this city kept a record that says otherwise. Somebody always does. Find it, and take it to the person who told me."
+				"body": "Laid out again, the case against Kade is tidy. His badge opened Sublevel Seven at 02:05, and he swore to the plaza gate until 02:35. The master badge, the door, and half an hour he lied about. And every line of it hangs from the same nail: one thing I was told, by one person, and never tested. Pull that and nothing on the board stays where it was. So it gets tested. Somebody kept a record that says otherwise. Somebody always does. Find it, and take it to the person who told me."
+			},
+			"herring:kade:token_custody": {
+				"title": "One nail",
+				"body": "Laid out again, the case against Kade is tidy. The board's missing token is signed into his keeping, and tonight's door sheet has his own badge on the sublevel at 02:05. Two ways through that door, one man holding both. And every line of it hangs from the same nail: one thing I was told, by one person, and never tested. Pull that and nothing on the board stays where it was. So it gets tested. Somebody kept a record that says otherwise. Somebody always does. Find it, and take it to the person who told me."
+			},
+			"herring:lin:lattice_key_log": {
+				"title": "One nail",
+				"body": "Laid out again, the case against Dr. Lin is tidy. The last credential down the sealed lift before the alarm was her lattice key, and the turnstile has her leaving for the 02:10, not the shuttle she gave me. And every line of it hangs from the same nail: one thing I was told, by one person, and never tested. Pull that and nothing on the board stays where it was. So it gets tested. Somebody kept a record that says otherwise. Somebody always does. Find it, and take it to the person who told me."
+			},
+			"herring:rhee:board_token_reader": {
+				"title": "One nail",
+				"body": "Laid out again, the case against Rhee is tidy. A board token's mark, fresh, on the sealed lift's reader, and the one token kept on site is hers. A call out to her at 02:08. She gave me six o'clock and a lawyer. And every line of it hangs from the same nail: one thing I was told, by one person, and never tested. Pull that and nothing on the board stays where it was. So it gets tested. Somebody kept a record that says otherwise. Somebody always does. Find it, and take it to the person who told me."
+			},
+			"herring:rhee:car_on_quay": {
+				"title": "One nail",
+				"body": "Laid out again, the case against Rhee is tidy. Her board car on Quay Road, lights off, a short walk from the tower's back door, and a driver told to stand by after a call at 02:08. She gave me six o'clock. And every line of it hangs from the same nail: one thing I was told, by one person, and never tested. Pull that and nothing on the board stays where it was. So it gets tested. Somebody kept a record that says otherwise. Somebody always does. Find it, and take it to the person who told me."
+			},
+			"herring:okafor:token_fenced": {
+				"title": "One nail",
+				"body": "Laid out again, the case against Okafor is tidy. A Helix board token hawked round the Stacks, to be copied first, and the man himself on the Helix shuttle dock at 01:15. A fixer with a way in and business at the tower. And every line of it hangs from the same nail: one thing I was told, by one person, and never tested. Pull that and nothing on the board stays where it was. So it gets tested. Somebody kept a record that says otherwise. Somebody always does. Find it, and take it to the person who told me."
+			},
+			"herring:castellan:van_on_shuttle_lane": {
+				"title": "One nail",
+				"body": "Laid out again, the case against Castellan is tidy. I went over it twice, hoping. Her van on Shuttle Lane, pointed at the tower before any death was reported, out of the County yard at 01:30. She told me County, all night. And every line of it hangs from the same nail: one thing I was told, by one person, and never tested. Pull that and nothing on the board stays where it was. So it gets tested. Somebody kept a record that says otherwise. Somebody always does. Find it, and take it to the person who told me."
 			}
 		},
 		"finale": {
