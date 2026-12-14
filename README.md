@@ -2,11 +2,11 @@
 
 Playable builds, kept on this branch so `main` stays free of binaries.
 
-Current build: **v0.1 checkpoint 2 (CP2)**, from `main` at `355c7bc`, exported 2026-12-10 with Godot 4.4.1. The Linux build was smoke-tested headless, and its bot played the whole Canon Case to a proven accusation (`--bot --bot-case`: 10405 ticks, 27 of 38 clues, same hash as the editor).
+Current build: **v0.1 checkpoint 3 (CP3)**, from `main` at `bb12d6d`, exported 2026-12-14 with Godot 4.4.1. The Linux build was smoke-tested headless, and its bot played the whole Canon Case to a proven accusation (`--bot --bot-case`: 10641 ticks, 27 of 38 clues, same hash as the editor). Before the build, the bot closed the Canon Case and 50 New Case seeds with no dead end, once ignoring every promise and once keeping them all.
 
-CP2 is the Canon Case playable from the first phone call to the accusation: evidence you examine (Interact on a marker), conversations with the cast, interviews where you present evidence to catch a lie, the Investigation Board (R3 / Tab) with the theory check, zone gates that open as the beats move on, beat cards and Clay's notebook, the accusation at the tower outflow door in Canal Edge, and three epilogues (proven, unproven, wrong). Story difficulty also gives detection hints. Everything from CP1 is still there.
+CP3 is the whole v0.1 detective loop with the city around it: the title screen (Continue, the Canon Case, or a New Case on a seed you can share, such as `EMBER-QUAY-41`), New Cases with their own culprit, clues and dialogue, a side cast who keep their own hours and ask Clay for help (gold marks, promises with deadlines, the Notebook in the pause menu), a city whose zones turn afraid, hopeful or fallen and show it, the second theory answering back when you chase it, the Cyberdeck (Hack on LB), levels with a choice of perks and a Character sheet, the Paper Lantern bar and Helix Sublevel Seven with its boss, and two new enemy types (the Hacker and the Stalker). Everything from CP2 is still there.
 
-What to look for: whether the case reads well and can be followed without help (where did you get stuck, and what was the HUD line then); whether the conversation, board and accusation screens are easy on the Deck's controls and readable at 1280x800; whether the interviews feel fair; whether the fights between beats get in the way. A plain launch starts a fresh Canon Case (a CP1 save is not loaded unless you pass `--load`). `--seed=TEXT` rolls a New Case; its dialogue is still partly template lines until M3.
+What to look for: whether a New Case reads as well as the Canon one; whether the gold marks and the promise line make the side cast easy to find and the deadlines fair (how many did you keep without trying?); whether the city's moods are visible on the Deck's screen; whether the perk choice and Character sheet are clear; how the Sublevel Seven boss feels on your difficulty. Start a new case from the title rather than continuing a CP2 save.
 
 | Platform | Download |
 | --- | --- |
@@ -15,4 +15,6 @@ What to look for: whether the case reads well and can be followed without help (
 
 Setup steps (including Steam Deck as a non-Steam game), controls and how to play the case are in [INSTALL.md](INSTALL.md).
 
-Earlier: CP1 (Downtown region, combat, performance pass) from `main` at `bff9e49`, 2026-12-07; it is in this branch's history.
+Setup steps (including Steam Deck as a non-Steam game), controls and how to play the case are in [INSTALL.md](INSTALL.md).
+
+Earlier: CP2 (the Canon Case, start to accusation) from `main` at `355c7bc`, 2026-12-10; CP1 (Downtown region, combat, performance pass) from `main` at `bff9e49`, 2026-12-07. Both are in this branch's history.
