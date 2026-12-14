@@ -14,6 +14,7 @@ const TOP := 196.0  # below the HUD's case line and a two-line toast (Hud.TOAST_
 var reduced_motion := false
 var hold := false  # fixtures: stays until dismissed
 var _left := 0.0
+var _top_box: VBoxContainer
 
 
 func _init() -> void:
@@ -24,6 +25,7 @@ func _init() -> void:
 	var top := VBoxContainer.new()
 	top.set_anchors_preset(Control.PRESET_FULL_RECT)
 	top.offset_top = TOP
+	_top_box = top
 	top.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -33,8 +35,14 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_INHERIT
 
 
+## M4-2: the card's top at text scale s, under the HUD's top stack (Hud.layout).
+static func top_for(s: float) -> float:
+	return (Hud.layout(s)["card"] as Rect2).position.y
+
+
 ## title: CaseText.beat(id)["title"]; line: its card.
 func show_beat(title: String, line: String, text_scale: float = 1.0) -> void:
+	_top_box.offset_top = top_for(text_scale)
 	show_panel({"tag": "", "title": title, "body": line, "rows": [], "hints": []}, text_scale)
 	_footer.visible = false
 	_left = SHOW_SECONDS

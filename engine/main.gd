@@ -171,6 +171,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
+	hud.set_text_scale(text_scale())  # M4-2: the HUD follows the text size
 	_setup_pause_menu()
 	Story.evidence_collected.connect(_on_evidence)
 	Story.case_file_complete.connect(_on_case_complete)
@@ -609,6 +610,7 @@ func _process(delta: float) -> void:
 	hud.set_prompt(_prompt())
 	if combat != null:
 		hud.set_boss(combat.boss_view())  # M3-9: {} hides the bar
+		_tutorial_tick(delta)  # M4-2: the lesson strip and the hint line's context
 	if _perf_path != "":
 		_perf_step()
 		return
@@ -881,6 +883,18 @@ func _on_menu_save() -> void:
 	pause_menu.set_note(PauseMenu.SAVED_NOTE if ok else PauseMenu.SAVE_FAILED_NOTE)
 
 
+## M4-2: the bottom hint line follows what Clay is doing (the tutorial strip joins in part 5).
+func _tutorial_tick(_delta: float) -> void:
+	var aggro := false
+	for e in combat.enemies:
+		if bool(e.get("alive", true)) and bool(e.get("aggro", false)):
+			aggro = true
+			break
+	var card := beat_card != null and beat_card.is_open()
+	hud.set_hint_context(Hud.hint_context(aggro, card or downed or at_title), Story.state != null)
+	_did.clear()
+
+
 ## M4-2: an event a lesson can complete on (TutorialData.DONE_EVENTS), noted once a tick.
 var _did: Array = []
 func _note(event: String) -> void:
@@ -1016,6 +1030,8 @@ func _on_setting_changed(key: String, value) -> void:
 		MaterialLibrary.set_motion(not rig.reduced_motion)
 		view.set_reduced_motion(rig.reduced_motion)
 		hud.reduced_motion = rig.reduced_motion
+	elif key == "text_scale":
+		hud.set_text_scale(text_scale())
 	elif key == "tutorial":
 		tutorial.enabled = bool(Settings.get_value("tutorial"))
 	elif key == "tutorial_seen":

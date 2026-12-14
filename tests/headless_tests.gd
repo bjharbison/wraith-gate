@@ -48,7 +48,7 @@ func _init() -> void:
 		"test_save_rejects_wall_positions", "test_city_ticks_and_clamps",
 		"test_narrative_deterministic", "test_hitstop_capped", "test_safe_opening",
 		"test_every_action_on_controller", "test_dpad_moves", "test_back_saves_and_loads",
-		"test_hud_hints_fit_1280x800", "test_asset_table_contract", "test_material_library",
+		"test_hud_hint_contexts", "test_asset_table_contract", "test_material_library",
 		"test_kit_models_load", "test_kit_scale", "test_character_animations_present",
 		"test_restyle_shares_materials",
 		"test_replay_codec_roundtrip", "test_bot_finishes_default_seed", "test_bot_finishes_ten_seeds",
@@ -223,6 +223,7 @@ func _init() -> void:
 		"test_tutorial_early_action_skips", "test_tutorial_waits_for_card_and_screens", "test_tutorial_off_shows_nothing",
 		"test_action_labels_cover_every_action", "test_tutorial_settings_roundtrip", "test_sprint_toggle",
 		"test_settings_menu_rows", "test_settings_menu_navigation", "test_settings_menu_fits_1280x800", "test_pause_menu_top_level",
+		"test_hud_layout_fits_every_text_scale",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -638,19 +639,27 @@ func test_back_saves_and_loads() -> void:
 	check(InputSetup.system_command("quick_load", false, false) == "load", "F9 loads any time")
 
 
-func test_hud_hints_fit_1280x800() -> void:
+func test_hud_hint_contexts() -> void:
+	# M4-2: replaces test_hud_hints_fit_1280x800 (its toast and promise checks stay below).
 	var font := ThemeDB.fallback_font
 	var room := 1280.0 - 2.0 * Hud.MARGIN
-	for pad in [false, true]:
-		var text := Hud.hint_text(pad)
-		check(text != "", "hint text present (pad=%s)" % pad)
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.HINT_SIZE).x
-		check(w <= room, "hint fits 1280 wide (pad=%s, %d px of %d)" % [pad, w, room])
-	var pad_hint := Hud.hint_text(true)
-	for word in ["X", "A", "Y", "B", "Start", "Back"]:
-		check(pad_hint.contains(word), "pad hint names %s" % word)
+	for ctx in Hud.HINT_CONTEXTS:
+		var ids: Array = Hud.HINT_CONTEXTS[ctx]
+		check(ids.size() <= 3, "%s names at most three controls" % ctx)
+		for id in ids:
+			check(Hud.HINT_NAMES.has(id) and Hud.DEFAULT_LABELS.has(id), "%s: %s is named and labelled" % [ctx, id])
+		for pad in [false, true]:
+			var w := font.get_string_size(Hud.hint_text(ctx, pad), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(Hud.HINT_SIZE * 1.5)).x
+			check(w <= room, "%s fits at 1.5 (pad=%s, %d)" % [ctx, pad, w])
+	check(Hud.hint_context(true, false) == "fight" and Hud.hint_context(false, false) == "explore" and Hud.hint_context(true, true) == "none", "hint_context")
+	check(Hud.hint_text("fight", true) == "Attack X   Dash A   Swap Y", "the fight line on a pad (%s)" % Hud.hint_text("fight", true))
+	check(Hud.hint_text("explore", true) == "Sprint LT   Board R3   Pause Start", "the explore line on a pad (%s)" % Hud.hint_text("explore", true))
+	check(not Hud.hint_text("explore", false, false).contains("Board"), "no case: no Board")
+	check(Hud.hint_text("none", true) == "", "none is empty")
 	var bottom := Hud.TOAST_TOP + 4 * font.get_height(Hud.TOAST_SIZE)
 	check(bottom < 800.0 - 40.0, "four toast lines clear the hint line at 800 tall")
+	var bottom15: Rect2 = Hud.layout(1.5)["toast"]
+	check(bottom15.end.y < (Hud.layout(1.5)["lesson"] as Rect2).position.y, "four toast lines at 1.5 clear the lesson strip")
 	# M3-14: the promise line under the objective, and the toast below it.
 	var slate := Quests.load_slate()
 	var last := CaseText.promise_word("last")
@@ -667,8 +676,11 @@ func test_hud_hints_fit_1280x800() -> void:
 		check(h <= Hud.PROMISE_LINES * font.get_height(Hud.promise_font_size(scale)) + 0.5, "the cut line wraps to two lines at most at %.1f" % scale)
 		check(Hud.MARGIN + Hud.PROMISE_W <= 1280.0 - Hud.MARGIN, "the line's width fits 1280")
 		check(Hud.toast_top(true, scale) + 4 * font.get_height(Hud.TOAST_SIZE) < 800.0 - 40.0, "the moved toast still clears the hint line at %.1f" % scale)
-		check(Hud.toast_top(false, scale) == Hud.TOAST_TOP, "no line: the toast stays put")
-		check(Hud.toast_top(true, scale) > Hud.PROMISE_TOP + font.get_height(Hud.promise_font_size(scale)), "the toast moves under the line's room")
+		# M4-2: with no line the toast sits where Hud.layout puts it (TOAST_TOP at scale 1).
+		check(is_equal_approx(Hud.toast_top(false, scale), (Hud.layout(scale)["toast"] as Rect2).position.y), "no line: the toast stays at its layout place")
+		check(Hud.toast_top(false, 1.0) == Hud.TOAST_TOP, "TOAST_TOP at scale 1")
+		var pr: Rect2 = Hud.layout(scale)["promise"]
+		check(Hud.toast_top(true, scale) >= pr.end.y, "the toast moves under the line's room")
 
 
 # --- asset layer (M0-3) ----------------------------------------------------------
@@ -4557,8 +4569,8 @@ func test_hud_stamina_color() -> void:
 	p["sprint_lock"] = true
 	check(_near(Hud.stamina_color(p).a, Hud.STAMINA_SPENT_ALPHA), "locked draws dim")
 	check(Hud.stamina_color({"stamina": 50.0}) == Palette.CYAN, "a dictionary without sprint keys draws cyan")
-	check(Hud.hint_text(true).contains("Sprint LT"), "pad hint names Sprint LT")
-	check(Hud.hint_text(false).contains("Sprint Ctrl"), "keyboard hint names Sprint Ctrl")
+	check(Hud.hint_text("explore", true).contains("Sprint LT"), "pad hint names Sprint LT")
+	check(Hud.hint_text("explore", false).contains("Sprint Ctrl"), "keyboard hint names Sprint Ctrl")
 
 
 # --- M1-15: pickups from defeated enemies ---------------------------------------------
@@ -10566,7 +10578,7 @@ func test_board_action_registered() -> void:
 		if action != "board" and _has_pad_button(action, JOY_BUTTON_RIGHT_STICK):
 			shared.append(action)
 	check(shared.is_empty(), "R3 is on no other action (%s)" % [shared])
-	check(Hud.hint_text(true).contains("Board R3") and Hud.hint_text(false).contains("Board Tab"), "the hint line names the board button")
+	check(Hud.hint_text("explore", true).contains("Board R3") and Hud.hint_text("explore", false).contains("Board Tab"), "the hint line names the board button")
 
 
 func test_pause_menu_board_row() -> void:
@@ -11136,7 +11148,7 @@ func test_beat_card() -> void:
 	card.handle_action("ui_accept")
 	check(not card.is_open(), "accept dismisses it")
 	var size := CasePanel.panel_size({"title": text["title"], "body": text["card"], "rows": [], "hints": []}, SettingsStore.TEXT_SCALE_MAX, true)
-	check(size.y + BeatCard.TOP < 800.0 - 64.0, "fits above the prompt at the largest text size")
+	check(size.y + BeatCard.top_for(SettingsStore.TEXT_SCALE_MAX) < (Hud.layout(SettingsStore.TEXT_SCALE_MAX)["lesson"] as Rect2).position.y, "fits above the lesson strip at the largest text size (M4-2: top_for)")
 	card.free()
 
 
@@ -12235,7 +12247,8 @@ func test_hack_action_on_controller() -> void:
 			axis = axis or (ev is InputEventJoypadMotion and ev.axis == JOY_AXIS_RIGHT_Y)
 		check(axis and not _has_pad_button(z, JOY_BUTTON_LEFT_SHOULDER) and not _has_pad_button(z, JOY_BUTTON_RIGHT_SHOULDER), "%s moved to the right stick" % z)
 		check(_near(InputMap.action_get_deadzone(z), InputSetup.TRIGGER_DEADZONE), "%s needs a firm push" % z)
-	check(Hud.hint_text(true).contains("Hack LB") and Hud.hint_text(true).contains("Zoom R-stick") and Hud.hint_text(false).contains("Hack K"), "the hint line names the Hack")
+	# M4-2: the hint line names three controls; the Controls list names them all.
+	check(Hud.action_label("hack", true) == "LB" and Hud.action_label("zoom", true) == "R-stick" and Hud.action_label("hack", false) == "K", "the controls list names the Hack and the zoom")
 	check(Hud.hack_text({"cooldowns": {}}) == "HACK" and Hud.hack_text({"cooldowns": {"cyberdeck": 300}}) == "HACK 5s" \
 		and Hud.hack_text({"cooldowns": {"cyberdeck": 121}}) == "HACK 3s", "the stats line counts whole seconds, rounded up")
 	# No two actions share a pad event, except Back (quick_save / restart).
@@ -16490,3 +16503,71 @@ func test_pause_menu_top_level() -> void:
 	t.reopen()
 	check(t.visible and TitleScreen.row_ids("root", {})[t.index] == "settings", "reopen: back on the settings row")
 	t.free()
+
+
+func test_hud_layout_fits_every_text_scale() -> void:
+	var font := ThemeDB.fallback_font
+	var screen := Rect2(0, 0, 1280, 800)
+	var cast := StoryDirector.load_cast()
+	var longest_first := ""
+	for group in ["core", "side"]:
+		for c in cast.get(group, []):
+			var first := String(c.get("name", "")).trim_prefix("Dr. ").get_slice(" ", 0)
+			if first.length() > longest_first.length():
+				longest_first = first
+	var objectives: Array = []
+	var cards: Array = []
+	for b in BeatSheet.BEATS:
+		var t := CaseText.beat(String(b["id"]))
+		objectives.append("%s   Evidence 99/99" % String(t["objective"]))
+		cards.append([String(t["title"]), String(t["card"])])
+	for sc in [0.8, 1.0, 1.25, 1.5]:
+		var L := Hud.layout(sc)
+		for key in ["stats", "objective", "promise", "toast", "boss", "lesson", "prompt", "hint", "center"]:
+			check(screen.encloses(L[key]), "%s inside 1280x800 at %.2f (%s)" % [key, sc, L[key]])
+		var names := ["stats", "objective", "toast", "boss", "lesson", "prompt", "hint"]
+		for a in names.size():
+			for b in range(a + 1, names.size()):
+				var ra: Rect2 = L[names[a]]
+				var rb: Rect2 = L[names[b]]
+				if (names[a] == "stats" and names[b] == "boss") or (names[a] == "boss" and names[b] == "stats"):
+					check(rb.end.y <= ra.position.y if names[b] == "boss" else ra.end.y <= rb.position.y, "the boss block ends above the stats top at %.2f" % sc)
+					continue
+				check(not ra.intersects(rb), "%s and %s do not overlap at %.2f (%s, %s)" % [names[a], names[b], sc, ra, rb])
+		check(Hud.toast_top(true, sc) >= (L["promise"] as Rect2).end.y and (L["objective"] as Rect2).end.y <= (L["promise"] as Rect2).position.y, "the promise line sits between the objective and the moved toast at %.2f" % sc)
+		var s16 := roundi(16 * sc)
+		var sw := font.get_string_size("PLASMA KATANA   HACK 12s   LVL 6   XP 1000   99999 cr", HORIZONTAL_ALIGNMENT_LEFT, -1, s16).x
+		check(sw <= (L["stats"] as Rect2).size.x, "the widest stats line fits at %.2f" % sc)
+		for o in objectives:
+			var ow := font.get_string_size(o, HORIZONTAL_ALIGNMENT_LEFT, -1, s16).x
+			check(ow <= (L["objective"] as Rect2).size.x, "objective fits at %.2f: %s" % [sc, o])
+		for line in "Clay is down.\nR / Back to retry from the last save.".split("\n"):
+			check(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(28 * sc)).x <= 1280.0, "the down message fits")
+		var pw := font.get_string_size("B: talk to %s" % longest_first, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(Hud.PROMPT_SIZE * sc)).x
+		check(pw <= (L["prompt"] as Rect2).size.x, "the widest prompt fits at %.2f" % sc)
+	var L1 := Hud.layout(1.0)
+	check((L1["stats"] as Rect2).position.y == 62.0 and (L1["objective"] as Rect2).position.y == 112.0 and (L1["toast"] as Rect2).position.y == Hud.TOAST_TOP, "scale 1: today's top stack")
+	check((L1["card"] as Rect2).position.y == BeatCard.TOP and BeatCard.top_for(1.0) == BeatCard.TOP, "scale 1: today's card top")
+	check(Hud.boss_rect(1.0) == Rect2(Hud.BOSS_X, Hud.BOSS_TOP, Hud.boss_rect().size.x, Hud.BOSS_NAME_SIZE + 8.0 + Hud.BOSS_BAR_H), "scale 1: today's boss block")
+	check(is_equal_approx((L1["hint"] as Rect2).position.y, 770.0) and is_equal_approx((L1["prompt"] as Rect2).position.y, 800.0 - Hud.PROMPT_BOTTOM), "scale 1: today's bottom stack")
+	var top15 := BeatCard.top_for(1.5)
+	var lesson15: Rect2 = Hud.layout(1.5)["lesson"]
+	for c in cards:
+		var size := CasePanel.panel_size({"title": c[0], "body": c[1], "rows": [], "hints": []}, 1.5, true)
+		check(top15 + size.y < lesson15.position.y, "the card '%s' ends above the lesson strip at 1.5" % c[0])
+	# A built Hud follows set_text_scale.
+	var hud := Hud.new()
+	hud.setup(null)
+	hud.set_text_scale(1.5)
+	var L15 := Hud.layout(1.5)
+	for key in ["stats", "objective", "hint", "prompt"]:
+		check(absf(hud.label_pos(key).y - (L15[key] as Rect2).position.y) < 0.5 and (key == "prompt" or absf(hud.label_pos(key).x - (L15[key] as Rect2).position.x) < 0.5), "built %s sits at its layout place (%s vs %s)" % [key, hud.label_pos(key), (L15[key] as Rect2).position])
+	check(hud.label_font_size("stats") == 24 and hud.label_font_size("hint") == roundi(Hud.HINT_SIZE * 1.5) and hud.label_font_size("lesson") == 27, "built sizes follow the scale")
+	hud.set_lesson("WASD to walk. The rain will wait for you.")
+	var lr := hud.lesson_rect()
+	check(hud.lesson_shown() != "" and is_equal_approx(lr.position.y, lesson15.position.y) and lr.end.y <= (L15["prompt"] as Rect2).position.y, "the strip sits over the prompt (%s)" % lr)
+	hud.set_lesson("")
+	check(hud.lesson_shown() == "", "set_lesson('') hides it")
+	hud.set_text_scale(9.0)
+	check(is_equal_approx(hud.text_scale_now(), SettingsStore.TEXT_SCALE_MAX), "clamped")
+	hud.free()

@@ -25,6 +25,12 @@ var _banner_hold := false
 var reduced_motion := false  # M3-15: main sets it where it sets the view's; the banner does not fade
 var toast_hold := false  # M3-14 fixtures: a frozen screenshot keeps the toast lit
 var _hurt_time := 0.0
+var _scale := 1.0  # M4-2: the text scale (set_text_scale)
+var _lesson: PanelContainer  # M4-2: the lesson strip
+var _lesson_mark: Label
+var _lesson_label: Label
+var _hint_context := "explore"
+var _hint_case := true
 
 const BAR_W := 260.0
 ## Layout is authored for 1280x800 (Steam Deck); canvas_items stretch scales it up.
@@ -65,6 +71,7 @@ var _pad := false
 const BOSS_W := 520.0
 const BOSS_X := 540.0
 const BOSS_TOP := 24.0
+const BOSS_BAR_Y := 47.0  # M4-2: the bar's top at every text scale (BOSS_TOP + name 15 + 8)
 const BOSS_NAME_SIZE := 15
 const BOSS_BAR_H := 12.0
 const BOSS_PIP := 14.0
@@ -141,11 +148,59 @@ static func hack_text(p: Dictionary) -> String:
 	return "HACK %ds" % ceili(float(cd) / float(CombatData.FPS))
 
 
-## Control hints for the bottom line: controller names when a pad is connected.
-static func hint_text(pad: bool) -> String:
-	if pad:
-		return "Move L-stick / D-pad   Sprint LT   Attack X / RT   Dash A   Swap Y   Hack LB   Interact B   Zoom R-stick   Board R3   Pause Start   Save Back"
-	return "Move WASD   Sprint Ctrl   Attack J / click   Dash Space   Swap Q   Hack K   Interact E   Zoom wheel   Board Tab   Save F5   Load F9   Pause Esc"
+## M4-2: the bottom line: at most three prompts for what Clay is doing now.
+## The full list is Settings > Controls.
+const HINT_CONTEXTS := {"explore": ["sprint", "board", "pause"], "fight": ["attack", "dash", "swap_weapon"], "none": []}
+const HINT_NAMES := {"sprint": "Sprint", "board": "Board", "pause": "Pause", "attack": "Attack", "dash": "Dash", "swap_weapon": "Swap"}
+
+
+## "none" when quiet (a lesson or the beat card is up, Clay is down, the title
+## is up), else "fight" with aggro, else "explore".
+static func hint_context(aggro: bool, quiet: bool) -> String:
+	if quiet:
+		return "none"
+	return "fight" if aggro else "explore"
+
+
+## "Sprint LT   Board R3   Pause Start". has_case false drops "board".
+static func hint_text(context: String, pad: bool, has_case: bool = true, overrides: Dictionary = {}) -> String:
+	var parts: Array = []
+	for id in HINT_CONTEXTS.get(context, []):
+		if id == "board" and not has_case:
+			continue
+		parts.append("%s %s" % [HINT_NAMES[id], action_label(id, pad, overrides)])
+	return "   ".join(parts)
+
+
+static func _h(n: float) -> float:
+	return ThemeDB.fallback_font.get_height(roundi(n))
+
+
+## M4-2: every element's rectangle in 1280x800 at text scale s, by name:
+## "stats", "objective", "promise" (M3-14, its two lines' room), "toast" (four
+## lines, no promise line above it), "card" (position only: BeatCard's top),
+## "boss", "lesson" (its widest), "prompt", "hint", "center". At s == 1.0 every
+## position is the pre-M4-2 one, to the pixel. The top stack moves down as its
+## lines grow; the bottom stack is built upward from the hint line.
+static func layout(s: float) -> Dictionary:
+	var sc := clampf(s, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
+	var w := 1280.0 - 2.0 * MARGIN
+	var d16 := _h(16 * sc) - _h(16)
+	var out := {}
+	out["stats"] = Rect2(MARGIN, 62.0, w, 2.0 * _h(16 * sc))
+	out["objective"] = Rect2(MARGIN, 112.0 + 2.0 * d16, w, _h(16 * sc))
+	out["promise"] = Rect2(MARGIN, PROMISE_TOP + 3.0 * d16, PROMISE_W, PROMISE_LINES * _h(PROMISE_SIZE * sc))
+	out["toast"] = Rect2(MARGIN, TOAST_TOP + 3.0 * d16, minf(TOAST_W * sc, w), 4.0 * _h(TOAST_SIZE * sc))
+	out["card"] = Rect2(0.0, BeatCard.TOP + 3.0 * d16 + 2.0 * (_h(TOAST_SIZE * sc) - _h(TOAST_SIZE)), 0.0, 0.0)
+	out["boss"] = boss_rect(sc)
+	var hint_top := 800.0 - 30.0 - (_h(HINT_SIZE * sc) - _h(HINT_SIZE))
+	out["hint"] = Rect2(MARGIN, hint_top, w, _h(HINT_SIZE * sc))
+	var prompt_top := hint_top - (PROMPT_BOTTOM - 30.0) - (_h(PROMPT_SIZE * sc) - _h(PROMPT_SIZE))
+	out["prompt"] = Rect2(MARGIN, prompt_top, w, _h(PROMPT_SIZE * sc))
+	var lh := _h(LESSON_SIZE * sc) + 16.0
+	out["lesson"] = Rect2(MARGIN, prompt_top - 10.0 - lh, w, lh)
+	out["center"] = Rect2(0.0, 0.0, 1280.0, 800.0)
+	return out
 
 
 func setup(orchestrator) -> void:
@@ -183,13 +238,14 @@ func setup(orchestrator) -> void:
 	_hint.offset_left = MARGIN
 	_hint.offset_top = -30
 	_pad = not Input.get_connected_joypads().is_empty()
-	_hint.text = hint_text(_pad)
+	_hint.text = hint_text(_hint_context, _pad, _hint_case)
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	_prompt = _label(root, Vector2.ZERO, PROMPT_SIZE, Palette.YELLOW)
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_prompt.offset_top = -PROMPT_BOTTOM
 	_prompt.offset_bottom = -PROMPT_BOTTOM + PROMPT_SIZE + 8
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_build_lesson(root)
 	_banner_name = _banner_label(root, BANNER_NAME_RECT, BANNER_NAME_SIZE, Palette.PANEL_TEXT)
 	_banner_line = _banner_label(root, BANNER_LINE_RECT, BANNER_LINE_SIZE, Palette.PANEL_DIM)
 	_build_boss(root)
@@ -197,11 +253,167 @@ func setup(orchestrator) -> void:
 	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	set_text_scale(_scale)
 
 
-## The whole boss block in 1280x800 pixels: name, bar and pips.
-static func boss_rect() -> Rect2:
-	return Rect2(BOSS_X, BOSS_TOP, BOSS_W + 3.0 * (BOSS_PIP + BOSS_PIP_GAP) + BOSS_PIP_GAP, BOSS_NAME_SIZE + 8.0 + BOSS_BAR_H)
+## M4-2: the lesson strip, a CasePanel-look box with one line, over the prompt.
+func _build_lesson(root: Control) -> void:
+	_lesson = PanelContainer.new()
+	_lesson.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(Palette.PANEL_BACK, 0.88)
+	box.border_color = Palette.PANEL_EDGE
+	box.set_border_width_all(2)
+	box.content_margin_left = 16
+	box.content_margin_right = 16
+	box.content_margin_top = 8
+	box.content_margin_bottom = 8
+	_lesson.add_theme_stylebox_override("panel", box)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lesson.add_child(row)
+	_lesson_mark = Label.new()
+	_lesson_mark.text = ">"
+	_lesson_mark.add_theme_color_override("font_color", Palette.CYAN)
+	_lesson_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_lesson_mark)
+	_lesson_label = Label.new()
+	_lesson_label.add_theme_color_override("font_color", Palette.PANEL_TEXT)
+	_lesson_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_lesson_label)
+	_lesson.visible = false
+	root.add_child(_lesson)
+
+
+## M4-2: "" hides the strip. It appears and goes at once (no fade).
+func set_lesson(text: String) -> void:
+	if _lesson == null:
+		return
+	_lesson_label.text = text
+	_lesson.visible = text != ""
+	_place_lesson()
+
+
+func lesson_shown() -> String:
+	return _lesson_label.text if _lesson != null and _lesson.visible else ""
+
+
+## M4-2: the bottom line's context, set by main each frame.
+func set_hint_context(context: String, has_case: bool) -> void:
+	if context == _hint_context and has_case == _hint_case:
+		return
+	_hint_context = context
+	_hint_case = has_case
+	if _hint != null:
+		_hint.text = hint_text(_hint_context, _pad, _hint_case)
+
+
+## M4-2: clamped to TEXT_SCALE_MIN..MAX; resizes every label and re-places them by layout(s).
+func set_text_scale(s: float) -> void:
+	_scale = clampf(s, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
+	if _stats == null:
+		return
+	var L := layout(_scale)
+	_font(_stats, 16)
+	_stats.position = L["stats"].position
+	_font(_objective, 16)
+	_objective.position = L["objective"].position
+	_font(_toast, TOAST_SIZE)
+	_toast.custom_minimum_size = Vector2(L["toast"].size.x, 0)
+	_toast.size.x = L["toast"].size.x
+	_toast.position.y = toast_top(_promise != null and _promise.visible, _scale)
+	# The bottom stack hangs from the bottom edge (the window may be taller than 800).
+	_font(_hint, HINT_SIZE)
+	_hint.offset_top = L["hint"].position.y - 800.0
+	_hint.offset_bottom = _hint.offset_top + L["hint"].size.y
+	_font(_prompt, PROMPT_SIZE)
+	_prompt.offset_top = L["prompt"].position.y - 800.0
+	_prompt.offset_bottom = _prompt.offset_top + roundi(PROMPT_SIZE * _scale) + 8
+	_font(_center, 28)
+	_font(_lesson_mark, LESSON_SIZE)
+	_font(_lesson_label, LESSON_SIZE)
+	_place_lesson()
+	_place_boss()
+
+
+func text_scale_now() -> float:
+	return _scale
+
+
+func _font(l: Label, base: int) -> void:
+	l.add_theme_font_size_override("font_size", roundi(base * _scale))
+
+
+func _place_lesson() -> void:
+	if _lesson == null:
+		return
+	var r: Rect2 = layout(_scale)["lesson"]
+	var font := ThemeDB.fallback_font
+	var size := roundi(LESSON_SIZE * _scale)
+	var tw := font.get_string_size("> " + _lesson_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 32.0
+	var w := minf(tw, 1280.0 - 2.0 * MARGIN)
+	# Bottom-centre anchors, so a taller or wider window keeps it over the prompt.
+	_lesson.anchor_left = 0.5
+	_lesson.anchor_right = 0.5
+	_lesson.anchor_top = 1.0
+	_lesson.anchor_bottom = 1.0
+	_lesson.custom_minimum_size = Vector2(w, r.size.y)
+	_lesson.offset_left = -w * 0.5
+	_lesson.offset_right = w * 0.5
+	_lesson.offset_top = r.position.y - 800.0
+	_lesson.offset_bottom = r.position.y - 800.0 + r.size.y
+
+
+## The lesson strip's rectangle in 1280x800 pixels now (tests).
+func lesson_rect() -> Rect2:
+	if _lesson == null:
+		return Rect2()
+	return Rect2(640.0 + _lesson.offset_left, 800.0 + _lesson.offset_top, _lesson.offset_right - _lesson.offset_left, _lesson.offset_bottom - _lesson.offset_top)
+
+
+## The top-left of a built label in 1280x800 pixels by name (tests): "stats",
+## "objective", "toast", "hint", "prompt" (the last two hang from the bottom edge).
+func label_pos(name: String) -> Vector2:
+	match name:
+		"hint":
+			return Vector2(_hint.offset_left, 800.0 + _hint.offset_top)
+		"prompt":
+			return Vector2(_prompt.offset_left, 800.0 + _prompt.offset_top)
+	var l: Label = {"stats": _stats, "objective": _objective, "toast": _toast}.get(name)
+	return l.position if l != null else Vector2.ZERO
+
+
+## A built label's font size by name (tests).
+func label_font_size(name: String) -> int:
+	var l: Label = {"stats": _stats, "objective": _objective, "toast": _toast, "hint": _hint, "prompt": _prompt, "lesson": _lesson_label}.get(name)
+	return l.get_theme_font_size("font_size") if l != null else 0
+
+
+## The whole boss block in 1280x800 pixels: name, bar and pips. M4-2: the bar
+## stays at y 47 to 59 at every text scale; the name grows upward.
+static func boss_rect(s: float = 1.0) -> Rect2:
+	var top := BOSS_BAR_Y - (roundi(BOSS_NAME_SIZE * s) + 8.0)
+	return Rect2(BOSS_X, top, BOSS_W + 3.0 * (BOSS_PIP + BOSS_PIP_GAP) + BOSS_PIP_GAP, BOSS_BAR_Y + BOSS_BAR_H - top)
+
+
+## M4-2: the boss name and pip numbers by the text scale; the bar never moves.
+func _place_boss() -> void:
+	if _boss_root == null:
+		return
+	var r := boss_rect(_scale)
+	_boss_root.position = r.position
+	_boss_root.size = r.size
+	var bar_y := BOSS_BAR_Y - r.position.y
+	_font(_boss_name, BOSS_NAME_SIZE)
+	_boss_name.position = Vector2.ZERO
+	(_boss_fill.get_parent() as Control).position = Vector2(0.0, bar_y)
+	_font(_boss_guard, 12)
+	for i in _boss_pips.size():
+		var pip: ColorRect = _boss_pips[i]
+		pip.position = Vector2(BOSS_W + BOSS_PIP_GAP + i * (BOSS_PIP + BOSS_PIP_GAP), bar_y - 1.0)
+		var t: Label = _boss_pip_text[i]
+		_font(t, 11)
+		t.position = pip.position + Vector2(3.0, -(roundi(11 * _scale) + 6.0))
 
 
 func _build_boss(root: Control) -> void:
@@ -255,7 +467,7 @@ func boss_shown() -> bool:
 
 func _on_joy_changed(_device: int, _connected: bool) -> void:
 	_pad = not Input.get_connected_joypads().is_empty()
-	_hint.text = hint_text(_pad)
+	_hint.text = hint_text(_hint_context, _pad, _hint_case)
 
 
 func _banner_label(root: Control, rect: Rect2, font_size: int, col: Color) -> Label:
@@ -363,9 +575,10 @@ static func promise_fit(text: String, scale: float) -> String:
 ## Where the toast starts: TOAST_TOP with no promise line, else under the line's
 ## room (PROMISE_LINES lines at the scale) plus PROMISE_GAP.
 static func toast_top(shown: bool, scale: float) -> float:
+	var d := 3.0 * (_h(16 * scale) - _h(16))  # M4-2: the top stack moves down as its lines grow
 	if not shown:
-		return TOAST_TOP
-	return PROMISE_TOP + PROMISE_LINES * ThemeDB.fallback_font.get_height(promise_font_size(scale)) + PROMISE_GAP
+		return TOAST_TOP + d
+	return PROMISE_TOP + d + PROMISE_LINES * ThemeDB.fallback_font.get_height(promise_font_size(scale)) + PROMISE_GAP
 
 
 ## action: what Interact does here ("enter the precinct", "leave") or "".
@@ -426,6 +639,7 @@ func _update_promise(st) -> void:
 	if scale != _promise_scale:
 		_promise_scale = scale
 		_promise.add_theme_font_size_override("font_size", promise_font_size(scale))
+		_promise.position.y = layout(scale)["promise"].position.y
 	_promise.text = line
 	_promise.visible = line != ""
 	_toast.position.y = toast_top(line != "", scale)
