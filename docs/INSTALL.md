@@ -68,9 +68,14 @@ A case starts at its first beat: Clay's office phone. The green line under the s
 - **Evidence:** walk up to a marker and press Interact to examine it; the clue goes into the case.
 - **People:** Interact to talk. In an interview, choose **Present evidence** and pick a clue that contradicts what they told you; a wrong pick only costs a little trust, so try again.
 - **Investigation Board** (R3 / Tab): place clues, link them, and check a theory.
+- **Promises:** people around the city want things. A gold mark floats over anyone with something to ask or a step of a promise for Clay; talk to them to hear it and promise. The gold line under the objective names the most pressing promise, and a toast warns when one is on its last chance. Promises have deadlines in the case's beats: kept ones change the city for the better, broken ones can cost people.
+- **Notebook** (pause menu): the case pages Clay has written so far, newest first, and every promise with `OPEN`, `KEPT` or `BROKEN`.
+- **The city's mood:** a zone the case leaves afraid dims its signs and windows and turns its air cold; a hopeful one lights up. A banner names the zone and its mood as Clay arrives.
+- **Levels:** defeating enemies earns experience; at a new level the action pauses for a choice of three perk cards. The **Character sheet** (pause menu) shows Clay's stats.
+- **Places:** besides the precinct, the Paper Lantern bar (Neon Arcade) and Helix Sublevel Seven (late in the case, with its boss) have interiors; Interact at their doors.
 - **Accusation:** once the case allows it, go to the tower outflow door in Canal Edge (the Sublevel Seven entrance; it opens late in the case); the prompt reads "name the killer". Press Interact to name the killer and the means, opportunity and motive. The epilogue follows (proven, unproven or wrong).
 
-`--seed=TEXT` skips the title and plays a New Case rolled from any text you like (New Case dialogue is still partly template lines until M3).
+`--seed=TEXT` skips the title and plays a New Case rolled from any text you like.
 
 ## Saves
 
