@@ -11,6 +11,7 @@ signal continue_requested
 signal canon_requested
 signal new_case_requested(seed: String)
 signal quit_requested
+signal settings_requested  # M4-2: main opens the Settings page over the title
 
 const TITLE := "WRAITH GATE"
 const ROOT_BODY := "Vesper Bay, 02:40. A scientist is dead and everybody has a story."
@@ -78,7 +79,7 @@ static func rows_for(mode: String, save_info: Dictionary, parts: Dictionary, pen
 			var rows: Array = []
 			if not save_info.is_empty():
 				rows.append("Continue  %s" % String(save_info.get("label", "")))
-			rows.append_array(["Canon Case", "New Case", "Quit"])
+			rows.append_array(["Canon Case", "New Case", "Settings", "Quit"])
 			return rows
 		"new":
 			return ["Start  %s" % NewGame.seed_text(parts), "Roll another", "Set the seed", "Back"]
@@ -97,7 +98,7 @@ static func row_ids(mode: String, save_info: Dictionary) -> Array:
 	match mode:
 		"root":
 			var ids: Array = ["continue"] if not save_info.is_empty() else []
-			ids.append_array(["canon", "new", "quit"])
+			ids.append_array(["canon", "new", "settings", "quit"])
 			return ids
 		"new":
 			return ["start", "roll", "set", "back"]
@@ -167,6 +168,8 @@ func _accept() -> void:
 				"new":
 					_refused = false
 					_go("new")
+				"settings":
+					settings_requested.emit()
 				"quit":
 					quit_requested.emit()
 		"new":
@@ -199,6 +202,13 @@ func _accept() -> void:
 					new_case_requested.emit(offered_seed())
 			else:
 				_go(_confirm_from)
+
+
+## M4-2: back from the Settings page: the current mode again, the cursor on
+## the settings row (root; other modes keep their first row).
+func reopen() -> void:
+	var at := row_ids(mode, _save).find("settings")
+	_redraw(at if at >= 0 else 0)
 
 
 func _cancel() -> void:

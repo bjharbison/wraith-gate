@@ -121,6 +121,9 @@ var notebook: NotebookScreen  # M3-5: opened from the pause menu
 var choosing := false  # M3-8: the level-up offer is up
 var _pick := 0  # M3-8: the slot chosen, passed as the "pick" input on the next tick
 var sprint_toggle := SprintToggle.new()  # M4-2: Sprint Hold or Toggle, resolved where input is read
+var settings_menu: SettingsMenu  # M4-2: the Settings page, from the pause menu and the title
+var tutorial := Tutorial.new()  # M4-2: the lessons; never written to the simulation
+var _settings_from := ""  # M4-2: "pause" or "title", who opened the Settings page
 var at_title := false  # M3-6: the title is up; the simulation holds as when paused
 var _cast := {}  # the cast file, read once (M3-6: case labels, the canon seed, the seed check)
 ## M2-8: the story's beat runs the region's gates (BeatGate) in plain play only.
@@ -303,7 +306,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	_promises_seed()
 
 
-func save_game() -> void:
+func save_game() -> bool:
 	var payload: Dictionary
 	if region != null:
 		payload = SaveStore.pack_region(seed_text, Story.generation_version, NewGame.mode_for(seed_text, _cast), playtime_ticks,
@@ -316,6 +319,7 @@ func save_game() -> void:
 	if ok:
 		_last_save = payload
 	hud.toast("Case file saved." if ok else "Save failed.")
+	return ok
 
 
 func load_game() -> void:
@@ -782,6 +786,8 @@ func _apply_title_fixture(step: String) -> void:
 	elif step == "confirm":
 		title_screen.select_row(TitleScreen.row_ids("new", faked).find("start"))
 		title_screen.handle_action("accept")
+	elif step == "settings":
+		title_screen.select_row(TitleScreen.row_ids("root", faked).find("settings"))  # M4-2: the new root row
 
 
 # --- pause menu and quality (M0-8) ------------------------------------------------
@@ -822,7 +828,9 @@ func _setup_pause_menu() -> void:
 	pause_menu.board_requested.connect(_on_menu_board)
 	pause_menu.load_requested.connect(_on_menu_load)
 	pause_menu.quit_requested.connect(func(): get_tree().quit())
-	pause_menu.setting_changed.connect(_on_setting_changed)
+	pause_menu.settings_requested.connect(func(): _open_settings("pause"))
+	pause_menu.save_requested.connect(_on_menu_save)
+	title_screen.settings_requested.connect(func(): _open_settings("title"))
 	# M3-8: the level-up offer under the pause menu's input (suspended while
 	# paused), the sheet in the menu's place.
 	level_menu = LevelUpMenu.new()
@@ -837,6 +845,47 @@ func _setup_pause_menu() -> void:
 	layer.add_child(notebook)
 	notebook.closed.connect(_on_sheet_closed)
 	pause_menu.notebook_requested.connect(_open_notebook)
+	settings_menu = SettingsMenu.new()  # M4-2: in the menu's (or the title's) place
+	layer.add_child(settings_menu)
+	settings_menu.hide_panel()
+	settings_menu.setting_changed.connect(_on_setting_changed)
+	settings_menu.controls_requested.connect(func(): settings_menu.show_controls())
+	settings_menu.closed.connect(_on_settings_closed)
+
+
+## M4-2: the Settings page, from the pause menu or the title (at_title stays true).
+func _open_settings(from: String, row: String = "difficulty") -> void:
+	_settings_from = from
+	if from == "title":
+		title_screen.hide_panel()
+	else:
+		pause_menu.close()
+	settings_menu.open(_menu_settings(), text_scale(), row)
+	_note("settings")
+
+
+## B (Esc) from the page goes back exactly one level.
+func _on_settings_closed() -> void:
+	settings_menu.hide_panel()
+	if _settings_from == "title" and at_title:
+		title_screen.reopen()
+	elif paused:
+		pause_menu.open(_menu_settings(), text_scale())
+		pause_menu.select(PauseMenu.ITEMS.find("settings"))
+	_settings_from = ""
+
+
+## M4-2: the Save row keeps the menu open and says how it went.
+func _on_menu_save() -> void:
+	var ok := save_game()
+	pause_menu.set_note(PauseMenu.SAVED_NOTE if ok else PauseMenu.SAVE_FAILED_NOTE)
+
+
+## M4-2: an event a lesson can complete on (TutorialData.DONE_EVENTS), noted once a tick.
+var _did: Array = []
+func _note(event: String) -> void:
+	if not _did.has(event):
+		_did.append(event)
 
 
 ## M3-8: shows the offer for the next pending choice (once).
@@ -868,7 +917,7 @@ func _open_notebook(page: String = "case") -> void:
 
 func _on_sheet_closed() -> void:
 	if paused:
-		pause_menu.open(_menu_settings())
+		pause_menu.open(_menu_settings(), text_scale())
 
 
 func _set_paused(on: bool) -> void:
@@ -878,9 +927,11 @@ func _set_paused(on: bool) -> void:
 	level_menu.suspended = on
 	if not on:
 		character_sheet.close()
+		if settings_menu != null and _settings_from != "title":
+			settings_menu.hide_panel()
 	if on:
 		hud.show_center("")
-		pause_menu.open(_menu_settings())
+		pause_menu.open(_menu_settings(), text_scale())
 	else:
 		pause_menu.close()
 
@@ -892,6 +943,7 @@ func _menu_settings() -> Dictionary:
 		shown["quality"] = active_quality()
 	shown["difficulty"] = active_difficulty()
 	shown["health_steps"] = active_health_steps()
+	shown["text_scale"] = text_scale()  # M4-2: --text-scale shows as the value it is
 	shown["has_case"] = Story.state != null  # the board row (M2-6)
 	shown["case_label"] = NewGame.case_label(seed_text, _cast)  # the case line (M3-6)
 	return shown
@@ -942,6 +994,8 @@ func _apply_quality() -> void:
 
 
 func _on_setting_changed(key: String, value) -> void:
+	if key == "text_scale":
+		_args.erase("text-scale")  # M4-2: a menu choice replaces the one-run override
 	if key == "quality":
 		_args.erase("quality")  # a menu choice replaces the one-run override
 	elif key == "difficulty":
@@ -962,7 +1016,13 @@ func _on_setting_changed(key: String, value) -> void:
 		MaterialLibrary.set_motion(not rig.reduced_motion)
 		view.set_reduced_motion(rig.reduced_motion)
 		hud.reduced_motion = rig.reduced_motion
-	pause_menu.update_settings(_menu_settings())
+	elif key == "tutorial":
+		tutorial.enabled = bool(Settings.get_value("tutorial"))
+	elif key == "tutorial_seen":
+		tutorial.reset()  # Show again
+	elif key == "sprint_mode":
+		sprint_toggle.reset()
+	settings_menu.update_settings(_menu_settings(), text_scale())
 
 
 func _on_menu_load() -> void:
@@ -1453,7 +1513,19 @@ func _apply_fixture(name: String) -> void:
 			_apply_hack_fixture(true)
 		"pause":
 			_set_paused(true)
-			pause_menu.select(PauseMenu.ITEMS.find("difficulty"))  # the board row is 1 since M2-6, the notebook 2 since M3-5
+			pause_menu.select(PauseMenu.ITEMS.find("settings"))  # M4-2: the value rows are on the Settings page
+		"settings", "settings:controls", "settings:tutorial":
+			_set_paused(true)
+			pause_menu.select(PauseMenu.ITEMS.find("settings"))
+			_open_settings("pause", "tutorial" if name == "settings:tutorial" else "difficulty")
+			if name == "settings:controls":
+				settings_menu.show_controls()
+			elif name == "settings:tutorial":
+				# The third state, displayed only: Off, then Show again. Nothing is stored.
+				var st := _menu_settings()
+				st["tutorial"] = false
+				settings_menu.update_settings(st, text_scale())
+				settings_menu.handle_action("right")
 		"levelup":
 			_apply_levelup_fixture()
 		"sheet":
@@ -2176,6 +2248,7 @@ func _apply_sheet_fixture() -> void:
 	_set_paused(true)
 	pause_menu.select(PauseMenu.ITEMS.find("sheet"))
 	_open_sheet()
+	# M4-2 note: the sheet over the scaled pause menu (--text-scale=1.5) is a regression shot.
 
 
 func _on_boss_ended(_id: String, won: bool) -> void:

@@ -1,9 +1,9 @@
 class_name PauseMenu
 extends Control
-## The pause screen doubles as the settings menu: one centred column, seven
-## rows, no nesting. Driven by Godot's built-in ui_* actions (D-pad, left stick,
-## A, B by default). Holds no settings itself: it emits setting_changed and the
-## orchestrator stores and applies the value. M4-2 extends this menu.
+## The pause screen: one centred column, no values. Driven by Godot's built-in
+## ui_* actions (D-pad, left stick, A, B by default). M4-2: the value rows moved
+## to the Settings page (SettingsMenu), opened from the "settings" row; "Save"
+## is new and keeps the menu open with a note; every size follows the text scale.
 ## M2-6: "Investigation Board" under Resume; dim and inert with no case
 ## (settings["has_case"] false), so ITEMS never changes shape.
 ## M3-6: "Quit to title" between load and quit (two presses, never saves), and
@@ -14,9 +14,9 @@ extends Control
 ## M3-5: "Notebook" directly after the board (the case pages and the promises);
 ## dim and inert with no case, like the board; accept emits notebook_requested.
 
-const ITEMS := ["resume", "board", "notebook", "difficulty", "health", "quality", "reduced_motion", "sheet", "load", "title", "quit"]
-const VALUE_ITEMS := ["difficulty", "health", "quality", "reduced_motion"]
-const NOTE := "Difficulty and health change the fight, never the case."
+const ITEMS := ["resume", "board", "notebook", "sheet", "settings", "save", "load", "title", "quit"]
+const SAVED_NOTE := "Case file saved."
+const SAVE_FAILED_NOTE := "Save failed."
 const TITLE_LABEL := "Quit to title"
 const TITLE_ARMED := "Quit to title: unsaved progress is lost. Press again."
 
@@ -37,7 +37,8 @@ signal quit_requested
 signal title_requested  # M3-6: the second press on "Quit to title"
 signal sheet_requested  # M3-8
 signal notebook_requested  # M3-5
-signal setting_changed(key: String, value)
+signal settings_requested  # M4-2
+signal save_requested  # M4-2: the menu stays open; main answers with set_note
 
 var index := 0
 var _settings := {}
@@ -48,17 +49,18 @@ var _note: Label
 var _case_line: Label  # M3-6
 var _title_armed := false  # M3-6: "Quit to title" pressed once
 var _pad := false
+var _scale := 1.0  # M4-2: the text scale given to open()
+var _note_text := ""  # M4-2: set_note's line until the next open() or cursor move
+var _title: Label
+var _col: VBoxContainer
+var _spacers: Array[Control] = []
 
 
 static func next_index(index: int, dir: int, count: int) -> int:
 	return posmod(index + dir, count)
 
 
-static func health_label(steps: int) -> String:
-	return "Standard" if steps <= 0 else "+%d%%" % (steps * int(CombatData.HEALTH_STEP * 100.0))
-
-
-static func item_label(item: String, settings: Dictionary) -> String:
+static func item_label(item: String, _settings: Dictionary) -> String:
 	match item:
 		"resume":
 			return "Resume"
@@ -66,22 +68,12 @@ static func item_label(item: String, settings: Dictionary) -> String:
 			return "Investigation Board"
 		"notebook":
 			return "Notebook"
-		"difficulty":
-			var d := String(settings.get("difficulty", CombatData.DIFFICULTY_DEFAULT))
-			if not CombatData.is_difficulty(d):
-				d = CombatData.DIFFICULTY_DEFAULT
-			return "Difficulty   < %s >" % CombatData.DIFFICULTY_LABELS[d]
-		"health":
-			return "Clay's health   < %s >" % health_label(int(settings.get("health_steps", 0)))
-		"quality":
-			var id := String(settings.get("quality", ""))
-			if not QualityPresets.is_valid(id):
-				id = QualityPresets.detect_default()
-			return "Quality   < %s >" % QualityPresets.LABELS[id]
-		"reduced_motion":
-			return "Reduced motion   < %s >" % ("On" if bool(settings.get("reduced_motion", false)) else "Off")
 		"sheet":
 			return "Character sheet"
+		"settings":
+			return "Settings"
+		"save":
+			return "Save"
 		"load":
 			return "Load last save"
 		"title":
@@ -89,17 +81,6 @@ static func item_label(item: String, settings: Dictionary) -> String:
 		"quit":
 			return "Quit to desktop"
 	return item
-
-
-## The line under the rows: on a difficulty with hints (Story) it says so
-## (M2-11, CaseText.hint("menu_note")); other levels keep the standing note.
-static func note_text(settings: Dictionary) -> String:
-	var d := String(settings.get("difficulty", CombatData.DIFFICULTY_DEFAULT))
-	if CaseHints.enabled(d):
-		var line := CaseText.hint("menu_note")
-		if line != "":
-			return line
-	return NOTE
 
 
 ## M3-6: the second note line, naming the case and its seed.
@@ -124,8 +105,37 @@ func note_shown() -> String:
 
 static func footer_text(pad: bool) -> String:
 	if pad:
-		return "D-pad  choose   A  change   B  resume   Back  load last save"
-	return "Arrows  choose   Enter  change   Esc  resume   R  load last save"
+		return "D-pad  choose   A  pick   B  resume   Back  load last save"
+	return "Arrows  choose   Enter  pick   Esc  resume   R  load last save"
+
+
+## M4-2: gaps shrink with small text but do not grow past scale 1.0: nine
+## rows at Largest only fit 800 tall that way (text never shrinks).
+static func gap_scale(s: float) -> float:
+	return minf(s, 1.0)
+
+
+## M4-2: the column's size at text scale s (fallback-font metrics, like
+## LevelUpMenu.layout_size): the widest of the rows (the title row armed), the
+## footer, a note and the case line; the height of title, rows, three footer
+## lines and the two section gaps.
+static func layout_size(settings: Dictionary, s: float, pad: bool) -> Vector2:
+	var sc := clampf(s, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
+	var font := ThemeDB.fallback_font
+	var row_size := roundi(ROW_SIZE * sc)
+	var foot_size := roundi(FOOTER_SIZE * sc)
+	var w := font.get_string_size("PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(TITLE_SIZE * sc)).x
+	for item in ITEMS:
+		var text := TITLE_ARMED if item == "title" else item_label(item, settings)
+		w = maxf(w, ROW_SIZE * sc * 1.2 + font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, row_size).x)
+	var label := String(settings.get("case_label", ""))
+	for line in [footer_text(pad), SAVED_NOTE, SAVE_FAILED_NOTE, case_line(label) if label != "" else ""]:
+		w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, foot_size).x)
+	var g := gap_scale(sc)
+	var gap := ROW_GAP * g
+	var h := font.get_height(roundi(TITLE_SIZE * sc)) + ITEMS.size() * (font.get_height(row_size) + gap) \
+		+ 3.0 * (font.get_height(foot_size) + gap) + 2.0 * SECTION_GAP * g
+	return Vector2(w, h)
 
 
 func _init() -> void:
@@ -145,8 +155,9 @@ func _init() -> void:
 	col.add_theme_constant_override("separation", int(ROW_GAP))
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(col)
-	var title := _label(col, "PAUSED", TITLE_SIZE, Color.WHITE)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_col = col
+	_title = _label(col, "PAUSED", TITLE_SIZE, Color.WHITE)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_spacer(col)
 	for item in ITEMS:
 		# Marker in its own fixed-width cell so the row text never shifts.
@@ -160,16 +171,19 @@ func _init() -> void:
 	_spacer(col)
 	_footer = _label(col, "", FOOTER_SIZE, Color("#7f8aa8"))
 	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note = _label(col, NOTE, FOOTER_SIZE, Color("#7f8aa8"))
+	_note = _label(col, "", FOOTER_SIZE, Color("#7f8aa8"))
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_case_line = _label(col, "", FOOTER_SIZE, Color("#7f8aa8"))
 	_case_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
-func open(settings: Dictionary) -> void:
+func open(settings: Dictionary, text_scale: float = 1.0) -> void:
 	_settings = settings.duplicate()
 	_pad = not Input.get_connected_joypads().is_empty()
 	_title_armed = false
+	_note_text = ""
+	_scale = clampf(text_scale, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
+	_apply_scale()
 	visible = true
 	_refresh()
 
@@ -178,9 +192,15 @@ func close() -> void:
 	visible = false
 
 
-## Keeps the shown values in step after the orchestrator stores a change.
+## Keeps the shown state in step (the board row, the case line).
 func update_settings(settings: Dictionary) -> void:
 	_settings = settings.duplicate()
+	_refresh()
+
+
+## M4-2: replaces the note line until the next open() or cursor move.
+func set_note(text: String) -> void:
+	_note_text = text
 	_refresh()
 
 
@@ -196,12 +216,11 @@ func handle_action(action: String) -> void:
 		"up":
 			index = next_index(index, -1, ITEMS.size())
 			_title_armed = false
+			_note_text = ""
 		"down":
 			index = next_index(index, 1, ITEMS.size())
 			_title_armed = false
-		"left", "right":
-			if item in VALUE_ITEMS:
-				_change(item, -1 if action == "left" else 1)
+			_note_text = ""
 		"accept":
 			match item:
 				"resume":
@@ -214,6 +233,10 @@ func handle_action(action: String) -> void:
 						notebook_requested.emit()
 				"sheet":
 					sheet_requested.emit()
+				"settings":
+					settings_requested.emit()
+				"save":
+					save_requested.emit()
 				"load":
 					load_requested.emit()
 				"quit":
@@ -224,30 +247,9 @@ func handle_action(action: String) -> void:
 						title_requested.emit()
 					else:
 						_title_armed = true
-				_:
-					_change(item, 1)
 		"cancel":
 			resume_requested.emit()
 	_refresh()
-
-
-func _change(item: String, dir: int) -> void:
-	var value
-	if item == "difficulty":
-		value = CombatData.cycle_difficulty(String(_settings.get("difficulty", CombatData.DIFFICULTY_DEFAULT)), dir)
-	elif item == "health":
-		# The row is "health"; the setting key is health_steps. Wraps over 0..max.
-		value = posmod(int(_settings.get("health_steps", 0)) + dir, CombatData.HEALTH_STEPS_MAX + 1)
-		_settings["health_steps"] = value
-		setting_changed.emit("health_steps", value)
-		return
-	elif item == "quality":
-		var id := String(_settings.get("quality", ""))
-		value = QualityPresets.cycle(id if QualityPresets.is_valid(id) else QualityPresets.detect_default(), dir)
-	else:
-		value = not bool(_settings.get(item, false))
-	_settings[item] = value
-	setting_changed.emit(item, value)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -273,7 +275,8 @@ func _refresh() -> void:
 			col = DIM_COLOR
 		_rows[i].add_theme_color_override("font_color", col)
 	_footer.text = footer_text(_pad)
-	_note.text = note_text(_settings)
+	_note.text = _note_text
+	_note.visible = _note_text != ""
 	var label := String(_settings.get("case_label", ""))
 	_case_line.text = case_line(label) if label != "" else ""
 	_case_line.visible = label != ""
@@ -283,6 +286,23 @@ func _spacer(parent: Control) -> void:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, SECTION_GAP - ROW_GAP)
 	parent.add_child(c)
+	_spacers.append(c)
+
+
+## M4-2: every font size and gap times the text scale.
+func _apply_scale() -> void:
+	if _col == null:
+		return
+	_col.add_theme_constant_override("separation", roundi(ROW_GAP * gap_scale(_scale)))
+	_title.add_theme_font_size_override("font_size", roundi(TITLE_SIZE * _scale))
+	for i in _rows.size():
+		_rows[i].add_theme_font_size_override("font_size", roundi(ROW_SIZE * _scale))
+		_markers[i].add_theme_font_size_override("font_size", roundi(ROW_SIZE * _scale))
+		_markers[i].custom_minimum_size = Vector2(ROW_SIZE * _scale * 1.2, 0)
+	for l in [_footer, _note, _case_line]:
+		l.add_theme_font_size_override("font_size", roundi(FOOTER_SIZE * _scale))
+	for c in _spacers:
+		c.custom_minimum_size = Vector2(0, (SECTION_GAP - ROW_GAP) * gap_scale(_scale))
 
 
 func _label(parent: Control, text: String, font_size: int, col: Color) -> Label:

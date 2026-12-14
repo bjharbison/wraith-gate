@@ -222,6 +222,7 @@ func _init() -> void:
 		"test_lessons_well_formed", "test_lesson_text_fits_one_line", "test_tutorial_shows_once", "test_tutorial_done_and_timeout",
 		"test_tutorial_early_action_skips", "test_tutorial_waits_for_card_and_screens", "test_tutorial_off_shows_nothing",
 		"test_action_labels_cover_every_action", "test_tutorial_settings_roundtrip", "test_sprint_toggle",
+		"test_settings_menu_rows", "test_settings_menu_navigation", "test_settings_menu_fits_1280x800", "test_pause_menu_top_level",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -1267,50 +1268,45 @@ func test_settings_roundtrip() -> void:
 func test_pause_menu_navigation() -> void:
 	check(PauseMenu.next_index(0, -1, 7) == 6, "up from the top wraps")
 	check(PauseMenu.next_index(6, 1, 7) == 0, "down from the bottom wraps")
-	check(PauseMenu.ITEMS.size() == 11, "eleven rows (the board under Resume, difficulty and health above quality, Quit to title M3-6, Character sheet M3-8, Notebook M3-5)")
-	check(PauseMenu.item_label("quality", {"quality": "pc"}).contains("PC"), "quality label names PC")
+	check(PauseMenu.ITEMS.size() == 9, "nine rows (M4-2: the value rows moved to Settings; Save is new)")
+	# M4-2: the quality and reduced-motion presses live on the Settings page.
+	check(SettingsMenu.row_label("quality", {"quality": "pc"}).contains("PC"), "quality label names PC")
 	var auto_label: String = QualityPresets.LABELS[QualityPresets.detect_default()]
-	check(PauseMenu.item_label("quality", {"quality": ""}).contains(auto_label), "auto shows the detected preset")
-	check(PauseMenu.item_label("reduced_motion", {"reduced_motion": true}).contains("On"), "reduced motion On")
-	check(PauseMenu.item_label("reduced_motion", {"reduced_motion": false}).contains("Off"), "reduced motion Off")
-	var m := PauseMenu.new()
+	check(SettingsMenu.row_label("quality", {"quality": ""}).contains(auto_label), "auto shows the detected preset")
+	check(SettingsMenu.row_label("reduced_motion", {"reduced_motion": true}).contains("On"), "reduced motion On")
+	check(SettingsMenu.row_label("reduced_motion", {"reduced_motion": false}).contains("Off"), "reduced motion Off")
+	var m := SettingsMenu.new()
 	var got := []
 	m.setting_changed.connect(func(k, v): got.append([k, v]))
-	m.resume_requested.connect(func(): got.append(["resume"]))
+	m.closed.connect(func(): got.append(["closed"]))
 	m.open({"quality": "deck", "reduced_motion": false})
-	for i in 5:  # board (M2-6), notebook (M3-5), difficulty, health, quality
-		m.handle_action("down")
+	m.select_row(SettingsMenu.ROWS.find("quality"))
 	m.handle_action("right")
 	check(got.size() == 1 and got[0] == ["quality", "pc"], "right on quality asks for the next preset")
-	m.handle_action("down")
+	m.select_row(SettingsMenu.ROWS.find("reduced_motion"))
 	m.handle_action("accept")
 	check(got.size() == 2 and got[1] == ["reduced_motion", true], "accept on reduced motion toggles it")
 	m.handle_action("cancel")
-	check(got.size() == 3 and got[2] == ["resume"], "cancel resumes")
+	check(got.size() == 3 and got[2] == ["closed"], "cancel closes the page")
 	m.free()
+	var pm := PauseMenu.new()
+	var r := []
+	pm.resume_requested.connect(func(): r.append("resume"))
+	pm.open({})
+	pm.handle_action("cancel")
+	check(r == ["resume"], "cancel on the pause menu resumes")
+	pm.free()
 
 
 func test_pause_menu_fits_1280x800() -> void:
-	var font := ThemeDB.fallback_font
-	var room_w := 1280.0 - 2.0 * PauseMenu.MARGIN
-	var room_h := 800.0 - 2.0 * PauseMenu.MARGIN
-	var widest := 0.0
-	for item in PauseMenu.ITEMS:
-		for st in [{"quality": "deck", "reduced_motion": false, "difficulty": "story", "health_steps": 0},
-				{"quality": "pc", "reduced_motion": true, "difficulty": "normal", "health_steps": 4},
-				{"difficulty": "hard", "health_steps": 2}]:
-			var text := "> " + PauseMenu.item_label(item, st)
-			widest = maxf(widest, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.ROW_SIZE).x)
-	check(widest < room_w, "widest row fits (%d of %d)" % [widest, room_w])
-	for pad in [false, true]:
-		var fw := font.get_string_size(PauseMenu.footer_text(pad), HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.FOOTER_SIZE).x
-		check(fw < room_w, "footer fits (pad=%s)" % pad)
-	var nw := font.get_string_size(PauseMenu.NOTE, HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.FOOTER_SIZE).x
-	check(nw < room_w, "the note fits (%d of %d)" % [nw, room_w])
+	# M4-2: the layout_size loop (test 16 holds the rest).
+	var room := Vector2(1280.0 - 2.0 * PauseMenu.MARGIN, 800.0 - 2.0 * PauseMenu.MARGIN)
+	for sc in [0.8, 1.0, 1.5]:
+		for pad in [false, true]:
+			for st in [{}, {"case_label": "New Case  YARROW-CULVERT-88", "has_case": true}]:
+				var size := PauseMenu.layout_size(st, sc, pad)
+				check(size.x <= room.x and size.y <= room.y, "pause menu fits at %.1f (pad=%s): %s" % [sc, pad, size])
 	check(PauseMenu.footer_text(true).contains("Back") and PauseMenu.footer_text(false).contains("R"), "footer names the load button")
-	var h := font.get_height(PauseMenu.TITLE_SIZE) + PauseMenu.ITEMS.size() * (font.get_height(PauseMenu.ROW_SIZE) + PauseMenu.ROW_GAP) \
-		+ 3.0 * (font.get_height(PauseMenu.FOOTER_SIZE) + PauseMenu.ROW_GAP) + 2.0 * PauseMenu.SECTION_GAP  # footer, note, case line (M3-6)
-	check(h < room_h, "menu height fits (%d of %d)" % [h, room_h])
 
 
 func test_view_light_budget() -> void:
@@ -2962,29 +2958,25 @@ func test_settings_difficulty_roundtrip() -> void:
 
 
 func test_pause_menu_difficulty_rows() -> void:
+	# M4-2: the same presses, on the Settings page.
 	for id in CombatData.DIFFICULTY_ORDER:
-		check(PauseMenu.item_label("difficulty", {"difficulty": id}).contains(CombatData.DIFFICULTY_LABELS[id]), "difficulty label names %s" % id)
-	check(PauseMenu.item_label("health", {"health_steps": 1}).contains("+50%"), "health label shows +50%")
-	check(PauseMenu.health_label(0) == "Standard" and PauseMenu.health_label(2) == "+100%", "health_label")
-	var m := PauseMenu.new()
+		check(SettingsMenu.row_label("difficulty", {"difficulty": id}).contains(CombatData.DIFFICULTY_LABELS[id]), "difficulty label names %s" % id)
+	check(SettingsMenu.row_label("health", {"health_steps": 1}).contains("+50%"), "health label shows +50%")
+	check(SettingsMenu.health_label(0) == "Standard" and SettingsMenu.health_label(2) == "+100%", "health_label")
+	var m := SettingsMenu.new()
 	var got := []
 	m.setting_changed.connect(func(k, v): got.append([k, v]))
 	m.open({"difficulty": "normal", "health_steps": 0, "quality": "deck", "reduced_motion": false})
-	m.handle_action("down")  # the board row (M2-6)
-	m.handle_action("down")  # the notebook row (M3-5)
-	m.handle_action("down")
 	m.handle_action("right")
 	check(got.size() == 1 and got[0] == ["difficulty", "hard"], "right on difficulty asks for hard (%s)" % [got])
 	m.handle_action("down")
 	m.handle_action("right")
 	check(got.size() == 2 and got[1] == ["health_steps", 1], "right on health asks for step 1 (%s)" % [got])
 	m.free()
-	var m2 := PauseMenu.new()
+	var m2 := SettingsMenu.new()
 	var got2 := []
 	m2.setting_changed.connect(func(k, v): got2.append([k, v]))
-	m2.open({"difficulty": "normal", "health_steps": 0})
-	for i in 4:  # board (M2-6), notebook (M3-5), difficulty, health
-		m2.handle_action("down")
+	m2.open({"difficulty": "normal", "health_steps": 0}, 1.0, "health")
 	m2.handle_action("left")
 	check(got2.size() == 1 and got2[0] == ["health_steps", 4], "left from Standard wraps to +200%% (%s)" % [got2])
 	m2.free()
@@ -10583,14 +10575,14 @@ func test_pause_menu_board_row() -> void:
 	var m := PauseMenu.new()
 	var got := []
 	m.board_requested.connect(func(): got.append("board"))
-	m.setting_changed.connect(func(k, v): got.append("setting:" + String(k)))
+	m.settings_requested.connect(func(): got.append("settings"))
 	m.open({"has_case": true})
-	m.handle_action("down")
+	m.select(PauseMenu.ITEMS.find("board"))
 	m.handle_action("accept")
 	check(got == ["board"], "accept on the row asks for the board (%s)" % [got])
 	got.clear()
 	m.open({"has_case": false})
-	m.select(1)
+	m.select(PauseMenu.ITEMS.find("board"))
 	m.handle_action("accept")
 	check(got.is_empty(), "with no case the row does nothing (%s)" % [got])
 	m.free()
@@ -11483,20 +11475,18 @@ func test_hint_line_fits_1280x800() -> void:
 
 
 func test_pause_note_on_story() -> void:
-	check(PauseMenu.note_text({"difficulty": "story"}) == CaseText.hint("menu_note"), "Story: the hint note")
-	check(PauseMenu.note_text({"difficulty": "normal"}) == PauseMenu.NOTE and PauseMenu.note_text({"difficulty": "hard"}) == PauseMenu.NOTE, "Normal and Hard: the standing note")
-	check(PauseMenu.note_text({}) == PauseMenu.NOTE, "no difficulty: the default's note")
-	var m := PauseMenu.new()
+	# M4-2: the note moved to the Settings page.
+	check(SettingsMenu.note_text({"difficulty": "story"}) == CaseText.hint("menu_note"), "Story: the hint note")
+	check(SettingsMenu.note_text({"difficulty": "normal"}) == SettingsMenu.NOTE and SettingsMenu.note_text({"difficulty": "hard"}) == SettingsMenu.NOTE, "Normal and Hard: the standing note")
+	check(SettingsMenu.note_text({}) == SettingsMenu.NOTE, "no difficulty: the default's note")
+	var m := SettingsMenu.new()
 	m.open({"difficulty": "normal", "has_case": true})
-	check(m.note_shown() == PauseMenu.NOTE, "the menu shows the standing note on Normal")
-	m.select(PauseMenu.ITEMS.find("difficulty"))
+	check(m.body_shown() == SettingsMenu.NOTE, "the page shows the standing note on Normal (%s)" % m.body_shown())
 	var got: Array = []
 	m.setting_changed.connect(func(k, v): got.append([k, v]))
 	m.handle_action("left")
-	check(got == [["difficulty", "story"]] and m.note_shown() == CaseText.hint("menu_note"), "Left to Story: the note changes at once (%s, %s)" % [got, m.note_shown()])
-	var font := ThemeDB.fallback_font
-	var nw := font.get_string_size(CaseText.hint("menu_note"), HORIZONTAL_ALIGNMENT_LEFT, -1, PauseMenu.FOOTER_SIZE).x
-	check(nw < 1280.0 - 2.0 * PauseMenu.MARGIN, "it fits (%d)" % nw)
+	check(got == [["difficulty", "story"]] and m.body_shown() == CaseText.hint("menu_note"), "Left to Story: the note changes at once (%s, %s)" % [got, m.body_shown()])
+	check(CasePanel.body_fits(SettingsMenu.content_for("page", {"difficulty": "story"}, true), SettingsStore.TEXT_SCALE_MAX), "it fits")
 	m.free()
 
 
@@ -11622,7 +11612,7 @@ func test_title_rows() -> void:
 	var parts := NewGame.parse("EMBER-QUAY-41")
 	check(not String(TitleScreen.rows_for("root", {}, parts, "")[0]).begins_with("Continue"), "no save, no Continue row")
 	check(TitleScreen.rows_for("root", {"label": "Canon Case"}, parts, "")[0] == "Continue  Canon Case", "with a save Continue leads")
-	check(TitleScreen.rows_for("root", {}, parts, "") == ["Canon Case", "New Case", "Quit"], "the root rows")
+	check(TitleScreen.rows_for("root", {}, parts, "") == ["Canon Case", "New Case", "Settings", "Quit"], "the root rows (M4-2: Settings)")
 	check(TitleScreen.rows_for("new", {}, parts, "")[0] == "Start  EMBER-QUAY-41", "New Case shows the offered seed")
 	check(TitleScreen.rows_for("seed", {}, parts, "") == ["First   < EMBER >", "Second   < QUAY >", "Number   < 41 >", "Use this seed"], "the three parts between < and >")
 	check(TitleScreen.rows_for("confirm", {}, parts, "new") == ["Start", "Not yet"], "the confirm rows")
@@ -12718,7 +12708,7 @@ func test_character_sheet_rows() -> void:
 
 func test_pause_menu_sheet_row() -> void:
 	var i := PauseMenu.ITEMS.find("sheet")
-	check(i >= 0 and PauseMenu.ITEMS[i + 1] == "load", "sheet sits directly above load")
+	check(i >= 0 and PauseMenu.ITEMS[i + 1] == "settings", "sheet sits directly above Settings (M4-2; above load before)")
 	check(PauseMenu.item_label("sheet", {}) == "Character sheet", "labelled Character sheet")
 	var m := PauseMenu.new()
 	var got := [0]
@@ -16335,3 +16325,168 @@ func test_sprint_toggle() -> void:
 	check(lock_seen_at >= 0, "a run to empty stamina locks sprint (tick %d)" % lock_seen_at)
 	check(cleared_after, "latch off and sprint_lock cleared one tick later")
 	w["story"].free()
+
+
+func test_settings_menu_rows() -> void:
+	check(SettingsMenu.ROWS == ["difficulty", "health", "quality", "text_scale", "reduced_motion", "tutorial", "sprint_mode", "controls", "back"], "the nine rows in order")
+	for id in SettingsMenu.VALUE_ROWS:
+		check(SettingsMenu.ROWS.has(id), "%s is a row" % id)
+	check(SettingsMenu.row_label("difficulty", {"difficulty": "normal"}) == "Difficulty   < Normal >", "difficulty label")
+	check(SettingsMenu.row_label("health", {"health_steps": 0}) == "Clay's health   < Standard >", "health label")
+	check(SettingsMenu.row_label("quality", {"quality": "deck"}) == "Quality   < %s >" % QualityPresets.LABELS["deck"], "quality label")
+	for i in SettingsStore.TEXT_SCALES.size():
+		check(SettingsMenu.row_label("text_scale", {"text_scale": SettingsStore.TEXT_SCALES[i]}) == "Text size   < %s >" % SettingsMenu.TEXT_SCALE_LABELS[i], "text size %s" % SettingsMenu.TEXT_SCALE_LABELS[i])
+	check(SettingsMenu.row_label("reduced_motion", {"reduced_motion": false}) == "Reduced motion   < Off >", "reduced motion label")
+	check(SettingsMenu.row_label("tutorial", {"tutorial": true}) == "Tutorial hints   < On >" and SettingsMenu.row_label("tutorial", {"tutorial": false}) == "Tutorial hints   < Off >"
+		and SettingsMenu.row_label("tutorial", {"tutorial": false}, true) == "Tutorial hints   < Show again >", "tutorial labels")
+	check(SettingsMenu.row_label("sprint_mode", {"sprint_mode": "hold"}) == "Sprint   < Hold >" and SettingsMenu.row_label("sprint_mode", {"sprint_mode": "toggle"}) == "Sprint   < Toggle >", "sprint labels")
+	check(SettingsMenu.row_label("controls", {}) == "Controls" and SettingsMenu.row_label("back", {}) == "Back", "plain rows")
+	check(SettingsMenu.text_scale_index(1.1) == 1 and SettingsMenu.text_scale_index(1.5) == 3 and SettingsMenu.text_scale_index(0.8) == 0, "text_scale_index")
+	var m := SettingsMenu.new()
+	var got: Array = []
+	m.setting_changed.connect(func(k, v): got.append([k, v]))
+	m.open({"text_scale": 1.5}, 1.0, "text_scale")
+	m.handle_action("right")
+	check(got.is_empty(), "right at Largest emits nothing")
+	m.handle_action("accept")
+	check(got == [["text_scale", 0.8]], "accept at Largest goes to Small (%s)" % [got])
+	got.clear()
+	m.handle_action("left")
+	check(got.is_empty(), "left at Small emits nothing")
+	m.handle_action("right")
+	check(got == [["text_scale", 1.0]], "right from Small: Standard (%s)" % [got])
+	got.clear()
+	m.select_row(SettingsMenu.ROWS.find("sprint_mode"))
+	m.handle_action("right")
+	m.handle_action("right")
+	check(got == [["sprint_mode", "toggle"], ["sprint_mode", "hold"]], "sprint toggles between hold and toggle (%s)" % [got])
+	m.free()
+	check(SettingsMenu.note_text({"difficulty": "story"}) == CaseText.hint("menu_note") and SettingsMenu.note_text({"difficulty": "normal"}) == SettingsMenu.NOTE, "note_text")
+
+
+func test_settings_menu_navigation() -> void:
+	var m := SettingsMenu.new()
+	var got: Array = []
+	m.setting_changed.connect(func(k, v): got.append([k, v]))
+	m.controls_requested.connect(func(): got.append(["controls"]))
+	m.closed.connect(func(): got.append(["closed"]))
+	m.open({"quality": "deck", "tutorial": true})
+	check(m.row_id() == "difficulty", "opens on difficulty")
+	for id in SettingsMenu.ROWS:
+		var guard := 0
+		while m.row_id() != id and guard < 20:
+			m.handle_action("down")
+			guard += 1
+		check(m.row_id() == id, "down reaches %s" % id)
+	m.open({"quality": "deck", "tutorial": true})
+	m.select_row(SettingsMenu.ROWS.find("quality"))
+	m.handle_action("right")
+	check(got == [["quality", QualityPresets.cycle("deck", 1)]], "right on quality (%s)" % [got])
+	got.clear()
+	var ti := SettingsMenu.ROWS.find("tutorial")
+	m.select_row(ti)
+	m.handle_action("right")
+	check(got == [["tutorial", false]], "right from On: Off (%s)" % [got])
+	got.clear()
+	m.handle_action("right")
+	check(got.is_empty() and m.rows_shown()[ti].contains("Show again"), "right again shows Show again and emits nothing")
+	m.handle_action("accept")
+	check(got == [["tutorial_seen", []], ["tutorial", true]], "accept resets then turns on (%s)" % [got])
+	check(m.rows_shown()[ti].contains("< On >"), "the row reads On (%s)" % m.rows_shown()[ti])
+	check(m.footer_shown().contains(SettingsMenu.AGAIN_NOTE), "the note says so")
+	got.clear()
+	m.handle_action("right")
+	m.handle_action("right")
+	got.clear()
+	m.handle_action("down")
+	check(got.is_empty() and not m.rows_shown()[ti].contains("Show again"), "moving off while Show again shows emits nothing and drops it")
+	m.select_row(ti)
+	m.handle_action("right")
+	check(m.rows_shown()[ti].contains("Show again"), "Off -> Show again")
+	m.handle_action("left")
+	check(got.is_empty() and m.rows_shown()[ti].contains("< Off >"), "left drops back to the stored value")
+	m.select_row(SettingsMenu.ROWS.find("controls"))
+	m.handle_action("accept")
+	check(got == [["controls"]], "accept on controls emits controls_requested (%s)" % [got])
+	got.clear()
+	m.show_controls()
+	check(m.mode == "controls" and m.rows_shown().size() == Hud.CONTROL_ROWS.size() + 1, "the read-only list")
+	m.handle_action("cancel")
+	check(m.mode == "page" and m.row_id() == "controls" and got.is_empty(), "cancel returns to the page on Controls")
+	m.handle_action("cancel")
+	check(got == [["closed"]], "cancel on the page closes it")
+	got.clear()
+	m.select_row(SettingsMenu.ROWS.find("back"))
+	m.handle_action("accept")
+	check(got == [["closed"]], "accept on Back closes it")
+	m.free()
+
+
+func test_settings_menu_fits_1280x800() -> void:
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var font := ThemeDB.fallback_font
+	var states := [
+		{"difficulty": "story", "health_steps": CombatData.HEALTH_STEPS_MAX, "text_scale": 1.5, "tutorial": false, "sprint_mode": "toggle", "quality": "deck", "reduced_motion": true},
+		{"difficulty": "normal", "health_steps": 0, "text_scale": 1.0, "tutorial": true, "sprint_mode": "hold", "quality": "pc"},
+	]
+	for mode in ["page", "controls"]:
+		for pad in [false, true]:
+			for sc in [0.8, 1.0, 1.5]:
+				for st in states:
+					for again in [false, true]:
+						var content := SettingsMenu.content_for(mode, st, pad, again)
+						var size := CasePanel.panel_size(content, sc, pad)
+						check(size.x <= room.x and size.y <= room.y, "%s fits at %.1f (pad=%s): %s" % [mode, sc, pad, size])
+			var c15 := SettingsMenu.content_for(mode, states[0], pad, true)
+			for r in c15["rows"]:
+				var w := font.get_string_size("> " + String(r), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * 1.5)).x
+				check(w <= CasePanel.panel_width(1.5) - 2.0 * CasePanel.PAD, "%s row '%s' fits at 1.5 (%d)" % [mode, r, w])
+			var hw := font.get_string_size(CasePanel.hint_text(c15["hints"], pad) + "      1-9 of 13", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.FOOTER_SIZE * 1.5)).x
+			check(hw <= CasePanel.panel_width(1.5) - 2.0 * CasePanel.PAD, "%s hints fit at 1.5" % mode)
+			check(CasePanel.body_fits(c15, 1.5), "%s body fits at 1.5" % mode)
+	check(SettingsMenu.control_rows(true)[0] == "Move   L-stick / D-pad   WASD" and SettingsMenu.control_rows(false)[0] == "Move   WASD   L-stick / D-pad", "control rows: two columns, the device first")
+
+
+func test_pause_menu_top_level() -> void:
+	check(PauseMenu.ITEMS == ["resume", "board", "notebook", "sheet", "settings", "save", "load", "title", "quit"], "the rows in order (%s)" % [PauseMenu.ITEMS])
+	var m := PauseMenu.new()
+	var got: Array = []
+	m.settings_requested.connect(func(): got.append("settings"))
+	m.save_requested.connect(func(): got.append("save"))
+	m.resume_requested.connect(func(): got.append("resume"))
+	m.open({})
+	m.select(PauseMenu.ITEMS.find("settings"))
+	m.handle_action("accept")
+	check(got == ["settings"], "accept on Settings emits settings_requested")
+	got.clear()
+	m.select(PauseMenu.ITEMS.find("save"))
+	m.handle_action("accept")
+	check(got == ["save"] and m.visible, "accept on Save emits save_requested and stays open")
+	m.set_note(PauseMenu.SAVED_NOTE)
+	check(m.note_shown() == "Case file saved.", "the note shows")
+	m.handle_action("down")
+	check(m.note_shown() == "", "a cursor move clears it")
+	got.clear()
+	m.handle_action("left")
+	m.handle_action("right")
+	check(got.is_empty(), "left and right do nothing")
+	m.handle_action("cancel")
+	check(got == ["resume"], "cancel resumes")
+	m.free()
+	var room := Vector2(1280.0 - 2.0 * PauseMenu.MARGIN, 800.0 - 2.0 * PauseMenu.MARGIN)
+	for sc in [0.8, 1.0, 1.5]:
+		for pad in [false, true]:
+			var size := PauseMenu.layout_size({"case_label": "New Case  YARROW-CULVERT-88"}, sc, pad)
+			check(size.x <= room.x and size.y <= room.y, "fits at %.1f (pad=%s): %s" % [sc, pad, size])
+	check(PauseMenu.layout_size({}, 1.5, true).x > PauseMenu.layout_size({}, 1.0, true).x, "it grows with the text")
+	check(TitleScreen.row_ids("root", {}) == ["canon", "new", "settings", "quit"], "the title's root rows")
+	var t := _title_open({})
+	var tg: Array = []
+	t.settings_requested.connect(func(): tg.append("settings"))
+	t.select_row(TitleScreen.row_ids("root", {}).find("settings"))
+	t.handle_action("ui_accept")
+	check(tg == ["settings"], "accept on the title's Settings emits settings_requested")
+	t.hide_panel()
+	t.reopen()
+	check(t.visible and TitleScreen.row_ids("root", {})[t.index] == "settings", "reopen: back on the settings row")
+	t.free()
