@@ -1018,3 +1018,28 @@ One entry per scheduled run, appended at the bottom. Format:
 - Screenshots (looked at, `docs/screenshots/m4-2-*.jpg`, the twelve of spec section 7): pause (nine rows, cursor on Settings, case line), settings and settings-large (nine rows, "Largest" at 1.5, nothing cut), controls (two columns, `1-9 of 13`), settings-again (Show again), title (Settings between New Case and Quit), lesson-move (the strip over the prompt, the hint line hidden), lesson-large (the pulse line on one line at 1.5), opening-large (the beat 1 card clear of the HUD at 1.5), hud-large (stats, objective, boss name and bar apart at 1.5), hint-fight (`Attack J   Dash Space   Swap Q`), sheet-large.
 - Not done here: nobody has played the opening by hand, so the lesson order in a real first minute is unjudged; `--tutorial=fresh` was not run windowed; no 16:9 or 4:3 window was checked. Repo: a full clone's `.git` is 378 MB of the 400 MB budget (the CP3 zips on `playtest-builds` count); noted on M4-9.
 - Next: Build runs take M4-8 (remapping; M4-2 section 8 says how it meets this item: `action_label`, `SettingsMenu`'s Controls row), then M4-3, M4-10, M4-11, M4-12. The spec buffer is five. 56 of 68 backlog items done.
+
+## 2026-12-14 Build B
+- Item: M4-8 (button remapping), the top unblocked `[O]` item with a spec. No unmerged `run/*` branch needs work (today's Design, Build A and Build C branches are on main; the older ones are from before main was re-rooted on 2026-12-03; left alone). Main green at start (76211 passed, 0 failed, run in a separate worktree). Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access, as in earlier runs.
+- Done: on main at 1f26d83 (branch `run/20261214-buildB-M4-8`, fast-forward), the spec's five steps, tests before code.
+  - `InputSetup.DEFAULTS` / `DEADZONES` / `FOLLOWS` / `MOVE_ACTIONS` / `LABELS` / `label_of`; `register(overrides, move_stick)` replaces actions that exist. `InputBindings` (new): `token_of`, `event_of`, `device_of`, `is_stick`, `label`, `tokens`, `label_for`, `users`, `rebind`, `cleaned`, `apply`.
+  - `SettingsStore`: `bindings`, `move_stick`, `MOVE_STICKS`. `ControlsScreen` (new, a `CasePanel`): move-stick row, one row per action with aligned pad and keys columns, capture in `_input` (5 s, sticks ignored, the press consumed), reset asks once.
+  - Prompts: `Hud.action_label` reads the bindings (M4-2 section 8), `Hud.bindings` / `set_bindings`, `prompt_text(action, pad, overrides)`, `PauseMenu.footer_text(pad, overrides)` and `bindings`, `Tutorial.render` through `main.bindings()`.
+  - `main.gd`: `_apply_bindings`, `bindings()`, `_push_bindings`, `_open_controls`, `_on_controls_closed`, the store on `bindings` / `move_stick`, zoom on whatever axis it is bound to, `--fixture=controls[:capture|:swapped]`; `SettingsMenu`'s read-only list and `--fixture=settings:controls` removed.
+  - Statics: both files in `REQUIRED`; no `ui/` file or `main.gd` writes `"E: `, `"B: `, `Interact B/E`, `Dash A/Space` by hand. Docs: `INSTALL.md` (the controls are defaults; how to remap), `ARCHITECTURE.md`, the spec's "As built".
+- Decisions (all in the spec's "As built"):
+  - **`move_stick` swaps the sticks for every action**: zoom has been on the right stick since M3-7, so "right" moves zoom to the left stick (the spec said zoom untouched).
+  - **A move action keeps its stick when its D-pad slot is remapped**; otherwise binding Move left to a button took the stick's left away.
+  - **Choosing the default button again brings the whole default list back** (Attack gets RT back after a double swap), unless that would make two actions share a button. `cleaned` judges clashes on the whole set.
+  - **Spec test 7 corrected**: Save / load to Y is a swap like any other, so Swap weapon takes Back (the spec said Back goes free).
+  - **Notes take the whole footer line** on the Controls page: the capture note plus the hints did not fit 1280x800.
+  - **`--screenshot=*.jpg` writes a real JPEG** (was PNG bytes under a .jpg name; about 130 KB now, was about 830 KB). Noted on M4-9.
+- Hashes: no recorded hash moved (bindings never reach the simulation).
+- Tests: 76849 passed, 0 failed (was 76211). New: the spec's fifteen. Moved, not weakened: `test_settings_menu_navigation` and `test_settings_menu_fits_1280x800` lose the read-only list (its fit is now `test_controls_screen_fits_1280x800`); `test_action_labels_cover_every_action` checks every action has a Controls row.
+- Bot (main 1f26d83 code):
+  - `SWEEP done=11 of 11 worst_ticks=14217` (canon 10641 ticks, hash 1035802174, unchanged; every case proven, 0 deaths).
+  - `SWEEP done=11 of 11 worst_ticks=27902 kept_all=11 of 11` (`--bot-quests`; no QUEST line, 0 deaths; canon keeper 26369 / 1098039271, unchanged).
+  - Today's seeds with `--bot --bot-case`: WG-20261214-1 done 11491 (Rhee proven), -2 done 14843 (Lin), -3 done 13753 (Rhee); 0 deaths, no stall. Findings: none.
+- Screenshots (looked at, `docs/screenshots/m4-8-*.jpg`): `controls` (move stick row, then three aligned columns, `1-9 of 20`), `capture` ("Press the new button for Dash. Wait to cancel."), `swapped` (Dash X, Attack A, the swap note; the hint line behind shows the keyboard column because the cloud has no controller), `controls-deck` (Deck preset, text 1.5, nothing cut).
+- Not done here: nobody pressed a real controller on the page; the by-hand remap, quit, relaunch was not run windowed (test 9 proves the file round trip). No 16:9 window checked.
+- Next: Build runs take M4-3 (audio), then M4-10, M4-11, M4-12. The spec buffer is four; the next Design run writes two or more specs, then M4-1 (the polish list; CP3 is out for notes). 57 of 68 backlog items done.
