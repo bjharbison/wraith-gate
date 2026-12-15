@@ -225,6 +225,11 @@ func _init() -> void:
 		"test_settings_menu_rows", "test_settings_menu_navigation", "test_settings_menu_fits_1280x800", "test_pause_menu_top_level",
 		"test_hud_layout_fits_every_text_scale", "test_lessons_occur_in_canon_case", "test_tutorial_changes_no_hash",
 		"test_reduced_motion_audit",
+		"test_input_defaults_match_the_old_map", "test_input_tables_agree", "test_binding_tokens_roundtrip",
+		"test_rebind_free_button", "test_rebind_swaps_on_conflict", "test_rebind_keeps_devices_apart",
+		"test_rebind_followers", "test_bindings_cleaned", "test_settings_bindings_roundtrip", "test_move_stick_setting",
+		"test_controls_screen_capture", "test_controls_screen_reset", "test_controls_screen_fits_1280x800",
+		"test_prompts_follow_bindings", "test_pause_menu_controls_row",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -11499,7 +11504,7 @@ func test_pause_note_on_story() -> void:
 	m.setting_changed.connect(func(k, v): got.append([k, v]))
 	m.handle_action("left")
 	check(got == [["difficulty", "story"]] and m.body_shown() == CaseText.hint("menu_note"), "Left to Story: the note changes at once (%s, %s)" % [got, m.body_shown()])
-	check(CasePanel.body_fits(SettingsMenu.content_for("page", {"difficulty": "story"}, true), SettingsStore.TEXT_SCALE_MAX), "it fits")
+	check(CasePanel.body_fits(SettingsMenu.content_for({"difficulty": "story"}, true), SettingsStore.TEXT_SCALE_MAX), "it fits")
 	m.free()
 
 
@@ -16195,14 +16200,9 @@ func test_action_labels_cover_every_action() -> void:
 			grouped[a] = true
 	for a in InputSetup.ACTIONS:
 		check(Hud.DEFAULT_LABELS.has(a) or grouped.has(a), "%s has a label" % a)
-	var covered := {}
-	for row in Hud.CONTROL_ROWS:
-		check(Hud.DEFAULT_LABELS.has(row[0]), "control row %s is labelled" % row[0])
-		covered[row[0]] = true
-		for a in Hud.ACTION_GROUPS.get(row[0], []):
-			covered[a] = true
+	# M4-8: the controls list is ControlsScreen's, one row per action.
 	for a in InputSetup.ACTIONS:
-		check(covered.has(a), "%s is on the controls list" % a)
+		check(ControlsScreen.row_ids().has(a), "%s is on the controls list" % a)
 	for id in Hud.DEFAULT_LABELS:
 		for pad in [true, false]:
 			var l := Hud.action_label(id, pad)
@@ -16423,10 +16423,7 @@ func test_settings_menu_navigation() -> void:
 	m.handle_action("accept")
 	check(got == [["controls"]], "accept on controls emits controls_requested (%s)" % [got])
 	got.clear()
-	m.show_controls()
-	check(m.mode == "controls" and m.rows_shown().size() == Hud.CONTROL_ROWS.size() + 1, "the read-only list")
-	m.handle_action("cancel")
-	check(m.mode == "page" and m.row_id() == "controls" and got.is_empty(), "cancel returns to the page on Controls")
+	check(m.row_id() == "controls", "the page stays on Controls (M4-8: main opens ControlsScreen)")
 	m.handle_action("cancel")
 	check(got == [["closed"]], "cancel on the page closes it")
 	got.clear()
@@ -16443,22 +16440,21 @@ func test_settings_menu_fits_1280x800() -> void:
 		{"difficulty": "story", "health_steps": CombatData.HEALTH_STEPS_MAX, "text_scale": 1.5, "tutorial": false, "sprint_mode": "toggle", "quality": "deck", "reduced_motion": true},
 		{"difficulty": "normal", "health_steps": 0, "text_scale": 1.0, "tutorial": true, "sprint_mode": "hold", "quality": "pc"},
 	]
-	for mode in ["page", "controls"]:
+	for mode in ["page"]:  # M4-8: the controls list is ControlsScreen's (test_controls_screen_fits_1280x800)
 		for pad in [false, true]:
 			for sc in [0.8, 1.0, 1.5]:
 				for st in states:
 					for again in [false, true]:
-						var content := SettingsMenu.content_for(mode, st, pad, again)
+						var content := SettingsMenu.content_for(st, pad, again)
 						var size := CasePanel.panel_size(content, sc, pad)
 						check(size.x <= room.x and size.y <= room.y, "%s fits at %.1f (pad=%s): %s" % [mode, sc, pad, size])
-			var c15 := SettingsMenu.content_for(mode, states[0], pad, true)
+			var c15 := SettingsMenu.content_for(states[0], pad, true)
 			for r in c15["rows"]:
 				var w := font.get_string_size("> " + String(r), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * 1.5)).x
 				check(w <= CasePanel.panel_width(1.5) - 2.0 * CasePanel.PAD, "%s row '%s' fits at 1.5 (%d)" % [mode, r, w])
 			var hw := font.get_string_size(CasePanel.hint_text(c15["hints"], pad) + "      1-9 of 13", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.FOOTER_SIZE * 1.5)).x
 			check(hw <= CasePanel.panel_width(1.5) - 2.0 * CasePanel.PAD, "%s hints fit at 1.5" % mode)
 			check(CasePanel.body_fits(c15, 1.5), "%s body fits at 1.5" % mode)
-	check(SettingsMenu.control_rows(true)[0] == "Move   L-stick / D-pad   WASD" and SettingsMenu.control_rows(false)[0] == "Move   WASD   L-stick / D-pad", "control rows: two columns, the device first")
 
 
 func test_pause_menu_top_level() -> void:
@@ -16760,3 +16756,417 @@ func test_reduced_motion_audit() -> void:
 		check(hud._toast.modulate.a == 0.0, "gone when its time is up")
 		hud.free()
 		w2["story"].free()
+
+
+# --- M4-8 button remapping ---------------------------------------------------------
+
+## A plain description of a bound event, independent of InputBindings.
+func _m48_desc(ev: InputEvent) -> String:
+	if ev is InputEventKey:
+		return "k:%d" % ev.physical_keycode
+	if ev is InputEventMouseButton:
+		return "m:%d" % ev.button_index
+	if ev is InputEventJoypadButton:
+		return "j:%d" % ev.button_index
+	if ev is InputEventJoypadMotion:
+		return "a:%d:%d" % [ev.axis, int(signf(ev.axis_value))]
+	return "?"
+
+
+func _m48_events(action: String) -> Array:
+	var out: Array = []
+	for ev in InputMap.action_get_events(action):
+		out.append(_m48_desc(ev))
+	out.sort()
+	return out
+
+
+func _m48_press(ev: InputEvent, pressed: bool = true) -> InputEvent:
+	var e: InputEvent = ev.duplicate()
+	if e is InputEventJoypadMotion:
+		e.axis_value = e.axis_value if pressed else 0.0
+	else:
+		e.pressed = pressed
+	return e
+
+
+func test_input_defaults_match_the_old_map() -> void:
+	InputSetup.register({})
+	var k := func(c): return "k:%d" % c
+	var m := func(c): return "m:%d" % c
+	var j := func(c): return "j:%d" % c
+	var a := func(x, sg): return "a:%d:%d" % [x, sg]
+	var old := {
+		"move_left": [k.call(KEY_A), k.call(KEY_LEFT), a.call(JOY_AXIS_LEFT_X, -1), j.call(JOY_BUTTON_DPAD_LEFT)],
+		"move_right": [k.call(KEY_D), k.call(KEY_RIGHT), a.call(JOY_AXIS_LEFT_X, 1), j.call(JOY_BUTTON_DPAD_RIGHT)],
+		"move_up": [k.call(KEY_W), k.call(KEY_UP), a.call(JOY_AXIS_LEFT_Y, -1), j.call(JOY_BUTTON_DPAD_UP)],
+		"move_down": [k.call(KEY_S), k.call(KEY_DOWN), a.call(JOY_AXIS_LEFT_Y, 1), j.call(JOY_BUTTON_DPAD_DOWN)],
+		"attack": [k.call(KEY_J), m.call(MOUSE_BUTTON_LEFT), j.call(JOY_BUTTON_X), a.call(JOY_AXIS_TRIGGER_RIGHT, 1)],
+		"dash": [k.call(KEY_SPACE), k.call(KEY_SHIFT), j.call(JOY_BUTTON_A)],
+		"sprint": [k.call(KEY_CTRL), a.call(JOY_AXIS_TRIGGER_LEFT, 1)],
+		"swap_weapon": [k.call(KEY_Q), j.call(JOY_BUTTON_Y)],
+		"interact": [k.call(KEY_E), j.call(JOY_BUTTON_B)],
+		"pause": [k.call(KEY_ESCAPE), j.call(JOY_BUTTON_START)],
+		"zoom_in": [m.call(MOUSE_BUTTON_WHEEL_UP), a.call(JOY_AXIS_RIGHT_Y, -1)],
+		"zoom_out": [m.call(MOUSE_BUTTON_WHEEL_DOWN), a.call(JOY_AXIS_RIGHT_Y, 1)],
+		"quick_save": [k.call(KEY_F5), j.call(JOY_BUTTON_BACK)],
+		"quick_load": [k.call(KEY_F9)],
+		"restart": [k.call(KEY_R), j.call(JOY_BUTTON_BACK)],
+		"board": [k.call(KEY_TAB), j.call(JOY_BUTTON_RIGHT_STICK)],
+		"hack": [k.call(KEY_K), m.call(MOUSE_BUTTON_RIGHT), j.call(JOY_BUTTON_LEFT_SHOULDER)],
+	}
+	check(old.size() == InputSetup.ACTIONS.size(), "the old map covers every action")
+	for action in old:
+		var want: Array = old[action].duplicate()
+		want.sort()
+		check(_m48_events(action) == want, "%s: same events as the old register() (%s vs %s)" % [action, _m48_events(action), want])
+		var dz := InputSetup.TRIGGER_DEADZONE if action in ["sprint", "zoom_in", "zoom_out"] else InputSetup.DEADZONE
+		check(_near(InputMap.action_get_deadzone(action), dz), "%s keeps its deadzone" % action)
+	# Calling it again replaces rather than stacks.
+	InputSetup.register({})
+	check(InputMap.action_get_events("dash").size() == 3, "register twice: no duplicate events")
+
+
+func test_input_tables_agree() -> void:
+	var labels: Array = []
+	for row in InputSetup.LABELS:
+		labels.append(row[0])
+		check(String(row[1]) != "", "%s has a screen name" % row[0])
+	var a := InputSetup.ACTIONS.duplicate()
+	var d := InputSetup.DEFAULTS.keys()
+	a.sort()
+	d.sort()
+	labels.sort()
+	check(a == d and a == labels, "ACTIONS, DEFAULTS and LABELS name the same actions")
+	for action in InputSetup.ACTIONS:
+		check(not (InputSetup.DEFAULTS[action]["keys"] as Array).is_empty(), "%s has a keyboard token" % action)
+		if not InputSetup.KEYBOARD_ONLY.has(action):
+			check(not (InputSetup.DEFAULTS[action]["pad"] as Array).is_empty(), "%s has a pad token" % action)
+		for dev in ["pad", "keys"]:
+			for t in InputSetup.DEFAULTS[action][dev]:
+				check(InputBindings.device_of(t) == dev, "%s %s token %s is on its device" % [action, dev, t])
+
+
+func test_binding_tokens_roundtrip() -> void:
+	var all: Array = []
+	for action in InputSetup.DEFAULTS:
+		for dev in ["pad", "keys"]:
+			for t in InputSetup.DEFAULTS[action][dev]:
+				if not all.has(t):
+					all.append(t)
+	for n in InputBindings.JOY:
+		all.append("joy:" + n)
+	for n in InputBindings.MOUSE:
+		all.append("mouse:" + n)
+	for n in InputBindings.AXES:
+		all.append("axis:" + n)
+	for t in all:
+		var ev := InputBindings.event_of(t)
+		check(ev != null, "%s makes an event" % t)
+		check(InputBindings.label(t) != "?", "%s has a label" % t)
+		if InputBindings.is_stick(t):
+			continue  # sticks are never captured
+		var press := _m48_press(ev)
+		check(InputBindings.token_of(press) == t, "%s round-trips (%s)" % [t, InputBindings.token_of(press)])
+		check(InputBindings.token_of(_m48_press(ev, false)) == "", "%s: a release gives nothing" % t)
+	var stick := InputEventJoypadMotion.new()
+	stick.axis = JOY_AXIS_LEFT_X
+	stick.axis_value = 1.0
+	check(InputBindings.token_of(stick) == "", "a stick push is not bindable")
+	var light := InputEventJoypadMotion.new()
+	light.axis = JOY_AXIS_TRIGGER_LEFT
+	light.axis_value = 0.2
+	check(InputBindings.token_of(light) == "", "a light trigger touch is not a press")
+	var echo := InputEventKey.new()
+	echo.physical_keycode = KEY_J
+	echo.pressed = true
+	echo.echo = true
+	check(InputBindings.token_of(echo) == "", "a key echo gives nothing")
+	check(InputBindings.token_of(InputEventMouseMotion.new()) == "", "mouse motion gives nothing")
+	check(InputBindings.event_of("joy:zz") == null and InputBindings.event_of("nope") == null and InputBindings.label("key:") == "?", "unknown tokens")
+	check(InputBindings.label("joy:x") == "X" and InputBindings.label("axis:lt") == "LT" and InputBindings.label("key:Space") == "Space" \
+		and InputBindings.label("mouse:left") == "Left click" and InputBindings.label("joy:left") == "D-pad Left" and InputBindings.label("key:Escape") == "Esc", "labels read as the spec says")
+
+
+func test_rebind_free_button() -> void:
+	var r := InputBindings.rebind({}, "dash", "joy:l3")
+	var o: Dictionary = r["overrides"]
+	check(r["swapped_with"] == "", "L3 was free: no swap")
+	check(InputBindings.tokens("dash", "pad", o) == ["joy:l3"], "dash is on L3")
+	check(o["pad"].size() == 1 and o["keys"].is_empty(), "nothing else moved (%s)" % [o])
+	check(InputBindings.users("joy:a", o, "") == [], "A now does nothing")
+	InputBindings.apply(o)
+	check(not _has_pad_button("dash", JOY_BUTTON_A) and _has_pad_button("dash", JOY_BUTTON_LEFT_STICK), "the InputMap follows")
+	InputSetup.register()
+
+
+func test_rebind_swaps_on_conflict() -> void:
+	var r := InputBindings.rebind({}, "dash", "joy:x")
+	var o: Dictionary = r["overrides"]
+	check(r["swapped_with"] == "attack", "X belonged to attack (%s)" % r["swapped_with"])
+	check(InputBindings.tokens("dash", "pad", o) == ["joy:x"] and InputBindings.tokens("attack", "pad", o) == ["joy:a"], "dash on X, attack on A (%s)" % [o])
+	for action in InputSetup.ACTIONS:
+		if not InputSetup.KEYBOARD_ONLY.has(action):
+			check(not InputBindings.tokens(action, "pad", o).is_empty(), "%s still has a pad button" % action)
+	InputBindings.apply(o)
+	var x := InputEventJoypadButton.new()
+	x.button_index = JOY_BUTTON_X
+	x.pressed = true
+	Input.parse_input_event(x)
+	Input.flush_buffered_events()
+	check(Input.is_action_pressed("dash") and not Input.is_action_pressed("attack"), "X dashes now")
+	x = x.duplicate()
+	x.pressed = false
+	Input.parse_input_event(x)
+	var b := InputEventJoypadButton.new()
+	b.button_index = JOY_BUTTON_A
+	b.pressed = true
+	Input.parse_input_event(b)
+	Input.flush_buffered_events()
+	check(Input.is_action_pressed("attack") and not Input.is_action_pressed("dash"), "A attacks now")
+	b = b.duplicate()
+	b.pressed = false
+	Input.parse_input_event(b)
+	Input.flush_buffered_events()
+	InputSetup.register()
+	# Back again: swapping the same pair twice is the defaults.
+	var back := InputBindings.rebind(o, "dash", "joy:a")
+	check(back["overrides"] == {"pad": {}, "keys": {}}, "swapping back clears the overrides (%s)" % [back["overrides"]])
+
+
+func test_rebind_keeps_devices_apart() -> void:
+	var r := InputBindings.rebind({}, "interact", "key:J")
+	var o: Dictionary = r["overrides"]
+	check(o["pad"].is_empty() and InputBindings.tokens("interact", "pad", o) == ["joy:b"], "a key never changes a pad slot")
+	check(r["swapped_with"] == "attack" and InputBindings.tokens("attack", "keys", o) == ["key:E"], "the key swap stays on keys")
+	check(InputBindings.tokens("interact", "keys", o) == ["key:J"] and InputBindings.tokens("interact", "pad", o) == ["joy:b"], "interact sits on J and B at once")
+	var o2: Dictionary = InputBindings.rebind({}, "interact", "joy:y")["overrides"]
+	check(o2["keys"].is_empty() and InputBindings.tokens("interact", "keys", o2) == ["key:E"], "a pad button never changes a key slot")
+	check(InputBindings.rebind({}, "interact", "bogus")["overrides"] == {"pad": {}, "keys": {}}, "an unknown token changes nothing")
+	check(InputBindings.rebind({}, "nobody", "joy:y")["overrides"] == {"pad": {}, "keys": {}}, "an unknown action changes nothing")
+
+
+func test_rebind_followers() -> void:
+	check(InputBindings.rebind({}, "restart", "joy:l3")["overrides"] == {"pad": {}, "keys": {}}, "restart cannot be rebound on pad")
+	var rk: Dictionary = InputBindings.rebind({}, "restart", "key:L")["overrides"]
+	check(InputBindings.tokens("restart", "keys", rk) == ["key:L"], "restart's key is its own")
+	var r := InputBindings.rebind({}, "quick_save", "joy:y")
+	var o: Dictionary = r["overrides"]
+	check(InputBindings.tokens("quick_save", "pad", o) == ["joy:y"] and InputBindings.tokens("restart", "pad", o) == ["joy:y"], "restart follows quick_save to Y")
+	check(r["swapped_with"] == "swap_weapon" and InputBindings.tokens("swap_weapon", "pad", o) == ["joy:back"], "swap weapon takes Back (a swap, as ever)")
+	check(InputBindings.users("joy:y", o, "") == ["quick_save"], "the pair counts as one user")
+	InputBindings.apply(o)
+	check(_has_pad_button("restart", JOY_BUTTON_Y) and _has_pad_button("quick_save", JOY_BUTTON_Y) and not _has_pad_button("restart", JOY_BUTTON_BACK), "the map follows")
+	check(InputSetup.system_command("restart", true, false) == "load" and InputSetup.system_command("quick_save", false, false) == "save", "Y still loads when paused and saves in play")
+	InputSetup.register()
+	# A keyboard-only action takes a free pad button, but never strands another.
+	check(InputBindings.rebind({}, "quick_load", "joy:x")["overrides"] == {"pad": {}, "keys": {}}, "quick_load cannot take a used pad button")
+	var ql: Dictionary = InputBindings.rebind({}, "quick_load", "joy:rb")["overrides"]
+	check(InputBindings.tokens("quick_load", "pad", ql) == ["joy:rb"], "quick_load can take a free pad button")
+
+
+func test_bindings_cleaned() -> void:
+	var empty := {"pad": {}, "keys": {}}
+	check(InputBindings.cleaned(null) == empty and InputBindings.cleaned([1, 2]) == empty and InputBindings.cleaned("x") == empty, "a non-dictionary is all defaults")
+	check(InputBindings.cleaned({"pad": {"nobody": "joy:x"}}) == empty, "unknown action dropped")
+	check(InputBindings.cleaned({"pad": {"dash": "joy:zz"}}) == empty, "unknown token dropped")
+	check(InputBindings.cleaned({"pad": {"dash": "key:J"}, "keys": {"dash": "joy:x"}}) == empty, "wrong-device tokens dropped")
+	check(InputBindings.cleaned({"pad": {"restart": "joy:l3"}}) == empty, "a follower's slot dropped")
+	check(InputBindings.cleaned({"pad": {"dash": 7}, "keys": 3}) == empty, "non-string tokens dropped")
+	var dup := InputBindings.cleaned({"pad": {"dash": "joy:x"}})
+	check(dup == empty, "dash on X with attack still there would share a button: dropped (%s)" % [dup])
+	var two := InputBindings.cleaned({"pad": {"dash": "joy:l3", "attack": "joy:l3"}})
+	check(two["pad"].size() == 1, "two actions on one token: one kept (%s)" % [two])
+	var good := {"pad": {"dash": "joy:x", "attack": "joy:a"}, "keys": {"interact": "key:J", "attack": "key:E"}}
+	var c := InputBindings.cleaned(good)
+	check(c == good, "a valid swap survives (%s)" % [c])
+	for x in [good, two, dup, {"pad": {"dash": "joy:a"}}]:
+		check(InputBindings.cleaned(InputBindings.cleaned(x)) == InputBindings.cleaned(x), "cleaned is stable")
+	check(InputBindings.cleaned({"pad": {"dash": "joy:a"}}) == empty, "a slot on its own default is not stored")
+
+
+func test_settings_bindings_roundtrip() -> void:
+	var path := "user://m48_settings_test.json"
+	var st := SettingsStore.new()
+	st.path = path
+	st.load_settings()
+	check(st.get_value("bindings") == {"pad": {}, "keys": {}} and st.get_value("move_stick") == "left", "defaults")
+	var o: Dictionary = InputBindings.rebind({}, "dash", "joy:x")["overrides"]
+	st.set_value("bindings", o)
+	st.set_value("move_stick", "right")
+	var st2 := SettingsStore.new()
+	st2.path = path
+	st2.load_settings()
+	check(st2.get_value("bindings") == o and st2.get_value("move_stick") == "right", "set, save, load: equal (%s)" % [st2.get_value("bindings")])
+	st2.set_value("move_stick", "up")
+	check(st2.get_value("move_stick") == "right", "an unknown stick is ignored")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"settings_version": 1, "bindings": "garbage", "move_stick": 5}))
+	f.close()
+	st2.load_settings()
+	check(st2.get_value("bindings") == {"pad": {}, "keys": {}} and st2.get_value("move_stick") == "left", "a corrupt value loads as defaults")
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"settings_version": 1, "quality": ""}))
+	f.close()
+	st2.load_settings()
+	check(st2.get_value("bindings") == {"pad": {}, "keys": {}}, "an old file with no key loads as defaults")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	st.free()
+	st2.free()
+
+
+func test_move_stick_setting() -> void:
+	InputSetup.register({}, "right")
+	for pair in [["move_left", JOY_AXIS_RIGHT_X, -1], ["move_right", JOY_AXIS_RIGHT_X, 1], ["move_up", JOY_AXIS_RIGHT_Y, -1], ["move_down", JOY_AXIS_RIGHT_Y, 1]]:
+		var ev := _m48_events(pair[0])
+		check(ev.has("a:%d:%d" % [pair[1], pair[2]]) and not ev.has("a:%d:%d" % [JOY_AXIS_LEFT_X, pair[2]]) and not ev.has("a:%d:%d" % [JOY_AXIS_LEFT_Y, pair[2]]), "%s on the right stick (%s)" % [pair[0], ev])
+	check(_has_pad_button("move_left", JOY_BUTTON_DPAD_LEFT) and _m48_events("move_left").has("k:%d" % KEY_A), "D-pad and keys stay")
+	# Correction (M4-8 as built): zoom sat on the right stick since M3-7, so it
+	# moves to the left stick rather than share it with movement.
+	check(_m48_events("zoom_in").has("a:%d:-1" % JOY_AXIS_LEFT_Y) and _m48_events("zoom_out").has("a:%d:1" % JOY_AXIS_LEFT_Y), "zoom moves to the left stick")
+	check(_m48_events("attack").has("a:%d:1" % JOY_AXIS_TRIGGER_RIGHT) and _has_pad_button("dash", JOY_BUTTON_A), "buttons and triggers untouched")
+	check(Hud.action_label("move", true, {"move_stick": "right"}) == "R-stick" and Hud.action_label("zoom", true, {"move_stick": "right"}) == "L-stick", "the labels follow")
+	InputSetup.register()
+	check(_m48_events("move_left").has("a:%d:-1" % JOY_AXIS_LEFT_X), "left again by default")
+
+
+func test_controls_screen_capture() -> void:
+	var s := ControlsScreen.new()
+	get_root().add_child(s)
+	var got: Array = []
+	s.bindings_changed.connect(func(o): got.append(o))
+	s.open({}, true)
+	s.select_row(ControlsScreen.row_ids().find("dash"))
+	check(s.row_id() == "dash", "on Dash")
+	s.handle_action("accept")
+	check(s.is_capturing() and s.footer_shown().begins_with("Press the new button for Dash"), "waiting for a button (%s)" % s.footer_shown())
+	s.handle_action("down")
+	check(s.row_id() == "dash", "navigation is ignored while waiting")
+	var l3 := InputEventJoypadButton.new()
+	l3.button_index = JOY_BUTTON_LEFT_STICK
+	l3.pressed = true
+	s.capture(l3)
+	check(got.size() == 1 and InputBindings.tokens("dash", "pad", got[0]) == ["joy:l3"], "bindings_changed with dash on L3 (%s)" % [got])
+	check(not s.is_capturing(), "done waiting")
+	var row := String(s.rows_shown()[ControlsScreen.row_ids().find("dash")])
+	check(row.contains("L3") and row.contains("Space"), "the row shows L3 (%s)" % row)
+	got.clear()
+	s.handle_action("accept")
+	s.capture(l3)
+	check(got.is_empty() and not s.is_capturing(), "the current button changes nothing")
+	s.handle_action("accept")
+	var stick := InputEventJoypadMotion.new()
+	stick.axis = JOY_AXIS_LEFT_X
+	stick.axis_value = 1.0
+	s.capture(stick)
+	check(s.is_capturing() and got.is_empty(), "a stick push is not taken")
+	for i in 5:
+		s._process(1.01)
+	check(not s.is_capturing() and got.is_empty() and s.footer_shown().begins_with(ControlsScreen.CANCEL_NOTE), "five seconds cancel")
+	# A swap says who moved.
+	s.select_row(ControlsScreen.row_ids().find("interact"))
+	s.handle_action("accept")
+	var y := InputEventJoypadButton.new()
+	y.button_index = JOY_BUTTON_Y
+	y.pressed = true
+	s.capture(y)
+	check(got.size() == 1 and s.footer_shown().begins_with("Interact: Y. Swap weapon is now B."), "the swap note (%s)" % s.footer_shown())
+	# The move stick row.
+	var sticks: Array = []
+	s.move_stick_changed.connect(func(v): sticks.append(v))
+	s.select_row(0)
+	s.handle_action("right")
+	check(sticks == ["right"] and String(s.rows_shown()[0]).contains("Right"), "the move stick row flips")
+	s.queue_free()
+
+
+func test_controls_screen_reset() -> void:
+	var s := ControlsScreen.new()
+	get_root().add_child(s)
+	var got: Array = []
+	var sticks: Array = []
+	s.bindings_changed.connect(func(o): got.append(o))
+	s.move_stick_changed.connect(func(v): sticks.append(v))
+	s.open({}, false)
+	var defaults := s.rows_shown().duplicate()
+	for pair in [["dash", JOY_BUTTON_LEFT_STICK], ["attack", JOY_BUTTON_RIGHT_SHOULDER]]:
+		s.select_row(ControlsScreen.row_ids().find(pair[0]))
+		s.handle_action("accept")
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = pair[1]
+		ev.pressed = true
+		s.capture(ev)
+	s.select_row(0)
+	s.handle_action("accept")
+	check(got.size() == 2 and sticks == ["right"] and s.rows_shown() != defaults, "two changes and the stick")
+	s.select_row(ControlsScreen.row_ids().find("reset"))
+	s.handle_action("accept")
+	check(s.footer_shown().begins_with(ControlsScreen.RESET_NOTE) and got.size() == 2, "it asks once first")
+	s.handle_action("cancel")
+	check(got.size() == 2 and not s.footer_shown().begins_with(ControlsScreen.RESET_NOTE), "no: nothing changes")
+	s.handle_action("accept")
+	s.handle_action("accept")
+	check(got.size() == 3 and got[2] == {"pad": {}, "keys": {}} and sticks.back() == "left", "yes: empty overrides and the left stick")
+	check(s.rows_shown() == defaults, "the rows show the defaults")
+	var closed := [false]
+	s.closed.connect(func(): closed[0] = true)
+	s.handle_action("cancel")
+	check(closed[0], "B goes back")
+	s.queue_free()
+
+
+func test_controls_screen_fits_1280x800() -> void:
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var font := ThemeDB.fallback_font
+	var wide := {"pad": {"dash": "joy:l3"}, "keys": {"interact": "mouse:middle", "board": "key:Backspace"}}
+	for pad in [false, true]:
+		for sc in [1.0, 1.5]:
+			for o in [{}, wide]:
+				var content := ControlsScreen.content_for(o, pad, "right")
+				var size := CasePanel.panel_size(content, sc, pad)
+				check(size.x <= room.x and size.y <= room.y, "fits at %.1f (pad=%s): %s" % [sc, pad, size])
+				for r in content["rows"]:
+					var w := font.get_string_size("> " + String(r), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * sc)).x
+					check(w <= CasePanel.panel_width(sc) - 2.0 * CasePanel.PAD, "row '%s' fits at %.1f (%d)" % [r, sc, w])
+				check(CasePanel.body_fits(content, sc), "body fits at %.1f" % sc)
+				var notes := [ControlsScreen.CAPTURE_NOTE % "Load last save (paused)", "Save / load last save: Right click. Load last save (paused) is now Middle click."]
+				for n in notes:
+					var hw := font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.FOOTER_SIZE * sc)).x
+					check(hw <= CasePanel.panel_width(sc) - 2.0 * CasePanel.PAD, "note '%s' fits at %.1f (%d)" % [n, sc, hw])
+				var fw := font.get_string_size(CasePanel.hint_text(content["hints"], pad) + "      10-18 of 20", HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.FOOTER_SIZE * sc)).x
+				check(fw <= CasePanel.panel_width(sc) - 2.0 * CasePanel.PAD, "hints and scroll mark fit at %.1f (%d)" % [sc, fw])
+	check(ControlsScreen.row_ids().size() == InputSetup.LABELS.size() + 3, "every action has a row")
+
+
+func test_prompts_follow_bindings() -> void:
+	var o: Dictionary = InputBindings.rebind({}, "interact", "joy:y")["overrides"]
+	check(Hud.prompt_text("enter the precinct", true, o).begins_with("Y:"), "the prompt names Y (%s)" % Hud.prompt_text("enter the precinct", true, o))
+	check(Hud.prompt_text("enter the precinct", false, o).begins_with("E:"), "the keyboard prompt is unchanged")
+	check(Hud.action_label("interact", true, o) == "Y" and Hud.action_label("swap_weapon", true, o) == "B", "action_label follows")
+	var fight := Hud.hint_text("fight", true, true, o)
+	check(fight.contains("Swap B") and not fight.contains("Swap Y"), "the hint line names B for Swap (%s)" % fight)
+	var od: Dictionary = InputBindings.rebind({}, "dash", "joy:x")["overrides"]
+	var f2 := Hud.hint_text("fight", true, true, od)
+	check(f2.contains("Dash X") and f2.contains("Attack A"), "dash and attack swapped on the hint line (%s)" % f2)
+	check(Hud.hint_text("fight", true, true, {}).contains("Dash A"), "defaults unchanged")
+	var ok: Dictionary = InputBindings.rebind({}, "move_up", "key:I")["overrides"]
+	check(Hud.action_label("move", false, ok) == "A / D / I / S", "a remapped move names its keys (%s)" % Hud.action_label("move", false, ok))
+	check(Hud.action_label("move", false, {}) == "WASD", "the default move label")
+	var line := Tutorial.render("Talk with {interact}.", true, "hold", o)
+	check(line.contains("Y") and not line.contains("B"), "the tutorial follows (%s)" % line)
+	check(PauseMenu.footer_text(true, InputBindings.rebind({}, "quick_save", "joy:rb")["overrides"]).contains("RB  load last save"), "the pause footer's load button follows")
+	check(PauseMenu.footer_text(false).contains("R  load last save") and PauseMenu.footer_text(true).contains("Back  load last save"), "the footer's defaults")
+
+
+func test_pause_menu_controls_row() -> void:
+	check(SettingsMenu.ROWS.has("controls"), "Settings has the Controls row")
+	var m := SettingsMenu.new()
+	get_root().add_child(m)
+	var got := [0]
+	m.controls_requested.connect(func(): got[0] += 1)
+	m.open({}, 1.0, "controls")
+	check(m.row_id() == "controls", "opens on Controls")
+	m.handle_action("accept")
+	check(got[0] == 1, "accept asks for the Controls page")
+	m.queue_free()
+	check(PauseMenu.ITEMS.has("settings"), "the pause menu reaches Settings")

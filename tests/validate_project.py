@@ -60,6 +60,7 @@ REQUIRED = [
     "story/text/promises.json",
     "story/text/city.json",
     "ui/tutorial_data.gd", "ui/tutorial.gd", "engine/sprint_toggle.gd", "ui/tutorial_probe.gd", "ui/settings_menu.gd",
+    "engine/input_bindings.gd", "ui/controls_screen.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -708,6 +709,13 @@ for _p in sorted(list((ROOT / "ui").glob("*.gd")) + [ROOT / "engine/main.gd"]):
     _code = "\n".join(line.split("#")[0] for line in _p.read_text(encoding="utf-8").splitlines())
     if '"B" if' in _code or '"E" if' in _code:
         errors.append(f"{_rel}: picks a button by hand (M4-2: only Hud.action_label names a button)")
+# M4-8: prompts name the player's buttons, so no screen or main writes a gameplay button by hand.
+for _p in sorted(list((ROOT / "ui").glob("*.gd")) + [ROOT / "engine/main.gd"]):
+    _rel = _p.relative_to(ROOT).as_posix()
+    _code = "\n".join(line.split("#")[0] for line in _p.read_text(encoding="utf-8").splitlines())
+    for _b in ('"E: ', '"B: ', "Interact B", "Interact E", "Dash A", "Dash Space"):
+        if _b in _code:
+            errors.append(f"{_rel}: names the gameplay button {_b!r} by hand (M4-8: prompts follow the bindings)")
 _tp = ROOT / "ui/tutorial_probe.gd"
 if _tp.exists():
     _code = "\n".join(line.split("#")[0] for line in _tp.read_text(encoding="utf-8").splitlines())

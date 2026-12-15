@@ -4,8 +4,8 @@ extends CasePanel
 ## CasePanel, so it follows the text size and shows pad or keyboard hints. It
 ## stores nothing: each change is emitted once (setting_changed) and main
 ## stores and applies it, then calls update_settings. B goes back one level:
-## Controls -> Settings -> whoever opened it. The Controls page is a read-only
-## list of the default bindings until M4-8's remapping screen replaces it.
+## Controls -> Settings -> whoever opened it. The Controls row asks main to
+## open ControlsScreen (M4-8), where every gameplay button is remapped.
 
 signal setting_changed(key: String, value)
 signal controls_requested
@@ -17,11 +17,7 @@ const TITLE := "Settings"
 const NOTE := "Difficulty and health change the fight, never the case."     # moved from PauseMenu
 const TEXT_SCALE_LABELS := ["Small", "Standard", "Large", "Largest"]         # by index of SettingsStore.TEXT_SCALES
 const AGAIN_NOTE := "Hints will show again from the start."
-const CONTROLS_TITLE := "Controls"
-const CONTROLS_BODY := "These are the defaults."
 const TUTORIAL_LABELS := ["On", "Off", "Show again"]
-
-var mode := "page"            # "page" or "controls"
 
 var _settings := {}
 var _text_scale := 1.0
@@ -82,10 +78,7 @@ static func row_label(id: String, settings: Dictionary, again: bool = false) -> 
 	return id
 
 
-static func content_for(p_mode: String, settings: Dictionary, pad: bool, again: bool = false) -> Dictionary:
-	if p_mode == "controls":
-		return {"title": CONTROLS_TITLE, "body": CONTROLS_BODY, "rows": control_rows(pad), "max_rows": MAX_ROWS,
-			"hints": [["move", "Choose"], ["cancel", "Back"]]}
+static func content_for(settings: Dictionary, pad: bool, again: bool = false) -> Dictionary:
 	var rows: Array = []
 	for id in ROWS:
 		rows.append(row_label(id, settings, again and id == "tutorial"))
@@ -93,23 +86,10 @@ static func content_for(p_mode: String, settings: Dictionary, pad: bool, again: 
 		"hints": [["move", "Choose"], ["turn", "Change"], ["cancel", "Back"]]}
 
 
-## The read-only list, from Hud.CONTROL_ROWS: name, then the two label columns
-## (the connected device's first), then Back.
-static func control_rows(pad_first: bool) -> Array:
-	var out: Array = []
-	for row in Hud.CONTROL_ROWS:
-		var a := Hud.action_label(row[0], true, {}, false)
-		var b := Hud.action_label(row[0], false, {}, false)
-		out.append("%s   %s   %s" % [row[1], a if pad_first else b, b if pad_first else a])
-	out.append("Back")
-	return out
-
-
 func open(settings: Dictionary, text_scale: float = 1.0, row: String = "difficulty") -> void:
 	_settings = settings.duplicate(true)
 	_text_scale = text_scale
 	_again = false
-	mode = "page"
 	_redraw(maxi(0, ROWS.find(row)))
 
 
@@ -121,16 +101,9 @@ func update_settings(settings: Dictionary, text_scale: float) -> void:
 		_redraw(index)
 
 
-## The read-only Controls page; cancel or accept returns to "page" on the controls row.
-func show_controls() -> void:
-	mode = "controls"
-	_again = false
-	_redraw(0)
-
-
-## The row id under the cursor ("" in controls mode).
+## The row id under the cursor.
 func row_id() -> String:
-	return ROWS[index] if mode == "page" and index >= 0 and index < ROWS.size() else ""
+	return ROWS[index] if index >= 0 and index < ROWS.size() else ""
 
 
 ## What the body shows now (tests).
@@ -148,14 +121,6 @@ func rows_shown() -> Array:
 
 func handle_action(action: String) -> void:
 	var a := action.trim_prefix("ui_")
-	if mode == "controls":
-		match a:
-			"up", "down":
-				super.handle_action(a)
-			"accept", "cancel":
-				mode = "page"
-				_redraw(ROWS.find("controls"))
-		return
 	var id := row_id()
 	match a:
 		"up", "down":
@@ -251,5 +216,5 @@ static func _tutorial_index(settings: Dictionary, again: bool) -> int:
 
 func _redraw(cursor: int) -> void:
 	var pad := not Input.get_connected_joypads().is_empty()
-	show_panel(content_for(mode, _settings, pad, _again), _text_scale)
+	show_panel(content_for(_settings, pad, _again), _text_scale)
 	select_row(cursor)

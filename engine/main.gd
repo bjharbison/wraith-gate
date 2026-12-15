@@ -125,6 +125,7 @@ var choosing := false  # M3-8: the level-up offer is up
 var _pick := 0  # M3-8: the slot chosen, passed as the "pick" input on the next tick
 var sprint_toggle := SprintToggle.new()  # M4-2: Sprint Hold or Toggle, resolved where input is read
 var settings_menu: SettingsMenu  # M4-2: the Settings page, from the pause menu and the title
+var controls_screen: ControlsScreen  # M4-8: remapping, behind Settings > Controls
 var tutorial := Tutorial.new()  # M4-2: the lessons; never written to the simulation
 var _settings_from := ""  # M4-2: "pause" or "title", who opened the Settings page
 var _tutorial_fresh := false  # M4-2: --tutorial=fresh: nothing seen, nothing written
@@ -167,6 +168,7 @@ var _people_wanted := {}
 
 func _ready() -> void:
 	InputSetup.register()
+	_apply_bindings()  # M4-8: the stored bindings over the code defaults
 	_args = _parse_args()
 	seed_text = String(_args.get("seed", DEFAULT_SEED))
 	_cast = StoryDirector.load_cast()
@@ -643,7 +645,10 @@ func _process(delta: float) -> void:
 		_shot_frames -= 1
 		if _shot_frames == 0:
 			var img := get_viewport().get_texture().get_image()
-			img.save_png(_shot_path)
+			if _shot_path.get_extension().to_lower() in ["jpg", "jpeg"]:
+				img.save_jpg(_shot_path, 0.85)  # M4-9: a .jpg path saves a JPEG (was always PNG)
+			else:
+				img.save_png(_shot_path)
 			print("screenshot saved: ", _shot_path)
 			get_tree().quit()
 
@@ -714,12 +719,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_paused(not paused)
 	elif event.is_action_pressed("board"):
 		_try_open_board()
-	elif event is InputEventJoypadMotion and event.axis == JOY_AXIS_RIGHT_Y:
-		# Zoom on the right stick (M3-7): one push past the deadzone is one step.
-		var a := "zoom_in" if event.axis_value < 0.0 else "zoom_out"
-		if absf(event.axis_value) < InputSetup.TRIGGER_DEADZONE:
+	elif event is InputEventJoypadMotion and (event.is_action("zoom_in") or event.is_action("zoom_out")):
+		# Zoom on a stick or trigger (M3-7; M4-8: wherever it is bound): one push
+		# past the deadzone is one step.
+		var a := "zoom_in" if event.is_action_pressed("zoom_in") else ("zoom_out" if event.is_action_pressed("zoom_out") else "")
+		if a == "":
 			_stick_zoom = ""
-		elif _stick_zoom != a and event.is_action_pressed(a):
+		elif _stick_zoom != a:
 			_stick_zoom = a
 			rig.zoom_by(-1.5 if a == "zoom_in" else 1.5)
 			_note("zoom")
@@ -879,8 +885,50 @@ func _setup_pause_menu() -> void:
 	layer.add_child(settings_menu)
 	settings_menu.hide_panel()
 	settings_menu.setting_changed.connect(_on_setting_changed)
-	settings_menu.controls_requested.connect(func(): settings_menu.show_controls())
+	settings_menu.controls_requested.connect(_open_controls)
 	settings_menu.closed.connect(_on_settings_closed)
+	controls_screen = ControlsScreen.new()  # M4-8: in the Settings page's place
+	layer.add_child(controls_screen)
+	controls_screen.hide_panel()
+	controls_screen.bindings_changed.connect(func(o: Dictionary): _on_setting_changed("bindings", o))
+	controls_screen.move_stick_changed.connect(func(v: String): _on_setting_changed("move_stick", v))
+	controls_screen.closed.connect(_on_controls_closed)
+	_push_bindings()
+
+
+## M4-8: the stored bindings onto the InputMap (code defaults underneath).
+func _apply_bindings() -> void:
+	InputBindings.apply(Settings.get_value("bindings"), String(Settings.get_value("move_stick")))
+
+
+## M4-8: what every prompt names: the stored bindings and the move stick.
+func bindings() -> Dictionary:
+	var o: Dictionary = InputBindings.cleaned(Settings.get_value("bindings"))
+	o["move_stick"] = String(Settings.get_value("move_stick"))
+	return o
+
+
+## M4-8: the HUD and the pause menu name the player's buttons.
+func _push_bindings() -> void:
+	var o := bindings()
+	if hud != null:
+		hud.set_bindings(o)
+	if pause_menu != null:
+		pause_menu.bindings = o
+
+
+## M4-8: Settings > Controls opens the remapping page in the Settings page's place.
+func _open_controls() -> void:
+	settings_menu.hide_panel()
+	controls_screen.open(Settings.get_value("bindings"), not Input.get_connected_joypads().is_empty(),
+		String(Settings.get_value("move_stick")), text_scale())
+	_note("controls")
+
+
+## B from Controls goes back to Settings on its Controls row.
+func _on_controls_closed() -> void:
+	controls_screen.hide_panel()
+	settings_menu.open(_menu_settings(), text_scale(), "controls")
 
 
 ## M4-2: the Settings page, from the pause menu or the title (at_title stays true).
@@ -929,7 +977,7 @@ func _apply_tutorial_fixture(id: String) -> void:
 			best["aggro"] = true
 	_lesson_fixture = id
 	hud.set_lesson(Tutorial.render(String(TutorialData.lesson(id)["text"]), not Input.get_connected_joypads().is_empty(),
-		String(Settings.get_value("sprint_mode"))))
+		String(Settings.get_value("sprint_mode")), bindings()))
 
 
 ## M4-2: which screen covers the world now ("" for none). A lesson waits for "".
@@ -938,7 +986,7 @@ func _ui_screen() -> String:
 		return "title"
 	if downed:
 		return "down"
-	if settings_menu != null and settings_menu.is_open():
+	if (settings_menu != null and settings_menu.is_open()) or (controls_screen != null and controls_screen.is_open()):
 		return "settings"
 	if character_sheet != null and character_sheet.visible:
 		return "sheet"
@@ -985,7 +1033,7 @@ func _tutorial_tick(delta: float) -> void:
 	var text := ""
 	if id != "":
 		text = Tutorial.render(String(TutorialData.lesson(id)["text"]), not Input.get_connected_joypads().is_empty(),
-			String(Settings.get_value("sprint_mode")))
+			String(Settings.get_value("sprint_mode")), bindings())
 	hud.set_lesson(text)
 	if not tutorial.take_new().is_empty() and not _tutorial_fresh:
 		Settings.set_value("tutorial_seen", tutorial.seen)
@@ -1041,6 +1089,7 @@ func _set_paused(on: bool) -> void:
 		character_sheet.close()
 		if settings_menu != null and _settings_from != "title":
 			settings_menu.hide_panel()
+			controls_screen.hide_panel()
 	if on:
 		hud.show_center("")
 		pause_menu.open(_menu_settings(), text_scale())
@@ -1136,6 +1185,12 @@ func _on_setting_changed(key: String, value) -> void:
 		tutorial.reset()  # Show again
 	elif key == "sprint_mode":
 		sprint_toggle.reset()
+	elif key == "bindings" or key == "move_stick":
+		_apply_bindings()  # M4-8
+		_push_bindings()
+		controls_screen.update_bindings(Settings.get_value("bindings"), String(Settings.get_value("move_stick")), text_scale())
+	if key == "text_scale" and controls_screen.is_open():
+		controls_screen.update_bindings(Settings.get_value("bindings"), String(Settings.get_value("move_stick")), text_scale())
 	settings_menu.update_settings(_menu_settings(), text_scale())
 
 
@@ -1638,18 +1693,18 @@ func _apply_fixture(name: String) -> void:
 		"pause":
 			_set_paused(true)
 			pause_menu.select(PauseMenu.ITEMS.find("settings"))  # M4-2: the value rows are on the Settings page
-		"settings", "settings:controls", "settings:tutorial":
+		"settings", "settings:tutorial":
 			_set_paused(true)
 			pause_menu.select(PauseMenu.ITEMS.find("settings"))
 			_open_settings("pause", "tutorial" if name == "settings:tutorial" else "difficulty")
-			if name == "settings:controls":
-				settings_menu.show_controls()
-			elif name == "settings:tutorial":
+			if name == "settings:tutorial":
 				# The third state, displayed only: Off, then Show again. Nothing is stored.
 				var st := _menu_settings()
 				st["tutorial"] = false
 				settings_menu.update_settings(st, text_scale())
 				settings_menu.handle_action("right")
+		"controls", "controls:capture", "controls:swapped":
+			_apply_controls_fixture(name)
 		"levelup":
 			_apply_levelup_fixture()
 		"sheet":
@@ -1659,6 +1714,43 @@ func _apply_fixture(name: String) -> void:
 	if name != "":
 		view.sync(0.0)
 		rig.snap_to_target()
+
+
+## M4-8: --fixture=controls[:capture|:swapped]: the Controls page over the
+## paused game. capture waits on Dash; swapped binds Dash to X for this run
+## only (Attack takes A; nothing is written to the settings file) and leaves the
+## cursor on Dash, with the HUD's fight hint line behind the panel.
+func _apply_controls_fixture(name: String) -> void:
+	_set_paused(true)
+	pause_menu.select(PauseMenu.ITEMS.find("settings"))
+	_open_settings("pause", "controls")
+	var o: Dictionary = InputBindings.cleaned(Settings.get_value("bindings"))
+	var note := ""
+	if name == "controls:swapped":
+		var r := InputBindings.rebind(o, "dash", "joy:x")
+		o = r["overrides"]
+		note = "Dash: X. Attack is now A."
+		InputBindings.apply(o, String(Settings.get_value("move_stick")))
+		var shown := o.duplicate(true)
+		shown["move_stick"] = String(Settings.get_value("move_stick"))
+		hud.set_bindings(shown)
+		pause_menu.bindings = shown
+		# The fight hint line behind the panel: the nearest enemy awake.
+		var best = null
+		for e in combat.enemies:
+			if bool(e.get("alive", false)) and (best == null or combat.player["pos"].distance_to(e["pos"]) < combat.player["pos"].distance_to(best["pos"])):
+				best = e
+		if best != null:
+			best["aggro"] = true
+		hud.set_hint_context("fight", Story.state != null)
+	settings_menu.hide_panel()
+	controls_screen.open(o, true, String(Settings.get_value("move_stick")), text_scale())
+	controls_screen.select_row(ControlsScreen.row_ids().find("dash"))
+	if name == "controls:capture":
+		controls_screen.capture_hold = _args.has("screenshot")
+		controls_screen.handle_action("accept")
+	elif note != "":
+		controls_screen.set_note(note)
 
 
 ## M2-5: --fixture=clue:<id> / examine:<id>. Plays the case forward with

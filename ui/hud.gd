@@ -63,6 +63,7 @@ const PROMPT_SIZE := 18
 const PROMPT_BOTTOM := 64.0  # px from the bottom edge to the prompt's top
 
 var _pad := false
+var bindings := {}  # M4-8: the stored bindings (and move_stick); main sets it, prompts follow it
 
 ## The Aperture Warden's bar (M3-9): name above, fill, three pylon pips to its
 ## right (lit = standing, a small 2 / 1 when shielded), GUARDED over the fill
@@ -113,33 +114,64 @@ const DEFAULT_LABELS := {
 	"dash": ["A", "Space"], "swap_weapon": ["Y", "Q"], "hack": ["LB", "K"], "interact": ["B", "E"],
 	"zoom": ["R-stick", "Wheel"], "board": ["R3", "Tab"], "pause": ["Start", "Esc"],
 	"quick_save": ["Back", "F5"], "quick_load": ["Start, then Back", "F9 / R when paused"],
+	"restart": ["Back", "R"],  # M4-8: the pause menu's load button
 }
 const ACTION_GROUPS := {"move": ["move_left", "move_right", "move_up", "move_down"], "zoom": ["zoom_in", "zoom_out"],
 	"quick_load": ["quick_load", "restart"]}
-## The read-only controls list (SettingsMenu), in order: [id, name].
-const CONTROL_ROWS := [["move", "Move"], ["sprint", "Sprint"], ["attack", "Attack"], ["dash", "Dash"], ["swap_weapon", "Swap weapon"],
-	["hack", "Hack"], ["interact", "Interact"], ["zoom", "Zoom"], ["board", "Investigation Board"], ["pause", "Pause"],
-	["quick_save", "Save"], ["quick_load", "Load last save"]]
 const LESSON_SIZE := 18
 const VIGNETTE_PEAK := 0.35
 const VIGNETTE_PEAK_REDUCED := 0.15  # M4-2: the hurt flash under reduced motion
 
 
 ## M4-2: the one place a button is named. short: the part before " / ".
-## An unknown id gives "". overrides is M4-8's seam (ignored until it lands).
-static func action_label(action: String, pad: bool, _overrides: Dictionary = {}, short: bool = true) -> String:
+## An unknown id gives "". M4-8: overrides is the stored bindings value
+## ({"pad", "keys"}, optionally "move_stick"). A single action names its first
+## button through InputBindings.label_for; a group (move, zoom, quick_load), or
+## the long form of an action still on its defaults, keeps DEFAULT_LABELS while
+## every member is on its defaults, else joins its members' buttons.
+static func action_label(action: String, pad: bool, overrides: Dictionary = {}, short: bool = true) -> String:
 	if not DEFAULT_LABELS.has(action):
 		return ""
-	var label := String(DEFAULT_LABELS[action][0 if pad else 1])
-	return label.get_slice(" / ", 0) if short else label
+	var stick := String(overrides.get("move_stick", "left"))
+	var members: Array = ACTION_GROUPS.get(action, [action])
+	if _on_defaults(members, pad, overrides):
+		var label := String(DEFAULT_LABELS[action][0 if pad else 1])
+		if pad and stick == "right" and action in ["move", "zoom"]:
+			label = label.replace("R-stick", "L-stick") if action == "zoom" else label.replace("L-stick", "R-stick")
+		return label.get_slice(" / ", 0) if short else label
+	if action == "quick_load":
+		var r := InputBindings.label_for("restart", pad, overrides, stick)
+		if pad:
+			return "Start, then %s" % r
+		return "%s / %s when paused" % [InputBindings.label_for("quick_load", false, overrides, stick), r]
+	if members.size() == 1:
+		return InputBindings.label_for(action, pad, overrides, stick)
+	var parts: Array = []
+	for m in members:
+		var l := InputBindings.label_for(m, pad, overrides, stick)
+		if l != "" and not parts.has(l):
+			parts.append(l)
+	return " / ".join(parts)
 
 
-## The prompt line for what Interact would do: "E: enter the precinct" /
-## "B: leave". "" hides it.
-static func prompt_text(action: String, pad: bool) -> String:
+## True when no member of the group has a changed slot on that device.
+static func _on_defaults(members: Array, pad: bool, overrides: Dictionary) -> bool:
+	var slot = overrides.get("pad" if pad else "keys", {})
+	if not (slot is Dictionary):
+		return true
+	for m in members:
+		var leader := String(InputSetup.FOLLOWS.get(m, {}).get("pad" if pad else "keys", ""))
+		if slot.has(m) or (leader != "" and slot.has(leader)):
+			return false
+	return true
+
+
+## The prompt line for what Interact would do: "<interact button>: enter the
+## precinct". "" hides it. M4-8: the button follows the bindings.
+static func prompt_text(action: String, pad: bool, overrides: Dictionary = {}) -> String:
 	if action == "":
 		return ""
-	return "%s: %s" % [action_label("interact", pad), action]
+	return "%s: %s" % [action_label("interact", pad, overrides), action]
 
 
 ## The Cyberdeck on the stats line (M3-7): "HACK" when off cooldown, else
@@ -241,7 +273,7 @@ func setup(orchestrator) -> void:
 	_hint.offset_left = MARGIN
 	_hint.offset_top = -30
 	_pad = not Input.get_connected_joypads().is_empty()
-	_hint.text = hint_text(_hint_context, _pad, _hint_case)
+	_hint.text = hint_text(_hint_context, _pad, _hint_case, bindings)
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	_prompt = _label(root, Vector2.ZERO, PROMPT_SIZE, Palette.YELLOW)
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -303,13 +335,20 @@ func lesson_shown() -> String:
 
 
 ## M4-2: the bottom line's context, set by main each frame.
+## M4-8: the bindings every prompt names; the hint line follows at once.
+func set_bindings(o: Dictionary) -> void:
+	bindings = o.duplicate(true)
+	if _hint != null:
+		_hint.text = hint_text(_hint_context, _pad, _hint_case, bindings)
+
+
 func set_hint_context(context: String, has_case: bool) -> void:
 	if context == _hint_context and has_case == _hint_case:
 		return
 	_hint_context = context
 	_hint_case = has_case
 	if _hint != null:
-		_hint.text = hint_text(_hint_context, _pad, _hint_case)
+		_hint.text = hint_text(_hint_context, _pad, _hint_case, bindings)
 
 
 ## M4-2: clamped to TEXT_SCALE_MIN..MAX; resizes every label and re-places them by layout(s).
@@ -472,7 +511,7 @@ func boss_shown() -> bool:
 
 func _on_joy_changed(_device: int, _connected: bool) -> void:
 	_pad = not Input.get_connected_joypads().is_empty()
-	_hint.text = hint_text(_hint_context, _pad, _hint_case)
+	_hint.text = hint_text(_hint_context, _pad, _hint_case, bindings)
 
 
 func _banner_label(root: Control, rect: Rect2, font_size: int, col: Color) -> Label:
@@ -589,7 +628,7 @@ static func toast_top(shown: bool, scale: float) -> float:
 ## action: what Interact does here ("enter the precinct", "leave") or "".
 func set_prompt(action: String) -> void:
 	if _prompt != null:
-		_prompt.text = prompt_text(action, _pad)
+		_prompt.text = prompt_text(action, _pad, bindings)
 
 
 func prompt_shown() -> String:

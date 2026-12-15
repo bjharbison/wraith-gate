@@ -6,11 +6,13 @@ extends Node
 const SETTINGS_VERSION := 1
 const DEFAULTS := {"quality": "", "reduced_motion": false, "text_scale": 1.0,
 	"difficulty": "normal", "health_steps": 0,
-	"tutorial": true, "tutorial_seen": [], "sprint_mode": "hold"}
+	"tutorial": true, "tutorial_seen": [], "sprint_mode": "hold",
+	"bindings": {"pad": {}, "keys": {}}, "move_stick": "left"}
 const TEXT_SCALE_MIN := 0.8
 const TEXT_SCALE_MAX := 1.5
 const TEXT_SCALES := [0.8, 1.0, 1.25, 1.5]      # the menu's steps (M4-2); first and last are TEXT_SCALE_MIN and TEXT_SCALE_MAX
 const SPRINT_MODES := ["hold", "toggle"]        # M4-2
+const MOVE_STICKS := ["left", "right"]          # M4-8: which stick moves Clay
 
 signal changed(key: String)
 
@@ -113,5 +115,12 @@ static func _validated(key: String, value):
 				return TutorialData.clean_seen(value)  # a cleaned copy, never the caller's array
 		"sprint_mode":
 			if value is String and SPRINT_MODES.has(value):
+				return value
+		"bindings":
+			# M4-8: only the changed slots; an empty value is "all defaults".
+			if value is Dictionary:
+				return InputBindings.cleaned(value)
+		"move_stick":
+			if value is String and MOVE_STICKS.has(value):
 				return value
 	return null

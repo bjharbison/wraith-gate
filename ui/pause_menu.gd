@@ -49,6 +49,7 @@ var _note: Label
 var _case_line: Label  # M3-6
 var _title_armed := false  # M3-6: "Quit to title" pressed once
 var _pad := false
+var bindings := {}  # M4-8: the stored bindings; main sets it, the footer's load button follows it
 var _scale := 1.0  # M4-2: the text scale given to open()
 var _note_text := ""  # M4-2: set_note's line until the next open() or cursor move
 var _title: Label
@@ -103,10 +104,12 @@ func note_shown() -> String:
 	return _note.text
 
 
-static func footer_text(pad: bool) -> String:
+## The menu's own buttons are fixed (M4-8); the load button follows the bindings.
+static func footer_text(pad: bool, overrides: Dictionary = {}) -> String:
+	var load := Hud.action_label("restart", pad, overrides)
 	if pad:
-		return "D-pad  choose   A  pick   B  resume   Back  load last save"
-	return "Arrows  choose   Enter  pick   Esc  resume   R  load last save"
+		return "D-pad  choose   A  pick   B  resume   %s  load last save" % load
+	return "Arrows  choose   Enter  pick   Esc  resume   %s  load last save" % load
 
 
 ## M4-2: gaps shrink with small text but do not grow past scale 1.0: nine
@@ -274,7 +277,7 @@ func _refresh() -> void:
 		if ITEMS[i] in ["board", "notebook"] and not bool(_settings.get("has_case", false)):
 			col = DIM_COLOR
 		_rows[i].add_theme_color_override("font_color", col)
-	_footer.text = footer_text(_pad)
+	_footer.text = footer_text(_pad, bindings)
 	_note.text = _note_text
 	_note.visible = _note_text != ""
 	var label := String(_settings.get("case_label", ""))
