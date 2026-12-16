@@ -61,6 +61,7 @@ REQUIRED = [
     "story/text/city.json",
     "ui/tutorial_data.gd", "ui/tutorial.gd", "engine/sprint_toggle.gd", "ui/tutorial_probe.gd", "ui/settings_menu.gd",
     "engine/input_bindings.gd", "ui/controls_screen.gd",
+    "engine/checkpoint.gd", "ui/downed_screen.gd", "story/text/system.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -132,7 +133,7 @@ else:
         for data in ("story/data/cast.json", "story/canon_case.json", "story/dialogue/varga.json",
                      "story/text/canon_clues.json", "story/text/clues.json", "story/text/beats.json",
                      "story/text/epilogues.json", "story/text/hints.json", "story/text/promises.json",
-                     "story/text/journal.json", "story/text/city.json"):
+                     "story/text/journal.json", "story/text/city.json", "story/text/system.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -738,6 +739,52 @@ for _p in sorted(ROOT.rglob("*.gd")):
     _code = "\n".join(line.split("#")[0] for line in _p.read_text(encoding="utf-8").splitlines())
     if re.search(r"\bTutorial", _code) or "tutorial_seen" in _code or "sprint_mode" in _code:
         errors.append(f"{_rel}: names the tutorial or a M4-2 setting (M4-2: what was taught is a setting, never save or replay data)")
+
+# M4-15: checkpoints and the downed screen.
+def _code_of(rel):
+    return "\n".join(line.split("#")[0] for line in (ROOT / rel).read_text(encoding="utf-8").splitlines())
+if (ROOT / "engine/checkpoint.gd").exists():
+    _code = _code_of("engine/checkpoint.gd")
+    for _b in ("Story.", "City.", "Settings.", "SaveSystem.", "Narrative.", "Input.", "FileAccess", "Vector2", "Vector3", "extends Node"):
+        if _b in _code:
+            errors.append(f"engine/checkpoint.gd: names {_b} (M4-15: Checkpoint is pure; main writes)")
+    if GLOBAL_RNG.search(_code):
+        errors.append("engine/checkpoint.gd: global RNG call")
+if (ROOT / "ui/downed_screen.gd").exists():
+    _code = _code_of("ui/downed_screen.gd")
+    for _b in ("SaveSystem.", "Story.", "Settings.", "Input.", "load_game", "new_game", '"Get back up"', '"Quit to title"'):
+        if _b in _code:
+            errors.append(f"ui/downed_screen.gd: contains {_b} (M4-15: main acts; the words are in story/text/system.json)")
+for _p in sorted(ROOT.rglob("*.gd")):
+    _rel = _p.relative_to(ROOT).as_posix()
+    if _rel.startswith(".godot/"):
+        continue
+    _text = _p.read_text(encoding="utf-8")
+    if _rel.startswith(("tools/", "story/")) and ("Checkpoint." in _text or "raise_hp_floor" in _text):
+        errors.append(f"{_rel}: names Checkpoint. or raise_hp_floor (M4-15: only main writes checkpoints and lifts the floor)")
+    if "retry from the last save" in _text:
+        errors.append(f"{_rel}: says 'retry from the last save' (M4-15: the downed screen replaced that message)")
+    if "raise_hp_floor(" in _text and _rel not in ("engine/main.gd", "combat/combat_system.gd", "tests/headless_tests.gd"):
+        errors.append(f"{_rel}: calls raise_hp_floor (M4-15: main only, after a load from the downed screen)")
+_main_code = (ROOT / "engine/main.gd").read_text(encoding="utf-8")
+if 'show_center("Clay' in _main_code:
+    errors.append("engine/main.gd: shows the old centre message when Clay is down (M4-15)")
+if _main_code.count("raise_hp_floor(") != 2:
+    errors.append(f"engine/main.gd: raise_hp_floor( appears {_main_code.count('raise_hp_floor(')} times (M4-15: the retry and load rows only)")
+if _main_code.count("save_game(Checkpoint.SLOT, true)") != 1:
+    errors.append("engine/main.gd: save_game(Checkpoint.SLOT, true) must appear exactly once (M4-15: in _checkpoint_tick)")
+for _b in ("SaveSystem.read()", "SaveSystem.has_save()"):
+    if _b in _main_code:
+        errors.append(f"engine/main.gd: calls {_b} with no slot (M4-15: say which file, or take the newest)")
+_sys = ROOT / "story/text/system.json"
+if _sys.exists():
+    try:
+        _data = json.loads(_sys.read_text(encoding="utf-8"))
+    except Exception as ex:
+        _data = None
+        errors.append(f"story/text/system.json: not JSON ({ex})")
+    if _data is not None and (not isinstance(_data, dict) or len(_data) != 9 or not all(isinstance(v, str) and v for v in _data.values())):
+        errors.append("story/text/system.json: must be a flat object of nine non-empty strings (M4-15)")
 
 if errors:
     print("validate_project: FAIL")

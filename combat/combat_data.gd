@@ -12,7 +12,15 @@ const PLAYER := {
 	"speed": 6.25,  # tiles per second (playtest 2026-12-05: +25%)
 	"radius": 0.3,
 	"action_move_factor": 0.4,  # movement while an action plays
+	"retry_hp_floor": 0.5,  # M4-15: the least of his max HP Clay gets back up with (read through retry_hp_floor())
 }
+const RETRY_HP_FLOOR_MIN := 0.1
+const RETRY_HP_FLOOR_MAX := 1.0
+
+
+## M4-15: PLAYER["retry_hp_floor"], clamped.
+static func retry_hp_floor() -> float:
+	return clampf(float(PLAYER["retry_hp_floor"]), RETRY_HP_FLOOR_MIN, RETRY_HP_FLOOR_MAX)
 
 const DASH := {"frames": 10, "speed": 18.0, "cost": 25.0, "iframes": 12, "cooldown": 30}
 

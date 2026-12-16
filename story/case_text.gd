@@ -21,6 +21,7 @@ const HINTS_PATH := "res://story/text/hints.json"          # {key: line}; Story-
 const QUESTS_PATH := "res://story/text/quests.json"        # {"version": 1, "quests": [...]}; M3-3 writes it, M3-5 reads it (Quests)
 const PROMISES_PATH := "res://story/text/promises.json"    # {key: word or line}; M3-14 (Quests.PROMISE_KEYS)
 const CITY_PATH := "res://story/text/city.json"            # {"version": 1, "lines": {zone id: {"afraid", "hopeful", "fallen"}}}; M3-15
+const SYSTEM_PATH := "res://story/text/system.json"        # {key: line}; M4-15 (checkpoints, the downed screen)
 const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}, "new": {beat id: {"<fact>" | "default": {title, body}}}}
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
@@ -161,6 +162,12 @@ static func hint(key: String, path: String = HINTS_PATH) -> String:
 
 ## A word or line of the promises table (M3-14); "" for an unknown key. Whole and fixed.
 static func promise_word(key: String, path: String = PROMISES_PATH) -> String:
+	var line = load_table(path).get(key, "")
+	return line if line is String else ""
+
+
+## A line of the system table (M4-15); "" for an unknown key. Whole and fixed.
+static func system(key: String, path: String = SYSTEM_PATH) -> String:
 	var line = load_table(path).get(key, "")
 	return line if line is String else ""
 

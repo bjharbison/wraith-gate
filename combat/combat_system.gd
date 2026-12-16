@@ -129,6 +129,16 @@ func _recompute_stats() -> void:
 		player["hp"] = clampf(float(player["hp"]) * new_max / old_max, 1.0, new_max)
 
 
+## M4-15: getting back up from the downed screen. Raises hp to at least
+## clampf(frac, 0.0, 1.0) * max_hp and never above max_hp; never lowers it.
+## Nothing when there is no player. Called by main after a load made from the
+## downed screen and by nothing else: never by step(), a load, or the bot.
+func raise_hp_floor(frac: float) -> void:
+	if player.is_empty():
+		return
+	player["hp"] = minf(float(player["max_hp"]), maxf(float(player["hp"]), clampf(frac, 0.0, 1.0) * float(player["max_hp"])))
+
+
 # --- Levels and perks (M3-8) ---------------------------------------------------
 
 ## The one place xp and level change. Emits level_up_ready when a choice

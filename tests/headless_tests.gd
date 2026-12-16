@@ -231,6 +231,8 @@ func _init() -> void:
 		"test_controls_screen_capture", "test_controls_screen_reset", "test_controls_screen_fits_1280x800",
 		"test_prompts_follow_bindings", "test_pause_menu_controls_row",
 		"test_save_slots_are_separate", "test_newest_slot",
+		"test_checkpoint_due_table", "test_checkpoint_pending_waits_for_calm", "test_retry_hp_floor",
+		"test_system_text_shape", "test_bot_writes_no_checkpoint", "test_downed_rows_table", "test_downed_screen_fits_1280x800",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -17266,3 +17268,321 @@ func test_newest_slot() -> void:
 	store.write({"seed": "A"})
 	check(store.newest_slot() == "save", "the manual file written again a second later: the manual save")
 	_slot_done(store)
+
+
+func test_checkpoint_due_table() -> void:
+	for reason in Checkpoint.REASONS:
+		for calm in [false, true]:
+			for ticks in [0, 1, 3599, 3600, 3601, 100000]:
+				var want: bool = calm if Checkpoint.HELD.has(reason) else (calm and ticks >= 3600)
+				check(Checkpoint.due(reason, calm, ticks) == want, "due(%s, %s, %d) is %s" % [reason, calm, ticks, want])
+	check(not Checkpoint.due("", true, 99999) and not Checkpoint.due("nope", true, 99999), "an unknown reason is never due")
+	check(Checkpoint.MIN_GAP_TICKS == 3600 and Checkpoint.DOWN_HOLD_TICKS == 45, "the gap and the hold")
+	check(Checkpoint.REASONS == ["start", "beat", "door", "zone", "closed"], "the five reasons")
+	check(Checkpoint.HELD.all(func(r): return Checkpoint.REASONS.has(r)), "HELD is a subset of REASONS")
+	check(Checkpoint.SLOT == "auto" and SaveStore.SLOTS.has(Checkpoint.SLOT), "the checkpoint slot is a store slot")
+	var trues := 0
+	for downed in [false, true]:
+		for boss in [false, true]:
+			for hunted in [false, true]:
+				for screen in ["", "dialogue"]:
+					for title in [false, true]:
+						var c := Checkpoint.calm(downed, boss, hunted, screen, title)
+						var want: bool = not downed and not boss and not hunted and screen == "" and not title
+						check(c == want, "calm(%s, %s, %s, %s, %s)" % [downed, boss, hunted, screen, title])
+						if c:
+							trues += 1
+	check(trues == 1, "calm only when all five facts are quiet")
+
+
+func _ticks(cp: Checkpoint, n: int, is_calm: bool) -> Array:
+	var out := []
+	for i in n:
+		var r := cp.tick(is_calm)
+		if r != "":
+			out.append(r)
+	return out
+
+
+func test_checkpoint_pending_waits_for_calm() -> void:
+	var cp := Checkpoint.new()
+	cp.reset(true)
+	check(cp.pending == "start", "a new game is pending start")
+	check(_ticks(cp, 200, false).is_empty() and cp.pending == "start", "start waits through 200 hunted ticks")
+	check(cp.tick(true) == "start", "start on the first calm tick")
+	check(cp.pending == "" and cp.ticks_since_last == 0, "then nothing pending and the gap restarts")
+	check(cp.tick(true) == "", "and nothing more")
+	cp = Checkpoint.new()
+	cp.reset(false)
+	check(cp.pending == "" and cp.tick(true) == "", "a load pends nothing")
+	cp = Checkpoint.new()
+	cp.reset(false)
+	cp.note("beat")
+	var got := _ticks(cp, 10, false)
+	got.append_array(_ticks(cp, 1, true))
+	check(got == ["beat"], "a beat waits for calm and is written once (%s)" % [got])
+	# A door is dropped, not held.
+	cp = Checkpoint.new()
+	cp.reset(false)
+	check(_ticks(cp, 3600, true).is_empty(), "nothing in a quiet minute")
+	cp.note("door")
+	check(cp.tick(false) == "", "a door while hunted is not written")
+	check(_ticks(cp, 10, true).is_empty(), "nor later: it was dropped")
+	# The gap.
+	for short in [0, 1]:
+		cp = Checkpoint.new()
+		cp.reset(false)
+		_ticks(cp, 3599 - short, true)
+		cp.note("zone")
+		var z := cp.tick(true)
+		if short == 0:
+			check(z == "zone", "a zone on the 3600th tick is written")
+			cp.note("door")
+			check(cp.tick(true) == "", "a door right after it is not")
+			_ticks(cp, 3598, true)
+			cp.note("door")
+			check(cp.tick(true) == "door", "a door 3600 ticks after the zone is written")
+		else:
+			check(z == "", "a zone on the 3599th tick is not")
+	cp = Checkpoint.new()
+	cp.reset(false)
+	_ticks(cp, 3599, true)
+	cp.note("zone")
+	cp.tick(true)
+	_ticks(cp, 3598, true)
+	cp.note("door")
+	check(cp.tick(true) == "", "a door one tick short of the gap is not written")
+	# A held reason is not lost to a door.
+	cp = Checkpoint.new()
+	cp.reset(false)
+	cp.note("beat")
+	cp.tick(false)
+	cp.note("door")
+	check(cp.tick(true) == "beat", "the beat wins over a later door")
+	check(cp.tick(true) == "", "then nothing")
+	# A later held reason replaces an earlier one.
+	cp = Checkpoint.new()
+	cp.reset(true)
+	cp.note("closed")
+	check(cp.tick(true) == "closed", "closed replaces start")
+	check(cp.tick(true) == "", "once")
+	# The must door.
+	cp = Checkpoint.new()
+	cp.reset(false)
+	cp.note("door", true)
+	check(_ticks(cp, 50, false).is_empty(), "the must door waits through a fight")
+	check(cp.tick(true) == "door", "and is written though only 51 ticks passed")
+	cp = Checkpoint.new()
+	cp.reset(false)
+	cp.note("beat")
+	cp.note("door", true)
+	check(cp.tick(true) == "beat", "a must door does not replace a pending beat")
+	cp = Checkpoint.new()
+	cp.reset(false)
+	cp.note("zone", true)
+	check(_ticks(cp, 50, false).is_empty() and cp.tick(true) == "zone", "a must zone behaves as the must door")
+	# Unknown reasons.
+	cp = Checkpoint.new()
+	cp.reset(false)
+	cp.note("nope")
+	cp.note("")
+	check(cp.pending == "" and cp.tick(true) == "", "an unknown reason changes nothing")
+	_ticks(cp, 10000, true)
+	check(cp.ticks_since_last == Checkpoint.MIN_GAP_TICKS, "the counter stops at the gap")
+
+
+func test_retry_hp_floor() -> void:
+	check(is_equal_approx(CombatData.retry_hp_floor(), 0.5), "the floor is half")
+	check(CombatData.retry_hp_floor() >= CombatData.RETRY_HP_FLOOR_MIN and CombatData.retry_hp_floor() <= CombatData.RETRY_HP_FLOOR_MAX, "inside its clamp")
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	check(is_equal_approx(float(c.player["max_hp"]), 100.0), "max 100")
+	c.player["hp"] = 12.0
+	var before := c.to_save()
+	c.raise_hp_floor(0.5)
+	check(is_equal_approx(float(c.player["hp"]), 50.0), "12 -> 50")
+	var after := c.to_save()
+	for k in after["player"].keys():
+		if not k in ["hp", "hp_frac"]:
+			check(JSON.stringify(after["player"][k]) == JSON.stringify(before["player"][k]), "player.%s unchanged" % k)
+	for k in after.keys():
+		if k != "player":
+			check(JSON.stringify(after[k]) == JSON.stringify(before[k]), "%s unchanged" % k)
+	c.player["hp"] = 80.0
+	c.raise_hp_floor(0.5)
+	check(is_equal_approx(float(c.player["hp"]), 80.0), "never lowered")
+	c.player["hp"] = 100.0
+	c.raise_hp_floor(0.5)
+	check(is_equal_approx(float(c.player["hp"]), 100.0), "full stays full")
+	c.raise_hp_floor(7.0)
+	check(is_equal_approx(float(c.player["hp"]), 100.0), "clamped to max")
+	c.player["hp"] = 12.0
+	c.raise_hp_floor(-1.0)
+	check(is_equal_approx(float(c.player["hp"]), 12.0), "a negative floor does nothing")
+	c.set_tuning("normal", 4)
+	check(is_equal_approx(float(c.player["max_hp"]), 300.0), "max 300 with four health steps")
+	c.player["hp"] = 30.0
+	c.raise_hp_floor(0.5)
+	check(is_equal_approx(float(c.player["hp"]), 150.0), "30 -> 150 of 300")
+	var w2 := make_world()
+	var c2: CombatSystem = w2["combat"]
+	c2.player["level_choices"] = ["vital"]
+	c2._recompute_stats()
+	check(is_equal_approx(float(c2.player["max_hp"]), 115.0), "Stubborn: max 115")
+	c2.player["hp"] = 10.0
+	c2.raise_hp_floor(0.5)
+	check(is_equal_approx(float(c2.player["hp"]), 57.5), "10 -> 57.5 of 115")
+	var w3 := make_world()
+	var c3: CombatSystem = w3["combat"]
+	c3.player["hp"] = 12.0
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(c3.to_save()))
+	var w4 := make_world()
+	var c4: CombatSystem = w4["combat"]
+	c4.apply_save(saved)
+	check(is_equal_approx(float(c4.player["hp"]), 12.0), "a load restores 12 exactly (no floor in the load)")
+	for x in [w, w2, w3, w4]:
+		x["story"].free()
+
+
+const M415_SYSTEM := {
+	"checkpoint": "Checkpoint.",
+	"down_title": "Clay Is Down",
+	"down_body": "The rain keeps falling without you. The city does not wait long.",
+	"down_retry": "Get back up",
+	"down_retry_note": "From the last checkpoint.",
+	"down_load": "Open the saved case file",
+	"down_load_note": "The save you made yourself.",
+	"down_restart": "Start the case again",
+	"down_title_row": "Quit to title",
+}
+
+
+func test_system_text_shape() -> void:
+	var t := CaseText.load_table(CaseText.SYSTEM_PATH)
+	check(t.size() == 9, "nine lines (%d)" % t.size())
+	var button := RegEx.create_from_string("\\b[ABXYERJKQ]\\b")
+	for k in M415_SYSTEM.keys():
+		var v = t.get(k)
+		check(v is String and v != "" and String(v).length() <= 80, "%s: a short line" % k)
+		check(v == M415_SYSTEM[k], "%s: the decided text" % k)
+		if not (v is String):
+			continue
+		check(button.search(v) == null, "%s names no button letter" % k)
+		for w in ["esc", "enter", "f5", "f9", "d-pad", "stick", "press", "button", "key", " / "]:
+			check(not String(v).to_lower().contains(w), "%s does not say %s" % [k, w])
+	check(CaseText.system("checkpoint") == "Checkpoint." and CaseText.system("nope") == "", "CaseText.system")
+	var used := ["down_title", "down_body"]
+	for m in [DownedScreen.LABEL_KEYS, DownedScreen.NOTE_KEYS]:
+		for id in m.keys():
+			check(t.has(m[id]), "%s is a key of the table" % m[id])
+			used.append(m[id])
+	for k in t.keys():
+		if String(k).begins_with("down_"):
+			check(used.has(k), "%s is used by DownedScreen" % k)
+
+
+func test_bot_writes_no_checkpoint() -> void:
+	for a in [{}, {"seed": "X"}, {"load": true}, {"gen": "1"}, {"beat": "3"}, {"difficulty": "hard"}]:
+		check(LaunchArgs.checkpoints(a), "checkpoints on for %s" % [a])
+	for k in LaunchArgs.NO_CHECKPOINTS:
+		check(not LaunchArgs.checkpoints({k: true}), "checkpoints off for --%s" % k)
+	check(not LaunchArgs.checkpoints({"seed": "X", "bot": true}), "off for a seeded bot")
+	var store := SaveStore.new()
+	var paths := [store.auto_path, store.save_path]
+	store.free()
+	var before := []
+	for p in paths:
+		before.append([FileAccess.file_exists(p), FileAccess.get_file_as_string(p) if FileAccess.file_exists(p) else ""])
+	BotRunner.run_headless(SEED, {"max_ticks": 600, "record": false})
+	BotRunner.run_headless("REGION-0", {"generation_version": 2, "max_ticks": 600, "record": false})
+	for i in paths.size():
+		var p: String = paths[i]
+		var now := [FileAccess.file_exists(p), FileAccess.get_file_as_string(p) if FileAccess.file_exists(p) else ""]
+		check(now == before[i], "%s is as it was" % p)
+	for src in ["res://tools/bot_runner.gd", "res://tools/bot_player.gd"]:
+		var text := FileAccess.get_file_as_string(src)
+		for w in ["Checkpoint", "SaveSystem", "raise_hp_floor", "autosave"]:
+			check(not text.contains(w), "%s does not name %s" % [src, w])
+
+
+func test_downed_rows_table() -> void:
+	var table := {
+		[false, false, false]: ["restart", "title"], [false, false, true]: ["restart", "title"],
+		[true, false, false]: ["retry", "title"], [true, false, true]: ["retry", "title"],
+		[false, true, false]: ["retry", "title"], [false, true, true]: ["retry", "title"],
+		[true, true, true]: ["retry", "title"], [true, true, false]: ["retry", "load", "title"],
+	}
+	for k in table.keys():
+		var got := DownedScreen.rows(k[0], k[1], k[2])
+		check(got == table[k], "rows%s == %s (%s)" % [k, table[k], got])
+		check(got[-1] == "title", "title last %s" % [k])
+		var seen := {}
+		for id in got:
+			check(not seen.has(id) and DownedScreen.ROW_IDS.has(id), "%s once and known" % id)
+			seen[id] = true
+		check(not (got.has("retry") and got.has("restart")), "never retry and restart")
+		check(got != ["title"], "never the title alone")
+		check(DownedScreen.default_id(got) in ["retry", "restart"], "the old button is retry or restart")
+	check(DownedScreen.default_id([]) == "title", "default_id of nothing")
+	check(DownedScreen.row_ids(["retry", "load", "title"]) == ["retry", "", "load", "", "title"], "row_ids with notes")
+	check(DownedScreen.row_ids(["restart", "title"]) == ["restart", "title"], "row_ids without notes")
+	for ids in [["retry", "load", "title"], ["restart", "title"], ["retry", "title"]]:
+		var r := DownedScreen.row_ids(ids)
+		for i in r.size():
+			check(DownedScreen.id_at(ids, i) == r[i], "id_at %d of %s" % [i, ids])
+		check(DownedScreen.id_at(ids, -1) == "" and DownedScreen.id_at(ids, r.size()) == "", "id_at out of range")
+	var c := DownedScreen.content_for(["retry", "load", "title"])
+	check(c["title"] == "Clay Is Down" and c["body"] == M415_SYSTEM["down_body"], "title and body")
+	var rows: Array = c["rows"]
+	check(rows.size() == 5, "five rows")
+	check(rows[0] == "Get back up" and rows[2] == "Open the saved case file" and rows[4] == "Quit to title", "the three labels")
+	check(rows[1] is Dictionary and rows[1]["header"] == true and rows[1]["text"] == DownedScreen.NOTE_INDENT + "From the last checkpoint.", "the retry note")
+	check(rows[3] is Dictionary and rows[3]["header"] == true and rows[3]["text"] == DownedScreen.NOTE_INDENT + "The save you made yourself.", "the load note")
+	check(c["hints"] == DownedScreen.HINTS, "the hints")
+	check(not c["hints"].any(func(h): return h[0] == "cancel"), "no cancel hint")
+	var got: Array = []
+	var s := DownedScreen.new()
+	s.chosen.connect(func(id): got.append(id))
+	s.open(["retry", "load", "title"])
+	check(s.index == 0 and s.is_open(), "opens on the first row")
+	s.handle_action("down")
+	check(s.index == 2, "down skips the note")
+	s.handle_action("down")
+	check(s.index == 4, "down again")
+	s.handle_action("down")
+	check(s.index == 0, "wraps to the top")
+	s.handle_action("down")
+	s.handle_action("cancel")
+	check(got.is_empty() and s.is_open(), "cancel does nothing")
+	s.handle_action("ui_accept")
+	check(got == ["load"] and not s.is_open(), "accept on row 2 chooses load once and closes")
+	var s2 := DownedScreen.new()
+	var got2: Array = []
+	s2.chosen.connect(func(id): got2.append(id))
+	s2.open(["restart", "title"])
+	s2.handle_action("accept")
+	check(got2 == ["restart"], "restart chosen")
+	s2.open(["nope", "title"])
+	check(s2.shown_ids() == ["title"], "unknown ids dropped")
+	s.free()
+	s2.free()
+
+
+func test_downed_screen_fits_1280x800() -> void:
+	var room := Vector2(1280 - 2 * CasePanel.MARGIN, 800 - 2 * CasePanel.MARGIN)
+	var font := ThemeDB.fallback_font
+	for ids in [["retry", "title"], ["retry", "load", "title"], ["restart", "title"]]:
+		var content := DownedScreen.content_for(ids)
+		for s in [1.0, 1.5]:
+			for pad in [false, true]:
+				var size := CasePanel.panel_size(content, s, pad)
+				check(size.x <= room.x and size.y <= room.y, "%s at %s pad %s fits (%s)" % [ids, s, pad, size])
+				check(CasePanel.body_fits(content, s), "%s at %s: the body fits" % [ids, s])
+				var hint := CasePanel.hint_text(content["hints"], pad)
+				var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.FOOTER_SIZE * s)).x
+				check(hw <= size.x - 2 * CasePanel.PAD, "%s at %s pad %s: the hint line fits" % [ids, s, pad])
+				for r in content["rows"]:
+					var text: String = r if r is String else String(r["text"])
+					var w := font.get_string_size("> " + text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * s)).x
+					check(w <= CasePanel.panel_width(s) - 2 * CasePanel.PAD, "%s at %s: %s fits" % [ids, s, text])
+				check(content["rows"].size() <= CasePanel.MAX_ROWS, "nothing scrolls")

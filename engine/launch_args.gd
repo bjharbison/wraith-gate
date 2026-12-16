@@ -68,6 +68,19 @@ static func wants_title(args: Dictionary) -> bool:
 	return true
 
 
+## Arguments that turn checkpoints off (M4-15): a run nobody is playing, or one
+## that starts from a made-up state.
+const NO_CHECKPOINTS := ["fixture", "screenshot", "capture", "perf", "bot", "bot-sweep", "replay"]
+
+
+## True when a launch with these arguments may write the checkpoint file.
+static func checkpoints(args: Dictionary) -> bool:
+	for key in NO_CHECKPOINTS:
+		if args.has(key):
+			return false
+	return true
+
+
 ## --beat=N as a Region beat: "all" (or anything not a number) is Region.OPEN_ALL.
 static func beat_arg(args: Dictionary) -> int:
 	var v := String(args.get("beat", "all")) if typeof(args.get("beat", "all")) == TYPE_STRING else "all"

@@ -1,0 +1,11 @@
+{
+	"checkpoint": "Checkpoint.",
+	"down_title": "Clay Is Down",
+	"down_body": "The rain keeps falling without you. The city does not wait long.",
+	"down_retry": "Get back up",
+	"down_retry_note": "From the last checkpoint.",
+	"down_load": "Open the saved case file",
+	"down_load_note": "The save you made yourself.",
+	"down_restart": "Start the case again",
+	"down_title_row": "Quit to title"
+}
