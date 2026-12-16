@@ -41,6 +41,7 @@ extends Node3D
 ##                        | accuse[:links|:confirm] (M2-8: Canon Case at the Finale, Clay at the
 ##                        outflow door, the accusation screen open on step 0, 2 or the confirm)
 ##                        | epilogue:proven|unproven|wrong (M2-8: accused, the epilogue open)
+##                        | finale:aperture|open (M4-14: accused, the Warden standing; the aperture page open, or read and closed)
 ##   --text-scale=S       text size for this run only (not saved), like --quality
 ##   --tutorial=off|fresh M4-2: no lessons this run, or every lesson from the start without saving
 ##   --zoom=SIZE          camera size for --screenshot and --capture
@@ -114,7 +115,7 @@ var pause_menu: PauseMenu
 var case_world: CaseWorld  # region only (M2-5): where the case's clues are; null on the slice
 var case_panel: CasePanel  # every story screen's panel (M2-5)
 var dialogue_screen: DialogueScreen  # conversations (M2-4), the same panel look
-var story_screen := ""  # "", "examine", "dialogue", "board", "accuse" or "epilogue" (M2-8)
+var story_screen := ""  # "", "examine", "dialogue", "board", "accuse", "epilogue" (M2-8) or "aperture" (M4-14)
 var board_panel: CasePanel  # the Investigation Board's own panel (M2-6)
 var board_screen: BoardScreen
 var accusation_screen: AccusationScreen  # M2-8
@@ -137,6 +138,9 @@ var _cast := {}  # the cast file, read once (M3-6: case labels, the canon seed, 
 ## M2-8: the story's beat runs the region's gates (BeatGate) in plain play only.
 var gated := false
 var _named_after := ""  # M2-8: the suspect whose named answer is showing; the epilogue follows
+var _epilogue_hold := 0            # M4-14: ticks left between the Warden's fall and the epilogue
+var _final_card_owed := false      # M4-14: beat 15's card was held back at the accusation; shown after the epilogue
+var _forced_warden_down := false   # M4-14: --fixture=epilogue:* shows the page as if the Warden were down
 var _swallow_interact := false  # the press that closed a panel does not also reach the world
 var seed_text := DEFAULT_SEED
 var paused := false
@@ -278,6 +282,9 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	_rows_key = []
 	_forced_mood = ""
 	_forced_failed = false
+	_epilogue_hold = 0
+	_final_card_owed = false
+	_forced_warden_down = false
 	_more_cache = {}
 	_feed_city()
 	combat.impact.connect(func(s): rig.shake(s))
@@ -285,8 +292,8 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	combat.player_died.connect(_on_player_died)
 	combat.enemy_defeated.connect(_on_enemy_defeated)
 	combat.pickup_collected.connect(_on_pickup_collected)
-	# M3-9: the Warden's fight. Plain text until the writing pass gives final lines.
-	combat.boss_started.connect(func(_id): hud.toast("The lock seals."))
+	# M3-9: the Warden's fight; M4-14: the lines are in story/text/finale.json.
+	combat.boss_started.connect(func(_id): hud.toast(CaseText.finale_line("lock_toast")))
 	combat.boss_ended.connect(_on_boss_ended)
 	if _args.has("boss-shields") and String(_args["boss-shields"]).is_valid_int():
 		combat.set_boss_shields(int(_args["boss-shields"]))  # until the story says otherwise (wrong accusation)
@@ -483,9 +490,17 @@ func _physics_process(_delta: float) -> void:
 		input["interact"] = false
 		_open_accusation()
 		return
-	if story_screen == "" and _bot == null and Story.is_case_closed() and not bool(Story.flags.get("epilogue_seen", false)):
-		_open_epilogue()
-		return
+	# M4-14: the ending in order (the aperture page, the hold after the Warden, the epilogue).
+	if story_screen == "" and _bot == null:
+		match CaseFlow.finale_due(_finale_stage(), Story.flags, _epilogue_hold):
+			"aperture":
+				_open_aperture_page()
+				return
+			"epilogue":
+				_open_epilogue()
+				return
+			"hold":
+				_epilogue_hold -= 1  # the fight's last frames play out; no return
 	var pt := CaseWorld.interact_point(case_world, Story, combat, here, input, CaseWorld.EXAMINE_SOURCES)
 	if not pt.is_empty():
 		input["interact"] = false
@@ -1341,15 +1356,22 @@ func _open_point(pt: Dictionary) -> void:
 
 
 func _on_panel_done() -> void:
-	if story_screen == "epilogue":
+	var was := story_screen
+	if was == "epilogue":
 		Story.flags["epilogue_seen"] = true  # once per save (M2-8)
+		# The card was held back only if the aperture page was read on the way here.
+		_final_card_owed = bool(Story.flags.get(CaseFlow.APERTURE_FLAG, false))
 		_checkpoint_note("closed")  # M4-15
+	elif was == "aperture":
+		Story.flags[CaseFlow.APERTURE_FLAG] = true  # once per save (M4-14)
+		_checkpoint_note("closed")  # M4-15: the page is a story screen closing too
 	var named := _named_after
 	_named_after = ""
 	_close_story_screen()
 	_swallow_interact = true
 	if named != "" and Story.is_case_closed():
-		_open_epilogue()  # the named suspect has answered (M2-8)
+		_open_finale()  # the named suspect has answered (M2-8); M4-14: the aperture first
+	_pay_final_card()
 
 
 func _close_story_screen() -> void:
@@ -1463,7 +1485,9 @@ func _on_beat_changed(beat: int) -> void:
 				if region.grid.is_walkable_point(e["home"], CombatData.ENEMY_RADIUS):
 					e["pos"] = e["home"]
 				e["aggro"] = false
-	_show_beat_card(beat)
+	# M4-14: the last card waits for the Warden (it shows when the epilogue closes).
+	if not (_bot == null and beat == BeatSheet.COUNT and _finale_stage() == "aperture"):
+		_show_beat_card(beat)
 
 
 ## Beats name no quests (BeatSheet "quests" is empty everywhere); M3-5 offers
@@ -1504,7 +1528,7 @@ func _on_accusation_confirmed(suspect: String, links: Dictionary) -> void:
 	if not dialogue_screen.open_node(suspect, self, "named"):
 		_named_after = ""
 		story_screen = ""
-		_open_epilogue()
+		_open_finale()
 	elif not dialogue_screen.is_open():
 		_on_panel_done()
 
@@ -1526,6 +1550,49 @@ func _apply_accusation_state() -> void:
 	if combat != null and combat.has_method("set_boss_shields"):
 		var boss: Dictionary = (CombatData as Script).get_script_constant_map().get("BOSS", {})
 		combat.call("set_boss_shields", boss.get("wrong_accusation_shields", 0))
+
+
+## True when this world has no Warden (the slice: combat.warden() == null), when
+## it is in the ledger (combat.boss_defeated()), or when a fixture says so (M4-14).
+func _warden_down() -> bool:
+	return _forced_warden_down or combat == null or combat.warden() == null or combat.boss_defeated()
+
+
+## Where the ending stands (M4-14): CaseFlow.finale_stage of the story and the room.
+func _finale_stage() -> String:
+	return CaseFlow.finale_stage(Story.is_case_closed(), bool(Story.flags.get("epilogue_seen", false)), _warden_down())
+
+
+## The HUD's case line while the aperture is open (Hud asks through has_method;
+## M4-14): the way on for a person; "" for a bot or any other stage.
+func finale_objective() -> String:
+	if _bot == null and _finale_stage() == "aperture":
+		return CaseText.finale_line("objective_open")
+	return ""
+
+
+## The page "The Aperture Answers" (M4-14): the epilogue's shape and input rules.
+func _open_aperture_page() -> void:
+	var page := CaseText.finale("aperture")
+	story_screen = "aperture"
+	case_panel.show_panel({"tag": page["tag"], "title": page["title"], "body": page["body"], "rows": [],
+		"hints": [["accept", "Close"]]}, text_scale())
+
+
+## After the accusation's answer: the aperture page or the epilogue (M4-14).
+func _open_finale() -> void:
+	match CaseFlow.finale_due(_finale_stage(), Story.flags, 0):
+		"aperture":
+			_open_aperture_page()
+		"epilogue":
+			_open_epilogue()
+
+
+## Shows beat 15's card if it is owed and no story screen is open; clears the debt (M4-14).
+func _pay_final_card() -> void:
+	if _final_card_owed and story_screen == "" and Story.state != null:
+		_final_card_owed = false
+		_show_beat_card(Story.state.beat)
 
 
 ## The epilogue page the accusation earned (CaseText picks it).
@@ -1714,6 +1781,9 @@ func _apply_fixture(name: String) -> void:
 		return
 	if name == "accuse" or name.begins_with("accuse:"):
 		_apply_accuse_fixture(name.get_slice(":", 1) if name.contains(":") else "")
+		return
+	if name.begins_with("finale:"):
+		_apply_finale_fixture(name.get_slice(":", 1))
 		return
 	if name.begins_with("epilogue:"):
 		_apply_epilogue_fixture(name.get_slice(":", 1))
@@ -2096,12 +2166,13 @@ func _apply_accuse_fixture(step: String) -> void:
 		accusation_screen.handle_action("ui_accept")
 
 
-## --fixture=epilogue:<outcome>: accused straight from the Finale state, the
-## epilogue open (no named answer). proven and unproven name the suspect the
-## known facts support (with and without links); wrong, the first other.
-func _apply_epilogue_fixture(outcome: String) -> void:
+## The Finale state, then the accusation the outcome asks for: proven and
+## unproven name the suspect the known facts support (with and without links);
+## wrong, the first other. False when the Finale could not be reached or the
+## accusation was refused (M4-14: split from _apply_epilogue_fixture).
+func _finale_accused_fixture(outcome: String) -> bool:
 	if not _finale_fixture():
-		return
+		return false
 	var viable := Story.state.viable(Story.case)
 	var who := String(viable[0]) if not viable.is_empty() else String(CaseData.SUSPECTS[0])
 	var links := CaseFlow.best_links(Story.case, Story.state, who) if outcome == "proven" else {}
@@ -2110,8 +2181,27 @@ func _apply_epilogue_fixture(outcome: String) -> void:
 			if not viable.has(id):
 				who = String(id)
 				break
-	if story_command("accuse", CaseFlow.pack_accusation(who, links)):
+	return story_command("accuse", CaseFlow.pack_accusation(who, links))
+
+
+## --fixture=epilogue:<outcome>: accused straight from the Finale state, the
+## epilogue open (no named answer); as before M4-14, the page as it reads once
+## the Warden is down.
+func _apply_epilogue_fixture(outcome: String) -> void:
+	_forced_warden_down = true   # before the accusation: the card and the case line as today
+	if _finale_accused_fixture(outcome):
 		_open_epilogue()
+
+
+## --fixture=finale:aperture | finale:open (M4-14): accused (proven) from the
+## Finale state, the Warden standing. aperture: the page open. open: the page
+## read and closed, Clay at the console, the case line showing the way on.
+func _apply_finale_fixture(step: String) -> void:
+	if not _finale_accused_fixture("proven"):
+		return
+	_open_aperture_page()
+	if step == "open":
+		_on_panel_done()
 
 
 ## M2-11: --fixture=hints:board|pillar|interview (with --difficulty=story to
@@ -2608,9 +2698,11 @@ func _apply_sheet_fixture() -> void:
 
 func _on_boss_ended(_id: String, won: bool) -> void:
 	if won:
-		hud.toast("The aperture closes.")
+		hud.toast(CaseText.finale_line("sealed_toast"))
 		if region != null:
 			City.set_gate("helix_plaza", "sealed")  # M3-4: the open Gate stops raising the Plaza's threat
+		if _bot == null and _finale_stage() == "epilogue":
+			_epilogue_hold = CaseFlow.EPILOGUE_HOLD_TICKS  # M4-14: not on the killing frame
 
 
 # --- the living city (M3-4) ------------------------------------------------------
