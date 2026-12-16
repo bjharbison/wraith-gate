@@ -76,7 +76,8 @@ var marks: Array = []
 ## optional: "ungated" (a save from before M2-8: every gate open, for good),
 ## "beats_applied" (highest beat whose city effect has run), "varga_out",
 ## "gates" (gate: facts from beat city effects, for M3), "accusation"
-## ({suspect, correct, supported, outcome, links}), "epilogue_seen".
+## ({suspect, correct, supported, outcome, links}), "epilogue_seen",
+## "aperture_page_seen" (M4-14: CaseFlow.APERTURE_FLAG; main writes it).
 var flags := {}
 
 
