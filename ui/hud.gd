@@ -659,7 +659,8 @@ func _process(delta: float) -> void:
 		"PULSE GUN" if p["weapon"] == "pulse" else "PLASMA KATANA", hack_text(p),
 		p["level"], p["xp"], p["credits"], game.seed_text]
 	var st = game.get_story()
-	_objective.text = objective_text(st)
+	var open_line := String(game.finale_objective()) if game.has_method("finale_objective") else ""
+	_objective.text = objective_text(st, open_line)
 	_update_promise(st)
 	if not toast_hold:
 		_toast_time = maxf(0.0, _toast_time - delta)
@@ -695,13 +696,15 @@ func _update_promise(st) -> void:
 
 ## The case line (M2-8): the beat's objective (CaseText) and the evidence
 ## count; "Case closed." once the accusation is made. The slice keeps its line.
-static func objective_text(st) -> String:
+## finale_line (M4-14): shown instead of "Case closed." while the aperture is
+## still open; "" keeps today's line. Ignored unless the case is closed.
+static func objective_text(st, finale_line: String = "") -> String:
 	if st == null:
 		return ""
 	if st.state == null:
 		return "Case: the murder of Dr. Elara Voss   Evidence %d/%d" % [st.collected_count(), st.evidence.size()]
 	if st.is_case_closed():
-		return "Case closed."
+		return finale_line if finale_line != "" else "Case closed."
 	var goal := String(CaseText.beat(String(BeatSheet.beat(st.state.beat)["id"]))["objective"])
 	return "%s   Evidence %d/%d" % [goal, st.collected_count(), st.evidence.size()]
 

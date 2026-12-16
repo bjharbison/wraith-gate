@@ -2,7 +2,8 @@ class_name CaseText
 extends RefCounted
 ## Title and body for a clue (M2-5; spec docs/specs/M2-5.md 3.2), and since
 ## M2-3 the other authored text of a case: beat cards and objectives,
-## epilogues, hint lines and the notebook page per beat. Clue lookup:
+## epilogues, hint lines and the notebook page per beat (and since M4-14 the
+## finale table, finale.json). Clue lookup:
 ## the Canon table (M2-3) for the Canon Case, then the variants table (M3-1),
 ## then the authored fallback lines below. One of the pure case files: no
 ## autoload, no Region, no vectors. The variants table is keyed by a fact the
@@ -22,6 +23,7 @@ const QUESTS_PATH := "res://story/text/quests.json"        # {"version": 1, "que
 const PROMISES_PATH := "res://story/text/promises.json"    # {key: word or line}; M3-14 (Quests.PROMISE_KEYS)
 const CITY_PATH := "res://story/text/city.json"            # {"version": 1, "lines": {zone id: {"afraid", "hopeful", "fallen"}}}; M3-15
 const SYSTEM_PATH := "res://story/text/system.json"        # {key: line}; M4-15 (checkpoints, the downed screen)
+const FINALE_PATH := "res://story/text/finale.json"        # {"aperture": {tag, title, body}, key: line}; M4-14
 const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}, "new": {beat id: {"<fact>" | "default": {title, body}}}}
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
@@ -162,6 +164,23 @@ static func hint(key: String, path: String = HINTS_PATH) -> String:
 
 ## A word or line of the promises table (M3-14); "" for an unknown key. Whole and fixed.
 static func promise_word(key: String, path: String = PROMISES_PATH) -> String:
+	var line = load_table(path).get(key, "")
+	return line if line is String else ""
+
+
+## A page of the finale table (M4-14): {"tag", "title", "body"}, all Strings;
+## three "" for an unknown key or a key that is not a page. Whole and fixed.
+static func finale(key: String, path: String = FINALE_PATH) -> Dictionary:
+	var row = load_table(path).get(key, null)
+	if row is Dictionary:
+		return {"tag": String(row.get("tag", "")), "title": String(row.get("title", "")),
+			"body": String(row.get("body", ""))}
+	return {"tag": "", "title": "", "body": ""}
+
+
+## A line of the finale table ("objective_open", "sealed_toast", "lock_toast";
+## M4-14); "" for an unknown key or a key that is a page. Whole and fixed.
+static func finale_line(key: String, path: String = FINALE_PATH) -> String:
 	var line = load_table(path).get(key, "")
 	return line if line is String else ""
 

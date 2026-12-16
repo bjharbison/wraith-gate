@@ -62,6 +62,7 @@ REQUIRED = [
     "ui/tutorial_data.gd", "ui/tutorial.gd", "engine/sprint_toggle.gd", "ui/tutorial_probe.gd", "ui/settings_menu.gd",
     "engine/input_bindings.gd", "ui/controls_screen.gd",
     "engine/checkpoint.gd", "ui/downed_screen.gd", "story/text/system.json",
+    "story/text/finale.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -133,7 +134,8 @@ else:
         for data in ("story/data/cast.json", "story/canon_case.json", "story/dialogue/varga.json",
                      "story/text/canon_clues.json", "story/text/clues.json", "story/text/beats.json",
                      "story/text/epilogues.json", "story/text/hints.json", "story/text/promises.json",
-                     "story/text/journal.json", "story/text/city.json", "story/text/system.json"):
+                     "story/text/journal.json", "story/text/city.json", "story/text/system.json",
+                     "story/text/finale.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -785,6 +787,29 @@ if _sys.exists():
         errors.append(f"story/text/system.json: not JSON ({ex})")
     if _data is not None and (not isinstance(_data, dict) or len(_data) != 9 or not all(isinstance(v, str) and v for v in _data.values())):
         errors.append("story/text/system.json: must be a flat object of nine non-empty strings (M4-15)")
+# M4-14: the finale table's shape, and the bot never learns of the page.
+_fin = ROOT / "story/text/finale.json"
+if _fin.exists():
+    try:
+        _fd = json.loads(_fin.read_text(encoding="utf-8"))
+    except Exception as ex:
+        _fd = None
+        errors.append(f"story/text/finale.json: not JSON ({ex})")
+    if _fd is not None:
+        _ok = isinstance(_fd, dict) and set(_fd) == {"aperture", "objective_open", "sealed_toast", "lock_toast"}
+        if _ok:
+            _ap = _fd["aperture"]
+            _ok = (isinstance(_ap, dict) and set(_ap) == {"tag", "title", "body"}
+                   and all(isinstance(v, str) and v for v in _ap.values())
+                   and all(isinstance(_fd[k], str) and _fd[k] for k in ("objective_open", "sealed_toast", "lock_toast")))
+        if not _ok:
+            errors.append("story/text/finale.json: must hold exactly aperture {tag, title, body}, objective_open, sealed_toast, lock_toast, all non-empty strings (M4-14)")
+for _tp in sorted((ROOT / "tools").rglob("*")):
+    if _tp.is_file() and _tp.suffix in (".gd", ".py", ".sh"):
+        _tt = _tp.read_text(encoding="utf-8", errors="replace")
+        for _w in ("aperture_page_seen", "APERTURE_FLAG", "finale_due"):
+            if _w in _tt:
+                errors.append(f"{_tp.relative_to(ROOT)}: names {_w} (M4-14: the bot never learns of the aperture page)")
 
 if errors:
     print("validate_project: FAIL")

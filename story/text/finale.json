@@ -1,0 +1,6 @@
+{
+	"aperture": {"tag": "Sublevel Seven", "title": "The Aperture Answers", "body": "The console goes dark under your hand. Past the lock the well is brighter than it was, and the hum has a shape now, like something turning to look. Whatever you said up here, the door down there is still open."},
+	"objective_open": "Go through the lock. Close the aperture.",
+	"sealed_toast": "The ring folds shut. The hum stops.",
+	"lock_toast": "The lock seals behind you."
+}

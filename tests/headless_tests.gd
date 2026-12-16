@@ -234,6 +234,8 @@ func _init() -> void:
 		"test_checkpoint_due_table", "test_checkpoint_pending_waits_for_calm", "test_retry_hp_floor",
 		"test_system_text_shape", "test_bot_writes_no_checkpoint", "test_downed_rows_table", "test_downed_screen_fits_1280x800",
 		"test_checkpoint_roundtrip_is_a_save",
+		"test_finale_stage_table", "test_finale_text_shape", "test_epilogue_waits_for_the_warden",
+		"test_warden_first_then_accuse_is_unchanged", "test_finale_load_states", "test_finale_changes_nothing",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -17635,3 +17637,280 @@ func test_checkpoint_roundtrip_is_a_save() -> void:
 	_slot_done(store)
 	for x in [w, a, b]:
 		x["story"].free()
+
+
+# --- M4-14 The Finale in order ---------------------------------------------------------
+
+## The three questions main._finale_stage asks, on a director and a combat that
+## do not know each other (as in the game).
+func _finale_stage_of(story: StoryDirector, c: CombatSystem) -> String:
+	return CaseFlow.finale_stage(story.is_case_closed(), bool(story.flags.get("epilogue_seen", false)),
+		c == null or c.warden() == null or c.boss_defeated())
+
+
+## The real win path (test_boss_pays_once): pylons, then the Warden.
+func _win_boss(w: Dictionary) -> void:
+	var c: CombatSystem = w["combat"]
+	_tough(c)
+	_start_boss(w)
+	_break_pylons(c, 3)
+	c._damage_enemy(_room(c, "e00_warden"), 5000.0)
+	check(c.boss_defeated(), "the Warden is in the ledger")
+
+
+func _regex_escape(text: String) -> String:
+	var out := ""
+	for ch in text:
+		out += ("\\" + ch) if ".^$*+?()[]{}|\\/-".contains(ch) else ch
+	return out
+
+
+func test_finale_stage_table() -> void:
+	for ep in [false, true]:
+		for bd in [false, true]:
+			check(CaseFlow.finale_stage(false, ep, bd) == "", "not closed: \"\" (%s %s)" % [ep, bd])
+	check(CaseFlow.finale_stage(true, false, false) == "aperture", "closed, unread, Warden standing: aperture")
+	check(CaseFlow.finale_stage(true, false, true) == "epilogue", "closed, unread, Warden down: epilogue")
+	check(CaseFlow.finale_stage(true, true, false) == "done", "read, Warden standing: done")
+	check(CaseFlow.finale_stage(true, true, true) == "done", "read, Warden down: done")
+	var rows := [
+		["", {}, 0, ""], ["aperture", {}, 0, "aperture"], ["aperture", {"aperture_page_seen": true}, 0, ""],
+		["aperture", {"aperture_page_seen": false}, 0, "aperture"], ["aperture", {}, 99, "aperture"],
+		["epilogue", {}, CaseFlow.EPILOGUE_HOLD_TICKS, "hold"], ["epilogue", {}, 1, "hold"],
+		["epilogue", {}, 0, "epilogue"], ["epilogue", {}, -3, "epilogue"],
+		["epilogue", {"aperture_page_seen": true}, 0, "epilogue"],
+		["done", {}, 0, ""], ["done", {}, 50, ""], ["nonsense", {}, 0, ""],
+	]
+	for r in rows:
+		var got := CaseFlow.finale_due(r[0], r[1], r[2])
+		check(got == r[3], "finale_due(%s, %s, %d) is %s (%s)" % [r[0], r[1], r[2], r[3], got])
+	check(CaseFlow.EPILOGUE_HOLD_TICKS == 150, "the hold is 150 ticks")
+	check(CaseFlow.APERTURE_FLAG == "aperture_page_seen", "the flag's name")
+
+
+func test_finale_text_shape() -> void:
+	CaseText.clear_cache()
+	var table := CaseText.load_table(CaseText.FINALE_PATH)
+	var keys := table.keys()
+	keys.sort()
+	check(keys == ["aperture", "lock_toast", "objective_open", "sealed_toast"], "finale.json has the four keys (%s)" % [keys])
+	var page := CaseText.finale("aperture")
+	check(page["tag"] == "Sublevel Seven" and page["title"] == "The Aperture Answers" and page["body"] != "", "the page (%s)" % [page])
+	var empty := {"tag": "", "title": "", "body": ""}
+	check(CaseText.finale("nope") == empty and CaseText.finale("objective_open") == empty, "no page for an unknown key or a line")
+	var lines: Array = []
+	for k in ["objective_open", "sealed_toast", "lock_toast"]:
+		var l := CaseText.finale_line(k)
+		check(l != "", "a line for %s" % k)
+		check(l.length() <= 80, "%s at most 80 characters" % k)
+		lines.append(l)
+	check(CaseText.finale_line("nope") == "" and CaseText.finale_line("aperture") == "", "no line for an unknown key or the page")
+	var texts: Array = [page["title"], page["body"]] + lines
+	var cast := _cast()
+	var ids: Array = [String(cast["player"]["id"]), String(cast["victim"]["id"])]
+	for group in ["core", "side"]:
+		for p in cast[group]:
+			ids.append(String(p["id"]))
+	var labels: Array = []
+	for id in Hud.DEFAULT_LABELS:
+		for pad in [true, false]:
+			var lab := Hud.action_label(id, pad)
+			if lab.length() >= 2:
+				labels.append(lab)
+	for text in texts:
+		for id in ids:
+			check(not _has_word(text, _surname(cast, id)), "%s does not name %s" % [text, id])
+			var first := CaseText.person_name(cast, id).split(" ")[0]
+			if first.length() > 3:
+				check(not _has_word(text, first), "%s does not name %s" % [text, first])
+		for word in ["right", "wrong", "proven", "guilty", "innocent", "press", "button", "stick", "Interact"]:
+			check(not _has_word(text, word), "%s has no %s" % [text, word])
+		check(not text.to_lower().contains("truth"), "%s says nothing of the truth" % text)
+		for lab in labels:
+			var re := RegEx.new()
+			re.compile("\\b%s\\b" % _regex_escape(lab))
+			check(re.search(text) == null, "%s names no button (%s)" % [text, lab])
+	check(page["body"].length() <= 520 and page["title"].length() <= 40, "the epilogue's limits")
+	var shown := {"tag": page["tag"], "title": page["title"], "body": page["body"], "hints": [["accept", "Close"]]}
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	for sc in [1.0, SettingsStore.TEXT_SCALE_MAX]:
+		var size := CasePanel.panel_size(shown, sc, true)
+		check(CasePanel.body_fits(shown, sc) and size.x <= room.x and size.y <= room.y, "the page shows whole at %.1f (%s)" % [sc, size])
+	CaseText.clear_cache()
+
+
+## Text between `func <name>` and the next top-level func.
+func _func_body(src: String, name: String) -> String:
+	var at := src.find("func " + name)
+	if at < 0:
+		return ""
+	var end := src.find("\nfunc ", at + 5)
+	return src.substr(at, (end if end >= 0 else src.length()) - at)
+
+
+func test_epilogue_waits_for_the_warden() -> void:
+	var story := _bound_story()
+	_story_at_finale(story)
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	check(_finale_stage_of(story, c) == "", "before the accusation: no stage")
+	check(CaseFlow.finale_due(_finale_stage_of(story, c), story.flags, 0) == "", "and nothing due")
+	var beats: Array = []
+	story.beat_changed.connect(func(b): beats.append([b, _finale_stage_of(story, c)]))
+	var res := story.accuse("lin", CaseFlow.best_links(story.case, story.state, "lin"))
+	check(not res.is_empty(), "the accusation is taken")
+	check(not beats.is_empty() and beats[beats.size() - 1] == [BeatSheet.COUNT, "aperture"], "inside beat_changed(15) the stage is aperture (%s)" % [beats])
+	var stage := _finale_stage_of(story, c)
+	check(stage == "aperture", "after the accusation, the Warden standing: aperture")
+	check(CaseFlow.finale_due(stage, story.flags, 0) == "aperture", "the page is due, not the epilogue")
+	var open := CaseText.finale_line("objective_open")
+	check(Hud.objective_text(story, open) == open, "the case line points through the lock")
+	check(Hud.objective_text(story) == "Case closed." and Hud.objective_text(story, "") == "Case closed.", "with no line: Case closed.")
+	var other := _bound_story()
+	check(not Hud.objective_text(other, "anything").contains("anything"), "an open case ignores the line")
+	other.free()
+	story.flags[CaseFlow.APERTURE_FLAG] = true
+	check(CaseFlow.finale_due(_finale_stage_of(story, c), story.flags, 0) == "", "page read: nothing due")
+	check(_finale_stage_of(story, c) == "aperture", "still aperture")
+	var ended: Array = []
+	c.boss_ended.connect(func(_id, won): ended.append([won, _finale_stage_of(story, c)]))
+	_win_boss(w)
+	check(ended == [[true, "epilogue"]], "inside boss_ended the stage is epilogue (%s)" % [ended])
+	stage = _finale_stage_of(story, c)
+	var hold := CaseFlow.EPILOGUE_HOLD_TICKS
+	var count := 0
+	while CaseFlow.finale_due(stage, story.flags, hold) == "hold" and count < 1000:
+		hold -= 1
+		count += 1
+	check(count == 150, "the hold counts 150 ticks (%d)" % count)
+	check(CaseFlow.finale_due(stage, story.flags, hold) == "epilogue", "then the epilogue")
+	story.flags["epilogue_seen"] = true
+	check(_finale_stage_of(story, c) == "done" and CaseFlow.finale_due("done", story.flags, 0) == "", "read: done")
+	check(Hud.objective_text(story) == "Case closed.", "Case closed.")
+	# main asks the pure functions.
+	var src := FileAccess.get_file_as_string("res://engine/main.gd")
+	check(src.count("CaseFlow.finale_due(_finale_stage(), Story.flags, _epilogue_hold)") == 1, "_physics_process asks finale_due with the hold")
+	check(src.count("CaseFlow.finale_due(_finale_stage(), Story.flags, 0)") == 1, "_open_finale asks finale_due")
+	check(not src.contains("Story.is_case_closed() and not bool(Story.flags.get(\"epilogue_seen\", false))"), "the old epilogue check is gone")
+	check(src.count("Story.flags[\"epilogue_seen\"] = true") == 1, "epilogue_seen is set once")
+	check(src.count("Story.flags[CaseFlow.APERTURE_FLAG] = true") == 1, "the page flag is set once")
+	check(src.count("_open_epilogue()") == 4, "_open_epilogue() four times (%d)" % src.count("_open_epilogue()"))
+	check(src.count("_epilogue_hold = CaseFlow.EPILOGUE_HOLD_TICKS") == 1, "the hold is armed once")
+	var boss := _func_body(src, "_on_boss_ended")
+	check(boss.contains("_epilogue_hold = CaseFlow.EPILOGUE_HOLD_TICKS") and boss.contains("_bot == null") and boss.contains("CaseText.finale_line(\"sealed_toast\")"), "armed in _on_boss_ended, never for a bot")
+	check(_func_body(src, "_on_beat_changed").contains("_bot == null and beat == BeatSheet.COUNT and _finale_stage() == \"aperture\""), "the card is held in _on_beat_changed")
+	var fo := _func_body(src, "finale_objective")
+	check(fo.contains("_bot == null") and fo.contains("\"aperture\""), "finale_objective is for a person at the aperture")
+	check(not src.contains("\"The aperture closes.\"") and not src.contains("\"The lock seals.\""), "the old toasts are gone")
+	story.free()
+	w["story"].free()
+
+
+func test_warden_first_then_accuse_is_unchanged() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	_win_boss(w)
+	for pair in [["lin", true], ["", false]]:
+		var story := _bound_story()
+		_story_at_finale(story)
+		check(_finale_stage_of(story, c) == "", "not accused: no stage")
+		check(CaseFlow.finale_due("", story.flags, 99) == "", "nothing due")
+		var who: String = pair[0]
+		var links := {}
+		if pair[1]:
+			links = CaseFlow.best_links(story.case, story.state, who)
+		else:
+			var viable: Array = story.state.viable(story.case)
+			for s in CaseData.SUSPECTS:
+				if not viable.has(s):
+					who = s
+					break
+		var stages: Array = []
+		story.beat_changed.connect(func(b): stages.append([b, _finale_stage_of(story, c)]))
+		check(not story.accuse(who, links).is_empty(), "accused %s" % who)
+		check(not stages.is_empty() and stages[stages.size() - 1] == [BeatSheet.COUNT, "epilogue"], "the card is not held (%s)" % [stages])
+		for st in stages:
+			check(st[1] != "aperture", "never aperture (%s)" % [st])
+		var stage := _finale_stage_of(story, c)
+		check(stage == "epilogue" and CaseFlow.finale_due(stage, story.flags, 0) == "epilogue", "the epilogue at once (%s)" % who)
+		check(not story.flags.has(CaseFlow.APERTURE_FLAG), "no page flag")
+		check(Hud.objective_text(story) == "Case closed.", "Case closed.")
+		if pair[1]:
+			# No Warden at all: the slice, or no combat.
+			var sw := make_world()
+			var sc: CombatSystem = sw["combat"]
+			check(sc.warden() == null, "the slice has no Warden")
+			check(_finale_stage_of(story, sc) == "epilogue" and _finale_stage_of(story, null) == "epilogue", "a world with no Warden counts as down")
+			check(_finale_stage_of(sw["story"], sc) == "", "the slice is never closed")
+			sw["story"].free()
+		story.free()
+	w["story"].free()
+
+
+func test_finale_load_states() -> void:
+	# [aperture flag, Warden fallen, epilogue_seen, stage, due]
+	var rows := [
+		[true, false, false, "aperture", ""],
+		[false, false, false, "aperture", "aperture"],
+		[true, true, false, "epilogue", "epilogue"],
+		[false, false, true, "done", ""],
+		[false, true, true, "done", ""],
+	]
+	for r in rows:
+		var story := _bound_story()
+		_story_at_finale(story)
+		story.accuse("lin", CaseFlow.best_links(story.case, story.state, "lin"))
+		if r[0]:
+			story.flags[CaseFlow.APERTURE_FLAG] = true
+		if r[2]:
+			story.flags["epilogue_seen"] = true
+		var w := _boss_world()
+		var c: CombatSystem = w["combat"]
+		if r[1]:
+			_win_boss(w)
+		var saved := JSON.stringify(story.to_save())
+		var zones := JSON.stringify(c.zones_to_save())
+		var back := _bound_story()
+		back.apply_save(JSON.parse_string(saved))
+		var w2 := _spaces_world()
+		var c2: CombatSystem = w2["combat"]
+		c2.apply_zones(JSON.parse_string(zones))
+		check(c2.boss_defeated() == r[1], "the room's ledger came back (%s)" % [r])
+		check(bool(back.flags.get(CaseFlow.APERTURE_FLAG, false)) == r[0], "the page flag came back (%s)" % [r])
+		var stage := _finale_stage_of(back, c2)
+		check(stage == r[3], "stage %s (%s, got %s)" % [r[3], r, stage])
+		check(CaseFlow.finale_due(stage, back.flags, 0) == r[4], "due %s (%s)" % [r[4], r])
+		if r[3] == "done":
+			check(Hud.objective_text(back) == "Case closed.", "Case closed. (%s)" % [r])
+		check(JSON.stringify(back.to_save()) == saved, "the reloaded save is the save (%s)" % [r])
+		story.free()
+		back.free()
+		w["story"].free()
+		w2["story"].free()
+
+
+func test_finale_changes_nothing() -> void:
+	var run := _accuse_run()
+	var flags: Dictionary = run["flags"]
+	check(not flags.has("aperture_page_seen") and not flags.has("epilogue_seen"), "the runner's accusation sets no page flag (%s)" % [flags.keys()])
+	var rep := JSON.stringify(run["replay"])
+	check(not rep.contains("aperture") and not rep.contains("finale"), "the replay knows nothing of the finale")
+	var story := _bound_story()
+	_story_at_finale(story)
+	story.accuse("lin", CaseFlow.best_links(story.case, story.state, "lin"))
+	var before := JSON.stringify([story.to_save(), story.flags])
+	var given := story.flags.duplicate(true)
+	var stage := CaseFlow.finale_stage(story.is_case_closed(), false, false)
+	CaseFlow.finale_due(stage, story.flags, 0)
+	CaseFlow.finale_due("epilogue", story.flags, 5)
+	CaseText.finale("aperture")
+	CaseText.finale_line("objective_open")
+	check(JSON.stringify([story.to_save(), story.flags]) == before, "the four readers change nothing")
+	check(story.flags == given, "finale_due leaves its flags alone")
+	story.free()
+	var dir := DirAccess.open("res://tools")
+	for f in dir.get_files():
+		if f.ends_with(".gd"):
+			var t := FileAccess.get_file_as_string("res://tools/" + f)
+			for word in ["aperture_page_seen", "APERTURE_FLAG", "finale_due", "finale_stage"]:
+				check(not t.contains(word), "tools/%s does not name %s" % [f, word])

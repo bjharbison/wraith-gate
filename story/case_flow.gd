@@ -8,6 +8,8 @@ extends RefCounted
 
 const OUTCOMES := ["proven", "unproven", "wrong"]
 const WRONG_PANIC_STEP := 15.0  # added to every zone's panic floor, once
+const EPILOGUE_HOLD_TICKS := 150            # physics ticks between the Warden's fall and the epilogue (2.5 s at 60 Hz)
+const APERTURE_FLAG := "aperture_page_seen" # Story.flags: the page "The Aperture Answers" has been read
 const PILLARS := ["means", "opportunity", "motive"]
 ## The fact kind a clue must reveal to be offered for a pillar.
 const PILLAR_KIND := {"means": "access", "opportunity": "alibi_true", "motive": "motive_doc"}
@@ -108,3 +110,28 @@ static func unpack_accusation(arg: String) -> Dictionary:
 	for i in PILLARS.size():
 		links[PILLARS[i]] = parts[i + 1] if parts.size() > i + 1 else ""
 	return {"suspect": parts[0] if parts.size() > 0 else "", "links": links}
+
+
+## Where the ending stands (M4-14). "" the case is not closed; "aperture" closed,
+## the epilogue not read, the Warden standing; "epilogue" closed, not read, the
+## Warden down (the epilogue is due); "done" the epilogue has been read.
+## boss_defeated is true for a world with no Warden.
+static func finale_stage(case_closed: bool, epilogue_seen: bool, boss_defeated: bool) -> String:
+	if not case_closed:
+		return ""
+	if epilogue_seen:
+		return "done"
+	return "epilogue" if boss_defeated else "aperture"
+
+
+## What main does when no story screen is open (M4-14): "aperture" open the page
+## (stage "aperture" and flags has no true APERTURE_FLAG); "hold" count one tick
+## (stage "epilogue" and hold_ticks > 0); "epilogue" open it (stage "epilogue"
+## and hold_ticks <= 0); "" nothing. flags: Story.flags. Reads, never writes.
+static func finale_due(stage: String, flags: Dictionary, hold_ticks: int) -> String:
+	match stage:
+		"aperture":
+			return "" if bool(flags.get(APERTURE_FLAG, false)) else "aperture"
+		"epilogue":
+			return "hold" if hold_ticks > 0 else "epilogue"
+	return ""
