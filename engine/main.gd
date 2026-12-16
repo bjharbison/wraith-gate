@@ -36,6 +36,8 @@ extends Node3D
 ##                        | beatcard:<beat> (M2-8: the case played to <beat>, its card shown)
 ##                        | settings[:controls|:tutorial] (slice, M4-2: the Settings page from pause)
 ##                        | tutorial:<lesson id> (region, M4-2: beat 1, card dismissed, the strip set)
+##                        | down[:both|:none] (region, M4-15: Clay down on the first street, the
+##                        downed screen open with the rows given; no file under user:// is touched)
 ##                        | accuse[:links|:confirm] (M2-8: Canon Case at the Finale, Clay at the
 ##                        outflow door, the accusation screen open on step 0, 2 or the confirm)
 ##                        | epilogue:proven|unproven|wrong (M2-8: accused, the epilogue open)
@@ -162,7 +164,10 @@ var _forced_failed := false  # M3-15: --fixture=people:<beat>:fallen (every zone
 var _more_cache := {}  # M3-15: the people_more() _people_rows_now last computed (one city question a frame)
 ## M3-14: promises on screen. Presentation only: never saved or recorded.
 var _promise_seen := {"offered": [], "beat": 0}
-var _promise_queue: Array = []    # lines waiting for the toast to be free
+var _promise_queue: Array = []    # lines waiting for the toast to be free: promises, and the checkpoint line
+var downed_screen: DownedScreen       # M4-15: on the menu layer, not a story screen
+var _checkpoint := Checkpoint.new()   # M4-15: when the checkpoint file is written
+var _down_wait := 0                   # M4-15: ticks until the downed screen opens
 var _people_wanted := {}
 
 
@@ -299,6 +304,7 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	view.set_reduced_motion(bool(Settings.get_value("reduced_motion")))
 	hud.reduced_motion = bool(Settings.get_value("reduced_motion"))
 	downed = false
+	_close_downed()  # M4-15
 	if level_menu != null:
 		level_menu.close()
 	choosing = false
@@ -317,9 +323,12 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	else:
 		hud.toast("Downtown, 02:40. Dr. Elara Voss is dead. Three leads glow green in the rain.")
 	_promises_seed()
+	_checkpoint.reset(true)  # M4-15: the start checkpoint, at the first calm tick (a bot or fixture never writes it)
 
 
-func save_game() -> bool:
+## slot "save" (the player's own file) or "auto" (the checkpoint, M4-15). A
+## quiet save shows nothing, success or failure.
+func save_game(slot: String = "save", quiet: bool = false) -> bool:
 	var payload: Dictionary
 	if region != null:
 		payload = SaveStore.pack_region(seed_text, Story.generation_version, NewGame.mode_for(seed_text, _cast), playtime_ticks,
@@ -328,24 +337,48 @@ func save_game() -> bool:
 	else:
 		payload = SaveStore.pack(seed_text, Story.generation_version, NewGame.mode_for(seed_text, _cast), playtime_ticks,
 			SaveStore.DEFAULT_ZONE, combat.to_save(), Story.to_save(), City.to_save(), _last_save)
-	var ok := SaveSystem.write(payload)
+	var ok := SaveSystem.write(payload, slot)
 	if ok:
-		_last_save = payload
-	hud.toast("Case file saved." if ok else "Save failed.")
+		_last_save = payload  # the running game's payload, whichever file it went to (M4-15)
+	if not quiet:
+		hud.toast("Case file saved." if ok else "Save failed.")
 	return ok
 
 
-func load_game() -> void:
-	var data := SaveSystem.read()
+## M4-15: {"slot", "data"}. slot "save" or "auto": that file. "": the newest
+## file; when it reads as {} and the other slot has a file, the other one.
+## {"slot": "", "data": {}} when there is nothing to read.
+func _read_slot(slot: String) -> Dictionary:
+	if slot != "":
+		return {"slot": slot, "data": SaveSystem.read(slot)}
+	var first := SaveSystem.newest_slot()
+	if first == "":
+		return {"slot": "", "data": {}}
+	var data := SaveSystem.read(first)
+	if data.is_empty():
+		var other := "save" if first == "auto" else "auto"
+		if SaveSystem.has_save(other):
+			var alt := SaveSystem.read(other)
+			if not alt.is_empty():
+				return {"slot": other, "data": alt}
+			SaveSystem.read(first)  # so last_error() names the newest file's trouble
+	return {"slot": first, "data": data}
+
+
+## slot "": the newest of the manual save and the checkpoint (M4-15). Returns
+## whether a game was loaded.
+func load_game(slot: String = "") -> bool:
+	var got := _read_slot(slot)
+	var data: Dictionary = got["data"]
 	if data.is_empty():
 		var newer := SaveSystem.last_error() == "newer_save"
 		hud.toast("Save is from a newer build." if newer else "No save on file.")
-		return
+		return false
 	var gen := int(data.get("generation_version", StoryDirector.GENERATION_VERSION_STABLE))
 	if not StoryDirector.is_known_version(gen):
 		# Regenerating another world under this ledger would clear the wrong enemies.
 		hud.toast("Save is from a newer build.")
-		return
+		return false
 	# Seeded world first, then the save overlays it (ledger, snapshot, story).
 	_close_story_screen()
 	new_game(String(data.get("seed", DEFAULT_SEED)), gen)
@@ -374,17 +407,24 @@ func load_game() -> void:
 		combat.player["pos"] = BeatGate.eject(region, combat.player["pos"])
 	playtime_ticks = int(data.get("playtime_ticks", 0))
 	_last_save = data
+	_checkpoint.reset(false)  # M4-15: a load writes no checkpoint by itself
 	_enter_zone(false)
 	view.snap_streaming()
 	view.sync(0.0)
 	rig.snap_to_target()
 	hud.toast("Case file loaded.")
+	return true
 
 
 func _physics_process(_delta: float) -> void:
 	# Screenshot runs freeze the simulation: software rendering is slow and
 	# physics catch-up would otherwise fast-forward the fight.
 	# M4-2: every early return before the input line ends a toggled sprint.
+	# M4-15: the downed screen opens DOWN_HOLD_TICKS after Clay falls.
+	if downed and _down_wait > 0 and not at_title and _shot_path == "" and _capture_dir == "" and _perf_path == "":
+		_down_wait -= 1
+		if _down_wait == 0:
+			_open_downed()
 	if paused or downed or at_title or _shot_path != "" or _capture_dir != "" or _perf_path != "":
 		sprint_toggle.reset()
 		return
@@ -474,6 +514,7 @@ func _physics_process(_delta: float) -> void:
 	_check_evidence()
 	_quests_tick()
 	_enter_zone(true)
+	_checkpoint_tick()
 
 
 ## Region only (M1-9): after Clay went through a door (or a load or fixture put
@@ -483,6 +524,8 @@ func _space_changed(announce: bool) -> void:
 	if spaces == null or spaces.current == _space_seen:
 		return
 	_space_seen = spaces.current
+	if announce:
+		_checkpoint_note("door", spaces.current == String(CombatData.BOSS["interior"]))  # M4-15: the sublevel door is held
 	grid = spaces.grid()
 	if spaces.current != "":
 		zone_id = spaces.current
@@ -513,6 +556,7 @@ func _enter_zone(announce: bool) -> void:
 		return
 	zone_id = id
 	if announce:
+		_checkpoint_note("zone")  # M4-15
 		hud.banner(region.zone_name(id), CaseText.city_line(id, zone_look(id)))  # M3-15: the zone banner
 
 
@@ -744,7 +788,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				save_game()
 				return
 			if cmd == "load":
-				if SaveSystem.has_save():
+				# M4-15: while down the old button is the downed screen's first row.
+				if downed:
+					_on_downed_chosen(DownedScreen.default_id(downed_screen.shown_ids() if downed_screen.is_open() else _downed_ids()))
+				elif SaveSystem.newest_slot() != "":
 					load_game()
 				elif action == "restart":
 					new_game(seed_text, Story.generation_version)
@@ -762,13 +809,13 @@ func _canon_seed() -> String:
 
 
 ## The title over the world already built, held still. save_info and offer
-## default to the save on file and a seed from the clock; fixtures pass both.
+## default to the newest save on file (M4-15) and a seed from the clock; fixtures pass both.
 func _show_title(save_info = null, offer: String = "") -> void:
 	at_title = true
 	hud.visible = false
 	if save_info == null:
 		save_info = {}
-		var data := SaveSystem.read()  # {} when empty or from a newer build
+		var data: Dictionary = _read_slot("")["data"]  # the newest file (M4-15); {} when empty or from a newer build
 		if not data.is_empty():
 			save_info = {"label": NewGame.case_label(String(data.get("seed", DEFAULT_SEED)), _cast)}
 	if offer == "":
@@ -859,6 +906,10 @@ func _setup_pause_menu() -> void:
 	title_screen.canon_requested.connect(func(): start_case(_canon_seed()))
 	title_screen.new_case_requested.connect(start_case)
 	title_screen.quit_requested.connect(func(): get_tree().quit())
+	downed_screen = DownedScreen.new()  # M4-15: on the menu layer, not a story screen
+	layer.add_child(downed_screen)
+	downed_screen.hide_panel()
+	downed_screen.chosen.connect(_on_downed_chosen)
 	pause_menu.title_requested.connect(quit_to_title)
 	pause_menu.resume_requested.connect(func(): _set_paused(false))
 	pause_menu.board_requested.connect(_on_menu_board)
@@ -1195,7 +1246,7 @@ func _on_setting_changed(key: String, value) -> void:
 
 
 func _on_menu_load() -> void:
-	if SaveSystem.has_save():
+	if SaveSystem.newest_slot() != "":
 		load_game()
 	else:
 		hud.toast("No save on file.")
@@ -1292,6 +1343,7 @@ func _open_point(pt: Dictionary) -> void:
 func _on_panel_done() -> void:
 	if story_screen == "epilogue":
 		Story.flags["epilogue_seen"] = true  # once per save (M2-8)
+		_checkpoint_note("closed")  # M4-15
 	var named := _named_after
 	_named_after = ""
 	_close_story_screen()
@@ -1398,6 +1450,7 @@ func _sync_gates() -> Array:
 ## A new beat: the gates, the effects not run yet (once each, remembered in the
 ## save), Clay and any enemy out of a cell that just shut, and the card.
 func _on_beat_changed(beat: int) -> void:
+	_checkpoint_note("beat")  # M4-15
 	var changed := _sync_gates()
 	for n in BeatGate.run_pending(Story, City):
 		_start_quests(BeatSheet.beat(int(n))["quests"])
@@ -1519,10 +1572,96 @@ func _on_player_died() -> void:
 	if _bot:
 		return  # the bot runner owns death and retry
 	downed = true
-	hud.show_center("Clay is down.\nR / Back to retry from the last save.")
+	_down_wait = Checkpoint.DOWN_HOLD_TICKS  # M4-15: the downed screen opens after a beat
+	hud.show_center("")
+
+
+# --- checkpoints and the downed screen (M4-15) --------------------------------------
+
+## Checkpoints only for a person playing: never a bot, replay, fixture,
+## screenshot, capture or perf run.
+func _checkpoints_on() -> bool:
+	return _bot == null and LaunchArgs.checkpoints(_args)
+
+
+## Nothing hunts Clay and nothing covers the world.
+func _calm() -> bool:
+	return Checkpoint.calm(downed, combat.boss_active, not CaseWorld.is_calm(combat), story_screen, at_title)
+
+
+## An event for the checkpoint rule; nothing when checkpoints are off.
+func _checkpoint_note(reason: String, must: bool = false) -> void:
+	if _checkpoints_on():
+		_checkpoint.note(reason, must)
+
+
+## Last line of _physics_process: asks the rule and writes the checkpoint file.
+## Only a beat checkpoint says so, and it waits for the toast line.
+func _checkpoint_tick() -> void:
+	if not _checkpoints_on():
+		return
+	var reason := _checkpoint.tick(_calm())
+	if reason != "" and save_game(Checkpoint.SLOT, true) and reason == "beat":
+		_promise_queue.append(CaseText.system("checkpoint"))
+
+
+func _downed_ids() -> Array:
+	return DownedScreen.rows(SaveSystem.has_save("auto"), SaveSystem.has_save("save"), SaveSystem.newest_slot() == "save")
+
+
+## Shows the screen: ids as given (fixtures), else what is on file.
+func _open_downed(ids: Array = []) -> void:
+	downed_screen.open(ids if not ids.is_empty() else _downed_ids(), text_scale())
+
+
+func _close_downed() -> void:
+	if downed_screen != null:
+		downed_screen.hide_panel()
+	_down_wait = 0
+
+
+func _on_downed_chosen(id: String) -> void:
+	_close_downed()
+	match id:
+		"retry":
+			if load_game(""):
+				combat.raise_hp_floor(CombatData.retry_hp_floor())
+			else:
+				_open_downed()
+		"load":
+			if load_game("save"):
+				combat.raise_hp_floor(CombatData.retry_hp_floor())
+			else:
+				_open_downed()
+		"restart":
+			new_game(seed_text, Story.generation_version)
+		"title":
+			quit_to_title()
+
+
+## --fixture=down[:both|:none] (M4-15): Clay down on the region's first street,
+## the screen open. The rows are given, so no file under user:// is read or written.
+func _apply_down_fixture(which: String) -> void:
+	if beat_card != null:
+		beat_card.dismiss()
+	combat.player["hp"] = 0.0
+	downed = true
+	_down_wait = 0
+	hud.show_center("")
+	var ids: Array = DownedScreen.rows(true, false, false)
+	if which == "both":
+		ids = DownedScreen.rows(true, true, false)
+	elif which == "none":
+		ids = DownedScreen.rows(false, false, false)
+	_open_downed(ids)
+	view.sync(0.0)
+	rig.snap_to_target()
 
 
 func _apply_fixture(name: String) -> void:
+	if name == "down" or name.begins_with("down:"):
+		_apply_down_fixture(name.get_slice(":", 1) if name.contains(":") else "")
+		return
 	if name == "title" or name.begins_with("title:"):
 		_apply_title_fixture(name.get_slice(":", 1) if name.contains(":") else "")
 		return

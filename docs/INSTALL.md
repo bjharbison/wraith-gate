@@ -55,7 +55,7 @@ These are the defaults; change any of them under **Pause > Settings > Controls**
 | Zoom | Right stick up / down | Mouse wheel |
 | Pause | Start | Esc |
 | Save | Back (during play) | F5 |
-| Load last save | Start, then Back (or Back when Clay is down) | F9, or R while paused |
+| Load last save or checkpoint | Start, then Back (Back when Clay is down gets him back up) | F9, or R while paused |
 
 **Settings** is a row of the pause menu (Start / Esc) and of the title screen; B (Esc) goes back one level. Quality (Deck or PC) and reduced motion are changed there; the D-pad chooses a row and left/right changes it. Text size (Small to Largest), Tutorial hints (On, Off, Show again) and Sprint (Hold or Toggle) are there too. **Controls** lists every action with its controller and keyboard button: choose one, press A (Enter), then press the new button on either device within five seconds (wait to cancel). A button another action already uses swaps the two, so nothing is ever left unbound; the on-screen prompts follow. The first row, **Move stick**, puts movement on the right stick (zoom moves to the left). **Reset to defaults** asks once. Menus always use the D-pad, A and B (arrows, Enter and Esc), whatever you remap. The game picks Deck on a Steam Deck or a 1280x800 screen and PC otherwise until you choose. The choice is kept in `settings.json` next to the save; delete it to go back to automatic.
 
@@ -81,12 +81,12 @@ A case starts at its first beat: Clay's office phone. The green line under the s
 
 ## Saves
 
-One save file, written safely (a temporary file renamed into place):
+Two save files in the same folder, each written safely (a temporary file renamed into place):
 
-- Windows: `%APPDATA%\Godot\app_userdata\Wraith Gate\wraith_gate_save.json`
-- Linux and Steam Deck: `~/.local/share/godot/app_userdata/Wraith Gate/wraith_gate_save.json`
+- Windows: `%APPDATA%\Godot\app_userdata\Wraith Gate\`
+- Linux and Steam Deck: `~/.local/share/godot/app_userdata/Wraith Gate/`
 
-Delete that file to start fresh. Steam Cloud does not sync it.
+`wraith_gate_save.json` is yours: Back or F5, or Save in the pause menu. `wraith_gate_autosave.json` is the checkpoint: written when a case starts, when a new part of the case begins, at doors and between districts, never in a fight. Continue and "Load last save" open whichever is newer. When Clay goes down you choose: get back up from the checkpoint with at least half health, open your own save, or quit to the title. Starting a new case replaces the checkpoint as soon as the case begins; your own save of the old case stays until you save again, and it is reached from the downed screen ("Open the saved case file") or by deleting `wraith_gate_autosave.json`. Delete both files to start fresh. Steam Cloud does not sync them.
 
 ## Command-line options
 

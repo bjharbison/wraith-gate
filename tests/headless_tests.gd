@@ -233,6 +233,7 @@ func _init() -> void:
 		"test_save_slots_are_separate", "test_newest_slot",
 		"test_checkpoint_due_table", "test_checkpoint_pending_waits_for_calm", "test_retry_hp_floor",
 		"test_system_text_shape", "test_bot_writes_no_checkpoint", "test_downed_rows_table", "test_downed_screen_fits_1280x800",
+		"test_checkpoint_roundtrip_is_a_save",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -16541,8 +16542,6 @@ func test_hud_layout_fits_every_text_scale() -> void:
 		for o in objectives:
 			var ow := font.get_string_size(o, HORIZONTAL_ALIGNMENT_LEFT, -1, s16).x
 			check(ow <= (L["objective"] as Rect2).size.x, "objective fits at %.2f: %s" % [sc, o])
-		for line in "Clay is down.\nR / Back to retry from the last save.".split("\n"):
-			check(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(28 * sc)).x <= 1280.0, "the down message fits")
 		var pw := font.get_string_size("B: talk to %s" % longest_first, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(Hud.PROMPT_SIZE * sc)).x
 		check(pw <= (L["prompt"] as Rect2).size.x, "the widest prompt fits at %.2f" % sc)
 	var L1 := Hud.layout(1.0)
@@ -17586,3 +17585,53 @@ func test_downed_screen_fits_1280x800() -> void:
 					var w := font.get_string_size("> " + text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * s)).x
 					check(w <= CasePanel.panel_width(s) - 2 * CasePanel.PAD, "%s at %s: %s fits" % [ids, s, text])
 				check(content["rows"].size() <= CasePanel.MAX_ROWS, "nothing scrolls")
+
+
+func test_checkpoint_roundtrip_is_a_save() -> void:
+	var w := _spaces_world()
+	var c: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	c.player["pos"] = Iso.cell_center(PRECINCT_DOOR)
+	sp.step(c, {"interact": true})
+	check(sp.current == "clay_office", "inside the precinct")
+	var at: Vector2 = c.player["pos"]
+	check(not c.enemies.is_empty(), "there is an enemy to clear")
+	var dead_id = c.enemies[0]["id"]
+	c.enemies[0]["alive"] = false
+	c.defeated.append(dead_id)
+	c.player["hp"] = 40.0
+	var parsed := _save_payload(w, sp.current)
+	var store := _slot_store()
+	check(store.write(parsed) and store.write(parsed, "auto"), "both slots write")
+	check(FileAccess.get_file_as_string(store.save_path) == FileAccess.get_file_as_string(store.auto_path), "the two files are the same bytes")
+	var manual := store.read()
+	var auto := store.read("auto")
+	check(JSON.stringify(manual) == JSON.stringify(auto), "and read the same")
+	var loaded := []
+	for data in [manual, auto]:
+		var w2 := _load_payload(data)
+		w2["story"].apply_save(data["story"])
+		loaded.append(w2)
+	var a: Dictionary = loaded[0]
+	var b: Dictionary = loaded[1]
+	check(JSON.stringify(a["combat"].to_save()) == JSON.stringify(b["combat"].to_save()), "combat the same")
+	check(JSON.stringify(a["combat"].zones_to_save()) == JSON.stringify(b["combat"].zones_to_save()), "zones the same")
+	check(JSON.stringify(a["spaces"].to_save()) == JSON.stringify(b["spaces"].to_save()), "spaces the same")
+	check(JSON.stringify(a["story"].to_save()) == JSON.stringify(b["story"].to_save()), "story the same")
+	var cb: CombatSystem = b["combat"]
+	check(b["spaces"].current == "clay_office" and cb.space == "clay_office", "the checkpoint loads inside")
+	check(cb.player["pos"] == at, "at the saved spot")
+	check(is_equal_approx(float(cb.player["hp"]), 40.0), "hp 40")
+	var e0 = null
+	for e in cb.enemies:
+		if e["id"] == dead_id:
+			e0 = e
+	check(e0 != null and not e0["alive"] and e0["rewarded"], "the cleared enemy stays dead and paid")
+	var player: Dictionary = c.to_save()["player"]
+	player.merge(sp.to_save(), true)
+	var p1 := SaveStore.pack_region(SEED, 2, "new", 10, sp.current, player, c.zones_to_save(), w["story"].to_save(), {}, auto)
+	var p2 := SaveStore.pack_region(SEED, 2, "new", 10, sp.current, player, c.zones_to_save(), w["story"].to_save(), {}, manual)
+	check(JSON.stringify(p1) == JSON.stringify(p2), "one _last_save serves both files")
+	_slot_done(store)
+	for x in [w, a, b]:
+		x["story"].free()

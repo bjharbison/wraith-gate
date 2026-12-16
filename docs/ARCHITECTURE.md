@@ -7,6 +7,7 @@ Two parts: what is on `main` today (slice 3D-1), then the v0.1 target that the b
 ```
 engine/      main.gd + main.tscn (orchestrator, fixed tick, save/load, fixtures)
              iso.gd (tile <-> world, screen -> tile direction)
+             checkpoint.gd (when the checkpoint file is written; pure, M4-15)
              world_grid.gd (AStarGrid2D, LOS, wall sliding)
              district_data.gd (authored Downtown layout)
              camera_rig.gd (ortho iso camera, shake, occlusion fade for Clay and, M1-12,
@@ -68,6 +69,7 @@ simulation/  living_city.gd         (autoload City)
 ai/          narrative_provider.gd  (autoload Narrative, offline templates)
 ui/          hud.gd, pause_menu.gd (the pause screen, ui_* actions), settings_menu.gd (the Settings page, M4-2), controls_screen.gd (remapping, M4-8),
              tutorial_data.gd, tutorial.gd, tutorial_probe.gd (the lessons, M4-2)
+             downed_screen.gd (Clay is down: get back up, the saved case file, restart or the title; M4-15)
              case_panel.gd (CasePanel, M2-5), dialogue_screen.gd (DialogueScreen, M2-4: a
              session on the panel, docked at the foot; effects go to main.story_command),
              board_screen.gd (BoardScreen, M2-6: pages, links and the theory on its own
@@ -178,6 +180,8 @@ v2 shape: `seed`, `generation_version`, `mode` (`canon` or `new`), `playtime_tic
 - Reading an older file copies it once to `wraith_gate_save.v<old>.bak.json`; the migrated data reaches disk with the next normal save.
 - A save from a newer build (`save_version` above this build's, or a generation version it does not know) is refused with a toast and the file is never touched.
 - The generation version travels with the save: `--gen=2` starts a new game on generator 2 (same roll on its own stream until M2-1), and a v1 save always regenerates with generator 1.
+
+**Checkpoints (M4-15).** Two slots in one format: `"save"` is the player's own file (`user://wraith_gate_save.json`) and `"auto"` the checkpoint (`user://wraith_gate_autosave.json`). Same payload, same `SAVE_VERSION`, migrations and backups per slot (`wraith_gate_autosave.v1.bak.json`); every `SaveStore` method takes the slot last and defaults to `"save"`. `newest_slot()` compares file times (`modified_time`, a tie goes to the checkpoint), and Continue, the pause menu's Load row, quick load and `--load` take the newest (`main.load_game("")`; when that file will not read and the other will, the other). `Checkpoint` (pure) decides when: main calls `note(reason)` for `start` (end of `new_game`, through `reset(true)`), `beat` (`_on_beat_changed`), `door` (`_space_changed`), `zone` (`_enter_zone`) and `closed` (the epilogue closed), and `tick(calm)` once per simulated tick at the end of `_physics_process`; `start`, `beat` and `closed` wait for calm, a door or zone needs calm and a minute of play since the last one and is dropped otherwise; the door into Sublevel Seven is held like a beat. Calm is `Checkpoint.calm`: not down, no boss fight, nothing aggro (`CaseWorld.is_calm`), no story screen, not at the title. main writes with `save_game("auto", true)` (quiet; a beat checkpoint queues "Checkpoint." behind the toast). `LaunchArgs.checkpoints(args)` and `main._checkpoints_on()` keep every bot, replay, fixture, screenshot, capture and perf run from writing one. `_last_save` is the running game's payload (the last load or write, either slot), not a file's. When Clay falls, `DownedScreen` opens after `Checkpoint.DOWN_HOLD_TICKS`; its rows come from `DownedScreen.rows(has_auto, has_manual, same_file)` (Get back up when either file exists, Open the saved case file when both exist and the manual one is older, Start the case again when neither, Quit to title) and its words from `story/text/system.json`. Getting back up or opening the saved file from that screen, and only then, lifts Clay to `CombatData.retry_hp_floor()` (`PLAYER["retry_hp_floor"]`, half) of his max HP through `CombatSystem.raise_hp_floor`; any other load restores HP as saved. The old restart button while down is the screen's first row. The bot never sees any of it.
 
 Load order: regenerate the seeded world, then overlay the save. The defeated ledger marks enemies dead with `rewarded = true` (no posthumous XP), the live snapshot restores HP, position and aggro, and positions inside walls fall back to spawn.
 
