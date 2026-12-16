@@ -230,6 +230,7 @@ func _init() -> void:
 		"test_rebind_followers", "test_bindings_cleaned", "test_settings_bindings_roundtrip", "test_move_stick_setting",
 		"test_controls_screen_capture", "test_controls_screen_reset", "test_controls_screen_fits_1280x800",
 		"test_prompts_follow_bindings", "test_pause_menu_controls_row",
+		"test_save_slots_are_separate", "test_newest_slot",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -17170,3 +17171,98 @@ func test_pause_menu_controls_row() -> void:
 	check(got[0] == 1, "accept asks for the Controls page")
 	m.queue_free()
 	check(PauseMenu.ITEMS.has("settings"), "the pause menu reaches Settings")
+
+
+# --- M4-15 checkpoints and the downed screen -----------------------------------
+
+## A SaveStore on its own test paths, with nothing left at either.
+func _slot_store() -> SaveStore:
+	var store := SaveStore.new()
+	store.save_path = "user://test_m415_save.json"
+	store.auto_path = "user://test_m415_auto.json"
+	for slot in SaveStore.SLOTS:
+		_remove(store.path_of(slot))
+		_remove(store.path_of(slot) + ".tmp")
+		_remove(store.backup_path(1, slot))
+	return store
+
+
+func _slot_done(store: SaveStore) -> void:
+	for slot in SaveStore.SLOTS:
+		store.delete(slot)
+		_remove(store.backup_path(1, slot))
+	store.free()
+
+
+func _write_text(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func test_save_slots_are_separate() -> void:
+	var store := _slot_store()
+	check(not store.has_save() and not store.has_save("auto"), "nothing on file at first")
+	check(store.read().is_empty() and store.read("auto").is_empty(), "both read as {}")
+	check(store.write({"seed": "A"}), "the manual slot writes")
+	check(store.write({"seed": "B"}, "auto"), "the checkpoint slot writes")
+	check(FileAccess.file_exists("user://test_m415_save.json") and FileAccess.file_exists("user://test_m415_auto.json"), "two files at the two paths")
+	var a := store.read()
+	check(String(a.get("seed", "")) == "A" and int(a.get("save_version", 0)) == 2 and store.last_error() == "", "read() is the manual save")
+	var b := store.read("auto")
+	check(String(b.get("seed", "")) == "B" and int(b.get("save_version", 0)) == 2 and store.last_error() == "", "read(auto) is the checkpoint")
+	check(not FileAccess.file_exists("user://test_m415_save.json.tmp") and not FileAccess.file_exists("user://test_m415_auto.json.tmp"), "no .tmp file left")
+	store.delete("auto")
+	check(not store.has_save("auto") and String(store.read().get("seed", "")) == "A", "deleting the checkpoint leaves the manual save")
+	store.delete()
+	check(not store.has_save() and not store.has_save("auto"), "delete() leaves nothing")
+	check(store.path_of("save") == store.save_path and store.path_of("auto") == store.auto_path, "path_of names the two paths")
+	check(store.path_of() == store.save_path, "path_of defaults to the manual slot")
+	check(store.path_of("nope") == "", "an unknown slot has no path")
+	check(not store.write({}, "nope"), "an unknown slot does not write")
+	check(store.read("nope").is_empty() and store.last_error() == "", "an unknown slot reads {}")
+	check(not store.has_save("nope") and store.modified_time("nope") == 0, "an unknown slot has no file")
+	# Migration and backups per slot.
+	var v1 := FileAccess.get_file_as_string(V1_FIXTURE)
+	_write_text(store.auto_path, v1)
+	var m := store.read("auto")
+	check(int(m.get("save_version", 0)) == 2, "a v1 checkpoint reads as v2")
+	check(FileAccess.get_file_as_string(store.backup_path(1, "auto")) == v1, "its backup holds the original text")
+	check(not FileAccess.file_exists(store.backup_path(1, "save")), "no manual backup made")
+	check(store.backup_path(1, "auto").ends_with("test_m415_auto.v1.bak.json"), "backup_path(1, auto) is beside the checkpoint")
+	check(store.backup_path(1) == store.backup_path(1, "save"), "backup_path defaults to the manual slot")
+	# A newer checkpoint is refused and left alone; the manual slot still reads.
+	store.write({"seed": "A"})
+	var newer := '{"save_version": 99}'
+	_write_text(store.auto_path, newer)
+	check(store.read("auto").is_empty() and store.last_error() == "newer_save", "a newer checkpoint is refused")
+	check(FileAccess.get_file_as_string(store.auto_path) == newer, "and untouched")
+	check(String(store.read().get("seed", "")) == "A", "the manual slot still reads")
+	check(SaveStore.SAVE_VERSION == 2, "save version unchanged")
+	var fresh := SaveStore.new()
+	check(fresh.save_path == "user://wraith_gate_save.json" and fresh.auto_path == "user://wraith_gate_autosave.json", "the default paths")
+	fresh.free()
+	_slot_done(store)
+
+
+func test_newest_slot() -> void:
+	check(SaveStore.newer(0, 0) == "", "newer: nothing")
+	check(SaveStore.newer(5, 0) == "save", "newer: only the manual save")
+	check(SaveStore.newer(0, 5) == "auto", "newer: only the checkpoint")
+	check(SaveStore.newer(5, 5) == "auto", "newer: a tie goes to the checkpoint")
+	check(SaveStore.newer(6, 5) == "save", "newer: the manual save is later")
+	check(SaveStore.newer(5, 6) == "auto", "newer: the checkpoint is later")
+	var store := _slot_store()
+	check(store.newest_slot() == "" and store.modified_time("save") == 0 and store.modified_time("auto") == 0, "nothing on file")
+	store.write({"seed": "A"})
+	check(store.newest_slot() == "save" and store.modified_time("save") >= 1, "only the manual file")
+	store.delete()
+	store.write({"seed": "B"}, "auto")
+	check(store.newest_slot() == "auto", "only the checkpoint")
+	store.write({"seed": "A"})
+	store.write({"seed": "B"}, "auto")
+	check(store.newest_slot() == "auto", "manual, then checkpoint: the checkpoint")
+	OS.delay_msec(1100)
+	store.write({"seed": "A"})
+	check(store.newest_slot() == "save", "the manual file written again a second later: the manual save")
+	_slot_done(store)

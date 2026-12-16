@@ -11,6 +11,11 @@ extends Node
 ## keys with safe defaults instead of bumping the version. A save from a newer
 ## build is refused and never touched. Reading an older file copies it once to
 ## <name>.v<old>.bak.json; the migrated data is written by the next save.
+##
+## Two files, one format (M4-15): slot "save" is the player's own file and slot
+## "auto" the checkpoint. Both hold the same payload at the same version, migrate
+## and back up the same way, and either can be copied over the other by hand.
+## Every method takes the slot last and defaults to "save".
 
 const SAVE_VERSION := 2
 const DEFAULT_ZONE := "downtown"
@@ -18,41 +23,60 @@ const DEFAULT_ZONE := "downtown"
 signal saved
 signal loaded(data: Dictionary)
 
+const SLOTS := ["save", "auto"]   # "save": the player's own; "auto": the checkpoint (M4-15)
+
 var save_path := "user://wraith_gate_save.json"
+var auto_path := "user://wraith_gate_autosave.json"
 var _last_error := ""
 
 
-func has_save() -> bool:
-	return FileAccess.file_exists(save_path)
+## The file of a slot; "" for a slot that is not in SLOTS.
+func path_of(slot: String = "save") -> String:
+	match slot:
+		"save":
+			return save_path
+		"auto":
+			return auto_path
+	return ""
 
 
-func write(data: Dictionary) -> bool:
+func has_save(slot: String = "save") -> bool:
+	var path := path_of(slot)
+	return path != "" and FileAccess.file_exists(path)
+
+
+func write(data: Dictionary, slot: String = "save") -> bool:
+	var path := path_of(slot)
+	if path == "":
+		push_error("Wraith Gate: unknown save slot %s." % slot)
+		return false
 	var payload := data.duplicate(true)
 	payload["save_version"] = SAVE_VERSION
-	var tmp := save_path + ".tmp"
+	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		push_error("Wraith Gate: cannot open %s for writing." % tmp)
 		return false
 	f.store_string(JSON.stringify(payload, "\t"))
 	f.close()
-	var dir := DirAccess.open(save_path.get_base_dir())
+	var dir := DirAccess.open(path.get_base_dir())
 	if dir == null:
 		return false
-	if dir.file_exists(save_path.get_file()):
-		dir.remove(save_path.get_file())
-	if dir.rename(tmp.get_file(), save_path.get_file()) != OK:
+	if dir.file_exists(path.get_file()):
+		dir.remove(path.get_file())
+	if dir.rename(tmp.get_file(), path.get_file()) != OK:
 		push_error("Wraith Gate: atomic rename failed.")
 		return false
 	saved.emit()
 	return true
 
 
-func read() -> Dictionary:
+func read(slot: String = "save") -> Dictionary:
 	_last_error = ""
-	if not has_save():
+	var path := path_of(slot)
+	if not has_save(slot):
 		return {}
-	var f := FileAccess.open(save_path, FileAccess.READ)
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		_last_error = "unreadable"
 		return {}
@@ -68,7 +92,7 @@ func read() -> Dictionary:
 	if data.is_empty():
 		return {}  # newer build: refused, file left as it is
 	if old < SAVE_VERSION:
-		_write_backup(text, old)
+		_write_backup(text, old, slot)
 	loaded.emit(data)
 	return data
 
@@ -78,12 +102,12 @@ func last_error() -> String:
 	return _last_error
 
 
-func backup_path(old_version: int) -> String:
-	return "%s.v%d.bak.json" % [save_path.get_basename(), old_version]
+func backup_path(old_version: int, slot: String = "save") -> String:
+	return "%s.v%d.bak.json" % [path_of(slot).get_basename(), old_version]
 
 
-func _write_backup(text: String, old_version: int) -> void:
-	var path := backup_path(old_version)
+func _write_backup(text: String, old_version: int, slot: String = "save") -> void:
+	var path := backup_path(old_version, slot)
 	if FileAccess.file_exists(path):
 		return  # once: the first backup is the original
 	var f := FileAccess.open(path, FileAccess.WRITE)
@@ -94,9 +118,33 @@ func _write_backup(text: String, old_version: int) -> void:
 	f.close()
 
 
-func delete() -> void:
-	if has_save():
-		DirAccess.open(save_path.get_base_dir()).remove(save_path.get_file())
+func delete(slot: String = "save") -> void:
+	if has_save(slot):
+		var path := path_of(slot)
+		DirAccess.open(path.get_base_dir()).remove(path.get_file())
+
+
+## Seconds since the epoch the slot's file was last written; 0 when there is no
+## file or the slot is unknown; at least 1 when the file exists.
+func modified_time(slot: String) -> int:
+	if not has_save(slot):
+		return 0
+	return maxi(1, int(FileAccess.get_modified_time(path_of(slot))))
+
+
+## "save", "auto", or "" when neither file exists.
+func newest_slot() -> String:
+	return newer(modified_time("save"), modified_time("auto"))
+
+
+## The rule newest_slot uses, without a file: "" when both are 0; "auto" when
+## auto_time > 0 and auto_time >= save_time (a tie goes to the checkpoint); else "save".
+static func newer(save_time: int, auto_time: int) -> String:
+	if save_time <= 0 and auto_time <= 0:
+		return ""
+	if auto_time > 0 and auto_time >= save_time:
+		return "auto"
+	return "save"
 
 
 ## Chains migrations one step at a time. Returns {} (and sets last_error to
