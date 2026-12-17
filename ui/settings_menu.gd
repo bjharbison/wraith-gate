@@ -11,8 +11,12 @@ signal setting_changed(key: String, value)
 signal controls_requested
 signal closed
 
-const ROWS := ["difficulty", "health", "quality", "text_scale", "reduced_motion", "tutorial", "sprint_mode", "controls", "back"]
-const VALUE_ROWS := ["difficulty", "health", "quality", "text_scale", "reduced_motion", "tutorial", "sprint_mode"]
+const ROWS := ["difficulty", "health", "quality", "text_scale", "reduced_motion", "tutorial", "sprint_mode",
+	"volume_master", "volume_sfx", "volume_ambience", "controls", "back"]
+const VALUE_ROWS := ["difficulty", "health", "quality", "text_scale", "reduced_motion", "tutorial", "sprint_mode",
+	"volume_master", "volume_sfx", "volume_ambience"]
+## M4-3: the volume rows (the row id is the settings key); 0 to 10, stop at both ends.
+const VOLUME_LABELS := {"volume_master": "Master volume", "volume_sfx": "Effects volume", "volume_ambience": "Ambience volume"}
 const TITLE := "Settings"
 const NOTE := "Difficulty and health change the fight, never the case."     # moved from PauseMenu
 const TEXT_SCALE_LABELS := ["Small", "Standard", "Large", "Largest"]         # by index of SettingsStore.TEXT_SCALES
@@ -71,6 +75,9 @@ static func row_label(id: String, settings: Dictionary, again: bool = false) -> 
 			return "Tutorial hints   < %s >" % TUTORIAL_LABELS[_tutorial_index(settings, again)]
 		"sprint_mode":
 			return "Sprint   < %s >" % ("Toggle" if String(settings.get("sprint_mode", "hold")) == "toggle" else "Hold")
+		"volume_master", "volume_sfx", "volume_ambience":
+			var v := clampi(int(settings.get(id, SoundData.VOLUME_DEFAULT)), 0, SoundData.VOLUME_MAX)
+			return "%s   < %s >" % [VOLUME_LABELS[id], "Off" if v == 0 else str(v)]
 		"controls":
 			return "Controls"
 		"back":
@@ -122,6 +129,8 @@ func rows_shown() -> Array:
 func handle_action(action: String) -> void:
 	var a := action.trim_prefix("ui_")
 	var id := row_id()
+	if a != "up" and a != "down":
+		give_feedback(a)  # M4-3: up and down get theirs from super
 	match a:
 		"up", "down":
 			var was_again := _again
@@ -174,6 +183,13 @@ func _step(id: String, dir: int, by_accept: bool) -> void:
 		"tutorial":
 			_step_tutorial(dir, by_accept)
 			return
+		"volume_master", "volume_sfx", "volume_ambience":
+			# M4-3: accept is the same as right; no wrap at either end.
+			var was := clampi(int(_settings.get(id, SoundData.VOLUME_DEFAULT)), 0, SoundData.VOLUME_MAX)
+			var to := clampi(was + dir, 0, SoundData.VOLUME_MAX)
+			if to == was:
+				return
+			value = to
 	_settings[key] = value
 	setting_changed.emit(key, value)
 	_redraw(index)

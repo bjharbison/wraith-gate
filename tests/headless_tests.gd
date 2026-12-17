@@ -236,6 +236,10 @@ func _init() -> void:
 		"test_checkpoint_roundtrip_is_a_save",
 		"test_finale_stage_table", "test_finale_text_shape", "test_epilogue_waits_for_the_warden",
 		"test_warden_first_then_accuse_is_unchanged", "test_finale_load_states", "test_finale_changes_nothing",
+		"test_sound_tables_sound", "test_synth_is_deterministic", "test_synth_shape", "test_synth_loops_are_seamless",
+		"test_sound_place", "test_voice_ledger_limits", "test_voice_ledger_swarm", "test_variation_is_hash_driven",
+		"test_loop_targets", "test_director_crossfades", "test_director_wires_combat", "test_director_story_and_screens",
+		"test_panels_emit_feedback", "test_settings_volume_roundtrip", "test_settings_volume_rows", "test_volume_buses",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -3198,10 +3202,15 @@ func test_projectile_end_reasons() -> void:
 
 
 ## A fixed 600-tick fight: walk at the pack, swing, shoot, dash.
-func _scripted_fight(listen: bool) -> String:
+func _scripted_fight(listen: bool, with_audio := false) -> String:
 	var w := make_world()
 	var c: CombatSystem = w["combat"]
 	var log: Array = []
+	var audio: AudioDirector = null
+	if with_audio:  # M4-3: a director bound and synced every tick changes nothing
+		audio = AudioDirector.new()
+		audio.setup(true)
+		audio.bind(c)
 	if listen:
 		c.hit_landed.connect(func(a, b, k, l): log.append([a, b, k, l]))
 		c.projectile_ended.connect(func(a, b, r): log.append([a, b, r]))
@@ -3222,8 +3231,14 @@ func _scripted_fight(listen: bool) -> String:
 		inp["dash"] = t % 97 == 50
 		inp["swap"] = t % 150 == 75
 		c.step(inp)
+		if audio != null:
+			audio.sync(1.0 / 60.0, {"listener": c.player["pos"], "yaw": Iso.YAW_DEG, "zone": "", "inside": false,
+				"wet": 1.0, "katana": c.player["weapon"] == "katana", "screen": "", "drones": []})
 	if listen:
 		check(log.size() > 10, "the scripted fight emits signals (%d)" % log.size())
+	if audio != null:
+		check(not audio.log.is_empty(), "the director heard the fight (%s)" % audio.report())
+		audio.free()
 	var out := JSON.stringify(c.to_save())
 	w["story"].free()
 	return out
@@ -3231,6 +3246,13 @@ func _scripted_fight(listen: bool) -> String:
 
 func test_signals_do_not_change_sim() -> void:
 	check(_scripted_fight(true) == _scripted_fight(false), "listening to every signal changes nothing")
+	check(_scripted_fight(false, true) == _scripted_fight(false), "an AudioDirector bound and synced changes nothing (M4-3)")
+	# M4-3: a director that makes players plays on the headless Dummy driver without an error.
+	var loud := AudioDirector.new()
+	root.add_child(loud)
+	loud.setup(false)
+	check(loud.play("ui.accept") >= 0 and loud.play_at("hit.pulse", Vector2.ZERO) >= 0, "a real director plays on the Dummy driver")
+	loud.free()
 	# Hashes recorded with M1-15 (to_save() gained "pickups"; the tick counts did not move).
 	var r := BotRunner.run_headless(SEED)
 	# Re-recorded with M3-7 (the bot hacks): 635 -> 664 and 776 -> 784 ticks.
@@ -16348,7 +16370,8 @@ func test_sprint_toggle() -> void:
 
 
 func test_settings_menu_rows() -> void:
-	check(SettingsMenu.ROWS == ["difficulty", "health", "quality", "text_scale", "reduced_motion", "tutorial", "sprint_mode", "controls", "back"], "the nine rows in order")
+	check(SettingsMenu.ROWS == ["difficulty", "health", "quality", "text_scale", "reduced_motion", "tutorial", "sprint_mode",
+		"volume_master", "volume_sfx", "volume_ambience", "controls", "back"], "the twelve rows in order (M4-3: three volumes)")
 	for id in SettingsMenu.VALUE_ROWS:
 		check(SettingsMenu.ROWS.has(id), "%s is a row" % id)
 	check(SettingsMenu.row_label("difficulty", {"difficulty": "normal"}) == "Difficulty   < Normal >", "difficulty label")
@@ -16443,8 +16466,10 @@ func test_settings_menu_fits_1280x800() -> void:
 	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
 	var font := ThemeDB.fallback_font
 	var states := [
-		{"difficulty": "story", "health_steps": CombatData.HEALTH_STEPS_MAX, "text_scale": 1.5, "tutorial": false, "sprint_mode": "toggle", "quality": "deck", "reduced_motion": true},
-		{"difficulty": "normal", "health_steps": 0, "text_scale": 1.0, "tutorial": true, "sprint_mode": "hold", "quality": "pc"},
+		{"difficulty": "story", "health_steps": CombatData.HEALTH_STEPS_MAX, "text_scale": 1.5, "tutorial": false, "sprint_mode": "toggle", "quality": "deck", "reduced_motion": true,
+			"volume_master": 10, "volume_sfx": 10, "volume_ambience": 10},
+		{"difficulty": "normal", "health_steps": 0, "text_scale": 1.0, "tutorial": true, "sprint_mode": "hold", "quality": "pc",
+			"volume_master": 0, "volume_sfx": 0, "volume_ambience": 0},
 	]
 	for mode in ["page"]:  # M4-8: the controls list is ControlsScreen's (test_controls_screen_fits_1280x800)
 		for pad in [false, true]:
@@ -17914,3 +17939,477 @@ func test_finale_changes_nothing() -> void:
 			var t := FileAccess.get_file_as_string("res://tools/" + f)
 			for word in ["aperture_page_seen", "APERTURE_FLAG", "finale_due", "finale_stage"]:
 				check(not t.contains(word), "tools/%s does not name %s" % [f, word])
+
+
+# --- M4-3: audio ----------------------------------------------------------------
+
+func _audio_ctx(zone: String = "precinct_row", extra: Dictionary = {}) -> Dictionary:
+	var ctx := {"listener": Vector2.ZERO, "yaw": Iso.YAW_DEG, "zone": zone, "inside": false, "wet": 1.0,
+		"katana": false, "screen": "", "drones": []}
+	ctx.merge(extra, true)
+	return ctx
+
+
+func _quiet_director() -> AudioDirector:
+	var d := AudioDirector.new()
+	d.setup(true)
+	return d
+
+
+func _logged(d: AudioDirector) -> Array:
+	var out: Array = []
+	for e in d.log:
+		out.append(String(e[0]))
+	return out
+
+
+func test_sound_tables_sound() -> void:
+	var keys := ["streams", "bus", "db", "pitch", "jitter", "poly", "cooldown_ms", "prio", "placed"]
+	for ev in SoundData.EVENTS:
+		var row: Dictionary = SoundData.EVENTS[ev]
+		var ks: Array = row.keys()
+		ks.sort()
+		var want := keys.duplicate()
+		want.sort()
+		check(ks == want, "%s has exactly the nine keys" % ev)
+		check(row["bus"] in ["SFX", "UI"], "%s bus" % ev)
+		check(not (row["bus"] == "UI" and bool(row["placed"])), "%s: a UI row is not placed" % ev)
+		check(int(row["poly"]) >= 1 and int(row["poly"]) <= 4 and int(row["cooldown_ms"]) >= 0 and float(row["db"]) <= 0.0, "%s poly, cooldown, db" % ev)
+		check(float(row["jitter"]) >= 0.0 and float(row["jitter"]) <= 0.12 and float(row["pitch"]) >= 0.5 and float(row["pitch"]) <= 2.0, "%s jitter and pitch" % ev)
+		for role in row["streams"]:
+			var in_table := AssetTable.has("audio", role)
+			check(in_table != SoundSynth.has(role), "%s: %s is a file or a recipe, exactly one" % [ev, role])
+			check(not SoundSynth.is_loop(role), "%s: %s is not a loop" % [ev, role])
+	for table in [SoundData.HIT_EVENTS, SoundData.SHOT_EVENTS, SoundData.PROJECTILE_EVENTS, SoundData.UI_EVENTS]:
+		for k in table:
+			check(SoundData.EVENTS.has(table[k]), "%s -> %s is a row" % [k, table[k]])
+	for role in SoundData.LOOPS:
+		var l: Dictionary = SoundData.LOOPS[role]
+		check(SoundSynth.is_loop(role) and l.has("db") and l.has("bus") and l.has("fade"), "%s is a loop recipe with db, bus, fade" % role)
+	for z in DowntownRegion.REGION["zones"]:
+		var id := String(z["id"]) if z is Dictionary else String(z)
+		check(SoundData.LOOPS.has(SoundData.bed_for(id, false)), "zone %s has a bed" % id)
+	for id in DowntownRegion.interiors():
+		check(SoundData.LOOPS.has(SoundData.bed_for(id, true)), "interior %s has a bed" % id)
+	check(SoundData.LOOPS.has(SoundData.bed_for("", false)), "the slice street has a bed")
+	check(AssetTable.roles("audio").size() == 15, "fifteen sound files (%d)" % AssetTable.roles("audio").size())
+	for role in AssetTable.roles("audio"):
+		var s := AssetTable.stream(role)
+		check(s is AudioStream and s.get_length() > 0.0 and s.get_length() <= 1.5, "%s loads, 0 to 1.5 s (%s)" % [role, s.get_length() if s != null else -1.0])
+	check(AssetTable.stream("sfx.no_such_role") == null, "an unknown role is null")
+
+
+func test_synth_is_deterministic() -> void:
+	for role in ["amb.rain", "sfx.clue", "sfx.katana_swing"]:
+		var a := SoundSynth.samples(role)
+		var b := SoundSynth.samples(role)
+		check(a == b, "%s: the same floats twice" % role)
+		var r: Dictionary = SoundSynth.RECIPES[role]
+		var w := SoundSynth.to_wav(SoundSynth.samples(role), int(r["rate"]), bool(r["loop"]))
+		check(hash(SoundSynth.build(role).data) == hash(w.data), "%s: the cached build is the uncached one" % role)
+	check(SoundSynth.samples("amb.rain") != SoundSynth.samples("amb.rain_in"), "two noise roles differ")
+
+
+func test_synth_shape() -> void:
+	for role in SoundSynth.RECIPES:
+		var r: Dictionary = SoundSynth.RECIPES[role]
+		var s := SoundSynth.samples(role)
+		var n := roundi(float(r["seconds"]) * int(r["rate"]))
+		check(s.size() == n, "%s: %d samples" % [role, n])
+		var peak := 0.0
+		var mean := 0.0
+		for v in s:
+			peak = maxf(peak, absf(v))
+			mean += v
+		mean /= float(s.size())
+		check(peak >= 0.5 and peak <= 0.9, "%s: peak %.3f" % [role, peak])
+		check(absf(mean) < 0.01, "%s: mean %.4f" % [role, mean])
+		var w := SoundSynth.build(role)
+		check(w.format == AudioStreamWAV.FORMAT_16_BITS and not w.stereo and w.mix_rate == int(r["rate"]) and w.data.size() == 2 * n, "%s: 16-bit mono at its rate" % role)
+		if not bool(r["loop"]):
+			check(float(r["seconds"]) <= 1.5 and r.has("env"), "%s: a one-shot of at most 1.5 s with env" % role)
+			check(absf(s[0]) < 0.02 and absf(s[n - 1]) < 0.02, "%s: starts and ends at rest (%.3f, %.3f)" % [role, s[0], s[n - 1]])
+	check(SoundSynth.seconds_total() <= 45.0, "at most 45 s generated (%.2f)" % SoundSynth.seconds_total())
+
+
+func test_synth_loops_are_seamless() -> void:
+	for role in SoundSynth.RECIPES:
+		var r: Dictionary = SoundSynth.RECIPES[role]
+		if not bool(r["loop"]):
+			continue
+		var sec := float(r["seconds"])
+		check(sec >= 2.0 and sec <= 6.0 and not r.has("env"), "%s: 2 to 6 s, no env" % role)
+		var s := SoundSynth.samples(role)
+		var n := s.size()
+		var step := 0.0
+		for i in range(1, n):
+			step = maxf(step, absf(s[i] - s[i - 1]))
+		check(absf(s[n - 1] - s[0]) <= 1.5 * step, "%s: the seam (%.4f) is no bigger than a step (%.4f)" % [role, absf(s[n - 1] - s[0]), step])
+		var w := SoundSynth.build(role)
+		check(w.loop_mode == AudioStreamWAV.LOOP_FORWARD and w.loop_end == n and w.loop_begin == 0, "%s: loops forward over every sample" % role)
+		for layer in r["layers"]:
+			check(not layer.has("to"), "%s: no glide in a loop" % role)
+			for hz in ([layer["hz"]] if layer.has("hz") else []) + ([layer["trem"][0]] if layer.has("trem") else []):
+				var snapped := SoundSynth._snap(float(hz), sec)
+				check(is_equal_approx(snapped * sec, roundf(snapped * sec)), "%s: %.2f Hz is whole over the loop" % [role, hz])
+
+
+func test_sound_place() -> void:
+	var z := SoundMix.place(Vector2.ZERO)
+	check(z["audible"] and is_zero_approx(float(z["pan"])) and is_zero_approx(float(z["db"])) and int(z["lane"]) == 2, "zero offset: centre, full level (%s)" % [z])
+	var r := SoundMix.place(Vector2(6, -6), 45.0)
+	var l := SoundMix.place(Vector2(-6, 6), 45.0)
+	check(float(r["pan"]) > 0.0 and int(r["lane"]) >= 3, "(6, -6) pans right (%s)" % [r])
+	check(is_equal_approx(float(l["pan"]), -float(r["pan"])) and int(l["lane"]) == 4 - int(r["lane"]), "(-6, 6) mirrors it (%s)" % [l])
+	check(is_zero_approx(float(SoundMix.place(Vector2(-6, -6), 45.0)["pan"])), "straight up the screen has no pan")
+	var last := 1.0
+	var ok := true
+	for i in 60:
+		var p := SoundMix.place(Vector2(i * 0.5, i * 0.3))
+		ok = ok and float(p["pan"]) >= -1.0 and float(p["pan"]) <= 1.0 and float(p["db"]) <= 0.0 and float(p["db"]) <= last + 0.0001
+		last = float(p["db"])
+	check(ok, "pan stays in -1..1, db never rises with distance and never passes 0")
+	check(not SoundMix.place(Vector2(SoundData.EARSHOT + 1.0, 0.0))["audible"], "past earshot is not audible")
+
+
+func test_voice_ledger_limits() -> void:
+	var m := SoundMix.new()
+	for i in SoundData.VOICES:
+		var row := {"poly": 1, "cooldown_ms": 0, "prio": 5}
+		check(m.claim("ev%d" % i, row, 0, 1000 + i * 10) == i, "claim %d gets voice %d" % [i, i])
+	check(m.busy(0) == 16, "sixteen busy")
+	check(m.claim("late", {"poly": 1, "cooldown_ms": 0, "prio": 5}, 0, 100) == -1, "a 17th of equal prio is refused")
+	check(m.claim("low", {"poly": 1, "cooldown_ms": 0, "prio": 1}, 0, 100) == -1, "a 17th of lower prio is refused")
+	m.reset()
+	for i in SoundData.VOICES:
+		m.claim("ev%d" % i, {"poly": 1, "cooldown_ms": 0, "prio": 3 if i == 5 or i == 9 else 6}, i, 1000)
+	check(m.claim("loud", {"poly": 1, "cooldown_ms": 0, "prio": 9}, 20, 100) == 5, "a higher prio takes the lowest prio, oldest voice")
+	check(m.busy(5000) == 0, "after the longest end nothing is busy")
+	check(m.claim("again", {"poly": 1, "cooldown_ms": 0, "prio": 1}, 5000, 10) == 0, "and a claim gets voice 0")
+
+
+func test_voice_ledger_swarm() -> void:
+	var row: Dictionary = SoundData.EVENTS["enemy.down"]
+	var m := SoundMix.new()
+	var got := 0
+	for i in 9:
+		if m.claim("enemy.down", row, 100, 1000) >= 0:
+			got += 1
+	check(got == 1, "nine on one ms start one (%d)" % got)
+	m.reset()
+	var most := 0
+	for i in 9:
+		m.claim("enemy.down", row, i * 90, 1000)
+		most = maxi(most, m.holders("enemy.down", i * 90))
+	check(most <= int(row["poly"]), "spaced claims never hold more than poly (%d)" % most)
+	check(m.claim("hit.katana", SoundData.EVENTS["hit.katana"], 800, 300) >= 0, "another event is not held back")
+
+
+func test_variation_is_hash_driven() -> void:
+	var row: Dictionary = SoundData.EVENTS["pickup.drop"]
+	check(SoundMix.variation("pickup.drop", row, 7) == SoundMix.variation("pickup.drop", row, 7), "same (event, n), same result")
+	var seen := {}
+	var ok := true
+	for n in 64:
+		var v := SoundMix.variation("pickup.drop", row, n)
+		seen[int(v["variant"])] = true
+		ok = ok and absf(float(v["pitch"]) - 1.0) <= float(row["jitter"]) + 0.00001
+	check(ok, "pitch stays inside pitch * (1 +- jitter)")
+	check(seen.size() == row["streams"].size(), "every variant appears over 64 plays (%d)" % seen.size())
+	var flat: Dictionary = SoundData.EVENTS["story.accuse"]
+	check(is_equal_approx(float(SoundMix.variation("story.accuse", flat, 3)["pitch"]), float(flat["pitch"])), "a zero-jitter row keeps its pitch")
+
+
+func test_loop_targets() -> void:
+	for z in ["precinct_row", "helix_plaza", "neon_arcade", "the_stacks", "canal_edge"]:
+		var t := SoundMix.loop_targets(_audio_ctx(z, {"wet": 0.6}))
+		check(is_equal_approx(float(t.get(SoundData.BEDS[z], 0.0)), 1.0) and is_equal_approx(float(t.get("amb.rain", 0.0)), 0.6), "%s: its bed and the rain (%s)" % [z, t])
+	check(SoundMix.loop_targets(_audio_ctx("")).has("amb.row"), "the slice street: the Row's bed")
+	check(SoundMix.loop_targets(_audio_ctx("nowhere")).has("amb.row"), "an unknown zone: the Row's bed")
+	var drone := [Vector2(6, 0)]
+	var inside := SoundMix.loop_targets(_audio_ctx("clay_office", {"inside": true, "wet": 0.8, "drones": drone}))
+	check(inside.has("amb.room") and is_equal_approx(float(inside.get("amb.rain_in", 0.0)), 0.8 * SoundData.RAIN_INSIDE)
+		and not inside.has("amb.rain") and not inside.has("amb.gate"), "inside: room tone, muffled rain, no Gate (%s)" % [inside])
+	check(not SoundMix.loop_targets(_audio_ctx("precinct_row", {"wet": 0.0})).has("amb.rain"), "dry: no rain")
+	var near := SoundMix.loop_targets(_audio_ctx("the_stacks", {"drones": drone}))
+	check(is_equal_approx(float(near.get("amb.gate", 0.0)), 0.75), "a Gate 6 tiles off drones at 0.75 (%s)" % [near])
+	check(not SoundMix.loop_targets(_audio_ctx("the_stacks", {"drones": [Vector2(SoundData.DRONE_RADIUS + 1.0, 0)]})).has("amb.gate"), "past the radius: no drone")
+	check(SoundMix.loop_targets(_audio_ctx("precinct_row", {"katana": true})).has("loop.katana_hum"), "the katana hums")
+
+
+func test_director_crossfades() -> void:
+	var d := _quiet_director()
+	d.bind(null)
+	d.sync(1.0 / 60.0, _audio_ctx("precinct_row"))
+	check(is_equal_approx(float(d.loops["amb.row"]["gain"]), 1.0), "the first sync snaps the Row's bed in")
+	var most := d.loops.size()
+	for i in 45:
+		d.sync(1.0 / 60.0, _audio_ctx("neon_arcade"))
+		most = maxi(most, d.loops.size())
+	check(absf(float(d.loops["amb.row"]["gain"]) - 0.5) < 0.05 and absf(float(d.loops["amb.arcade"]["gain"]) - 0.5) < 0.05, "after 0.75 s both beds near half (%s)" % [d.loops])
+	for i in 46:
+		d.sync(1.0 / 60.0, _audio_ctx("neon_arcade"))
+		most = maxi(most, d.loops.size())
+	check(not d.loops.has("amb.row") and is_equal_approx(float(d.loops["amb.arcade"]["gain"]), 1.0), "after 1.5 s only the Arcade (%s)" % [d.loops])
+	for i in 91:
+		d.sync(1.0 / 60.0, _audio_ctx("clay_office", {"inside": true}))
+		most = maxi(most, d.loops.size())
+	check(not d.loops.has("amb.rain") and d.loops.has("amb.rain_in") and d.loops.has("amb.room"), "inside: rain swapped for muffled rain (%s)" % [d.loops])
+	check(most <= SoundData.LOOP_LAYERS, "never more than %d layers (%d)" % [SoundData.LOOP_LAYERS, most])
+	d.free()
+
+
+func test_director_wires_combat() -> void:
+	var w := make_world()
+	var c: CombatSystem = w["combat"]
+	var d := _quiet_director()
+	d.bind(c)
+	d.sync(1.0 / 60.0, _audio_ctx())
+	var p: Vector2 = c.player["pos"]
+	c.enemies[0]["pos"] = p + Vector2(1, 1)
+	var cases := [
+		[func(): c.hit_landed.emit(p, Vector2.RIGHT, "pulse", false), "hit.pulse"],
+		[func(): c.hit_landed.emit(p, Vector2.RIGHT, "katana", false), "hit.katana"],
+		[func(): c.hit_landed.emit(p, Vector2.RIGHT, "enemy_melee", false), "hit.clay"],
+		[func(): c.shot_fired.emit("player"), "shot.player"],
+		[func(): c.projectile_ended.emit(p, Vector2.RIGHT, "wall"), "wall.shot"],
+		[func(): c.enemy_defeated.emit(String(c.enemies[0]["id"]), 1, 1), "enemy.down"],
+		[func(): c.pickup_dropped.emit("pk", "health_small", p), "pickup.drop"],
+		[func(): c.pickup_collected.emit("pk", "health_small", p, 5.0), "pickup.collect"],
+		[func(): c.player_died.emit(), "clay.down"],
+		[func(): c.boss_started.emit("w"), "boss.start"],
+		[func(): c.boss_phase_changed.emit(2, 1), "boss.phase"],
+		[func(): c.boss_ended.emit("w", true), "boss.end"],
+	]
+	for pair in cases:
+		d.ledger.reset()
+		d.log.clear()
+		pair[0].call()
+		check(_logged(d) == [pair[1]], "%s is logged (%s)" % [pair[1], _logged(d)])
+	d.ledger.reset()
+	d.log.clear()
+	c.projectile_ended.emit(p, Vector2.RIGHT, "expired")
+	c.hit_landed.emit(p + Vector2(40, 0), Vector2.RIGHT, "pulse", false)
+	c.boss_ended.emit("w", false)
+	check(d.log.is_empty(), "an expired shot, a far hit and a lost boss fight log nothing (%s)" % [_logged(d)])
+	var bruiser: Dictionary = {}
+	var sniper: Dictionary = {}
+	for e in c.enemies:
+		if e["role"] == "bruiser" and bruiser.is_empty():
+			bruiser = e
+		elif e["role"] == "sniper" and sniper.is_empty():
+			sniper = e
+	bruiser["pos"] = p + Vector2(2, 0)
+	sniper["pos"] = p + Vector2(-3, 0)
+	d.sync(1.0 / 60.0, _audio_ctx())
+	d.log.clear()
+	bruiser["state"] = "windup"
+	d.sync(0.2, _audio_ctx())
+	check(_logged(d) == ["state.windup.melee"], "a Bruiser's wind-up (%s)" % [_logged(d)])
+	d.log.clear()
+	d.sync(0.2, _audio_ctx())
+	check(d.log.is_empty(), "and not again")
+	sniper["state"] = "windup"
+	d.sync(0.2, _audio_ctx())
+	check(_logged(d) == ["state.windup.ranged"], "a Sniper's wind-up (%s)" % [_logged(d)])
+	d.log.clear()
+	c.player["dash_frames"] = 5
+	d.sync(0.2, _audio_ctx())
+	check(_logged(d) == ["clay.dash"], "a dash (%s)" % [_logged(d)])
+	d.log.clear()
+	c.player["weapon"] = "pulse" if String(c.player["weapon"]) == "katana" else "katana"
+	d.sync(0.2, _audio_ctx())
+	check(_logged(d) == ["clay.swap"], "a swap (%s)" % [_logged(d)])
+	d.log.clear()
+	c.player["action"] = {"verb": "katana", "frame": 0, "dir": Vector2.RIGHT, "hit_ids": []}
+	d.sync(0.2, _audio_ctx())
+	check(_logged(d) == ["verb.katana"], "a new katana swing (%s)" % [_logged(d)])
+	d.log.clear()
+	c.player["dash_frames"] = 0
+	d.bind(c)
+	c.player["dash_frames"] = 4
+	bruiser["state"] = "recover"
+	d.sync(0.2, _audio_ctx("precinct_row", {"screen": "board", "drones": [p]}))
+	check(d.log.is_empty(), "the first sync after a second bind logs nothing (%s)" % [_logged(d)])
+	c.enemy_defeated.emit(String(bruiser["id"]), 1, 1)
+	check(_logged(d) == ["enemy.down"], "the old connections were dropped: one sound, not two (%s)" % [_logged(d)])
+	# A combat without the optional signals binds without an error.
+	var stub_script := GDScript.new()
+	stub_script.source_code = "extends RefCounted\nsignal hit_landed(pos, dir, kind, lethal)\nvar player := {\"pos\": Vector2.ZERO}\nvar enemies := []\nvar projectiles := []\n"
+	stub_script.reload()
+	var stub = stub_script.new()
+	d.bind(stub)
+	d.sync(0.1, _audio_ctx())
+	check(d._bound.size() == 1, "only the stub's one signal is connected (%d)" % d._bound.size())
+	d.bind(null)
+	d.free()
+	w["story"].free()
+
+
+func test_director_story_and_screens() -> void:
+	var d := _quiet_director()
+	var story := StoryDirector.new()
+	d.watch_story(story)
+	story.evidence_collected.emit("e1")
+	story.emit_signal("lie_caught", "kade", "c1")  # a test stands in for find_clue (the only emitter in play)
+	story.beat_changed.emit(3)
+	story.theory_checked.emit({"holds": true})
+	story.theory_checked.emit({"holds": false})
+	story.accusation_made.emit({})
+	check(_logged(d) == ["story.clue", "story.lie", "story.beat", "story.theory_holds", "story.theory_fails", "story.accuse"], "story stings (%s)" % [_logged(d)])
+	d.log.clear()
+	d.sync(0.5, _audio_ctx())
+	d.sync(0.5, _audio_ctx("precinct_row", {"screen": "board"}))
+	d.sync(0.5, _audio_ctx("precinct_row", {"screen": "dialogue"}))
+	d.sync(0.5, _audio_ctx("precinct_row", {"screen": ""}))
+	check(_logged(d) == ["ui.open", "ui.close"], "a screen opens and closes (%s)" % [_logged(d)])
+	d.log.clear()
+	d.sync(0.5, _audio_ctx("the_stacks", {"drones": [Vector2(5, 5)]}))
+	d.sync(6.0, _audio_ctx("the_stacks", {"drones": [Vector2(5, 5)]}))
+	check(_logged(d) == ["story.gate"], "a Gate opening tears once (%s)" % [_logged(d)])
+	d.log.clear()
+	d.snap()
+	story.beat_changed.emit(4)
+	d.sync(0.5, _audio_ctx("the_stacks", {"drones": [Vector2(5, 5), Vector2(9, 9)]}))
+	check(d.log.is_empty(), "a snap is not news: no sting, no tear (%s)" % [_logged(d)])
+	story.free()
+	d.free()
+
+
+func test_panels_emit_feedback() -> void:
+	var panels: Array = []
+	var cp := CasePanel.new()
+	cp.show_panel({"title": "T", "rows": ["a", "b", "c"], "hints": []})
+	panels.append(cp)
+	panels.append(_title_open({}))
+	var acc := AccusationScreen.new()
+	var story := _bound_story()
+	_story_at_finale(story)
+	var names := {}
+	for id in CaseData.SUSPECTS:
+		names[id] = id
+	acc.open(story.case, story.state, names, 1.0)
+	panels.append(acc)
+	var sm := SettingsMenu.new()
+	sm.open({})
+	panels.append(sm)
+	var pm := PauseMenu.new()
+	pm.open({})
+	panels.append(pm)
+	for panel in panels:
+		for pair in [["up", "move"], ["accept", "accept"], ["cancel", "cancel"], ["right", "move"]]:
+			if panel is AccusationScreen and pair[0] != "up":
+				acc.open(story.case, story.state, names, 1.0)
+			if panel is TitleScreen and pair[0] == "accept":
+				continue  # the title's accept opens other modes; covered by "cancel" and "right"
+			var got: Array = []
+			var f := func(k: String) -> void: got.append(k)
+			panel.feedback.connect(f)
+			panel.handle_action(pair[0])
+			panel.feedback.disconnect(f)
+			check(got == [pair[1]], "%s: %s gives one %s (%s)" % [panel.get_class() if panel.get_script() == null else panel.get_script().get_global_name(), pair[0], pair[1], got])
+	var d := _quiet_director()
+	d.watch_panel(cp)
+	cp.handle_action("up")
+	check(_logged(d) == ["ui.move"], "a watched panel ticks (%s)" % [_logged(d)])
+	d.free()
+	for panel in panels:
+		panel.free()
+	story.free()
+
+
+func test_settings_volume_roundtrip() -> void:
+	var path := "user://test_settings_volume.json"
+	_remove(path)
+	var s := SettingsStore.new()
+	s.path = path
+	s.load_settings()
+	check(int(s.get_value("volume_master")) == 8 and int(s.get_value("volume_sfx")) == 8 and int(s.get_value("volume_ambience")) == 8, "defaults are 8")
+	s.set_value("volume_sfx", 3)
+	var s2 := SettingsStore.new()
+	s2.path = path
+	s2.load_settings()
+	check(int(s2.get_value("volume_sfx")) == 3, "a volume survives a new store")
+	s2.set_value("volume_master", 99)
+	check(int(s2.get_value("volume_master")) == 10, "99 stores 10")
+	s2.set_value("volume_master", -4)
+	check(int(s2.get_value("volume_master")) == 0, "-4 stores 0")
+	s2.set_value("volume_ambience", 2.5)
+	s2.set_value("volume_ambience", "loud")
+	check(int(s2.get_value("volume_ambience")) == 8, "2.5 and \"loud\" are ignored")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"settings_version": 1, "quality": "pc"}))
+	f.close()
+	var s3 := SettingsStore.new()
+	s3.path = path
+	s3.load_settings()
+	check(int(s3.get_value("volume_sfx")) == 8, "a file without the keys loads 8")
+	var w := make_world()
+	var payload := SaveStore.pack(SEED, w["story"].generation_version, "new", 10, SaveStore.DEFAULT_ZONE,
+		w["combat"].to_save(), w["story"].to_save(), {"turn": 0, "accum": 0.0, "districts": {}})
+	check(not JSON.stringify(payload).contains("volume"), "a save holds no volume")
+	var r := BotRunner.run_headless(SEED)
+	check(not JSON.stringify(r.get("replay", {})).contains("volume"), "a replay holds no volume")
+	w["story"].free()
+	_remove(path)
+	s.free()
+	s2.free()
+	s3.free()
+
+
+func test_settings_volume_rows() -> void:
+	var ri := SettingsMenu.ROWS.find("reduced_motion")
+	var li := SettingsMenu.ROWS.find("controls")
+	for id in ["volume_master", "volume_sfx", "volume_ambience"]:
+		var i := SettingsMenu.ROWS.find(id)
+		check(i > ri and i < li and SettingsMenu.VALUE_ROWS.has(id), "%s sits between the other values and Controls" % id)
+	check(SettingsMenu.row_label("volume_master", {"volume_master": 8}) == "Master volume   < 8 >", "master label")
+	check(SettingsMenu.row_label("volume_sfx", {"volume_sfx": 8}) == "Effects volume   < 8 >", "effects label")
+	check(SettingsMenu.row_label("volume_ambience", {"volume_ambience": 0}) == "Ambience volume   < Off >", "step 0 reads Off")
+	var m := SettingsMenu.new()
+	var got: Array = []
+	m.setting_changed.connect(func(k, v): got.append([k, v]))
+	m.open({"volume_sfx": 8}, 1.0, "volume_sfx")
+	check(m.row_id() == "volume_sfx", "opens on the row")
+	m.handle_action("right")
+	check(got == [["volume_sfx", 9]], "right at 8: 9 (%s)" % [got])
+	got.clear()
+	m.handle_action("accept")
+	check(got == [["volume_sfx", 10]], "accept steps up (%s)" % [got])
+	got.clear()
+	m.handle_action("right")
+	m.handle_action("accept")
+	check(got.is_empty(), "at 10 right and accept emit nothing")
+	m.open({"volume_sfx": 0}, 1.0, "volume_sfx")
+	m.handle_action("left")
+	check(got.is_empty(), "at 0 left emits nothing")
+	m.free()
+
+
+func test_volume_buses() -> void:
+	check(SoundData.step_db(0) <= -60.0 and is_zero_approx(SoundData.step_db(10)), "0 is silence, 10 is 0 dB")
+	var ok := true
+	for i in range(1, 11):
+		ok = ok and SoundData.step_db(i) > SoundData.step_db(i - 1)
+	check(ok, "every step is louder")
+	AudioDirector.ensure_buses()
+	var count := AudioServer.bus_count
+	AudioDirector.ensure_buses()
+	check(AudioServer.bus_count == count, "ensure_buses twice adds nothing (%d)" % count)
+	for lane in SoundData.LANES:
+		var idx := AudioServer.get_bus_index(String(lane[0]))
+		check(idx >= 0, "%s exists" % lane[0])
+		if String(lane[0]) == "SFX":
+			continue
+		check(AudioServer.get_bus_send(idx) == &"SFX" and AudioServer.get_bus_effect_count(idx) == 1
+			and is_equal_approx((AudioServer.get_bus_effect(idx, 0) as AudioEffectPanner).pan, float(lane[1])), "%s sends to SFX with its pan" % lane[0])
+	var d := _quiet_director()
+	d.set_volumes(10, 5, 0)
+	var bus := func(n: String) -> int: return AudioServer.get_bus_index(n)
+	check(is_zero_approx(AudioServer.get_bus_volume_db(bus.call("Master"))), "Master at 0 dB")
+	check(is_equal_approx(AudioServer.get_bus_volume_db(bus.call("SFX")), SoundData.step_db(5)) and is_equal_approx(AudioServer.get_bus_volume_db(bus.call("UI")), SoundData.step_db(5)), "SFX and UI at step 5")
+	check(AudioServer.is_bus_mute(bus.call("Ambience")), "Ambience muted at 0")
+	d.set_volumes(99, -3, 8)
+	check(is_zero_approx(AudioServer.get_bus_volume_db(bus.call("Master"))) and AudioServer.is_bus_mute(bus.call("SFX")) and not AudioServer.is_bus_mute(bus.call("Ambience")), "out of range values clamp")
+	d.set_volumes(8, 8, 8)
+	d.free()

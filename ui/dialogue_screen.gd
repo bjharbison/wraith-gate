@@ -158,6 +158,8 @@ func handle_action(action: String) -> void:
 	if session == null:
 		return
 	var a := action.trim_prefix("ui_")
+	if (a != "up" and a != "down") or _mode == "deflect":
+		give_feedback(a)  # M4-3: up and down get theirs from super
 	match a:
 		"up", "down":
 			if _mode == "deflect":

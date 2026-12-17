@@ -134,6 +134,8 @@ static func content_for(mode: String, save_info: Dictionary, parts: Dictionary, 
 ## "ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_cancel" (the bare CasePanel names work too).
 func handle_action(action: String) -> void:
 	var a := action.trim_prefix("ui_")
+	if a != "up" and a != "down":
+		give_feedback(a)  # M4-3: up and down get theirs from super
 	match a:
 		"up", "down":
 			super.handle_action(a)

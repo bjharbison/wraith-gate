@@ -57,6 +57,8 @@ func content() -> Dictionary:
 ## 0 it closes). The bare CasePanel names work too.
 func handle_action(action: String) -> void:
 	var a := action.trim_prefix("ui_")
+	if a != "up" and a != "down":
+		give_feedback(a)  # M4-3: up and down get theirs from super
 	match a:
 		"up", "down":
 			super.handle_action(a)

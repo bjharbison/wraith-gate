@@ -16,6 +16,10 @@ All effects are `CPUParticles3D` (same picture on Forward+ and the cloud's softw
 
 Rain follows the camera, so its cost is the same anywhere on the 160x120 region. Revisit GPU particles only if rain shows up as the bottleneck on the Deck.
 
+## Audio (M4-3)
+
+Measured 2026-12-16 on the cloud CPU (one `SoundSynth.build` per recipe, `/root/scratch/synth_time.gd`, a one-off script): 22 recipes in 458.6 ms in all; the slowest is `amb.gate` at 52.1 ms (then `amb.helix` 46.1, `loop.katana_hum` 44.0), under the 100 ms bar, so no rate was dropped. `SoundSynth.seconds_total()` is 42.84 s of generated sound (16-bit mono, 22050 or 11025 Hz: about 1.3 MB in memory). A running game builds at most one recipe per frame (UI family first, then the loops, then the rest), so the worst frame pays about 52 ms once, in the first second after launch. 16 one-shot players and 7 loop players, made once. A headless run builds and plays nothing: the bot's BOT line and its time (14.1 s) are the same as before the item. The fifteen kit files are about 170 kB on disk (264 kB with the three folders' licence and readme texts).
+
 ## Pickups (M1-15)
 
 A health cell is three meshes (two emissive bars and a ground disc), no light and no collider. Downtown drops about 13 from its 51 hostile enemies on HELIX-ALPHA-2049 (13 on every difficulty); views exist only within `Region.LOAD_MARGIN` of Clay. The `pickup_heal` burst is unlit, so light budgets are unchanged.

@@ -7,7 +7,8 @@ const SETTINGS_VERSION := 1
 const DEFAULTS := {"quality": "", "reduced_motion": false, "text_scale": 1.0,
 	"difficulty": "normal", "health_steps": 0,
 	"tutorial": true, "tutorial_seen": [], "sprint_mode": "hold",
-	"bindings": {"pad": {}, "keys": {}}, "move_stick": "left"}
+	"bindings": {"pad": {}, "keys": {}}, "move_stick": "left",
+	"volume_master": SoundData.VOLUME_DEFAULT, "volume_sfx": SoundData.VOLUME_DEFAULT, "volume_ambience": SoundData.VOLUME_DEFAULT}
 const TEXT_SCALE_MIN := 0.8
 const TEXT_SCALE_MAX := 1.5
 const TEXT_SCALES := [0.8, 1.0, 1.25, 1.5]      # the menu's steps (M4-2); first and last are TEXT_SCALE_MIN and TEXT_SCALE_MAX
@@ -123,4 +124,8 @@ static func _validated(key: String, value):
 		"move_stick":
 			if value is String and MOVE_STICKS.has(value):
 				return value
+		"volume_master", "volume_sfx", "volume_ambience":
+			# M4-3: steps 0..10; JSON reads numbers back as floats, only whole numbers are steps.
+			if value is int or (value is float and value == floorf(value)):
+				return clampi(int(value), 0, SoundData.VOLUME_MAX)
 	return null

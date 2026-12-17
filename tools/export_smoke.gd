@@ -27,6 +27,12 @@ func _init() -> void:
 		if not ResourceLoader.exists(path):
 			print("EXPORT SMOKE missing: ", path)
 			ok = false
+	# M4-3: the sound files (generated sounds have no file).
+	for role in AssetTable.roles("audio"):
+		var path := AssetTable.path("audio", role)
+		if not ResourceLoader.exists(path):
+			print("EXPORT SMOKE missing: ", path)
+			ok = false
 	if not ResourceLoader.exists("res://engine/main.tscn"):
 		print("EXPORT SMOKE missing main scene")
 		ok = false

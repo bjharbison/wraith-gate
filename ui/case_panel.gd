@@ -11,6 +11,9 @@ signal accepted(index: int)   # ui_accept; index is the cursor row, -1 when the 
 signal cancelled              # ui_cancel
 signal moved(index: int)      # cursor moved (ui_up / ui_down)
 signal turned(dir: int)       # ui_left -1 / ui_right +1 (pages; M2-6)
+## M4-3: once per press on an open panel: "move", "accept" or "cancel" (AudioDirector.ui).
+## handle_action emits it first; a subclass emits it for the presses it does not hand to super.
+signal feedback(kind: String)
 
 const WIDTH := 880.0
 const MARGIN := 24.0
@@ -213,7 +216,27 @@ func title_marked() -> bool:
 
 
 ## "up", "down", "left", "right", "accept", "cancel"; the input handler and the tests call this.
+## M4-3: the feedback kind of a press ("" for none).
+static func feedback_kind(action: String) -> String:
+	match action.trim_prefix("ui_"):
+		"up", "down", "left", "right":
+			return "move"
+		"accept":
+			return "accept"
+		"cancel":
+			return "cancel"
+	return ""
+
+
+## M4-3: emits feedback for one press (subclasses call it for what they keep from super).
+func give_feedback(action: String) -> void:
+	var k := feedback_kind(action)
+	if k != "":
+		feedback.emit(k)
+
+
 func handle_action(action: String) -> void:
+	give_feedback(action)
 	match action:
 		"up", "down":
 			if _rows.is_empty():

@@ -167,6 +167,8 @@ func handle_action(action: String) -> void:
 		return  # the press is the new button, never navigation
 	var a := action.trim_prefix("ui_")
 	var id := row_id()
+	if _confirm or (a != "up" and a != "down"):
+		give_feedback(a)  # M4-3: up and down get theirs from super
 	if _confirm:
 		match a:
 			"accept":

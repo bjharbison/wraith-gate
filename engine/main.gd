@@ -170,6 +170,7 @@ var _more_cache := {}  # M3-15: the people_more() _people_rows_now last computed
 var _promise_seen := {"offered": [], "beat": 0}
 var _promise_queue: Array = []    # lines waiting for the toast to be free: promises, and the checkpoint line
 var downed_screen: DownedScreen       # M4-15: on the menu layer, not a story screen
+var audio: AudioDirector              # M4-3: every sound; listens, never writes
 var _checkpoint := Checkpoint.new()   # M4-15: when the checkpoint file is written
 var _down_wait := 0                   # M4-15: ticks until the downed screen opens
 var _people_wanted := {}
@@ -192,6 +193,7 @@ func _ready() -> void:
 	_tutorial_fresh = String(_args.get("tutorial", "")) == "fresh"
 	tutorial.setup([] if _tutorial_fresh else Array(Settings.get_value("tutorial_seen")), bool(Settings.get_value("tutorial")) or _tutorial_fresh)
 	_setup_pause_menu()
+	_setup_audio()
 	Story.evidence_collected.connect(_on_evidence)
 	Story.case_file_complete.connect(_on_case_complete)
 	Story.beat_changed.connect(_on_beat_changed)
@@ -201,6 +203,8 @@ func _ready() -> void:
 	if _args.has("load"):
 		load_game()
 	_apply_fixture(String(_args.get("fixture", "")))
+	if String(_args.get("fixture", "")) != "fx":
+		audio.snap()  # M4-3: a fixture's state is not news; fx keeps its hits audible
 	if _args.has("screenshot"):
 		_shot_path = String(_args["screenshot"])
 		_shot_frames = 90
@@ -236,6 +240,8 @@ func get_story() -> StoryDirector:
 
 
 func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STABLE) -> void:
+	if audio != null:
+		audio.snap()  # M4-3: the new case's first beat and a load's story are not news
 	seed_text = seed
 	playtime_ticks = 0
 	_last_save = {}
@@ -295,6 +301,8 @@ func new_game(seed: String, version: int = StoryDirector.GENERATION_VERSION_STAB
 	# M3-9: the Warden's fight; M4-14: the lines are in story/text/finale.json.
 	combat.boss_started.connect(func(_id): hud.toast(CaseText.finale_line("lock_toast")))
 	combat.boss_ended.connect(_on_boss_ended)
+	if audio != null:
+		audio.bind(combat)  # M4-3
 	if _args.has("boss-shields") and String(_args["boss-shields"]).is_valid_int():
 		combat.set_boss_shields(int(_args["boss-shields"]))  # until the story says otherwise (wrong accusation)
 	if view:
@@ -691,6 +699,7 @@ func _process(delta: float) -> void:
 	if view:
 		_push_city_look()
 		view.sync(delta)
+		_sync_audio(delta)
 	# Door and clue prompt (M1-9, M2-5): a read-only query, set per rendered
 	# frame so frozen screenshot runs show it too.
 	hud.set_prompt(_prompt())
@@ -709,6 +718,7 @@ func _process(delta: float) -> void:
 			else:
 				img.save_png(_shot_path)
 			print("screenshot saved: ", _shot_path)
+			print("audio: ", audio.report())
 			get_tree().quit()
 
 
@@ -960,6 +970,51 @@ func _setup_pause_menu() -> void:
 	controls_screen.move_stick_changed.connect(func(v: String): _on_setting_changed("move_stick", v))
 	controls_screen.closed.connect(_on_controls_closed)
 	_push_bindings()
+
+
+## M4-3: the audio seam. Headless runs (tests, the bot) set it up silent:
+## no stream is built and no player is made, so a run takes no longer.
+func _setup_audio() -> void:
+	audio = AudioDirector.new()
+	audio.name = "Audio"
+	add_child(audio)
+	audio.setup(DisplayServer.get_name() == "headless")
+	_apply_volumes()
+	audio.watch_story(Story)
+	for p in [pause_menu, case_panel, dialogue_screen, board_panel, accusation_screen, title_screen,
+			settings_menu, controls_screen, downed_screen]:
+		audio.watch_panel(p)
+
+
+func _apply_volumes() -> void:
+	audio.set_volumes(int(Settings.get_value("volume_master")), int(Settings.get_value("volume_sfx")), int(Settings.get_value("volume_ambience")))
+
+
+## M4-3: what the director needs this frame; it reads, never writes.
+func _sync_audio(delta: float) -> void:
+	if audio == null or combat == null:
+		return
+	var screen := story_screen
+	if at_title:
+		screen = "title"
+	elif paused:
+		screen = "pause"
+	audio.sync(delta, {"listener": combat.player["pos"], "yaw": rig.yaw_deg, "zone": zone_id,
+		"inside": spaces != null and spaces.current != "", "wet": MaterialLibrary.wet,
+		"katana": String(combat.player.get("weapon", "")) == "katana", "screen": screen, "drones": _gate_points()})
+
+
+## M4-3: the open Gates that drone, as tile points ([] off the region).
+func _gate_points() -> Array:
+	var out: Array = []
+	if region == null:
+		return out
+	for fact in Story.flags.get("gates", []):
+		if SoundData.GATE_LANDMARKS.has(String(fact)):
+			var mark := region.landmark(String(SoundData.GATE_LANDMARKS[fact]))
+			if mark.has("cell"):
+				out.append(Iso.cell_center(mark["cell"]))
+	return out
 
 
 ## M4-8: the stored bindings onto the InputMap (code defaults underneath).
@@ -1251,6 +1306,8 @@ func _on_setting_changed(key: String, value) -> void:
 		tutorial.reset()  # Show again
 	elif key == "sprint_mode":
 		sprint_toggle.reset()
+	elif key.begins_with("volume_"):
+		_apply_volumes()  # M4-3
 	elif key == "bindings" or key == "move_stick":
 		_apply_bindings()  # M4-8
 		_push_bindings()
@@ -1899,6 +1956,11 @@ func _apply_fixture(name: String) -> void:
 			_apply_hack_fixture(false)
 		"hack:still":
 			_apply_hack_fixture(true)
+		"pause:sound":
+			# M4-3: the Settings page with the cursor on the first volume row.
+			_set_paused(true)
+			pause_menu.select(PauseMenu.ITEMS.find("settings"))
+			_open_settings("pause", "volume_master")
 		"pause":
 			_set_paused(true)
 			pause_menu.select(PauseMenu.ITEMS.find("settings"))  # M4-2: the value rows are on the Settings page

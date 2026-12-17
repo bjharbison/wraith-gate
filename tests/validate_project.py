@@ -30,6 +30,7 @@ REQUIRED = [
     "assets/asset_table.gd", "assets/materials/material_library.gd", "assets/primitives/primitive_kit.gd",
     "tools/bot_player.gd", "tools/bot_runner.gd", "tools/replay_codec.gd",
     "engine/quality.gd", "engine/settings_store.gd", "ui/pause_menu.gd", "tools/export_smoke.gd",
+    "engine/audio/sound_data.gd", "engine/audio/sound_synth.gd", "engine/audio/sound_mix.gd", "engine/audio/audio_director.gd",
     "engine/region.gd", "engine/region_view.gd", "engine/zone_view.gd", "engine/building_kit.gd",
     "engine/zones/downtown_region.gd", "docs/REGION.md", "docs/maps/downtown.txt",
     "engine/zone_dressing.gd", "engine/zones/sign_names.gd",
@@ -810,6 +811,47 @@ for _tp in sorted((ROOT / "tools").rglob("*")):
         for _w in ("aperture_page_seen", "APERTURE_FLAG", "finale_due"):
             if _w in _tt:
                 errors.append(f"{_tp.relative_to(ROOT)}: names {_w} (M4-14: the bot never learns of the aperture page)")
+
+# M4-3: audio stays in engine/audio/; events named in code are table rows; volumes never reach a save or replay.
+AUDIO_DIR = ROOT / "engine/audio"
+_audio_words = re.compile(r"\b(?:AudioServer|AudioStreamPlayer|AudioStreamWAV|AudioEffect)\w*")
+for _p in sorted(ROOT.rglob("*.gd")):
+    _rel = _p.relative_to(ROOT)
+    if ".godot" in _p.parts or _rel.parts[0] == "tests" or AUDIO_DIR in _p.parents:
+        continue
+    for _n, _line in enumerate(_p.read_text(encoding="utf-8").splitlines(), 1):
+        if _audio_words.search(_line):
+            errors.append(f"{_rel}:{_n}: names an audio class outside engine/audio/ (M4-3)")
+if AUDIO_DIR.exists():
+    for _p in sorted(AUDIO_DIR.glob("*.gd")):
+        _t = _p.read_text(encoding="utf-8")
+        for _w in ("Story.", "City.", "Settings.", "SaveSystem.", "Narrative.", "to_save", "apply_save"):
+            if _w in _t:
+                errors.append(f"engine/audio/{_p.name}: contains {_w} (M4-3: the director is handed its collaborators)")
+        if "RandomNumberGenerator" in _t and _p.name != "sound_synth.gd":
+            errors.append(f"engine/audio/{_p.name}: names RandomNumberGenerator (only sound_synth.gd may)")
+    _sd = (AUDIO_DIR / "sound_data.gd").read_text(encoding="utf-8")
+    _ev = re.search(r"^const EVENTS := \{(.*?)^\}", _sd, re.M | re.S)
+    _events = set(re.findall(r'^\t"([\w.]+)": \{', _ev.group(1), re.M)) if _ev else set()
+    _ui = re.search(r"^const UI_EVENTS := \{(.*?)\}", _sd, re.M | re.S)
+    _ui_keys = set(re.findall(r'"(\w+)":', _ui.group(1))) if _ui else set()
+    if not _events:
+        errors.append("engine/audio/sound_data.gd: EVENTS could not be read (M4-3)")
+    for _d in ("engine", "ui"):
+        for _p in sorted((ROOT / _d).rglob("*.gd")):
+            _t = _p.read_text(encoding="utf-8")
+            # audio.play(...) anywhere, bare play(...) inside engine/audio/ (FxPool has its own play).
+            _pat = r'(?:\baudio\.|(?<![\w.]))(play|play_at|ui|_emit|_start)\("([^"]+)"[,)]' if AUDIO_DIR in _p.parents else r'\baudio\.(play|play_at|ui)\("([^"]+)"[,)]'
+            for _m in re.finditer(_pat, _t):
+                _ok = _m.group(2) in (_ui_keys if _m.group(1) == "ui" else _events)
+                if not _ok:
+                    errors.append(f"{_p.relative_to(ROOT)}: {_m.group(1)}(\"{_m.group(2)}\") is not a SoundData row (M4-3)")
+for _d in ("tools", "story", "combat"):
+    for _p in sorted((ROOT / _d).rglob("*.gd")):
+        if "volume_" in _p.read_text(encoding="utf-8"):
+            errors.append(f"{_p.relative_to(ROOT)}: names volume_ (M4-3: volumes are settings, never save or replay data)")
+if "volume_" in (ROOT / "engine/save_system.gd").read_text(encoding="utf-8"):
+    errors.append("engine/save_system.gd: names volume_ (M4-3)")
 
 if errors:
     print("validate_project: FAIL")

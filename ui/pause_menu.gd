@@ -39,6 +39,7 @@ signal sheet_requested  # M3-8
 signal notebook_requested  # M3-5
 signal settings_requested  # M4-2
 signal save_requested  # M4-2: the menu stays open; main answers with set_note
+signal feedback(kind: String)  # M4-3: once per press, last (AudioDirector.ui)
 
 var index := 0
 var _settings := {}
@@ -253,6 +254,9 @@ func handle_action(action: String) -> void:
 		"cancel":
 			resume_requested.emit()
 	_refresh()
+	var k := CasePanel.feedback_kind(action)
+	if k != "":
+		feedback.emit(k)
 
 
 func _unhandled_input(event: InputEvent) -> void:
