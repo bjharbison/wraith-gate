@@ -320,7 +320,24 @@ const CHARACTERS := {
 	},
 }
 
-const AUDIO := {}           # "sfx.pulse" -> path
+## Sound files (M4-3). A role is a file here or a recipe in SoundSynth.RECIPES, never both.
+const AUDIO := {
+	"sfx.pulse_fire": "res://assets/kits/kenney_starter_kit_fps/blaster_repeater.ogg",
+	"sfx.enemy_shot": "res://assets/kits/kenney_starter_kit_fps/blaster.ogg",
+	"sfx.enemy_windup": "res://assets/kits/kenney_starter_kit_fps/enemy_attack.ogg",
+	"sfx.hit_pulse": "res://assets/kits/kenney_starter_kit_fps/enemy_hurt.ogg",
+	"sfx.enemy_down": "res://assets/kits/kenney_starter_kit_fps/enemy_destroy.ogg",
+	"sfx.dash_a": "res://assets/kits/kenney_starter_kit_fps/jump_a.ogg",
+	"sfx.dash_b": "res://assets/kits/kenney_starter_kit_fps/jump_b.ogg",
+	"sfx.dash_c": "res://assets/kits/kenney_starter_kit_fps/jump_c.ogg",
+	"sfx.shot_wall": "res://assets/kits/kenney_starter_kit_fps/land.ogg",
+	"sfx.weapon_swap": "res://assets/kits/kenney_starter_kit_fps/weapon_change.ogg",
+	"sfx.pickup_collect": "res://assets/kits/kenney_starter_kit_platformer/coin.ogg",
+	"sfx.pickup_drop_a": "res://assets/kits/kenney_starter_kit_city_builder/placement-a.ogg",
+	"sfx.pickup_drop_b": "res://assets/kits/kenney_starter_kit_city_builder/placement-b.ogg",
+	"sfx.pickup_drop_c": "res://assets/kits/kenney_starter_kit_city_builder/placement-c.ogg",
+	"sfx.pickup_drop_d": "res://assets/kits/kenney_starter_kit_city_builder/placement-d.ogg",
+}
 
 ## Restyle per role category (MaterialLibrary.STYLES).
 const STYLE_BY_CATEGORY := {
@@ -374,6 +391,18 @@ static func spawn(role: String) -> Node3D:
 	if prim == null:
 		_warn(role, "no model and no primitive for this role")
 	return prim
+
+
+## The stream for an audio role, or null (warned once per role, like spawn()).
+static func stream(role: String) -> AudioStream:
+	if not AUDIO.has(role):
+		_warn(role, "no audio file for this role")
+		return null
+	var res = load(String(AUDIO[role]))
+	if res is AudioStream:
+		return res
+	_warn(role, "audio failed to load")
+	return null
 
 
 ## The palette style a role's category is restyled with ("" if none).
