@@ -285,6 +285,7 @@ All under `story/text/`, all read through `CaseText` (pure; cached per path; eve
 | `hints.json` | `CaseText.hint(key)` | `{key: line}`, seven lines | Story-mode hints (M2-11) |
 | `city.json` (M3-15) | `CaseText.city_line(zone, look)` | `{"version": 1, "lines": {zone id: {afraid, hopeful, fallen}}}`, fifteen lines; the steady look, a room and an unknown key give `""` | the zone banner under the zone's name (`Hud.banner`) |
 | `finale.json` (M4-14) | `CaseText.finale(key)`, `CaseText.finale_line(key)` | `{"aperture": {tag, title, body}, "objective_open", "sealed_toast", "lock_toast"}`, the same for every case and outcome | the page after the accusation, the HUD case line while the aperture is open, the two Warden toasts |
+| `map.json` (M4-10) | `CaseText.map_word(key)` | seven words (`CityMap.WORD_KEYS`), at most 12 characters, nothing substituted | the city map: Closed, the three look words (a fallen zone is "Lost"), and the legend's Clay, Door and Lead |
 | `system.json` (M4-15) | `CaseText.system(key)` | nine fixed lines, nothing substituted | the checkpoint toast and the downed screen |
 | `journal.json` | `CaseText.journal(case, beat_id)` | `{canon: {beat id: {title, body}}, new: {beat id: {"<fact>" or "default": {title, body}}}}` (M3-1b: 25 New Case pages) | the journal screen (M3-5) |
 

@@ -52,6 +52,7 @@ These are the defaults; change any of them under **Pause > Settings > Controls**
 | Interact (doors, people, evidence, the accusation) | B | E |
 | In a conversation, the examine view, the board or the accusation: choose, pick, close | D-pad, A, B | Up / Down, Enter, Esc |
 | Investigation Board | R3 (press the right stick) | Tab |
+| City map | RB | M |
 | Zoom | Right stick up / down | Mouse wheel |
 | Pause | Start | Esc |
 | Save | Back (during play) | F5 |
@@ -71,6 +72,7 @@ A case starts at its first beat: Clay's office phone. The green line under the s
 - **People:** Interact to talk. In an interview, choose **Present evidence** and pick a clue that contradicts what they told you; a wrong pick only costs a little trust, so try again.
 - **Investigation Board** (R3 / Tab): place clues, link them, and check a theory.
 - **Promises:** people around the city want things. A gold mark floats over anyone with something to ask or a step of a promise for Clay; talk to them to hear it and promise. The gold line under the objective names the most pressing promise, and a toast warns when one is on its last chance. Promises have deadlines in the case's beats: kept ones change the city for the better, broken ones can cost people.
+- **City map** (RB / M, or Map in the pause menu): Downtown from above. Zones the case has not opened (or has shut) are dimmed and marked Closed; open ones show their landmarks, doors, and a word when the city there is Afraid, Hopeful or Lost. Clay is the cyan dot (inside a building, at its door); a gold diamond is someone with something to ask, ringed when it is a step of a promise. On Story difficulty an orange ring marks where a lead can be found now. B, Esc or the map button closes it. It will not open with an enemy on Clay.
 - **Notebook** (pause menu): the case pages Clay has written so far, newest first, and every promise with `OPEN`, `KEPT` or `BROKEN`.
 - **The city's mood:** a zone the case leaves afraid dims its signs and windows and turns its air cold; a hopeful one lights up. A banner names the zone and its mood as Clay arrives.
 - **Levels:** defeating enemies earns experience; at a new level the action pauses for a choice of three perk cards. The **Character sheet** (pause menu) shows Clay's stats.
