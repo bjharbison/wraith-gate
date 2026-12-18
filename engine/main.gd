@@ -3226,9 +3226,10 @@ func _apply_notebook_fixture(name: String) -> void:
 		return
 	if name == "notebook:file":  # M4-11: the case closed, both pages read, the File page
 		_apply_epilogue_fixture("proven")
-		Story.flags["epilogue_seen"] = true
-		Story.flags[CaseFile.SEEN_FLAG] = true
-		_close_story_screen()
+		if story_screen != "epilogue":
+			return
+		_on_panel_done()          # the epilogue read: the case file opens
+		_close_case_file("walk")  # and is closed, as a player would
 		_set_paused(true)
 		pause_menu.select(PauseMenu.ITEMS.find("notebook"))
 		_open_notebook("file")

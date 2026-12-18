@@ -19296,12 +19296,7 @@ func test_case_file_shown_once() -> void:
 	var sets := RegEx.new()
 	sets.compile("Story\\.flags\\[CaseFile\\.SEEN_FLAG\\]\\s*=")
 	var close_body := _func_body(src, "_close_case_file")
-	check(sets.search_all(close_body).size() == 1, "_close_case_file sets the flag once")
-	# Outside the fixtures (which stage a state for a picture), nothing else sets it.
-	var rest := src
-	for m in RegEx.create_from_string("(?ms)^func (_apply_\\w+_fixture|_close_case_file)\\(.*?(?=^func |\\z)").search_all(src):
-		rest = rest.replace(m.get_string(), "")
-	check(sets.search_all(rest).is_empty(), "no other play code sets case_file_seen")
+	check(sets.search_all(src).size() == 1 and sets.search_all(close_body).size() == 1, "main sets case_file_seen once, in _close_case_file")
 	var lines := src.split("\n")
 	var found := false
 	for i in lines.size():
