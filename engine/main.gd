@@ -86,6 +86,9 @@ extends Node3D
 ##                        offer toast and mark at beat 7; at beat 9 q_street on its last beat and
 ##                        q_licence running short: the HUD line and warning, Greaves's step mark in
 ##                        the precinct, the Notebook's urgency words).
+##                        M4-10: --fixture=map (beat 6, Normal, Clay at the precinct), map:story
+##                        (the same on Story: rings where a required clue can be found), map:late
+##                        (beat 11, Auberon's supplies promise on its talk step).
 ##   --difficulty=story|normal|hard  difficulty for this run only (not saved); default
 ##                        is the stored setting. Recorded in replay headers.
 ##   --health=N           Clay's health steps for this run only (0..4, +50% each)
@@ -115,7 +118,7 @@ var pause_menu: PauseMenu
 var case_world: CaseWorld  # region only (M2-5): where the case's clues are; null on the slice
 var case_panel: CasePanel  # every story screen's panel (M2-5)
 var dialogue_screen: DialogueScreen  # conversations (M2-4), the same panel look
-var story_screen := ""  # "", "examine", "dialogue", "board", "accuse", "epilogue" (M2-8) or "aperture" (M4-14)
+var story_screen := ""  # "", "examine", "dialogue", "board", "accuse", "epilogue" (M2-8), "aperture" (M4-14) or "map" (M4-10)
 var board_panel: CasePanel  # the Investigation Board's own panel (M2-6)
 var board_screen: BoardScreen
 var accusation_screen: AccusationScreen  # M2-8
@@ -124,6 +127,9 @@ var title_screen: TitleScreen  # M3-6
 var level_menu: LevelUpMenu  # M3-8: the level-up choice; the world holds while it is open
 var character_sheet: CharacterSheet  # M3-8: opened from the pause menu
 var notebook: NotebookScreen  # M3-5: opened from the pause menu
+var map_screen: MapScreen  # M4-10: M / RB, or the pause menu's Map row
+var _map_from_menu := false  # opened from the pause row: closing returns to the menu
+var _map_region: Region = null  # the region the base picture was made for
 var choosing := false  # M3-8: the level-up offer is up
 var _pick := 0  # M3-8: the slot chosen, passed as the "pick" input on the next tick
 var sprint_toggle := SprintToggle.new()  # M4-2: Sprint Hold or Toggle, resolved where input is read
@@ -788,6 +794,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_paused(not paused)
 	elif event.is_action_pressed("board"):
 		_try_open_board()
+	elif event.is_action_pressed("map"):
+		_try_open_map()
 	elif event is InputEventJoypadMotion and (event.is_action("zoom_in") or event.is_action("zoom_out")):
 		# Zoom on a stick or trigger (M3-7; M4-8: wherever it is bound): one push
 		# past the deadzone is one step.
@@ -957,6 +965,10 @@ func _setup_pause_menu() -> void:
 	layer.add_child(notebook)
 	notebook.closed.connect(_on_sheet_closed)
 	pause_menu.notebook_requested.connect(_open_notebook)
+	map_screen = MapScreen.new()  # M4-10: a story screen; from the menu it takes the menu's place
+	layer.add_child(map_screen)
+	map_screen.closed.connect(_on_map_closed)
+	pause_menu.map_requested.connect(_on_menu_map)
 	settings_menu = SettingsMenu.new()  # M4-2: in the menu's (or the title's) place
 	layer.add_child(settings_menu)
 	settings_menu.hide_panel()
@@ -982,7 +994,7 @@ func _setup_audio() -> void:
 	_apply_volumes()
 	audio.watch_story(Story)
 	for p in [pause_menu, case_panel, dialogue_screen, board_panel, accusation_screen, title_screen,
-			settings_menu, controls_screen, downed_screen]:
+			settings_menu, controls_screen, downed_screen, map_screen]:
 		audio.watch_panel(p)
 
 
@@ -1442,6 +1454,8 @@ func _close_story_screen() -> void:
 		board_panel.hide_panel()
 	if accusation_screen != null:
 		accusation_screen.hide_panel()
+	if map_screen != null:
+		map_screen.close()
 
 
 ## What Interact would do here, for the HUD: a clue point first, then a door.
@@ -1475,6 +1489,58 @@ func _try_open_board() -> void:
 		_open_board()
 	elif Story.state != null and not paused and not downed and _bot == null and story_screen == "":
 		hud.toast("Not now.")
+
+
+# --- the city map (M4-10) -----------------------------------------------------------
+
+## M / RB. Refused exactly as the board is.
+func _try_open_map() -> void:
+	if CaseWorld.can_open_board(Story, combat, paused, downed, _bot != null, story_screen):
+		_open_map(false)
+	elif Story.state != null and not paused and not downed and _bot == null and story_screen == "":
+		hud.toast("Not now.")
+
+
+## The pause row: not refused under aggro (the game is already paused, as it is
+## under the Notebook).
+func _on_menu_map() -> void:
+	_open_map(true)
+
+
+## Shows the map of the region; a no-op off the region or with no case.
+func _open_map(from_menu: bool = false) -> void:
+	if region == null or Story.state == null or map_screen == null:
+		return
+	_map_from_menu = from_menu
+	if from_menu:
+		pause_menu.close()  # paused stays true
+	if _map_region != region:
+		map_screen.set_base(CityMap.base_image(region))
+		_map_region = region
+	story_screen = "map"
+	map_screen.open(CityMap.view(region, _map_info()), text_scale())
+
+
+## What the map is handed (CityMap.view's info). Points are the clues that can
+## be found now, never every clue of the case.
+func _map_info() -> Dictionary:
+	var looks := {}
+	for z in region.zone_ids():
+		looks[z] = zone_look(z)
+	return {"beat": int(Story.state.beat), "looks": looks, "rooms": spaces.interiors.keys() if spaces != null else [],
+		"space": spaces.current if spaces != null else "", "pos": combat.player["pos"], "rows": _people_rows_now(),
+		"wanted": _people_wanted, "points": case_world.points(Story.case, Story.state) if case_world != null else [],
+		"clues": Story.case.get("clues", []), "hints": hints_on()}
+
+
+## B, Esc or the map button closed it: that press is not also Interact; from
+## the menu, back to the menu with the cursor on the row.
+func _on_map_closed() -> void:
+	story_screen = ""
+	_swallow_interact = true
+	if _map_from_menu and paused:
+		pause_menu.open(_menu_settings(), text_scale())
+	_map_from_menu = false
 
 
 ## The pause menu row: close the menu, then open the board (refused like Tab).
@@ -1802,6 +1868,9 @@ func _apply_fixture(name: String) -> void:
 		rig.target = cast
 		view.sync(0.0)
 		rig.snap_to_target()
+		return
+	if name == "map" or name.begins_with("map:"):
+		_apply_map_fixture(name.get_slice(":", 1) if name.contains(":") else "")
 		return
 	if name == "notebook" or name.begins_with("notebook:") or name == "quest_fetch":
 		_apply_notebook_fixture(name)
@@ -3097,3 +3166,22 @@ func _apply_notebook_fixture(name: String) -> void:
 	_set_paused(true)
 	pause_menu.select(PauseMenu.ITEMS.find("notebook"))
 	_open_notebook("promises" if name == "notebook:promises" else "case")
+
+
+## M4-10 fixtures (region): --fixture=map[:story|:late]. The Canon Case at beat 6
+## (or 11) with every earlier clue found, Clay at the precinct (--fixture-at=), the map open.
+func _apply_map_fixture(kind: String) -> void:
+	if region == null or Story.state == null:
+		push_warning("Wraith Gate: --fixture=map needs --gen=2.")
+		return
+	_args["difficulty"] = "story" if kind == "story" else "normal"
+	var at := String(_args.get("fixture-at", "precinct"))
+	if kind == "late":
+		_apply_people_fixture(11, "", at)
+		story_command("mark", "want_amparo")
+		story_command("quest", "q_supplies")
+		_quests_tick()
+	else:
+		_apply_people_fixture(6, "", at)
+		_promises_seed()
+	_open_map(false)

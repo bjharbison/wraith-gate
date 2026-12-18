@@ -26,7 +26,7 @@ const DOOR_HALF := 4.0
 const CLAY_R := 5.0
 const MARK_HALF := 6.0           # the gold diamond
 const LEAD_R := 10.0             # the hint ring
-const SHADE := 0.86              # alpha of Palette.BG over the game
+const SHADE := 1.0               # alpha of Palette.BG over the game (0.86 let the HUD show through)
 const CLOSED_DIM := 0.62         # alpha of Palette.BG over a closed zone
 const ROW_GAP := 6.0             # between side-column rows, times the scale
 const OUTLINE := 4               # the dark edge on every name drawn over the picture
@@ -185,9 +185,9 @@ static func side_rows(view: Dictionary, pad: bool) -> Array:
 	return out
 
 
-## The width of the marker box before a legend word.
+## The width of the marker box before a legend word, with a 4 px gap (times the scale).
 static func legend_box(text_scale: float) -> float:
-	return LEGEND_SIZE * 1.5 * _clamp_scale(text_scale)
+	return (LEGEND_SIZE * 1.5 + 4.0) * _clamp_scale(text_scale)
 
 
 func _init() -> void:
@@ -346,7 +346,7 @@ func _paint_side(c: CanvasItem) -> void:
 		var h := _font().get_height(fs)
 		var col := Palette.PANEL_DIM if i == 0 else (Color.WHITE if i == 1 else Palette.PANEL_TEXT)
 		if row.size() > 2:
-			_marker(c, String(row[2]), Vector2(side.position.x + box * 0.5, y + h * 0.5))
+			_marker(c, String(row[2]), Vector2(side.position.x + LEGEND_SIZE * 0.75 * _scale, y + h * 0.5))
 			_text(c, Vector2(side.position.x + box, y), String(row[0]), fs, col)
 		else:
 			_text(c, Vector2(side.position.x, y), String(row[0]), fs, col)

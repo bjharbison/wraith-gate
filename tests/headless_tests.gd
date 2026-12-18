@@ -244,7 +244,7 @@ func _init() -> void:
 		"test_city_map_doors", "test_city_map_clay_in_a_room_is_at_the_door", "test_city_map_people_marks",
 		"test_city_map_leads_only_with_hints", "test_city_map_leads_are_available_required_clues", "test_city_map_never_reads_truth",
 		"test_map_screen_fits_1280x800", "test_map_labels_do_not_collide", "test_map_screen_draws_what_it_is_handed",
-		"test_map_action_registered", "test_pause_map_row",
+		"test_map_action_registered", "test_pause_map_row", "test_map_refused_under_aggro", "test_map_changes_nothing",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -14823,7 +14823,7 @@ func test_quest_offer_is_a_choice() -> void:
 
 ## A short gated-off runner with the fixture slate: starts the supplies quest,
 ## takes the fetch at Arcade Court and completes the talk step (when replay is {}).
-func _quest_run(replay: Dictionary = {}, finch: bool = false, notes: bool = true) -> Dictionary:
+func _quest_run(replay: Dictionary = {}, finch: bool = false, notes: bool = true, map_at: int = -1) -> Dictionary:
 	var w := Region.world_for(2)
 	var sp := WorldSpaces.new()
 	sp.setup(w["region"], DowntownRegion.interiors())
@@ -14854,6 +14854,8 @@ func _quest_run(replay: Dictionary = {}, finch: bool = false, notes: bool = true
 		t += 1
 		if replay.is_empty() and finch and t == 8:
 			check(runner.story_command("mark", "want_finch"), "the finch mark is a story command")
+		if replay.is_empty() and t == map_at:
+			_m410_open_map_in_run(w["region"], story, cw, sp, combat)
 		if replay.is_empty():
 			if t == 2:
 				check(runner.story_command("quest", "q_test_supplies"), "the quest starts in the runner")
@@ -18837,3 +18839,51 @@ func test_pause_map_row() -> void:
 	m.handle_action("accept")
 	check(got == ["map"], "accepting it emits map_requested once")
 	m.free()
+
+
+## M4-10 test 17: opens and closes the map on the runner's own objects.
+func _m410_open_map_in_run(r: Region, story: StoryDirector, cw: CaseWorld, sp: WorldSpaces, combat: CombatSystem) -> void:
+	var looks := {}
+	for z in r.zone_ids():
+		looks[z] = ""
+	var info := {"beat": story.state.beat, "looks": looks, "rooms": sp.interiors.keys(), "space": sp.current,
+		"pos": combat.player["pos"], "rows": cw.people_rows(story.case, story.state),
+		"wanted": Quests.people_wanted(story.quest_slate, story.quests, story.quests_offered()),
+		"points": cw.points(story.case, story.state), "clues": story.case.get("clues", []), "hints": true}
+	var v := CityMap.view(r, info)
+	var screen := MapScreen.new()
+	screen.set_base(CityMap.base_image(r))
+	screen.open(v, 1.0)
+	screen.handle_action("cancel")
+	check(not screen.is_open(), "the map opened and closed inside the run")
+	screen.free()
+
+
+func test_map_refused_under_aggro() -> void:
+	var w := make_region_world()
+	var c: CombatSystem = w["combat"]
+	var story := _bound_story()
+	check(CaseWorld.can_open_board(story, c, false, false, false, ""), "calm: the map may open")
+	c.enemies[0]["aggro"] = true
+	check(not CaseWorld.can_open_board(story, c, false, false, false, ""), "not with an aggro enemy")
+	c.enemies[0]["aggro"] = false
+	check(not CaseWorld.can_open_board(story, c, false, false, false, "map"), "not over the map itself (a story screen)")
+	var src := FileAccess.get_file_as_string("res://engine/main.gd")
+	var at := src.find("func _try_open_map")
+	var end := src.find("\nfunc ", at + 1)
+	var body := src.substr(at, end - at) if at >= 0 else ""
+	check(body.contains("CaseWorld.can_open_board(Story, combat, paused, downed, _bot != null, story_screen)"), "main refuses the map by the board's rule")
+	check(body.contains("\"Not now.\""), "and says Not now.")
+	story.free()
+	w["story"].free()
+
+
+func test_map_changes_nothing() -> void:
+	var plain := _quest_run()
+	check(int(plain["hash"]) == QUEST_RUN_HASH, "the plain run keeps its hash (%d)" % plain["hash"])
+	var mapped := _quest_run({}, false, true, 10)
+	check(mapped["hash"] == plain["hash"], "opening the map changes no hash")
+	check(mapped["story_save"] == plain["story_save"], "nor the story's save")
+	check(JSON.stringify(mapped["replay"]) == JSON.stringify(plain["replay"]), "nor the replay")
+	check(mapped["result_keys"] == plain["result_keys"] and mapped["flag_keys"] == plain["flag_keys"], "nor the result's keys or the flags")
+	check(not JSON.stringify(mapped["replay"]).contains("map"), "the replay never names the map")
