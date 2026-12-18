@@ -65,6 +65,7 @@ REQUIRED = [
     "engine/checkpoint.gd", "ui/downed_screen.gd", "story/text/system.json",
     "story/text/finale.json",
     "engine/city_map.gd", "ui/map_screen.gd", "story/text/map.json",
+    "story/case_file.gd", "story/text/casefile.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -137,7 +138,7 @@ else:
                      "story/text/canon_clues.json", "story/text/clues.json", "story/text/beats.json",
                      "story/text/epilogues.json", "story/text/hints.json", "story/text/promises.json",
                      "story/text/journal.json", "story/text/city.json", "story/text/system.json",
-                     "story/text/finale.json", "story/text/map.json"):
+                     "story/text/finale.json", "story/text/map.json", "story/text/casefile.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -428,7 +429,8 @@ CASE_FILES = ["story/case_data.gd", "story/beat_sheet.gd", "story/case_generator
               "story/case_validator.gd", "story/dialogue.gd", "story/case_text.gd",
               "story/dialogue_session.gd", "story/dialogue_templates.gd", "story/case_people.gd",
               "story/interview.gd", "story/interview_templates.gd", "story/board_logic.gd",
-              "story/case_flow.gd", "story/case_hints.gd", "story/new_game.gd", "story/quests.gd"]
+              "story/case_flow.gd", "story/case_hints.gd", "story/new_game.gd", "story/quests.gd",
+              "story/case_file.gd"]
 for rel in CASE_FILES:
     path = ROOT / rel
     if not path.exists():
@@ -883,6 +885,39 @@ for _rel in ("tools/bot_player.gd", "tools/bot_runner.gd", "tools/replay_codec.g
         _t = (ROOT / _rel).read_text(encoding="utf-8")
         if "CityMap" in _t or "MapScreen" in _t:
             errors.append(f"{_rel}: names CityMap or MapScreen (M4-10: the bot never opens the map)")
+
+# M4-11: the case file. CaseFile never names the case's answer (comments too)
+# and rolls nothing; its table is flat, short and says nothing of the answer.
+if (ROOT / "story/case_file.gd").exists():
+    _t = (ROOT / "story/case_file.gd").read_text(encoding="utf-8")
+    if "truth" in _t.lower():
+        errors.append("story/case_file.gd: contains 'truth' in some letter case, even in a comment (M4-11)")
+    _code = _code_of("story/case_file.gd")
+    if GLOBAL_RNG.search(_code) or "RandomNumberGenerator" in _code:
+        errors.append("story/case_file.gd: uses an RNG (M4-11)")
+if (ROOT / "story/text/casefile.json").exists():
+    try:
+        _cf = json.loads((ROOT / "story/text/casefile.json").read_text(encoding="utf-8"))
+    except ValueError as _e:
+        _cf = None
+        errors.append(f"story/text/casefile.json: not JSON ({_e})")
+    if _cf is not None and not isinstance(_cf, dict):
+        errors.append("story/text/casefile.json: not a flat object (M4-11)")
+    elif _cf is not None:
+        for _k, _v in _cf.items():
+            if not isinstance(_v, str):
+                errors.append(f"story/text/casefile.json: {_k} is not a string (M4-11)")
+            elif len(_v) > 80 or "truth" in _v.lower():
+                errors.append(f"story/text/casefile.json: {_k} is over 80 characters or says truth (M4-11)")
+if (ROOT / "ui/notebook_screen.gd").exists():
+    _code = _code_of("ui/notebook_screen.gd")
+    for _b in ("CaseFile.rows", "to_save", "Story."):
+        if _b in _code:
+            errors.append(f"ui/notebook_screen.gd: contains {_b} (M4-11: it shows the rows it is handed)")
+for _p in sorted((ROOT / "tools").rglob("*.gd")):
+    _t = _p.read_text(encoding="utf-8")
+    if "case_file_seen" in _t or "CaseFile." in _t:
+        errors.append(f"{_p.relative_to(ROOT)}: names case_file_seen or CaseFile. (M4-11: the bot never sees the case file)")
 
 if errors:
     print("validate_project: FAIL")

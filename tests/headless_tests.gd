@@ -245,6 +245,9 @@ func _init() -> void:
 		"test_city_map_leads_only_with_hints", "test_city_map_leads_are_available_required_clues", "test_city_map_never_reads_truth",
 		"test_map_screen_fits_1280x800", "test_map_labels_do_not_collide", "test_map_screen_draws_what_it_is_handed",
 		"test_map_action_registered", "test_pause_map_row", "test_map_refused_under_aggro", "test_map_changes_nothing",
+		"test_case_file_rows_proven", "test_case_file_wrong_names_only_the_accused", "test_case_file_never_reads_truth",
+		"test_case_file_counts_lies_and_evidence", "test_case_file_promises_and_gone", "test_case_file_text_table",
+		"test_case_file_streets_and_lost",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -18887,3 +18890,258 @@ func test_map_changes_nothing() -> void:
 	check(JSON.stringify(mapped["replay"]) == JSON.stringify(plain["replay"]), "nor the replay")
 	check(mapped["result_keys"] == plain["result_keys"] and mapped["flag_keys"] == plain["flag_keys"], "nor the result's keys or the flags")
 	check(not JSON.stringify(mapped["replay"]).contains("map"), "the replay never names the map")
+
+
+# --- M4-11: the case file -------------------------------------------------------
+
+## Recorded on main aaebfe9 before M4-11 (spec section 4): the accusation run's
+## hash and the bot's whole Canon Case.
+const CASE_FILE_RUN_HASH := 2773614743
+const CASE_FILE_BOT_HASH := 1035802174
+
+
+## A bound director at the Finale, accused with the outcome asked for. The test
+## may read the case's answer to choose whom to name; the game never does.
+func _closed_story(outcome: String, seed: String = SEED) -> StoryDirector:
+	var story := _bound_story(seed)
+	_story_at_finale(story)
+	var culprit := String(story.case["truth"]["culprit"])
+	match outcome:
+		"proven":
+			story.accuse(culprit, CaseFlow.best_links(story.case, story.state, culprit))
+		"unproven":
+			story.accuse(culprit, {})
+		_:
+			var other := ""
+			for s in CaseData.SUSPECTS:
+				if String(s) != culprit:
+					other = String(s)
+					break
+			story.accuse(other, {})
+	check(story.is_case_closed(), "%s: the case closes on %s (beat %d)" % [seed, outcome, story.state.beat])
+	return story
+
+
+func _file_more() -> Dictionary:
+	return {"defeated": 12, "enemies": 40, "level": 5, "zones_lost": [], "difficulty": "Normal"}
+
+
+func _file_rows(story: StoryDirector, more: Dictionary = {}) -> Array:
+	return CaseFile.rows(story.case, story.to_save(), story.quest_slate, _cast(), _file_more() if more.is_empty() else more)
+
+
+func _file_labels(rows: Array) -> Array:
+	var out: Array = []
+	for r in rows:
+		out.append(String(r["label"]))
+	return out
+
+
+func _file_value(rows: Array, label: String) -> String:
+	for r in rows:
+		if String(r["label"]) == label:
+			return String(r["value"])
+	return "<none>"
+
+
+func test_case_file_rows_proven() -> void:
+	var story := _closed_story("proven")
+	var rows := _file_rows(story)
+	var want := ["Verdict", "Named", "Evidence found", "Lies caught", "Promises", "Streets", "Level", "Case code", ""]
+	check(_file_labels(rows) == want, "the proven page's labels in order (%s)" % [_file_labels(rows)])
+	if rows.size() == want.size():
+		check(rows[0]["value"] == CaseText.casefile_line("verdict_proven"), "row 1 is the proven line (%s)" % rows[0]["value"])
+		check(rows[1]["value"] == "Dr. Imogen Lin", "row 2 names Lin (%s)" % rows[1]["value"])
+		check(_file_value(rows, "Streets") == "12 of 40 put down", "streets (%s)" % _file_value(rows, "Streets"))
+		check(_file_value(rows, "Level") == "5, Normal", "level (%s)" % _file_value(rows, "Level"))
+		check(_file_value(rows, "Case code") == "Canon Case", "the code (%s)" % _file_value(rows, "Case code"))
+		check(rows[rows.size() - 1]["value"] == CaseText.casefile_line("share_canon"), "the canon share line last")
+	for r in rows:
+		check(r["label"] is String and r["value"] is String, "every label and value is a String (%s)" % [r])
+	var open := _bound_story()
+	_story_at_finale(open)
+	check(_file_rows(open).is_empty(), "a story that has not accused has no page")
+	check(CaseFile.rows({}, {}, {}, {}, {}).is_empty(), "empty dictionaries give no page")
+	open.free()
+	story.free()
+
+
+func test_case_file_wrong_names_only_the_accused() -> void:
+	var cast := _cast()
+	for seed in [SEED, "M23-NEW", "THEORY-0", "THEORY-1", "THEORY-2", "THEORY-3", "THEORY-4"]:
+		for outcome in ["wrong", "unproven", "proven"]:
+			var story := _closed_story(outcome, seed)
+			var accused := String(story.flags["accusation"]["suspect"])
+			var culprit := String(story.case["truth"]["culprit"])
+			var rows := _file_rows(story)
+			check(rows.size() >= 8 and rows[0]["value"] == CaseText.casefile_line("verdict_" + outcome) \
+				and rows[1]["value"] == CaseText.person_name(cast, accused), "%s %s: the verdict and the accused (%s)" % [seed, outcome, rows.slice(0, 2)])
+			var text := ""
+			for r in rows:
+				text += String(r["label"]) + " " + String(r["value"]) + "\n"
+			for s in CaseData.SUSPECTS:
+				if String(s) == accused:
+					continue
+				check(not text.contains(CaseText.person_name(cast, s)) and not _has_word(text, _surname(cast, s)),
+					"%s %s: the page does not name %s%s" % [seed, outcome, s, " (the culprit)" if s == culprit else ""])
+			if story.case["mode"] == "new":
+				check(_file_value(rows, "Case code") == String(story.case["seed"]) and rows[rows.size() - 1]["value"] == CaseText.casefile_line("share"),
+					"%s: the code is the seed and the share line follows" % seed)
+			story.free()
+
+
+func test_case_file_never_reads_truth() -> void:
+	var src := FileAccess.get_file_as_string("res://story/case_file.gd")
+	check(src != "" and not src.to_lower().contains("truth"), "case_file.gd never names the answer")
+	var cast := _cast()
+	for outcome in ["proven", "unproven", "wrong"]:
+		var story := _closed_story(outcome)
+		var save := story.to_save()
+		var base := CaseFile.rows(story.case, save, story.quest_slate, cast, _file_more())
+		var culprit := String(story.case["truth"]["culprit"])
+		var other := ""
+		for s in CaseData.SUSPECTS:
+			if String(s) != culprit:
+				other = String(s)
+				break
+		var swapped: Dictionary = story.case.duplicate(true)
+		swapped["truth"]["culprit"] = other
+		var emptied: Dictionary = story.case.duplicate(true)
+		emptied["truth"] = {}
+		var stripped: Dictionary = story.case.duplicate(true)
+		stripped.erase("truth")
+		stripped.erase("truth_facts")
+		for pair in [["swapped", swapped], ["emptied", emptied], ["stripped", stripped]]:
+			check(CaseFile.rows(pair[1], save, story.quest_slate, cast, _file_more()) == base, "%s: the page is the same with the answer %s" % [outcome, pair[0]])
+		check(CaseFile.counts(stripped, save) == CaseFile.counts(story.case, save), "%s: counts are the same without the answer" % outcome)
+		story.free()
+
+
+func test_case_file_counts_lies_and_evidence() -> void:
+	var case := _case()
+	var save := {"collected": ["c_call", "c_catch_first", "c_call", "zz_unknown"], "beat": 15, "accused": "lin",
+		"flags": {"accusation": {"suspect": "lin", "outcome": "proven"}}}
+	var n := CaseFile.counts(case, save)
+	check(n == {"found": 2, "clues": 38, "caught": 1, "lies": 2}, "the hand-built save counts (%s)" % [n])
+	var rows := CaseFile.rows(case, save, {}, _cast(), {})
+	check(_file_value(rows, "Evidence found") == "2 of 38" and _file_value(rows, "Lies caught") == "1 of 2", "the rows read 2 of 38 and 1 of 2 (%s)" % [rows])
+	var story := _closed_story("proven")
+	var s2 := story.to_save()
+	var n2 := CaseFile.counts(story.case, s2)
+	var caught := 0
+	for id in s2["collected"]:
+		if String(CaseState.clue(story.case, String(id)).get("source", "")).begins_with("interview:"):
+			caught += 1
+	check(int(n2["found"]) == (s2["collected"] as Array).size() and int(n2["caught"]) == caught, "the director's save counts (%s, %d)" % [n2, caught])
+	story.free()
+	for seed in ["THEORY-0", "THEORY-1", "THEORY-2", "M23-NEW", "WG-SWEEP-1"]:
+		var c := _case(seed)
+		var lies := 0
+		for cl in c["clues"]:
+			if String(cl["source"]).begins_with("interview:"):
+				lies += 1
+		check(int(CaseFile.counts(c, {})["lies"]) == lies and int(CaseFile.counts(c, {})["clues"]) == (c["clues"] as Array).size(), "%s: lies %d" % [seed, lies])
+
+
+func test_case_file_promises_and_gone() -> void:
+	var slate := Quests.load_slate(CaseText.QUESTS_PATH)
+	var cast := _cast()
+	var case := _case()
+	var acc := {"suspect": "lin", "outcome": "proven"}
+	var quests := {
+		"q_room": {"state": "kept", "step": 2, "targets": [], "at": ""},
+		"q_licence": {"state": "broken", "step": 0, "targets": [], "at": ""},
+		"q_street": {"state": "broken", "step": 0, "targets": [], "at": ""},
+		"q_supplies": {"state": "active", "step": 0, "targets": [], "at": "s_morgue"},
+		"q_nope": {"state": "broken", "step": 0, "targets": [], "at": ""},
+	}
+	var save := {"collected": [], "beat": 15, "accused": "lin", "flags": {"accusation": acc, "quests": quests,
+		"fates": {"seo": "gone", "dragan": "gone"}}}
+	var p := CaseFile.promises(save, slate)
+	check(p == {"kept": 1, "broken": 2, "gone": ["seo", "dragan"]}, "promises and gone (%s)" % [p])
+	var rows := CaseFile.rows(case, save, slate, cast, {})
+	var at := _file_labels(rows).find("Promises")
+	check(at != -1 and rows[at]["value"] == "1 kept, 2 broken", "the promises row (%s)" % [rows])
+	check(at != -1 and at + 1 < rows.size() and rows[at + 1]["label"] == "Gone" and rows[at + 1]["value"] == "Mama Jun Seo, Vesna Dragan",
+		"Gone directly after it (%s)" % [rows])
+	save["flags"]["fates"] = {}
+	check(not _file_labels(CaseFile.rows(case, save, slate, cast, {})).has("Gone"), "no fates: no Gone row")
+	save["flags"]["fates"] = {"seo": "stayed", "ruk": "gone"}
+	check(_file_value(CaseFile.rows(case, save, slate, cast, {}), "Gone") == CaseText.person_name(cast, "ruk"), "a fate that is not gone is not listed")
+	for empty in [{"version": 1, "quests": []}, {}]:
+		check(not _file_labels(CaseFile.rows(case, save, empty, cast, {})).has("Promises"), "an empty slate: no Promises row (%s)" % [empty])
+	save["flags"].erase("quests")
+	check(_file_value(CaseFile.rows(case, save, slate, cast, {}), "Promises") == "0 kept, 0 broken", "no quest rows at all: 0 kept, 0 broken")
+
+
+func test_case_file_text_table() -> void:
+	var t := CaseText.load_table(CaseText.CASEFILE_PATH)
+	var keys: Array = t.keys()
+	var want: Array = CaseFile.KEYS.duplicate()
+	keys.sort()
+	want.sort()
+	check(keys == want, "casefile.json has exactly CaseFile.KEYS (%s)" % [keys])
+	var cast := _cast()
+	var surnames: Array = []
+	for group in ["core", "side"]:
+		for p in cast.get(group, []):
+			surnames.append(_surname(cast, String(p["id"])))
+	for single in ["player", "victim"]:
+		if cast.get(single, null) is Dictionary:
+			surnames.append(_surname(cast, String(cast[single]["id"])))
+	var labels := ["verdict", "named", "evidence", "lies", "promises", "gone", "streets", "lost", "level", "code", "keep_walking", "title_screen"]
+	var formats := ["count", "promises_value", "streets_value", "level_value"]
+	for k in t:
+		var v = t[k]
+		check(v is String and String(v).length() <= 80, "%s is a String of at most 80 characters" % k)
+		var s := String(v)
+		check(not s.to_lower().contains("truth"), "%s never says truth" % k)
+		for sn in surnames:
+			check(not _has_word(s, sn), "%s names nobody of the cast (%s)" % [k, sn])
+		if not formats.has(k):
+			check(not s.contains("%"), "%s holds no %%" % k)
+		if labels.has(k):
+			check(s.length() <= 16, "the label %s is at most 16 characters" % k)
+	check(String(t["title"]).length() <= 40, "the title is at most 40 characters")
+	for k in ["verdict_proven", "verdict_unproven", "verdict_wrong"]:
+		check(String(t[k]).contains("You named") and not _has_word(String(t[k]), "I"), "%s says You named and never I" % k)
+	for k in ["count", "promises_value", "streets_value"]:
+		var s := String(t[k])
+		check(s.count("%d") == 2 and s.count("%") == 2, "%s holds %%d twice and no other %%" % k)
+	var lv := String(t["level_value"])
+	check(lv.count("%") == 2 and lv.find("%d") != -1 and lv.find("%s") > lv.find("%d"), "level_value holds %%d then %%s")
+	check(CaseText.casefile_line("nope") == "", "an unknown key gives empty")
+	check(CaseText.casefile_line("canon") == NewGame.case_label(SEED, cast), "the canon code reads as the title's case label (%s)" % NewGame.case_label(SEED, cast))
+
+
+func test_case_file_streets_and_lost() -> void:
+	var story := _closed_story("proven")
+	var more := _file_more()
+	more["zones_lost"] = ["The Stacks", "Canal Edge"]
+	var rows := _file_rows(story, more)
+	var at := _file_labels(rows).find("Streets")
+	check(at != -1 and rows[at + 1]["label"] == "Lost" and rows[at + 1]["value"] == "The Stacks, Canal Edge", "Lost directly after Streets (%s)" % [rows])
+	more["defeated"] = 50
+	check(_file_value(_file_rows(story, more), "Streets") == "40 of 40 put down", "more defeated than the roster reads 40 of 40")
+	more["enemies"] = 0
+	check(not _file_labels(_file_rows(story, more)).has("Streets"), "no roster: no Streets row")
+	var bare := CaseFile.rows(story.case, story.to_save(), story.quest_slate, _cast(), {})
+	check(not _file_labels(bare).has("Streets") and not _file_labels(bare).has("Lost") and _file_value(bare, "Level") == "1", "more = {}: no Streets, no Lost, Level 1 (%s)" % [bare])
+	var zero := {"level": 0, "difficulty": "Hard"}
+	check(_file_value(CaseFile.rows(story.case, story.to_save(), story.quest_slate, _cast(), zero), "Level") == "1, Hard", "level 0 reads 1")
+	story.free()
+	var w := Region.world_for(2)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(SEED)
+	Region.spawn_world(w, combat, rng)
+	var t := combat.roster_tally()
+	check(int(t["enemies"]) == combat.enemies.size() and combat.enemies.size() > 0 and int(t["defeated"]) == 0, "the tally of a fresh roster (%s)" % [t])
+	var before := JSON.stringify(combat.to_save())
+	combat.defeated.append(combat.enemies[0]["id"])
+	combat.defeated.append(combat.enemies[1]["id"])
+	combat.defeated.append("ghost/e99_x")
+	var after := JSON.stringify(combat.to_save())
+	check(int(combat.roster_tally()["defeated"]) == 2, "two roster ids count, the ghost does not (%s)" % [combat.roster_tally()])
+	check(JSON.stringify(combat.to_save()) == after and before != after, "the tally changes nothing in the save")

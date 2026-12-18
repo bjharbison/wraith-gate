@@ -25,6 +25,7 @@ const CITY_PATH := "res://story/text/city.json"            # {"version": 1, "lin
 const SYSTEM_PATH := "res://story/text/system.json"        # {key: line}; M4-15 (checkpoints, the downed screen)
 const FINALE_PATH := "res://story/text/finale.json"        # {"aperture": {tag, title, body}, key: line}; M4-14
 const MAP_PATH := "res://story/text/map.json"              # {key: word}; M4-10 (CityMap.WORD_KEYS)
+const CASEFILE_PATH := "res://story/text/casefile.json"    # {key: label, line or format}; M4-11 (CaseFile.KEYS)
 const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}, "new": {beat id: {"<fact>" | "default": {title, body}}}}
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
@@ -188,6 +189,12 @@ static func finale_line(key: String, path: String = FINALE_PATH) -> String:
 
 ## A word of the map table (M4-10; CityMap.WORD_KEYS); "" for an unknown key. Whole and fixed.
 static func map_word(key: String, path: String = MAP_PATH) -> String:
+	var line = load_table(path).get(key, "")
+	return line if line is String else ""
+
+
+## A label, line or format of the case file table (M4-11); "" for an unknown key. Whole and fixed.
+static func casefile_line(key: String, path: String = CASEFILE_PATH) -> String:
 	var line = load_table(path).get(key, "")
 	return line if line is String else ""
 

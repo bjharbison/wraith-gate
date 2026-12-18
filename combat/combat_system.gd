@@ -1545,6 +1545,16 @@ func _step_projectiles() -> void:
 	projectiles = keep
 
 
+## M4-11: how much of the finite roster is on the ledger. {"defeated": the
+## enemies whose id is in `defeated`, "enemies": enemies.size()}. Read-only.
+func roster_tally() -> Dictionary:
+	var n := 0
+	for e in enemies:
+		if defeated.has(e["id"]):
+			n += 1
+	return {"defeated": n, "enemies": enemies.size()}
+
+
 # --- Persistence ---------------------------------------------------------------
 
 func to_save() -> Dictionary:
