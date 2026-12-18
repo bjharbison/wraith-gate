@@ -64,6 +64,7 @@ REQUIRED = [
     "engine/input_bindings.gd", "ui/controls_screen.gd",
     "engine/checkpoint.gd", "ui/downed_screen.gd", "story/text/system.json",
     "story/text/finale.json",
+    "engine/city_map.gd", "ui/map_screen.gd", "story/text/map.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -136,7 +137,7 @@ else:
                      "story/text/canon_clues.json", "story/text/clues.json", "story/text/beats.json",
                      "story/text/epilogues.json", "story/text/hints.json", "story/text/promises.json",
                      "story/text/journal.json", "story/text/city.json", "story/text/system.json",
-                     "story/text/finale.json"):
+                     "story/text/finale.json", "story/text/map.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -852,6 +853,36 @@ for _d in ("tools", "story", "combat"):
             errors.append(f"{_p.relative_to(ROOT)}: names volume_ (M4-3: volumes are settings, never save or replay data)")
 if "volume_" in (ROOT / "engine/save_system.gd").read_text(encoding="utf-8"):
     errors.append("engine/save_system.gd: names volume_ (M4-3)")
+
+# M4-10: the city map. CityMap is pure and never names the case's answer;
+# MapScreen draws what it is handed; the bot never sees either.
+if (ROOT / "engine/city_map.gd").exists():
+    if "truth" in (ROOT / "engine/city_map.gd").read_text(encoding="utf-8"):
+        errors.append("engine/city_map.gd: contains 'truth', even in a comment (M4-10)")
+    _code = _code_of("engine/city_map.gd")
+    if re.search(r"\b(Story|City|Narrative|SaveSystem|Settings)\.", _code):
+        errors.append("engine/city_map.gd: reads an autoload (M4-10: pure)")
+    if re.search(r"\b(Node|Node2D|Node3D|Control|MeshInstance3D|Label|CanvasLayer|get_tree)\b", _code):
+        errors.append("engine/city_map.gd: names a node class (M4-10: pure)")
+    if GLOBAL_RNG.search(_code) or "RandomNumberGenerator" in _code:
+        errors.append("engine/city_map.gd: uses an RNG (M4-10)")
+    if "all_points(" in _code:
+        errors.append("engine/city_map.gd: calls all_points( (M4-10: leads come from points that can be found now)")
+if (ROOT / "ui/map_screen.gd").exists():
+    _code = _code_of("ui/map_screen.gd")
+    if re.search(r"\b(Story|City|Narrative|SaveSystem|Settings)\.", _code):
+        errors.append("ui/map_screen.gd: reads an autoload (M4-10: it draws what it is handed)")
+    for _b in ("CaseWorld", "case_world", "Quests.", "BeatSheet.", "CaseState", "CityData.", "CityMap.", ".points(", "people_rows(", "find_clue"):
+        if _b in _code:
+            errors.append(f"ui/map_screen.gd: contains {_b} (M4-10: it draws what it is handed)")
+_mm = re.search(r"^func _map_info\(.*?(?=^func |\Z)", _code_of("engine/main.gd"), re.M | re.S)
+if _mm and ("case_world.points(" not in _mm.group(0) or "all_points(" in _mm.group(0)):
+    errors.append("engine/main.gd: _map_info must hand the map case_world.points( and never all_points( (M4-10)")
+for _rel in ("tools/bot_player.gd", "tools/bot_runner.gd", "tools/replay_codec.gd"):
+    if (ROOT / _rel).exists():
+        _t = (ROOT / _rel).read_text(encoding="utf-8")
+        if "CityMap" in _t or "MapScreen" in _t:
+            errors.append(f"{_rel}: names CityMap or MapScreen (M4-10: the bot never opens the map)")
 
 if errors:
     print("validate_project: FAIL")

@@ -240,6 +240,10 @@ func _init() -> void:
 		"test_sound_place", "test_voice_ledger_limits", "test_voice_ledger_swarm", "test_variation_is_hash_driven",
 		"test_loop_targets", "test_director_crossfades", "test_director_wires_combat", "test_director_story_and_screens",
 		"test_panels_emit_feedback", "test_settings_volume_roundtrip", "test_settings_volume_rows", "test_volume_buses",
+		"test_map_text_table", "test_city_map_base_image", "test_city_map_zones_follow_the_beat", "test_city_map_look_words",
+		"test_city_map_doors", "test_city_map_clay_in_a_room_is_at_the_door", "test_city_map_people_marks",
+		"test_city_map_leads_only_with_hints", "test_city_map_leads_are_available_required_clues", "test_city_map_never_reads_truth",
+		"test_map_screen_fits_1280x800", "test_map_labels_do_not_collide", "test_map_screen_draws_what_it_is_handed",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -18413,3 +18417,378 @@ func test_volume_buses() -> void:
 	check(is_zero_approx(AudioServer.get_bus_volume_db(bus.call("Master"))) and AudioServer.is_bus_mute(bus.call("SFX")) and not AudioServer.is_bus_mute(bus.call("Ambience")), "out of range values clamp")
 	d.set_volumes(8, 8, 8)
 	d.free()
+
+
+# --- M4-10: the city map ---------------------------------------------------------
+
+func _m410_near(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) <= 1.5 / 255.0 and absf(a.g - b.g) <= 1.5 / 255.0 and absf(a.b - b.b) <= 1.5 / 255.0
+
+
+func _m410_info(story: StoryDirector, hints: bool, looks: Dictionary = {}, space: String = "", pos: Vector2 = Vector2(22.5, 82.5)) -> Dictionary:
+	return {"beat": story.state.beat, "looks": looks, "rooms": DowntownRegion.interiors().keys(), "space": space, "pos": pos,
+		"rows": story.world.people_rows(story.case, story.state),
+		"wanted": Quests.people_wanted(story.quest_slate, story.quests, story.quests_offered()),
+		"points": story.world.points(story.case, story.state), "clues": story.case.get("clues", []), "hints": hints}
+
+
+func test_map_text_table() -> void:
+	var t := CaseText.load_table(CaseText.MAP_PATH)
+	var keys: Array = t.keys()
+	var want: Array = CityMap.WORD_KEYS.duplicate()
+	keys.sort()
+	want.sort()
+	check(keys == want, "map.json has exactly the word keys (%s)" % [keys])
+	for k in CityMap.WORD_KEYS:
+		var w := CaseText.map_word(k)
+		check(w != "" and w.length() <= 12, "%s is a word of at most 12 characters (%s)" % [k, w])
+	check(CaseText.map_word("nope") == "", "an unknown key gives empty")
+	for look in CityData.LOOKS:
+		if look != "":
+			check(t.has(look), "the look %s has a word" % look)
+
+
+func test_city_map_base_image() -> void:
+	var r := Region.downtown()
+	var img := CityMap.base_image(r)
+	check(img.get_width() == 160 and img.get_height() == 120, "160x120 (%dx%d)" % [img.get_width(), img.get_height()])
+	for zid in r.zone_ids():
+		var g := CityMap.cell_color(r, zid, "ground")
+		var b := CityMap.cell_color(r, zid, "blocked")
+		var wc := CityMap.cell_color(r, zid, "water")
+		check(not g.is_equal_approx(b) and not g.is_equal_approx(wc) and not b.is_equal_approx(wc), "%s: ground, blocked and water differ" % zid)
+		for name in r.landmark_names(zid):
+			var cell: Vector2i = r.landmark(name)["cell"]
+			check(_m410_near(img.get_pixelv(cell), g), "%s: the landmark %s stands on ground" % [zid, name])
+		var rows: Array = r.layout(zid).get("buildings", [])
+		if not rows.is_empty():
+			var c := Vector2i(int(rows[0][0]), int(rows[0][1]))
+			check(_m410_near(img.get_pixelv(c), b), "%s: the first building cell is blocked" % zid)
+	var wrow: Array = r.layout("canal_edge")["water"][0]
+	check(_m410_near(img.get_pixel(int(wrow[0]), int(wrow[1])), CityMap.cell_color(r, "canal_edge", "water")), "the canal is water")
+	check(_m410_near(img.get_pixel(10, 50), CityMap.cell_color(r, r.zone_at(Vector2i(10, 50)), "blocked")), "the Overline is blocked")
+	check(_m410_near(img.get_pixel(31, 50), CityMap.cell_color(r, r.zone_at(Vector2i(31, 50)), "ground")), "a gate cell is a gap")
+	check(CityMap.base_image(Region.downtown(1)).get_data() == CityMap.base_image(Region.downtown(13)).get_data(), "the beat does not change the picture")
+
+
+func test_city_map_zones_follow_the_beat() -> void:
+	var r := Region.downtown()
+	var first := CityMap.zones(r, 1, {})
+	for beat in range(1, BeatSheet.COUNT + 1):
+		var z := CityMap.zones(r, beat, {})
+		var ids: Array = []
+		var ok := true
+		for i in z.size():
+			var e: Dictionary = z[i]
+			ids.append(e["id"])
+			ok = ok and e["name"] == r.zone_name(e["id"]) and e["name"] == first[i]["name"]
+			ok = ok and e["open"] == BeatSheet.is_open(e["id"], beat) and (e["word"] == "Closed") == (not e["open"])
+		check(ids == r.zone_ids() and ok, "beat %d: five zones, names, open and Closed agree" % beat)
+		var g := CityMap.gates(r, beat)
+		var gok := g.size() == 6
+		for e in g:
+			gok = gok and e["open"] == Region.gate_open_at(r.gate(e["id"]), beat) and e["rect"] == r.gate(e["id"])["cells"]
+		check(gok, "beat %d: the six gates follow gate_open_at" % beat)
+		var want: Array = []
+		for zid in r.zone_ids():
+			if BeatSheet.is_open(zid, beat):
+				want.append_array(r.landmark_names(zid))
+		var got: Array = []
+		var nok := true
+		for l in CityMap.landmarks(r, beat):
+			got.append(l["id"])
+			nok = nok and l["name"] == CaseText.place_name(l["id"], l["zone"])
+		check(got == want and nok, "beat %d: the landmarks of open zones, named as the UI names them" % beat)
+	var b1 := CityMap.landmarks(r, 1)
+	var all_row := true
+	for l in b1:
+		all_row = all_row and l["zone"] == "precinct_row"
+	check(b1.size() == 4 and all_row, "beat 1: four landmarks, all on the Row (%d)" % b1.size())
+	var in_plaza := false
+	for l in CityMap.landmarks(r, 11):
+		in_plaza = in_plaza or l["zone"] == "helix_plaza"
+	check(not in_plaza, "beat 11: none on the Plaza")
+	check(CityMap.zones(r, 0, {}) == CityMap.zones(r, 1, {}) and CityMap.zones(r, 99, {}) == CityMap.zones(r, 15, {}), "beat 0 and 99 clamp")
+	check(CityMap.landmarks(r, 0) == b1 and CityMap.gates(r, 99) == CityMap.gates(r, 15), "clamped everywhere")
+
+
+func test_city_map_look_words() -> void:
+	var r := Region.downtown()
+	var looks := {"precinct_row": "fallen", "helix_plaza": "hopeful", "neon_arcade": "afraid", "the_stacks": "fallen"}
+	var words := {}
+	for e in CityMap.zones(r, 6, looks):
+		words[e["id"]] = e["word"]
+	check(words["precinct_row"] == "Lost" and words["helix_plaza"] == "Hopeful" and words["neon_arcade"] == "Afraid", "the three look words (%s)" % [words])
+	check(words["the_stacks"] == "Closed" and words["canal_edge"] == "Closed", "closed wins")
+	for e in CityMap.zones(r, 6, {"precinct_row": "nope", "helix_plaza": ""}):
+		if e["id"] in ["precinct_row", "helix_plaza"]:
+			check(e["word"] == "", "%s: an unknown or steady look has no word" % e["id"])
+
+
+func test_city_map_doors() -> void:
+	var r := Region.downtown()
+	var rooms: Array = DowntownRegion.interiors().keys()
+	var ids := func(beat: int, rm: Array) -> Array:
+		var out: Array = []
+		for d in CityMap.doors(r, beat, rm):
+			out.append(d["id"])
+		return out
+	check(ids.call(1, rooms) == ["clay_office"], "beat 1: the precinct only")
+	check(not CityMap.doors(r, 1, rooms)[0]["label"], "its landmark already says it")
+	check(ids.call(6, rooms) == ["clay_office", "paper_lantern"], "beat 6: the Lantern too")
+	check(not CityMap.doors(r, 6, rooms)[1]["label"], "the Lantern needs no label")
+	check(not ids.call(13, rooms).has("sublevel_seven"), "beat 13: no Sublevel Seven")
+	var s7 := {}
+	for d in CityMap.doors(r, 14, rooms):
+		if d["id"] == "sublevel_seven":
+			s7 = d
+	check(not s7.is_empty() and s7["name"] == "Sublevel Seven" and s7["label"], "beat 14: Sublevel Seven, labelled (%s)" % [s7])
+	var none := true
+	for beat in range(1, 16):
+		none = none and CityMap.doors(r, beat, []).is_empty()
+	check(none, "no rooms: no doors")
+	for d in CityMap.doors(r, 14, rooms):
+		var want := {}
+		for row in DowntownRegion.REGION["doors"]:
+			if row["id"] == d["id"]:
+				want = row
+		check(d["cell"] == want.get("cell", CityMap.NONE), "%s at its door cell" % d["id"])
+
+
+func test_city_map_clay_in_a_room_is_at_the_door() -> void:
+	var r := Region.downtown()
+	var c := CityMap.clay(r, "", Vector2(22.5, 82.5))
+	check(c.get("cell") == Vector2i(22, 82) and c.get("zone") == "precinct_row", "on the street: his cell (%s)" % [c])
+	var lan := CityMap.clay(r, "paper_lantern", Vector2(3.5, 4.5))
+	check(lan.get("cell") == r.door("paper_lantern")["cell"] and lan.get("zone") == "neon_arcade", "in the Lantern: at its door (%s)" % [lan])
+	for room in ["clay_office", "sublevel_seven"]:
+		var e := CityMap.clay(r, room, Vector2(2.5, 2.5))
+		check(e.get("cell") == r.door(room)["cell"] and e.get("zone") == r.door(room)["zone"], "%s: at its door" % room)
+	check(CityMap.clay(r, "no_such_room", Vector2(1, 1)).is_empty(), "an unknown room: nowhere")
+	check(CityMap.street_cell(r, "no_such_room", Vector2i(1, 1)) == CityMap.NONE, "street_cell: NONE")
+
+
+func test_city_map_people_marks() -> void:
+	var r := Region.downtown()
+	var rows := [{"person": "seo", "space": "", "cell": Vector2i(66, 85)}, {"person": "greaves", "space": "clay_office", "cell": Vector2i(11, 13)},
+		{"person": "pim", "space": "", "cell": Vector2i(61, 57)}]
+	var p := CityMap.people(r, rows, {"seo": "offer", "greaves": "step", "tam": "offer"})
+	check(p.size() == 2, "two marks (%s)" % [p])
+	if p.size() == 2:
+		check(p[0]["person"] == "seo" and p[0]["cell"] == Vector2i(66, 85) and p[0]["kind"] == "offer", "Seo at her cell, asking")
+		check(p[1]["person"] == "greaves" and p[1]["cell"] == r.door("clay_office")["cell"] and p[1]["kind"] == "step", "Greaves at the precinct door, a promise step")
+	check(CityMap.people(r, rows, {}).is_empty(), "nobody wanted: no marks")
+	var story := _bound_story()
+	_story_played_to(story, 9)
+	var wanted := Quests.people_wanted(story.quest_slate, story.quests, story.quests_offered())
+	var ok := true
+	for e in CityMap.people(r, story.world.people_rows(story.case, story.state), wanted):
+		ok = ok and wanted.has(e["person"])
+	check(ok, "every mark is someone people_wanted returns")
+	story.free()
+
+
+func test_city_map_leads_only_with_hints() -> void:
+	var r := Region.downtown()
+	var story := _bound_story()
+	_story_played_to(story, 6)
+	var pts := story.world.points(story.case, story.state)
+	check(CityMap.leads(r, pts, story.case["clues"], false).is_empty(), "hints off: no leads")
+	check(not CityMap.leads(r, pts, story.case["clues"], true).is_empty(), "hints on: leads")
+	var v := CityMap.view(r, _m410_info(story, false))
+	var has_lead_row := false
+	for row in v["legend"]:
+		has_lead_row = has_lead_row or row[0] == "lead"
+	check(v["leads"].is_empty() and not has_lead_row, "a view with hints off has no ring and no Lead row")
+	var vs := CityMap.view(r, _m410_info(story, true))
+	has_lead_row = false
+	for row in vs["legend"]:
+		has_lead_row = has_lead_row or row[0] == "lead"
+	check(not vs["leads"].is_empty() and has_lead_row, "with hints on: rings and a Lead row")
+	for id in CombatData.DIFFICULTY:
+		check(CaseHints.enabled(id) == (id == "story"), "%s: hints only on Story" % id)
+	story.free()
+
+
+func _m410_lead_cells(leads: Array) -> Dictionary:
+	var out := {}
+	for e in leads:
+		out[e["cell"]] = int(e["count"])
+	return out
+
+
+func test_city_map_leads_are_available_required_clues() -> void:
+	var r := Region.downtown()
+	var story := _bound_story()
+	var steps := 0
+	var ok := true
+	var count_ok := true
+	var beat_ok := true
+	var differs := false
+	while steps < 200:
+		var pts := story.world.points(story.case, story.state)
+		var leads := CityMap.leads(r, pts, story.case["clues"], true)
+		var want := {}
+		var n := 0
+		for pt in pts:
+			var c := CaseState.clue(story.case, pt["clue"])
+			if bool(c.get("required", false)) and story.state.is_available(story.case, c) and not story.state.found.has(c["id"]):
+				want[CityMap.street_cell(r, pt["space"], pt["cell"])] = true
+				n += 1
+				beat_ok = beat_ok and int(c["beat"]) <= story.state.beat
+		var got := _m410_lead_cells(leads)
+		var total := 0
+		for k in got:
+			total += got[k]
+		ok = ok and got.keys().size() == want.keys().size() and got.keys().all(func(k): return want.has(k))
+		count_ok = count_ok and total == n
+		var wrong := CityMap.leads(r, story.world.all_points(story.case), story.case["clues"], true)
+		differs = differs or _m410_lead_cells(wrong) != got
+		var avail := story.state.available(story.case)
+		if avail.is_empty():
+			break
+		var before := got.duplicate()
+		var pick: Dictionary = avail[0]
+		var pick_pt := story.world.point(pick)
+		check(story.find_clue(pick["id"]), "found %s" % pick["id"])
+		if bool(pick.get("required", false)) and not pick_pt.is_empty():
+			var cell := CityMap.street_cell(r, pick_pt["space"], pick_pt["cell"])
+			var after := _m410_lead_cells(CityMap.leads(r, story.world.points(story.case, story.state), story.case["clues"], true))
+			if before.get(cell, 0) == 1 and after.has(cell):
+				# another required clue may have opened on the same cell with this find
+				var shared := false
+				for pt in story.world.points(story.case, story.state):
+					var c2 := CaseState.clue(story.case, pt["clue"])
+					shared = shared or (bool(c2.get("required", false)) and CityMap.street_cell(r, pt["space"], pt["cell"]) == cell)
+				ok = ok and shared
+		steps += 1
+	check(steps > 20, "walked the case (%d finds, beat %d)" % [steps, story.state.beat])
+	check(ok, "lead cells are exactly the available required clues' cells, and a found clue's ring goes")
+	check(count_ok, "the counts add up to the clues")
+	check(beat_ok, "no lead from a later beat")
+	check(differs, "all_points would give other rings")
+	story.free()
+
+
+func test_city_map_never_reads_truth() -> void:
+	var r := Region.downtown()
+	var story := _bound_story()
+	_story_played_to(story, 9)
+	var info := _m410_info(story, true)
+	var a := CityMap.view(r, info)
+	var info2 := info.duplicate()
+	info2["points"] = story.world.points({"clues": story.case["clues"]}, story.state)
+	check(var_to_str(a) == var_to_str(CityMap.view(r, info2)), "a case with only its clues gives the same map")
+	var text := var_to_str(a)
+	var leak: Array = []
+	for c in story.case["clues"]:
+		if text.contains(String(c["id"])):
+			leak.append(c["id"])
+		for f in c.get("reveals", []) + c.get("requires", []):
+			if text.contains(String(f)):
+				leak.append(f)
+	check(leak.is_empty(), "no clue id or fact on the map (%s)" % [leak])
+	check(not text.contains("truth"), "no truth in the view")
+	var src := FileAccess.get_file_as_string("res://engine/city_map.gd")
+	check(src != "" and not src.contains("truth"), "city_map.gd never names it")
+	story.free()
+
+
+## Views at beats 1, 6, 10, 11 and 15: every zone fallen, marks of both kinds, hints on.
+func _m410_views() -> Array:
+	var r := Region.downtown()
+	var out: Array = []
+	var looks := {}
+	for z in r.zone_ids():
+		looks[z] = "fallen"
+	for beat in [1, 6, 10, 11, 15]:
+		var story := _bound_story()
+		_story_played_to(story, beat)
+		var info := _m410_info(story, true, looks)
+		info["beat"] = beat
+		var rows: Array = info["rows"]
+		var wanted := {}
+		for i in rows.size():
+			wanted[rows[i]["person"]] = "offer" if i % 2 == 0 else "step"
+		info["wanted"] = wanted
+		out.append(CityMap.view(r, info))
+		story.free()
+	return out
+
+
+func test_map_screen_fits_1280x800() -> void:
+	var screen_room := Rect2(24, 24, 1232, 752)
+	for sc in [0.8, 1.0, 1.5]:
+		var lay := MapScreen.layout(Vector2i(160, 120), sc)
+		check(int(lay["px"]) == 6, "six pixels a tile at %.1f" % sc)
+		check(screen_room.encloses(lay["map"]) and screen_room.encloses(lay["side"]) and not (lay["map"] as Rect2).intersects(lay["side"]), "picture and column inside the screen and apart at %.1f (%s %s)" % [sc, lay["map"], lay["side"]])
+	check(MapScreen.layout(Vector2i(160, 120), 1.0)["map"] == Rect2(24, 40, 960, 720) and MapScreen.layout(Vector2i(160, 120), 1.0)["side"] == Rect2(1000, 40, 256, 720), "the layout of the spec")
+	var font := ThemeDB.fallback_font
+	for view in _m410_views():
+		for sc in [0.8, 1.0, 1.5]:
+			var lay := MapScreen.layout(view["size"], sc)
+			for pad in [true, false]:
+				var total := 0.0
+				var rows := MapScreen.side_rows(view, pad)
+				for row in rows:
+					var fs := roundi(int(row[1]) * sc)
+					var w := font.get_string_size(String(row[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+					if row.size() > 2:
+						w += MapScreen.legend_box(sc)
+					check(w <= MapScreen.SIDE_W, "'%s' fits the column at %.1f (%.0f)" % [row[0], sc, w])
+					total += font.get_height(fs) + MapScreen.ROW_GAP * sc
+				check(total <= (lay["map"] as Rect2).size.y, "the column's rows fit its height at %.1f" % sc)
+			var blocks := MapScreen.zone_blocks(view, lay, sc)
+			for i in blocks.size():
+				var z: Dictionary = view["zones"][i]
+				var zr := Rect2((lay["map"] as Rect2).position + Vector2(z["rect"].position) * 6.0, Vector2(z["rect"].size) * 6.0)
+				check(zr.encloses(blocks[i]["name_rect"]) and zr.encloses(blocks[i]["word_rect"]), "%s: its name block inside the zone at %.1f" % [z["id"], sc])
+
+
+func test_map_labels_do_not_collide() -> void:
+	for view in _m410_views():
+		for sc in [0.8, 1.0, 1.5]:
+			var lay := MapScreen.layout(view["size"], sc)
+			var labels := MapScreen.place_labels(view, lay, sc)
+			var want: int = view["landmarks"].size()
+			for d in view["doors"]:
+				if d["label"]:
+					want += 1
+			check(labels.size() == want, "one label per landmark and labelled door (%d of %d)" % [labels.size(), want])
+			var blocks := MapScreen.zone_blocks(view, lay, sc)
+			for i in labels.size():
+				var a: Dictionary = labels[i]
+				check(not a["crowded"], "%s is not crowded at %.1f" % [a["id"], sc])
+				check((lay["map"] as Rect2).encloses(a["rect"]), "%s inside the picture" % a["id"])
+				for j in range(i + 1, labels.size()):
+					check(not (a["rect"] as Rect2).intersects(labels[j]["rect"]), "%s and %s apart at %.1f" % [a["id"], labels[j]["id"], sc])
+				for b in blocks:
+					check(not (a["rect"] as Rect2).intersects(b["name_rect"]) and not (a["rect"] as Rect2).intersects(b["word_rect"]), "%s clear of %s's name at %.1f" % [a["id"], b["id"], sc])
+
+
+func test_map_screen_draws_what_it_is_handed() -> void:
+	var r := Region.downtown()
+	var story := _bound_story()
+	_story_played_to(story, 6)
+	var view := CityMap.view(r, _m410_info(story, true))
+	var screen := MapScreen.new()
+	get_root().add_child(screen)
+	screen.set_base(CityMap.base_image(r))
+	var closed := [0]
+	var fb: Array = []
+	screen.closed.connect(func() -> void: closed[0] += 1)
+	screen.feedback.connect(func(k: String) -> void: fb.append(k))
+	screen.open(view, 1.0)
+	check(screen.is_open() and screen.shown() == view, "open shows the view it was handed")
+	for a in ["accept", "up", "left"]:
+		screen.handle_action(a)
+	check(screen.is_open() and closed[0] == 0 and fb.is_empty(), "accept, up and left do nothing")
+	screen.handle_action("cancel")
+	check(not screen.is_open() and closed[0] == 1 and fb == ["cancel"], "cancel closes it, emits closed once and a cancel feedback")
+	screen.open(view, 1.5)
+	screen.close()
+	check(not screen.is_open() and closed[0] == 1, "close() emits nothing")
+	screen.open({"zones": [], "size": Vector2i(160, 120)}, 1.0)
+	check(screen.is_open(), "a minimal view opens")
+	screen.queue_free()
+	story.free()

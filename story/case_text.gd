@@ -24,6 +24,7 @@ const PROMISES_PATH := "res://story/text/promises.json"    # {key: word or line}
 const CITY_PATH := "res://story/text/city.json"            # {"version": 1, "lines": {zone id: {"afraid", "hopeful", "fallen"}}}; M3-15
 const SYSTEM_PATH := "res://story/text/system.json"        # {key: line}; M4-15 (checkpoints, the downed screen)
 const FINALE_PATH := "res://story/text/finale.json"        # {"aperture": {tag, title, body}, key: line}; M4-14
+const MAP_PATH := "res://story/text/map.json"              # {key: word}; M4-10 (CityMap.WORD_KEYS)
 const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}, "new": {beat id: {"<fact>" | "default": {title, body}}}}
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
@@ -181,6 +182,12 @@ static func finale(key: String, path: String = FINALE_PATH) -> Dictionary:
 ## A line of the finale table ("objective_open", "sealed_toast", "lock_toast";
 ## M4-14); "" for an unknown key or a key that is a page. Whole and fixed.
 static func finale_line(key: String, path: String = FINALE_PATH) -> String:
+	var line = load_table(path).get(key, "")
+	return line if line is String else ""
+
+
+## A word of the map table (M4-10; CityMap.WORD_KEYS); "" for an unknown key. Whole and fixed.
+static func map_word(key: String, path: String = MAP_PATH) -> String:
 	var line = load_table(path).get(key, "")
 	return line if line is String else ""
 

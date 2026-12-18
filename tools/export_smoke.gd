@@ -11,7 +11,7 @@ const MUST_READ := {"res://story/data/cast.json": "core", "res://story/dialogue/
 	"res://story/text/hints.json": "link", "res://story/text/promises.json": "warning",
 	"res://story/text/city.json": "lines", "res://story/text/system.json": "checkpoint",
 	"res://story/text/journal.json": "canon", "res://story/text/finale.json": "aperture",
-	"res://story/text/clues.json": "c_call"}
+	"res://story/text/clues.json": "c_call", "res://story/text/map.json": "closed"}
 
 
 func _init() -> void:
