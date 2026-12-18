@@ -248,6 +248,7 @@ func _init() -> void:
 		"test_case_file_rows_proven", "test_case_file_wrong_names_only_the_accused", "test_case_file_never_reads_truth",
 		"test_case_file_counts_lies_and_evidence", "test_case_file_promises_and_gone", "test_case_file_text_table",
 		"test_case_file_streets_and_lost",
+		"test_notebook_file_page_only_when_closed", "test_case_file_content_and_choices", "test_case_file_fits_1280x800",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -19145,3 +19146,126 @@ func test_case_file_streets_and_lost() -> void:
 	var after := JSON.stringify(combat.to_save())
 	check(int(combat.roster_tally()["defeated"]) == 2, "two roster ids count, the ghost does not (%s)" % [combat.roster_tally()])
 	check(JSON.stringify(combat.to_save()) == after and before != after, "the tally changes nothing in the save")
+
+
+func test_notebook_file_page_only_when_closed() -> void:
+	var story := _closed_story("proven")
+	var cast := _cast()
+	var nb := NotebookScreen.new()
+	nb.open(story.case, story.state.beat, story.quest_slate, story.quests, cast, 1.0, "promises")
+	check(nb.pages() == NotebookScreen.PAGES, "without file rows the pages are PAGES (%s)" % [nb.pages()])
+	nb.handle_action("right")
+	check(nb.page == "case", "Right from promises wraps to case (%s)" % nb.page)
+	var tag := String(nb.shown()["tag"])
+	check(tag == NotebookScreen.tabs_text("case") and not tag.contains("File"), "the tag is as on main (%s)" % tag)
+	var pages := NotebookScreen.case_pages(story.case, story.state.beat)
+	var prow := NotebookScreen.promise_rows(story.quest_slate, story.quests, cast, story.state.beat)
+	check(NotebookScreen.case_content(pages, 0) == NotebookScreen.case_content(pages, 0, false), "case_content's default is without the file")
+	check(NotebookScreen.promises_content(prow, 0) == NotebookScreen.promises_content(prow, 0, false), "promises_content's default is without the file")
+	check(NotebookScreen.tabs_text("case") == "NOTEBOOK      [ Case ]   Promises", "the two-tab line is unchanged (%s)" % NotebookScreen.tabs_text("case"))
+	var rows := _file_rows(story)
+	var closed := [0]
+	nb.closed.connect(func() -> void: closed[0] += 1)
+	nb.open(story.case, story.state.beat, story.quest_slate, story.quests, cast, 1.0, "file", rows)
+	check(nb.pages().size() == 3 and nb.page == "file", "with file rows: three pages, on file (%s, %s)" % [nb.pages(), nb.page])
+	var c := nb.shown()
+	check(String(c["tag"]).contains("[ File ]"), "the tag shows the File tab (%s)" % c["tag"])
+	check(String(c["body"]).split("\n")[0] == rows[0]["value"], "the body starts with the verdict line")
+	var all_headers := true
+	for r in c["rows"]:
+		all_headers = all_headers and r is Dictionary and bool(r.get("header", false))
+	check(all_headers and (c["rows"] as Array).size() == rows.size() - 2, "every row is a header, no choice row (%d)" % (c["rows"] as Array).size())
+	check(NotebookScreen.file_choice(c, (c["rows"] as Array).size() - 1) == "", "the Notebook's page offers no choice")
+	nb.handle_action("right")
+	check(nb.page == "case", "Right from file goes to case (%s)" % nb.page)
+	nb.handle_action("left")
+	check(nb.page == "file", "Left goes back to file (%s)" % nb.page)
+	var before := nb.shown()
+	for a in ["up", "down", "accept"]:
+		nb.handle_action(a)
+		check(nb.page == "file" and nb.shown() == before and nb.is_open(), "%s changes nothing on the file page" % a)
+	nb.handle_action("cancel")
+	check(not nb.is_open() and closed[0] == 1, "cancel closes it and emits closed once (%d)" % closed[0])
+	nb.open(story.case, story.state.beat, story.quest_slate, story.quests, cast, 1.0, "file", [])
+	check(nb.page == "case", "file with no rows opens case (%s)" % nb.page)
+	nb.free()
+	story.free()
+
+
+func test_case_file_content_and_choices() -> void:
+	var story := _closed_story("proven")
+	var rows := _file_rows(story)
+	var c := NotebookScreen.file_content(rows, true)
+	check(c["tag"] == "" and c["title"] == "Case file", "no tag, the title (%s, %s)" % [c["tag"], c["title"]])
+	check(c["body"] == String(rows[0]["value"]) + "\n" + "Named: Dr. Imogen Lin", "the body is the verdict and the name (%s)" % c["body"])
+	var list: Array = c["rows"]
+	check(list.size() == rows.size(), "every later row and the two choices (%d of %d)" % [list.size(), rows.size()])
+	for i in range(0, list.size() - 2):
+		check(list[i] is Dictionary and bool(list[i]["header"]) and list[i]["text"] == NotebookScreen.file_line(rows[i + 2]), "row %d is a header (%s)" % [i, list[i]])
+	check(list[list.size() - 2] is String and list[list.size() - 2] == "Keep walking" and list[list.size() - 1] == "Title screen", "the two choices last")
+	check(int(c["max_rows"]) == CasePanel.MAX_ROWS_TALL, "max_rows is MAX_ROWS_TALL")
+	check(NotebookScreen.file_line({"label": "", "value": "x"}) == "x" and NotebookScreen.file_line({"label": "A", "value": "b"}) == "A: b", "file_line")
+	for i in range(-1, list.size() + 1):
+		var want := ""
+		if i == list.size() - 2:
+			want = "walk"
+		elif i == list.size() - 1:
+			want = "title"
+		check(NotebookScreen.file_choice(c, i) == want, "file_choice(%d) is '%s'" % [i, want])
+		check(NotebookScreen.file_choice(NotebookScreen.file_content(rows, false), i) == "", "no choice without choices (%d)" % i)
+	var panel := CasePanel.new()
+	panel.show_panel(c, 1.0)
+	check(panel.index == list.size() - 2, "the cursor starts on Keep walking (%d)" % panel.index)
+	panel.handle_action("down")
+	check(panel.index == list.size() - 1, "Down moves to Title screen (%d)" % panel.index)
+	panel.handle_action("down")
+	check(panel.index == list.size() - 2, "Down again wraps to Keep walking (%d)" % panel.index)
+	check(panel.scroll_mark() == "", "no scroll mark (%s)" % panel.scroll_mark())
+	panel.free()
+	check(CasePanel.visible_rows({}) == 9 and CasePanel.visible_rows({"max_rows": 12}) == 12 and CasePanel.visible_rows({"max_rows": 40}) == 12,
+		"visible_rows: 9 by default, at most 12")
+	story.free()
+
+
+func test_case_file_fits_1280x800() -> void:
+	var cast := _cast()
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	var base := _closed_story("unproven")
+	var case: Dictionary = base.case.duplicate(true)
+	case["mode"] = "new"
+	case["seed"] = "STATIC-CULVERT-88"
+	var slate := base.quest_slate
+	var quests := {}
+	var fates := {}
+	for id in Quests.ids(slate):
+		quests[id] = {"state": "broken", "step": 0, "targets": [], "at": ""}
+		var q := Quests.quest(slate, id)
+		for end in ["kept", "broken"]:
+			for e in q.get(end, {}).get("effects", []):
+				if String(e).begins_with("fate:"):
+					fates[String(e).split(":")[1]] = "gone"
+	var r := Region.downtown()
+	var zones: Array = []
+	for z in r.zone_ids():
+		zones.append(r.zone_name(z))
+	var more := {"defeated": 999, "enemies": 999, "level": 99, "zones_lost": zones, "difficulty": "Normal"}
+	check(fates.size() == 4 and zones.size() == 5, "the fullest page: four gone, five zones (%s, %s)" % [fates.keys(), zones])
+	var font := ThemeDB.fallback_font
+	for accused in CaseData.SUSPECTS:
+		var save := {"collected": [], "beat": BeatSheet.COUNT, "accused": accused,
+			"flags": {"accusation": {"suspect": accused, "outcome": "unproven"}, "quests": quests, "fates": fates}}
+		var rows := CaseFile.rows(case, save, slate, cast, more)
+		check(rows.size() == 11, "%s: eleven rows (%d)" % [accused, rows.size()])
+		for scale in [1.0, 1.5]:
+			for choices in [true, false]:
+				var c := NotebookScreen.file_content(rows, choices)
+				var size := CasePanel.panel_size(c, scale, true)
+				check(size.x <= room.x and size.y <= room.y and CasePanel.body_fits(c, scale),
+					"%s at %.1f%s: the page fits (%s)" % [accused, scale, " with choices" if choices else "", size])
+				check((c["rows"] as Array).size() <= CasePanel.MAX_ROWS_TALL, "at most MAX_ROWS_TALL rows (%d)" % (c["rows"] as Array).size())
+				for row in c["rows"]:
+					var text := String(row["text"]) if row is Dictionary else String(row)
+					var lw := font.get_string_size("> " + text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(CasePanel.ROW_SIZE * scale)).x
+					check(lw <= CasePanel.panel_width(scale) - 2.0 * CasePanel.PAD, "the row '%s' fits at %.1f (%d)" % [text, scale, lw])
+		check(font_fits(NotebookScreen.tabs_text("file", true), CasePanel.TAG_SIZE, 1.0) and font_fits(NotebookScreen.tabs_text("file", true), CasePanel.TAG_SIZE, 1.5), "the three tabs fit")
+	base.free()

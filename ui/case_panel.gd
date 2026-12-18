@@ -23,6 +23,7 @@ const ROW_SIZE := 20
 const TAG_SIZE := 15
 const FOOTER_SIZE := 15
 const MAX_ROWS := 9          # rows visible at once; the list scrolls to keep the cursor in view
+const MAX_ROWS_TALL := 12    # a content that asks for it with "max_rows" (M4-11: the case file)
 const BODY_MAX_LINES := 8    # a longer body scrolls inside the panel, never off the screen (6 until M2-3)
 const LINE_GAP := 3          # between wrapped body lines; the label is given the same number (M2-3)
 const PAD := 20.0            # inside the frame
@@ -282,7 +283,7 @@ func scroll_mark() -> String:
 
 ## Rows visible at once for this content.
 static func visible_rows(content: Dictionary) -> int:
-	return clampi(int(content.get("max_rows", MAX_ROWS)), 1, MAX_ROWS)
+	return clampi(int(content.get("max_rows", MAX_ROWS)), 1, MAX_ROWS_TALL)
 
 
 static func hint_text(hints: Array, pad: bool) -> String:
