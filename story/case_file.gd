@@ -44,9 +44,9 @@ static func is_closed(story_save: Dictionary) -> bool:
 static func closing_screen(flags: Dictionary, closed: bool) -> String:
 	if not closed:
 		return ""
-	if not (flags.get("epilogue_seen", false) is bool and bool(flags["epilogue_seen"])):
+	if not _true(flags.get("epilogue_seen", false)):
 		return "epilogue"
-	if not (flags.get(SEEN_FLAG, false) is bool and bool(flags[SEEN_FLAG])):
+	if not _true(flags.get(SEEN_FLAG, false)):
 		return "casefile"
 	return ""
 
@@ -164,6 +164,10 @@ static func _row(label: String, value: String) -> Dictionary:
 static func _flags(story_save: Dictionary) -> Dictionary:
 	var f = story_save.get("flags", {})
 	return f if f is Dictionary else {}
+
+
+static func _true(v) -> bool:
+	return v is bool and v
 
 
 static func _num(v) -> float:

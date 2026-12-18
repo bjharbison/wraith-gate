@@ -249,6 +249,7 @@ func _init() -> void:
 		"test_case_file_counts_lies_and_evidence", "test_case_file_promises_and_gone", "test_case_file_text_table",
 		"test_case_file_streets_and_lost",
 		"test_notebook_file_page_only_when_closed", "test_case_file_content_and_choices", "test_case_file_fits_1280x800",
+		"test_case_file_shown_once", "test_case_file_changes_nothing",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -19269,3 +19270,94 @@ func test_case_file_fits_1280x800() -> void:
 					check(lw <= CasePanel.panel_width(scale) - 2.0 * CasePanel.PAD, "the row '%s' fits at %.1f (%d)" % [text, scale, lw])
 		check(font_fits(NotebookScreen.tabs_text("file", true), CasePanel.TAG_SIZE, 1.0) and font_fits(NotebookScreen.tabs_text("file", true), CasePanel.TAG_SIZE, 1.5), "the three tabs fit")
 	base.free()
+
+
+func test_case_file_shown_once() -> void:
+	check(CaseFile.closing_screen({}, false) == "" and CaseFile.closing_screen({"epilogue_seen": true}, false) == "", "not closed: nothing")
+	check(CaseFile.closing_screen({}, true) == "epilogue", "closed, nothing read: the epilogue")
+	check(CaseFile.closing_screen({"epilogue_seen": true}, true) == "casefile", "the epilogue read: the case file")
+	check(CaseFile.closing_screen({"epilogue_seen": true, "case_file_seen": true}, true) == "", "both read: nothing")
+	check(CaseFile.closing_screen({"case_file_seen": true}, true) == "epilogue", "only the case file flag: the epilogue first")
+	var story := _closed_story("wrong")
+	story.flags["epilogue_seen"] = true
+	story.flags[CaseFile.SEEN_FLAG] = true
+	var first := _file_rows(story)
+	var text := JSON.stringify(story.to_save())
+	var again := StoryDirector.new()
+	again.bind_world(story.world)
+	again.generate(SEED, Region.world_for(2)["district"], 2)
+	again.apply_save(JSON.parse_string(text))
+	check(bool(again.flags.get(CaseFile.SEEN_FLAG, false)), "the flag survives a save and a load")
+	check(CaseFile.closing_screen(again.flags, again.is_case_closed()) == "", "a reloaded closed case shows neither page")
+	check(_file_rows(again) == first, "the reloaded page is the same page")
+	again.free()
+	story.free()
+	var src := FileAccess.get_file_as_string("res://engine/main.gd")
+	var sets := RegEx.new()
+	sets.compile("Story\\.flags\\[CaseFile\\.SEEN_FLAG\\]\\s*=")
+	var close_body := _func_body(src, "_close_case_file")
+	check(sets.search_all(close_body).size() == 1, "_close_case_file sets the flag once")
+	# Outside the fixtures (which stage a state for a picture), nothing else sets it.
+	var rest := src
+	for m in RegEx.create_from_string("(?ms)^func (_apply_\\w+_fixture|_close_case_file)\\(.*?(?=^func |\\z)").search_all(src):
+		rest = rest.replace(m.get_string(), "")
+	check(sets.search_all(rest).is_empty(), "no other play code sets case_file_seen")
+	var lines := src.split("\n")
+	var found := false
+	for i in lines.size():
+		if lines[i].contains("CaseFile.closing_screen(") and not lines[i].strip_edges().begins_with("if _bot != null"):
+			found = true
+			var ok := false
+			var indent := lines[i].length() - lines[i].strip_edges(true, false).length()
+			for j in range(i - 1, -1, -1):
+				var l: String = lines[j]
+				if l.strip_edges() == "":
+					continue
+				var ind := l.length() - l.strip_edges(true, false).length()
+				if ind < indent and l.strip_edges().begins_with("if ") and l.contains("_bot == null"):
+					ok = true
+					break
+				if l.begins_with("func "):
+					break
+			check(ok, "the closing_screen call at line %d sits inside a condition holding _bot == null" % (i + 1))
+	check(found, "main asks CaseFile.closing_screen")
+	check(_func_body(src, "_open_case_file").contains("_bot != null"), "_open_case_file refuses the bot itself")
+	check(close_body.find("save_game()") != -1 and close_body.find("save_game()") < close_body.find("quit_to_title()"), "Title screen saves before it quits")
+	for f in _files_under("res://tools"):
+		check(not FileAccess.get_file_as_string(f).contains("case_file_seen"), "%s never names case_file_seen" % f)
+
+
+func _files_under(dir: String) -> Array:
+	var out: Array = []
+	var d := DirAccess.open(dir)
+	if d == null:
+		return out
+	for f in d.get_files():
+		if f.ends_with(".gd"):
+			out.append(dir.path_join(f))
+	for sub in d.get_directories():
+		out.append_array(_files_under(dir.path_join(sub)))
+	return out
+
+
+func test_case_file_changes_nothing() -> void:
+	var run := _accuse_run()
+	check(int(run["hash"]) == CASE_FILE_RUN_HASH, "the accusation run keeps its hash (%s)" % run["hash"])
+	check(not run["flags"].has("case_file_seen") and not run["flags"].has("epilogue_seen"), "its flags hold neither page (%s)" % [run["flags"].keys()])
+	var text := JSON.stringify(run["replay"]).to_lower()
+	check(not text.contains("casefile") and not text.contains("case_file"), "the replay names nothing of the case file")
+	check(int(_canon_case_run()["state_hash"]) == CASE_FILE_BOT_HASH, "the bot's Canon Case keeps its hash (%s)" % _canon_case_run()["state_hash"])
+	var story := _closed_story("wrong")
+	var cast := _cast()
+	var state := JSON.stringify([story.to_save(), story.flags, story.quests, story.fates])
+	var save := story.to_save()
+	var more := _file_more()
+	var handed := JSON.stringify([story.case, save, story.quest_slate, more])
+	var rows := CaseFile.rows(story.case, save, story.quest_slate, cast, more)
+	CaseFile.counts(story.case, save)
+	CaseFile.promises(save, story.quest_slate)
+	NotebookScreen.file_content(rows, true)
+	NotebookScreen.file_content(rows, false)
+	check(JSON.stringify([story.to_save(), story.flags, story.quests, story.fates]) == state, "the director is unchanged")
+	check(JSON.stringify([story.case, save, story.quest_slate, more]) == handed, "what was handed in is unchanged")
+	story.free()

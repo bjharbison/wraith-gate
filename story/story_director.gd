@@ -77,7 +77,8 @@ var marks: Array = []
 ## "beats_applied" (highest beat whose city effect has run), "varga_out",
 ## "gates" (gate: facts from beat city effects, for M3), "accusation"
 ## ({suspect, correct, supported, outcome, links}), "epilogue_seen",
-## "aperture_page_seen" (M4-14: CaseFlow.APERTURE_FLAG; main writes it).
+## "aperture_page_seen" (M4-14: CaseFlow.APERTURE_FLAG; main writes it),
+## "case_file_seen" (M4-11: CaseFile.SEEN_FLAG; main writes it when the closing page closes).
 var flags := {}
 
 

@@ -42,6 +42,9 @@ extends Node3D
 ##                        outflow door, the accusation screen open on step 0, 2 or the confirm)
 ##                        | epilogue:proven|unproven|wrong (M2-8: accused, the epilogue open)
 ##                        | finale:aperture|open (M4-14: accused, the Warden standing; the aperture page open, or read and closed)
+##                        | casefile:proven|unproven|wrong (M4-11: the epilogue closed, the case file open;
+##                        proven keeps every promise, wrong breaks them all, four gone, every zone lost)
+##                        | notebook:file (M4-11: the case closed and both pages read, the Notebook on File)
 ##   --text-scale=S       text size for this run only (not saved), like --quality
 ##   --tutorial=off|fresh M4-2: no lessons this run, or every lesson from the start without saving
 ##   --zoom=SIZE          camera size for --screenshot and --capture
@@ -118,7 +121,8 @@ var pause_menu: PauseMenu
 var case_world: CaseWorld  # region only (M2-5): where the case's clues are; null on the slice
 var case_panel: CasePanel  # every story screen's panel (M2-5)
 var dialogue_screen: DialogueScreen  # conversations (M2-4), the same panel look
-var story_screen := ""  # "", "examine", "dialogue", "board", "accuse", "epilogue" (M2-8), "aperture" (M4-14) or "map" (M4-10)
+var story_screen := ""  # "", "examine", "dialogue", "board", "accuse", "epilogue" (M2-8), "aperture" (M4-14), "map" (M4-10) or "casefile" (M4-11)
+var _case_file_content := {}  # M4-11: what the closing page shows (file_choice reads it)
 var board_panel: CasePanel  # the Investigation Board's own panel (M2-6)
 var board_screen: BoardScreen
 var accusation_screen: AccusationScreen  # M2-8
@@ -515,6 +519,12 @@ func _physics_process(_delta: float) -> void:
 				return
 			"hold":
 				_epilogue_hold -= 1  # the fight's last frames play out; no return
+			_:
+				# M4-11: the case file once after the epilogue (also for a save
+				# written past its epilogue by a build without this page).
+				if CaseFile.closing_screen(Story.flags, Story.is_case_closed()) == "casefile":
+					_open_case_file()
+					return
 	var pt := CaseWorld.interact_point(case_world, Story, combat, here, input, CaseWorld.EXAMINE_SOURCES)
 	if not pt.is_empty():
 		input["interact"] = false
@@ -916,7 +926,7 @@ func _setup_pause_menu() -> void:
 	layer.add_child(pause_menu)
 	case_panel = CasePanel.new()
 	layer.add_child(case_panel)
-	case_panel.accepted.connect(func(_i: int) -> void: _on_panel_done())
+	case_panel.accepted.connect(_on_case_panel_accepted)
 	case_panel.cancelled.connect(_on_panel_done)
 	dialogue_screen = DialogueScreen.new()
 	layer.add_child(dialogue_screen)
@@ -1205,7 +1215,7 @@ func _open_sheet() -> void:
 func _open_notebook(page: String = "case") -> void:
 	pause_menu.close()
 	notebook.open(Story.case, Story.state.beat if Story.state != null else 0, Story.quest_slate, Story.quests,
-		_cast, text_scale(), page)
+		_cast, text_scale(), page, _case_file_rows() if Story.is_case_closed() else [])
 
 
 func _on_sheet_closed() -> void:
@@ -1425,6 +1435,9 @@ func _open_point(pt: Dictionary) -> void:
 
 
 func _on_panel_done() -> void:
+	if story_screen == "casefile":
+		_close_case_file("walk")  # M4-11: B and Esc keep walking
+		return
 	var was := story_screen
 	if was == "epilogue":
 		Story.flags["epilogue_seen"] = true  # once per save (M2-8)
@@ -1440,7 +1453,62 @@ func _on_panel_done() -> void:
 	_swallow_interact = true
 	if named != "" and Story.is_case_closed():
 		_open_finale()  # the named suspect has answered (M2-8); M4-14: the aperture first
+	elif was == "epilogue":
+		_open_case_file()  # M4-11: the case file right after the epilogue
 	_pay_final_card()
+
+
+## M4-11: case_panel.accepted. On the case file, the choice under the cursor;
+## on every other screen, closing it as before.
+func _on_case_panel_accepted(i: int) -> void:
+	if story_screen == "casefile":
+		_close_case_file(NotebookScreen.file_choice(_case_file_content, i))
+		return
+	_on_panel_done()
+
+
+## M4-11: what the case file needs beyond the story: the roster's tally, the
+## level, the zones that fell (display names) and the difficulty as shown.
+func _case_file_more() -> Dictionary:
+	var out := combat.roster_tally()
+	out["level"] = int(combat.player.get("level", 1))
+	var lost: Array = []
+	for id in people_more()["failed"]:
+		lost.append(City.display_name(String(id)))
+	out["zones_lost"] = lost
+	out["difficulty"] = String(CombatData.DIFFICULTY_LABELS.get(active_difficulty(), ""))
+	return out
+
+
+func _case_file_rows() -> Array:
+	return CaseFile.rows(Story.case, Story.to_save(), Story.quest_slate, _cast, _case_file_more())
+
+
+## M4-11: the closing page, once, after the epilogue. Never for the bot.
+func _open_case_file() -> void:
+	if _bot != null or CaseFile.closing_screen(Story.flags, Story.is_case_closed()) != "casefile":
+		return
+	var rows := _case_file_rows()
+	if rows.is_empty():
+		return
+	_case_file_content = NotebookScreen.file_content(rows, true)
+	story_screen = "casefile"
+	case_panel.show_panel(_case_file_content, text_scale())
+
+
+## M4-11: "walk" or "title". The one flag, then the street or (saved first) the title.
+func _close_case_file(choice: String) -> void:
+	if choice == "":
+		return
+	Story.flags[CaseFile.SEEN_FLAG] = true
+	_close_story_screen()
+	_swallow_interact = true
+	if choice == "walk":
+		_pay_final_card()
+		return
+	_final_card_owed = false
+	save_game()
+	quit_to_title()
 
 
 func _close_story_screen() -> void:
@@ -1911,6 +1979,9 @@ func _apply_fixture(name: String) -> void:
 	if name.begins_with("finale:"):
 		_apply_finale_fixture(name.get_slice(":", 1))
 		return
+	if name.begins_with("casefile:"):
+		_apply_case_file_fixture(name.get_slice(":", 1))
+		return
 	if name.begins_with("epilogue:"):
 		_apply_epilogue_fixture(name.get_slice(":", 1))
 		return
@@ -2322,6 +2393,28 @@ func _apply_epilogue_fixture(outcome: String) -> void:
 	_forced_warden_down = true   # before the accusation: the card and the case line as today
 	if _finale_accused_fixture(outcome):
 		_open_epilogue()
+
+
+## --fixture=casefile:<outcome> (M4-11): the epilogue fixture, then the shape
+## of the page: proven keeps every promise of the live slate, unproven makes
+## none, wrong breaks them all, sends four away and fails every zone. Then the
+## epilogue is closed, which opens the case file.
+func _apply_case_file_fixture(outcome: String) -> void:
+	_apply_epilogue_fixture(outcome)
+	if story_screen != "epilogue":
+		return
+	match outcome:
+		"proven":
+			for id in Quests.ids(Story.quest_slate):
+				var steps: Array = Quests.quest(Story.quest_slate, id).get("steps", [])
+				Story.quests[id] = {"state": "kept", "step": steps.size(), "targets": [], "at": ""}
+		"wrong":
+			for id in Quests.ids(Story.quest_slate):
+				Story.quests[id] = {"state": "broken", "step": 0, "targets": [], "at": ""}
+			for id in ["seo", "dragan", "moreau", "ruk"]:
+				Story.fates[id] = "gone"
+			_forced_failed = true
+	_on_panel_done()
 
 
 ## --fixture=finale:aperture | finale:open (M4-14): accused (proven) from the
@@ -3130,6 +3223,15 @@ const QUEST_FIXTURE_SLATE := "res://tests/fixtures/quests/quests.json"
 func _apply_notebook_fixture(name: String) -> void:
 	if case_world == null or Story.state == null:
 		push_warning("Wraith Gate: --fixture=%s needs --gen=2." % name)
+		return
+	if name == "notebook:file":  # M4-11: the case closed, both pages read, the File page
+		_apply_epilogue_fixture("proven")
+		Story.flags["epilogue_seen"] = true
+		Story.flags[CaseFile.SEEN_FLAG] = true
+		_close_story_screen()
+		_set_paused(true)
+		pause_menu.select(PauseMenu.ITEMS.find("notebook"))
+		_open_notebook("file")
 		return
 	# M3-3: the live slate is written, so the fixtures show the real promises.
 	# An empty slate (a --quests file with none) still falls to the test slate.

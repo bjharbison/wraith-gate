@@ -191,6 +191,8 @@ v2 shape: `seed`, `generation_version`, `mode` (`canon` or `new`), `playtime_tic
 
 Load order: regenerate the seeded world, then overlay the save. The defeated ledger marks enemies dead with `rewarded = true` (no posthumous XP), the live snapshot restores HP, position and aggro, and positions inside walls fall back to spawn.
 
+**The case file (M4-11).** `CaseFile` (`story/case_file.gd`, pure, one of the case files) turns the story's save, the case, the quest slate, the cast and `more` (main's `_case_file_more`: `CombatSystem.roster_tally()`, the level, the failed zones' display names, the difficulty label) into `[{"label", "value"}]` rows; `closing_screen(flags, closed)` says whether main owes the epilogue, the case file or nothing. `NotebookScreen.file_content(rows, choices)` lays them on a `CasePanel` (the verdict and the name as the body, the rest header rows, `CasePanel.MAX_ROWS_TALL` = 12): with choices it is the closing page (`story_screen = "casefile"`), without them the Notebook's third page, which exists only when main hands it rows (the case closed). The only write is `Story.flags["case_file_seen"]` when the page closes; nothing is recorded or hashed and the bot never opens it.
+
 ## v0.1 target (design: `docs/superpowers/specs/2026-12-02-v0.1-full-build-design.md`)
 
 Per-item detail is in `docs/specs/<item-id>.md`. Story content and the fact vocabulary are in `docs/story/BIBLE.md`; the cast roster as data is `story/data/cast.json`.
