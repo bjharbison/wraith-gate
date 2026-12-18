@@ -112,7 +112,7 @@ static func stamina_color(p: Dictionary, jammed := false) -> Color:
 const DEFAULT_LABELS := {
 	"move": ["L-stick / D-pad", "WASD"], "sprint": ["LT", "Ctrl"], "attack": ["X / RT", "J / click"],
 	"dash": ["A", "Space"], "swap_weapon": ["Y", "Q"], "hack": ["LB", "K"], "interact": ["B", "E"],
-	"zoom": ["R-stick", "Wheel"], "board": ["R3", "Tab"], "pause": ["Start", "Esc"],
+	"zoom": ["R-stick", "Wheel"], "board": ["R3", "Tab"], "map": ["RB", "M"], "pause": ["Start", "Esc"],
 	"quick_save": ["Back", "F5"], "quick_load": ["Start, then Back", "F9 / R when paused"],
 	"restart": ["Back", "R"],  # M4-8: the pause menu's load button
 }

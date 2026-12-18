@@ -10,7 +10,7 @@ const TRIGGER_DEADZONE := 0.5  # LT counts as held past half travel (sprint, M1-
 const ACTIONS := [
 	"move_left", "move_right", "move_up", "move_down", "attack", "dash", "sprint",
 	"swap_weapon", "interact", "pause", "zoom_in", "zoom_out", "quick_save", "quick_load", "restart",
-	"board", "hack",
+	"board", "hack", "map",
 ]
 ## Actions with no pad binding of their own, and the controller path instead.
 const KEYBOARD_ONLY := {
@@ -45,6 +45,8 @@ const DEFAULTS := {
 	"board": {"pad": ["joy:r3"], "keys": ["key:Tab"]},
 	# The Cyberdeck's Hack (M3-7): LB, K or the right mouse button.
 	"hack": {"pad": ["joy:lb"], "keys": ["key:K", "mouse:right"]},
+	# The city map (M4-10): RB was the last free shoulder button; M on the keyboard.
+	"map": {"pad": ["joy:rb"], "keys": ["key:M"]},
 }
 ## Actions that need a firm push on an axis (sprint on LT, zoom on the right stick).
 const DEADZONES := {"sprint": TRIGGER_DEADZONE, "zoom_in": TRIGGER_DEADZONE, "zoom_out": TRIGGER_DEADZONE}
@@ -56,7 +58,7 @@ const MOVE_ACTIONS := ["move_left", "move_right", "move_up", "move_down"]
 ## What the Controls screen calls each action, in screen order.
 const LABELS := [["move_up", "Move up"], ["move_down", "Move down"], ["move_left", "Move left"], ["move_right", "Move right"],
 	["attack", "Attack"], ["dash", "Dash"], ["sprint", "Sprint"], ["swap_weapon", "Swap weapon"], ["hack", "Hack"],
-	["interact", "Interact"], ["board", "Investigation Board"], ["zoom_in", "Zoom in"], ["zoom_out", "Zoom out"],
+	["interact", "Interact"], ["board", "Investigation Board"], ["map", "Map"], ["zoom_in", "Zoom in"], ["zoom_out", "Zoom out"],
 	["pause", "Pause"], ["quick_save", "Save / load last save"], ["quick_load", "Load last save"], ["restart", "Load last save (paused)"]]
 
 

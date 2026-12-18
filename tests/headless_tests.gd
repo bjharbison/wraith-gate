@@ -244,6 +244,7 @@ func _init() -> void:
 		"test_city_map_doors", "test_city_map_clay_in_a_room_is_at_the_door", "test_city_map_people_marks",
 		"test_city_map_leads_only_with_hints", "test_city_map_leads_are_available_required_clues", "test_city_map_never_reads_truth",
 		"test_map_screen_fits_1280x800", "test_map_labels_do_not_collide", "test_map_screen_draws_what_it_is_handed",
+		"test_map_action_registered", "test_pause_map_row",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -1300,7 +1301,7 @@ func test_settings_roundtrip() -> void:
 func test_pause_menu_navigation() -> void:
 	check(PauseMenu.next_index(0, -1, 7) == 6, "up from the top wraps")
 	check(PauseMenu.next_index(6, 1, 7) == 0, "down from the bottom wraps")
-	check(PauseMenu.ITEMS.size() == 9, "nine rows (M4-2: the value rows moved to Settings; Save is new)")
+	check(PauseMenu.ITEMS.size() == 10, "ten rows (M4-2: the value rows moved to Settings; Save is new; M4-10: Map)")
 	# M4-2: the quality and reduced-motion presses live on the Settings page.
 	check(SettingsMenu.row_label("quality", {"quality": "pc"}).contains("PC"), "quality label names PC")
 	var auto_label: String = QualityPresets.LABELS[QualityPresets.detect_default()]
@@ -16493,7 +16494,7 @@ func test_settings_menu_fits_1280x800() -> void:
 
 
 func test_pause_menu_top_level() -> void:
-	check(PauseMenu.ITEMS == ["resume", "board", "notebook", "sheet", "settings", "save", "load", "title", "quit"], "the rows in order (%s)" % [PauseMenu.ITEMS])
+	check(PauseMenu.ITEMS == ["resume", "board", "notebook", "map", "sheet", "settings", "save", "load", "title", "quit"], "the rows in order (%s)" % [PauseMenu.ITEMS])
 	var m := PauseMenu.new()
 	var got: Array = []
 	m.settings_requested.connect(func(): got.append("settings"))
@@ -16847,6 +16848,7 @@ func test_input_defaults_match_the_old_map() -> void:
 		"restart": [k.call(KEY_R), j.call(JOY_BUTTON_BACK)],
 		"board": [k.call(KEY_TAB), j.call(JOY_BUTTON_RIGHT_STICK)],
 		"hack": [k.call(KEY_K), m.call(MOUSE_BUTTON_RIGHT), j.call(JOY_BUTTON_LEFT_SHOULDER)],
+		"map": [k.call(KEY_M), j.call(JOY_BUTTON_RIGHT_SHOULDER)],  # M4-10, after the old register()
 	}
 	check(old.size() == InputSetup.ACTIONS.size(), "the old map covers every action")
 	for action in old:
@@ -16994,8 +16996,9 @@ func test_rebind_followers() -> void:
 	InputSetup.register()
 	# A keyboard-only action takes a free pad button, but never strands another.
 	check(InputBindings.rebind({}, "quick_load", "joy:x")["overrides"] == {"pad": {}, "keys": {}}, "quick_load cannot take a used pad button")
-	var ql: Dictionary = InputBindings.rebind({}, "quick_load", "joy:rb")["overrides"]
-	check(InputBindings.tokens("quick_load", "pad", ql) == ["joy:rb"], "quick_load can take a free pad button")
+	# M4-10: RB is the map's now; L3 is still free.
+	var ql: Dictionary = InputBindings.rebind({}, "quick_load", "joy:l3")["overrides"]
+	check(InputBindings.tokens("quick_load", "pad", ql) == ["joy:l3"], "quick_load can take a free pad button")
 
 
 func test_bindings_cleaned() -> void:
@@ -18792,3 +18795,45 @@ func test_map_screen_draws_what_it_is_handed() -> void:
 	check(screen.is_open(), "a minimal view opens")
 	screen.queue_free()
 	story.free()
+
+
+func test_map_action_registered() -> void:
+	InputSetup.register()
+	check(InputSetup.ACTIONS.has("map"), "map is an action")
+	var key := false
+	for ev in InputMap.action_get_events("map"):
+		if ev is InputEventKey and ev.physical_keycode == KEY_M:
+			key = true
+	check(key, "M opens the map")
+	check(_has_pad_button("map", JOY_BUTTON_RIGHT_SHOULDER), "RB opens the map")
+	var shared: Array = []
+	for action in InputSetup.ACTIONS:
+		if action == "map":
+			continue
+		if _has_pad_button(action, JOY_BUTTON_RIGHT_SHOULDER):
+			shared.append(action)
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventKey and ev.physical_keycode == KEY_M:
+				shared.append(action)
+	check(shared.is_empty(), "RB and M are on no other action (%s)" % [shared])
+	# M4-2 replaced Hud.hint_text(pad) with three prompts by context (unchanged here);
+	# the map's button is named through action_label like every other.
+	check(Hud.action_label("map", true) == "RB" and Hud.action_label("map", false) == "M", "the map's button is named (%s / %s)" % [Hud.action_label("map", true), Hud.action_label("map", false)])
+	check(InputSetup.label_of("map") == "Map", "the Controls screen calls it Map")
+
+
+func test_pause_map_row() -> void:
+	check(PauseMenu.ITEMS.find("map") == PauseMenu.ITEMS.find("notebook") + 1, "Map directly after the Notebook (%s)" % [PauseMenu.ITEMS])
+	check(PauseMenu.item_label("map", {}) == "Map", "its label")
+	var m := PauseMenu.new()
+	var got: Array = []
+	m.map_requested.connect(func() -> void: got.append("map"))
+	m.open({"has_case": false})
+	m.select(PauseMenu.ITEMS.find("map"))
+	m.handle_action("accept")
+	check(got.is_empty(), "dim and inert with no case")
+	m.open({"has_case": true})
+	m.select(PauseMenu.ITEMS.find("map"))
+	m.handle_action("accept")
+	check(got == ["map"], "accepting it emits map_requested once")
+	m.free()

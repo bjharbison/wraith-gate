@@ -13,8 +13,10 @@ extends Control
 ## and main shows the read-only CharacterSheet in the menu's place.
 ## M3-5: "Notebook" directly after the board (the case pages and the promises);
 ## dim and inert with no case, like the board; accept emits notebook_requested.
+## M4-10: "Map" directly after the Notebook; dim and inert with no case; accept
+## emits map_requested and main shows the city map in the menu's place.
 
-const ITEMS := ["resume", "board", "notebook", "sheet", "settings", "save", "load", "title", "quit"]
+const ITEMS := ["resume", "board", "notebook", "map", "sheet", "settings", "save", "load", "title", "quit"]
 const SAVED_NOTE := "Case file saved."
 const SAVE_FAILED_NOTE := "Save failed."
 const TITLE_LABEL := "Quit to title"
@@ -37,6 +39,7 @@ signal quit_requested
 signal title_requested  # M3-6: the second press on "Quit to title"
 signal sheet_requested  # M3-8
 signal notebook_requested  # M3-5
+signal map_requested  # M4-10
 signal settings_requested  # M4-2
 signal save_requested  # M4-2: the menu stays open; main answers with set_note
 signal feedback(kind: String)  # M4-3: once per press, last (AudioDirector.ui)
@@ -70,6 +73,8 @@ static func item_label(item: String, _settings: Dictionary) -> String:
 			return "Investigation Board"
 		"notebook":
 			return "Notebook"
+		"map":
+			return "Map"
 		"sheet":
 			return "Character sheet"
 		"settings":
@@ -115,8 +120,12 @@ static func footer_text(pad: bool, overrides: Dictionary = {}) -> String:
 
 ## M4-2: gaps shrink with small text but do not grow past scale 1.0: nine
 ## rows at Largest only fit 800 tall that way (text never shrinks).
+## M4-10: ten rows (the Map) were 766 tall at 1.5 against 752 of room, so above
+## 1.0 the gaps now close again, to 0.6 of their size at 1.5.
 static func gap_scale(s: float) -> float:
-	return minf(s, 1.0)
+	if s <= 1.0:
+		return s
+	return maxf(0.6, 1.0 - 0.8 * (s - 1.0))
 
 
 ## M4-2: the column's size at text scale s (fallback-font metrics, like
@@ -235,6 +244,9 @@ func handle_action(action: String) -> void:
 				"notebook":
 					if bool(_settings.get("has_case", false)):
 						notebook_requested.emit()
+				"map":
+					if bool(_settings.get("has_case", false)):
+						map_requested.emit()
 				"sheet":
 					sheet_requested.emit()
 				"settings":
@@ -278,7 +290,7 @@ func _refresh() -> void:
 		_markers[i].modulate.a = 1.0 if selected else 0.0
 		_rows[i].text = title_label() if ITEMS[i] == "title" else item_label(ITEMS[i], _settings)
 		var col := Palette.CYAN if selected else ROW_COLOR
-		if ITEMS[i] in ["board", "notebook"] and not bool(_settings.get("has_case", false)):
+		if ITEMS[i] in ["board", "notebook", "map"] and not bool(_settings.get("has_case", false)):
 			col = DIM_COLOR
 		_rows[i].add_theme_color_override("font_color", col)
 	_footer.text = footer_text(_pad, bindings)
