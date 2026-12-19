@@ -20,6 +20,8 @@ var _last_player_pos := Vector2.INF
 var projectile_views := {}  # projectile id -> MeshInstance3D
 var evidence_views := {}  # evidence id -> Node3D
 var quest_views := {}  # M3-5: "<quest>|<step>" -> the fetch point's marker
+var vend_views := {}  # M4-12: seller id -> its gold marker (only in the space on screen)
+var _vend_marks: Array = []  # M4-12: what main handed in; [{"id", "space", "cell"}]
 var people_view: PeopleView = null  # region with a case (M2-4): the people Clay talks to
 var _evidence_built := 0  # Story.evidence.size() when the markers were built
 ## Pickups on the ground (M1-15): pickup id -> Node3D. Reconciled with
@@ -186,6 +188,7 @@ func sync(delta: float) -> void:
 		people_view.sync(_view_space, p["pos"], delta)
 	_sync_evidence(inside)
 	_sync_quest_points()
+	_sync_vend_points()
 	_sync_pickups(p["pos"], cam_basis)
 
 
@@ -232,19 +235,49 @@ func _sync_quest_points() -> void:
 	for key in want:
 		var pt: Dictionary = want[key]
 		if not quest_views.has(key):
-			var root := AssetTable.spawn("prop.evidence_marker")
-			root.position = Iso.to_world(Iso.cell_center(pt["cell"]))
-			var mat := MaterialLibrary.emissive(Palette.QUEST, 0.7)
-			for m in root.find_children("*", "MeshInstance3D", true, false):
-				(m as MeshInstance3D).material_override = mat
-			for l in root.find_children("*", "OmniLight3D", true, false):
-				(l as OmniLight3D).light_color = Palette.QUEST
-			add_child(root)
-			quest_views[key] = root
+			quest_views[key] = _gold_marker(pt["cell"])
 		var n: Node3D = quest_views[key]
 		n.visible = String(pt["space"]) == _view_space
 		var gem: Node3D = n.get_node_or_null("Gem")
 		if gem != null and n.visible:
+			_spin_gem(gem)
+
+
+## The gold marker (M3-5's fetch point; M4-12's sellers use it too), added as a child.
+func _gold_marker(cell: Vector2i) -> Node3D:
+	var root := AssetTable.spawn("prop.evidence_marker")
+	root.position = Iso.to_world(Iso.cell_center(cell))
+	var mat := MaterialLibrary.emissive(Palette.QUEST, 0.7)
+	for m in root.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).material_override = mat
+	for l in root.find_children("*", "OmniLight3D", true, false):
+		(l as OmniLight3D).light_color = Palette.QUEST
+	add_child(root)
+	return root
+
+
+## M4-12: main hands the marks to draw (open sellers Clay could eat at now).
+func set_vend_marks(marks: Array) -> void:
+	_vend_marks = marks
+
+
+## A marker only for a mark in the space on screen; every other one is freed.
+func _sync_vend_points() -> void:
+	var want := {}
+	for pt in _vend_marks:
+		if String(pt.get("space", "")) == _view_space:
+			want[String(pt["id"])] = pt
+	for key in vend_views.keys():
+		var old: Node3D = vend_views[key]
+		if not want.has(key) or not is_instance_valid(old) or old.position != Iso.to_world(Iso.cell_center(want[key]["cell"])):
+			if is_instance_valid(old):
+				old.queue_free()
+			vend_views.erase(key)
+	for key in want:
+		if not vend_views.has(key):
+			vend_views[key] = _gold_marker(want[key]["cell"])
+		var gem: Node3D = vend_views[key].get_node_or_null("Gem")
+		if gem != null:
 			_spin_gem(gem)
 
 

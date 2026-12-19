@@ -361,6 +361,8 @@ Inside the Paper Lantern (`paper_lantern`, M3-10; layout `engine/zones/interior_
 | `lantern_bar` | the Lantern's bar | Pim's |
 | `lantern_stage` | the Lantern's stage | Dragan's |
 
+**Food (M4-12).** Mama Seo sells broth from her cart and the Paper Lantern's bar puts a plate beside the drink; both take credits, and neither serves when its keeper is away.
+
 **Gates and beats.** The Row opens to the Plaza at beat 4, the Row and the Plaza open to the Arcade at 6, the Arcade to the Stacks at 9, the Arcade and the Stacks to the canal at 13. Both Plaza gates close at beat 11 and stay closed; the Finale goes in through the outflow.
 
 ### Signs (M1-3, M1-4)

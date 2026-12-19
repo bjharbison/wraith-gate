@@ -250,6 +250,11 @@ func _init() -> void:
 		"test_case_file_streets_and_lost",
 		"test_notebook_file_page_only_when_closed", "test_case_file_content_and_choices", "test_case_file_fits_1280x800",
 		"test_case_file_shown_once", "test_case_file_changes_nothing",
+		"test_vendors_table", "test_vendor_numbers_clamped", "test_buy_meal_heals_and_charges", "test_buy_meal_refusals",
+		"test_buy_meal_clamps", "test_vendor_open_follows_the_keeper", "test_vendor_shut_when_keeper_gone",
+		"test_buy_needs_reach", "test_vend_interact_choice", "test_buy_command_replays", "test_bot_never_buys",
+		"test_vendors_change_nothing", "test_vendor_text_table", "test_vend_prompt_words", "test_vend_marks",
+		"test_meal_budget",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -19356,3 +19361,443 @@ func test_case_file_changes_nothing() -> void:
 	check(JSON.stringify([story.to_save(), story.flags, story.quests, story.fates]) == state, "the director is unchanged")
 	check(JSON.stringify([story.case, save, story.quest_slate, more]) == handed, "what was handed in is unchanged")
 	story.free()
+
+
+# --- M4-12: credits buy a meal ----------------------------------------------------
+
+## make_region_world()["combat"].to_save()["player"].keys() on main before M4-12.
+const PLAYER_SAVE_KEYS := ["pos", "facing", "hp", "hp_frac", "stamina", "xp", "credits", "weapon", "damage_taken_mult"]
+var _m412_region0 := {}
+
+
+func _m412_meal_counter(combat: CombatSystem) -> Array:
+	var got: Array = []
+	combat.meal_bought.connect(func(id: String, price: int, healed: float) -> void: got.append([id, price, healed]))
+	return got
+
+
+func test_vendors_table() -> void:
+	var keys: Array = CombatData.VENDORS.keys()
+	check(keys == ["seo_cart", "lantern_bar"], "exactly the two sellers, cart first (%s)" % [keys])
+	var side := {}
+	for c in _cast()["side"]:
+		side[String(c["id"])] = c
+	for id in CombatData.VENDORS:
+		var V: Dictionary = CombatData.VENDORS[id]
+		for k in ["keeper", "space", "place", "price", "heal_frac", "item", "offset"]:
+			check(V.has(k), "%s has %s" % [id, k])
+		var off = V.get("offset", null)
+		check(off is Array and off.size() == 2 and typeof(off[0]) == TYPE_INT and typeof(off[1]) == TYPE_INT, "%s: offset is two ints" % id)
+		var keeper := String(V["keeper"])
+		check(side.has(keeper), "%s: the keeper %s is a side character" % [id, keeper])
+		var posted := false
+		for part in side.get(keeper, {}).get("routine", {}).values():
+			var inside: Dictionary = part.get("inside", {})
+			if (String(part.get("zone", "")) == V["space"] and String(part.get("place", "")) == V["place"]) \
+					or (String(inside.get("room", "")) == V["space"] and String(inside.get("place", "")) == V["place"]):
+				posted = true
+		check(posted, "%s: the keeper's routine names its space and place" % id)
+	var cw := _case_world()
+	var cart := cw.vendor_point("seo_cart")
+	check(cart == {"id": "seo_cart", "space": "", "cell": Vector2i(66, 87)}, "the cart's point is (66, 87) on the street (%s)" % [cart])
+	var bar := cw.vendor_point("lantern_bar")
+	check(bar.get("space", "") == "paper_lantern" and bar.get("cell", Vector2i.ZERO) == Vector2i(3, 9), "the bar's point is (3, 9) in the Lantern (%s)" % [bar])
+	var street_doors := {}
+	for d in cw.region.data.get("doors", []):
+		street_doors[Vector2i(d["cell"])] = true
+	for pt in [cart, bar]:
+		if pt.is_empty():
+			continue
+		var V: Dictionary = CombatData.VENDORS[pt["id"]]
+		var room: Interior = cw.interiors.get(pt["space"], null)
+		var grid: WorldGrid = cw.region.grid if pt["space"] == "" else room.grid
+		check(grid.is_walkable(pt["cell"]), "%s: the point is walkable" % pt["id"])
+		check(not street_doors.has(pt["cell"]) and (room == null or not room.is_exit(pt["cell"])), "%s: not a door or an exit" % pt["id"])
+		var mark: Dictionary = cw.region.landmark(V["place"]) if pt["space"] == "" else room.landmark(V["place"])
+		var d := Iso.cell_center(pt["cell"]).distance_to(Iso.cell_center(mark["cell"]))
+		check(d > CaseWorld.REACH and d <= 2.0 * CaseWorld.REACH, "%s: %.2f tiles from the keeper's tile" % [pt["id"], d])
+	check(cw.vendor_points().map(func(p: Dictionary) -> String: return p["id"]) == ["seo_cart", "lantern_bar"], "vendor_points in table order")
+	var bare := CaseWorld.new()
+	bare.setup(Region.downtown(), {})
+	check(bare.vendor_point("lantern_bar").is_empty(), "no room built: no bar point")
+	check(cw.vendor_point("nope").is_empty(), "an unknown seller has no point")
+
+
+func test_vendor_numbers_clamped() -> void:
+	var t := {"a": {"price": 0, "heal_frac": 0.0}, "b": {"price": -3, "heal_frac": 7.0}, "c": {"price": 5000, "heal_frac": 0.5},
+		"d": {"price": 40, "heal_frac": 0.5}}
+	check(CombatData.vendor_price("a", t) == 1 and CombatData.vendor_price("b", t) == 1, "price 0 and -3 give 1")
+	check(CombatData.vendor_price("c", t) == 999 and CombatData.vendor_price("d", t) == 40, "5000 gives 999, 40 stays")
+	check(is_equal_approx(CombatData.vendor_heal_frac("a", t), 0.1) and CombatData.vendor_heal_frac("b", t) == 1.0, "heal 0.0 gives 0.1, 7.0 gives 1.0")
+	check(CombatData.vendor_price("x", t) == 0 and CombatData.vendor_heal_frac("x", t) == 0.0, "an unknown id gives 0 and 0.0")
+	check(CombatData.vendor_price("seo_cart") == 40, "the cart's price is 40")
+	check(CombatData.meal_heal("seo_cart", 100.0) == 50.0 and CombatData.meal_heal("seo_cart", 300.0) == 150.0, "half of 100 and of 300")
+
+
+func test_buy_meal_heals_and_charges() -> void:
+	var w := make_world()
+	var combat: CombatSystem = w["combat"]
+	var got := _m412_meal_counter(combat)
+	combat.player["hp"] = 30.0
+	combat.player["credits"] = 115
+	var before := JSON.stringify(combat.to_save())
+	check(bool(combat.meal_check("seo_cart", true)["ok"]), "the check is ok")
+	check(JSON.stringify(combat.to_save()) == before and got.is_empty(), "the check changes nothing")
+	var r := combat.buy_meal("seo_cart", true)
+	check(r == {"ok": true, "why": "", "price": 40, "healed": 50.0}, "a meal (%s)" % [r])
+	check(combat.player["hp"] == 80.0 and int(combat.player["credits"]) == 75, "hp 80, credits 75 (%s, %s)" % [combat.player["hp"], combat.player["credits"]])
+	check(got == [["seo_cart", 40, 50.0]], "meal_bought once (%s)" % [got])
+	r = combat.buy_meal("seo_cart", true)
+	check(r["healed"] == 20.0 and combat.player["hp"] == 100.0 and int(combat.player["credits"]) == 35, "again: 20 healed, full, 35 credits")
+	combat.set_tuning("normal", 4)
+	combat.player["hp"] = 100.0
+	combat.player["credits"] = 40
+	r = combat.buy_meal("seo_cart", true)
+	check(float(combat.player["max_hp"]) == 300.0 and r["healed"] == 150.0 and int(combat.player["credits"]) == 0, "at 300 max: 150 healed, 0 credits (%s)" % [r])
+	w["story"].free()
+
+
+func test_buy_meal_refusals() -> void:
+	var w := make_world()
+	var combat: CombatSystem = w["combat"]
+	var got := _m412_meal_counter(combat)
+	var cases := [
+		["nope", true, 30.0, 500, "unknown", 0],
+		["seo_cart", false, 30.0, 500, "closed", 40],
+		["seo_cart", true, 100.0, 0, "full", 40],
+		["seo_cart", true, 30.0, 39, "credits", 40],
+		["seo_cart", true, 0.0, 500, "closed", 40],
+	]
+	for c in cases:
+		combat.player["hp"] = c[2]
+		combat.player["credits"] = c[3]
+		var before := JSON.stringify(combat.to_save())
+		var r := combat.buy_meal(c[0], c[1])
+		check(not bool(r["ok"]) and r["why"] == c[4] and int(r["price"]) == c[5] and r["healed"] == 0.0, "%s: %s (%s)" % [c[0], c[4], r])
+		check(JSON.stringify(combat.to_save()) == before, "%s: nothing changed" % c[4])
+	check(got.is_empty(), "meal_bought never fired")
+	w["story"].free()
+
+
+func test_buy_meal_clamps() -> void:
+	var w := make_world()
+	var combat: CombatSystem = w["combat"]
+	var mx := float(combat.player["max_hp"])
+	combat.player["hp"] = mx - 1.0
+	combat.player["credits"] = 100
+	var r := combat.buy_meal("seo_cart", true)
+	check(r["healed"] == 1.0 and combat.player["hp"] == mx and int(combat.player["credits"]) == 60, "one hp short: 1 healed, the full price paid")
+	combat.player["hp"] = 10.0
+	combat.player["credits"] = -5
+	check(combat.buy_meal("seo_cart", true)["why"] == "credits", "credits of -5: not enough")
+	var t := {"big": {"price": 100000, "heal_frac": 9.0}, "free": {"price": 0, "heal_frac": 0.0}}
+	combat.player["credits"] = 1000
+	combat.player["hp"] = 10.0
+	r = combat.buy_meal("big", true, t)
+	check(int(r["price"]) == 999 and int(combat.player["credits"]) == 1 and combat.player["hp"] == mx, "price 100000 charges 999; heal 9.0 ends at max (%s)" % [r])
+	combat.player["hp"] = 10.0
+	r = combat.buy_meal("free", true, t)
+	check(int(r["price"]) == 1 and int(combat.player["credits"]) == 0 and is_equal_approx(float(r["healed"]), 0.1 * mx), "price 0 charges 1; heal 0.0 heals a tenth (%s)" % [r])
+	check(int(combat.player["credits"]) >= 0, "credits never negative")
+	w["story"].free()
+
+
+func _m412_rows(cw: CaseWorld, case: Dictionary, state: CaseState, more: Dictionary = {}) -> Array:
+	var m := {"rooms": cw.interiors.keys()}
+	m.merge(more, true)
+	return cw.people_rows(case, state, _cast()["side"], m)
+
+
+func test_vendor_open_follows_the_keeper() -> void:
+	check(CaseWorld.vendor_open("seo_cart", [{"person": "seo", "zone": "neon_arcade", "place": "seo_cart"}]), "Seo at her cart opens it")
+	check(not CaseWorld.vendor_open("seo_cart", [{"person": "seo", "zone": "neon_arcade", "place": "stacks_shelter"}]), "another place: shut")
+	check(not CaseWorld.vendor_open("seo_cart", [{"person": "pim", "zone": "neon_arcade", "place": "seo_cart"}]), "another person: shut")
+	check(not CaseWorld.vendor_open("seo_cart", [{"person": "seo", "zone": "the_stacks", "place": "seo_cart"}]), "another zone: shut")
+	check(CaseWorld.vendor_open("seo_cart", [{"person": "seo", "zone": "neon_arcade", "place": "seo_cart", "stand": true, "cell": Vector2i(60, 80)}]), "moved to a stand cell: still open")
+	check(not CaseWorld.vendor_open("seo_cart", []) and not CaseWorld.vendor_open("lantern_bar", []), "no rows: both shut")
+	var cw := _case_world()
+	var story := _bound_story()
+	var case: Dictionary = story.case
+	var both := func(rows: Array) -> Array: return [CaseWorld.vendor_open("seo_cart", rows), CaseWorld.vendor_open("lantern_bar", rows)]
+	check(both.call(_m412_rows(cw, case, _case_reaching(case, 5))) == [false, false], "beat 5: both shut (the Arcade is not open)")
+	for b in [6, 9, 13]:
+		check(both.call(_m412_rows(cw, case, _case_reaching(case, b))) == [true, true], "beat %d: both open (%s)" % [b, both.call(_m412_rows(cw, case, _case_reaching(case, b)))])
+	check(both.call(_m412_rows(cw, case, _case_reaching(case, 9), {"rooms": []}))[1] == false, "no rooms: the bar is shut")
+	var morning := _case_reaching(case, 9)
+	morning.beat = 15
+	check(both.call(_m412_rows(cw, case, morning)) == [false, false], "a morning: both shut")
+	check(both.call(_m412_rows(cw, case, _case_reaching(case, 9), {"moods": {"neon_arcade": "afraid"}})) == [true, true], "an afraid Arcade: both still open (their post is work)")
+	story.free()
+
+
+func test_vendor_shut_when_keeper_gone() -> void:
+	var cw := _case_world()
+	var story := _bound_story()
+	_story_played_to(story, 9)
+	var rows9 := _m412_rows(cw, story.case, story.state, {"gone": story.gone_people()})
+	check(CaseWorld.vendor_open("seo_cart", rows9), "beat 9: the cart is open")
+	var failed := _m412_rows(cw, story.case, story.state, {"failed": ["neon_arcade"]})
+	check(not CaseWorld.vendor_open("seo_cart", failed) and not CaseWorld.vendor_open("lantern_bar", failed), "the Arcade fallen: both shut")
+	_story_played_to(story, 11)
+	story.quests_tick({})
+	check(story.fate_of("seo") == "gone", "q_licence broke: Seo is gone (%s)" % story.fate_of("seo"))
+	var rows := _m412_rows(cw, story.case, story.state, {"gone": story.gone_people()})
+	check(not CaseWorld.vendor_open("seo_cart", rows) and CaseWorld.vendor_open("lantern_bar", rows), "the cart shut, the bar open")
+	var w := make_region_world()
+	var combat: CombatSystem = w["combat"]
+	for e in combat.enemies:
+		e["alive"] = false
+		e["aggro"] = false
+	combat.player["pos"] = Iso.cell_center(cw.vendor_point("seo_cart")["cell"])
+	combat.player["hp"] = 40.0
+	combat.player["credits"] = 100
+	var before := JSON.stringify(combat.to_save())
+	check(CaseWorld.buy(cw, combat, rows, "", "seo_cart")["why"] == "closed", "a buy at the gone keeper's cart is refused as closed")
+	check(JSON.stringify(combat.to_save()) == before, "and changes nothing")
+	w["story"].free()
+	story.free()
+
+
+## Test 8's world: a spaces world, its own bound story at beat 9, the roster parked.
+func _m412_world() -> Dictionary:
+	var w := _spaces_world()
+	w["story"].free()
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], w["spaces"].interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	_story_played_to(story, 9)
+	w["story"] = story
+	w["cw"] = cw
+	var combat: CombatSystem = w["combat"]
+	for e in combat.enemies:
+		e["alive"] = false
+		e["aggro"] = false
+	combat.player["hp"] = 40.0
+	combat.player["credits"] = 100
+	w["rows"] = func() -> Array: return _m412_rows(cw, story.case, story.state, {"gone": story.gone_people()})
+	return w
+
+
+func test_buy_needs_reach() -> void:
+	var w := _m412_world()
+	var cw: CaseWorld = w["cw"]
+	var combat: CombatSystem = w["combat"]
+	var sp: WorldSpaces = w["spaces"]
+	var rows: Array = w["rows"].call()
+	var cart := Iso.cell_center(cw.vendor_point("seo_cart")["cell"])
+	var refusals := [["east", "", cart + Vector2(3, 0), "seo_cart", "reach"], ["inside", "paper_lantern", cart, "seo_cart", "reach"],
+		["nope", "", cart, "nope", "unknown"]]
+	for c in refusals:
+		combat.player["pos"] = c[2]
+		var before := JSON.stringify(combat.to_save())
+		var r := CaseWorld.buy(cw, combat, rows, c[1], c[3])
+		check(r["why"] == c[4] and not bool(r["ok"]), "%s: %s (%s)" % [c[0], c[4], r])
+		check(JSON.stringify(combat.to_save()) == before, "%s: nothing changed" % c[0])
+	combat.player["pos"] = cart
+	var foe: Dictionary = combat.enemies[0]
+	foe["alive"] = true
+	foe["aggro"] = true
+	var before2 := JSON.stringify(combat.to_save())
+	check(CaseWorld.buy(cw, combat, rows, "", "seo_cart")["why"] == "busy", "an enemy with aggro: busy")
+	check(JSON.stringify(combat.to_save()) == before2, "busy changes nothing")
+	foe["alive"] = false
+	foe["aggro"] = false
+	check(CaseWorld.buy(null, combat, rows, "", "seo_cart")["why"] == "unknown", "no world: unknown")
+	check(bool(CaseWorld.buy(cw, combat, rows, "", "seo_cart")["ok"]), "on the cart point: a meal")
+	combat.player["hp"] = 40.0
+	sp.enter(combat, "paper_lantern")
+	combat.player["pos"] = Iso.cell_center(cw.vendor_point("lantern_bar")["cell"])
+	check(bool(CaseWorld.buy(cw, combat, rows, "paper_lantern", "lantern_bar")["ok"]), "at the bar point: a meal")
+	combat.player["hp"] = 40.0
+	check(CaseWorld.buy(cw, combat, rows, "paper_lantern", "seo_cart")["why"] == "reach", "the cart from inside: reach")
+	w["story"].free()
+
+
+func test_vend_interact_choice() -> void:
+	var clue := {"person": "seo", "clue": "c_x"}
+	var plain := {"person": "seo", "clue": ""}
+	check(CaseWorld.has_for_clay(clue, {}), "a clue: something for Clay")
+	check(CaseWorld.has_for_clay(plain, {"seo": "offer"}), "wanted: something for Clay")
+	check(not CaseWorld.has_for_clay(plain, {}) and not CaseWorld.has_for_clay({}, {}), "neither: nothing")
+	var open := {"id": "seo_cart", "open": true}
+	var shut := {"id": "seo_cart", "open": false}
+	check(CaseWorld.interact_choice({}, {}, open) == "vend", "no row, open point: vend")
+	check(CaseWorld.interact_choice({}, {}, shut) == "", "no row, shut point: nothing")
+	check(CaseWorld.interact_choice(clue, {}, open) == "talk", "a keeper with a clue: talk")
+	check(CaseWorld.interact_choice(plain, {"seo": "step"}, open) == "talk", "a wanted keeper: talk")
+	check(CaseWorld.interact_choice(plain, {}, open) == "vend", "a keeper with nothing, open: vend")
+	check(CaseWorld.interact_choice(plain, {}, shut) == "talk", "a keeper with nothing, shut: talk")
+	check(CaseWorld.interact_choice(plain, {}, {}) == "talk", "a row and no point: talk")
+	check(CaseWorld.interact_choice({}, {}, {}) == "", "nothing: nothing")
+
+
+func _m412_run(replay: Dictionary = {}, away: bool = false) -> Dictionary:
+	var w := Region.world_for(2)
+	var sp := WorldSpaces.new()
+	sp.setup(w["region"], DowntownRegion.interiors())
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	var story := StoryDirector.new()
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	_story_played_to(story, 9)
+	var combat := CombatSystem.new()
+	combat.setup(w["grid"], Iso.cell_center(w["district"]["player_spawn"]))
+	Region.spawn_world(w, combat, story.rng)
+	for e in combat.enemies:
+		e["alive"] = false
+		e["aggro"] = false
+	combat.player["pos"] = Iso.cell_center(cw.vendor_point("seo_cart")["cell"]) + (Vector2(3, 0) if away else Vector2.ZERO)
+	combat.player["hp"] = 40.0
+	combat.player["credits"] = 100
+	var inputs: Array = []
+	for i in 20:
+		inputs.append({"move": Vector2.ZERO, "attack": false, "dash": false, "swap": false, "sprint": false, "interact": false})
+	var src = BotRunner.ReplaySource.new(ReplayCodec.decode(replay["inputs"])) if not replay.is_empty() else BotRunner.ReplaySource.new(inputs)
+	var opts := {"replay": replay} if not replay.is_empty() else {"record": true}
+	var runner := BotRunner.new()
+	runner.attach(SEED, w["district"], w["grid"], combat, story, src, opts, sp)
+	var res := ""
+	var t := 0
+	var said := []
+	while res == "" and t < 30:
+		res = runner.tick()
+		t += 1
+		if replay.is_empty() and t == 3:
+			said.append(runner.story_command("buy", "seo_cart"))
+		if replay.is_empty() and t == 5:
+			said.append(runner.story_command("buy", "lantern_bar"))
+	var out := {"hash": runner.state_hash(), "result": res, "replay": runner.result()["replay"], "said": said,
+		"hp": float(combat.player["hp"]), "credits": int(combat.player["credits"])}
+	story.free()
+	return out
+
+
+func test_buy_command_replays() -> void:
+	var a := _m412_run()
+	check(a["said"] == [true, false], "the cart sells at tick 3, the bar refuses from the street (%s)" % [a["said"]])
+	var rows: Array = a["replay"]["story"]
+	check(rows.size() == 1 and rows[0][1] == "buy" and rows[0][2] == "seo_cart", "one buy row recorded (%s)" % [rows])
+	check(a["hp"] == 90.0 and a["credits"] == 60, "hp 90, credits 60 (%s, %s)" % [a["hp"], a["credits"]])
+	check(int(a["replay"]["replay_version"]) == ReplayCodec.REPLAY_VERSION and ReplayCodec.REPLAY_VERSION == 4, "replay version 4")
+	check(BotRunner.refusal(a["replay"]) == "", "the replay is not refused")
+	var replay: Dictionary = ReplayCodec._ints(JSON.parse_string(JSON.stringify(a["replay"])))
+	var b := _m412_run(replay)
+	check(b["result"] == "done" and b["hash"] == a["hash"], "played back: done, same hash (%s, %s / %s)" % [b["result"], b["hash"], a["hash"]])
+	var c := _m412_run(replay, true)
+	check(c["result"] == "diverged" and c["credits"] == 100, "played back out of reach: refused, diverged (%s)" % c["result"])
+
+
+func _m412_region0_run() -> Dictionary:
+	if _m412_region0.is_empty():
+		_m412_region0 = BotRunner.run_headless("REGION-0", {"generation_version": 2})
+	return _m412_region0
+
+
+func test_bot_never_buys() -> void:
+	for rows in [_canon_case_run()["replay"]["story"], _m412_region0_run()["replay"]["story"]]:
+		check(not rows.any(func(r) -> bool: return String(r[1]) == "buy"), "no buy row in the bot's replay")
+
+
+func test_vendors_change_nothing() -> void:
+	var r := _m412_region0_run()
+	check(int(r["state_hash"]) == int(BOT_HASHES["REGION-0"][1]), "REGION-0 keeps its hash (%d)" % r["state_hash"])
+	check(int(_quest_run()["hash"]) == QUEST_RUN_HASH, "the quest run keeps its hash")
+	var w := make_region_world()
+	check(w["combat"].to_save()["player"].keys() == PLAYER_SAVE_KEYS, "the save's player keys are the same (%s)" % [w["combat"].to_save()["player"].keys()])
+	w["story"].free()
+
+
+func test_vendor_text_table() -> void:
+	var t := CaseText.load_table(CaseText.VENDORS_PATH)
+	var tk: Array = t.keys()
+	check(tk == CombatData.VENDORS.keys(), "the table has the sellers' keys (%s)" % [tk])
+	var clock := RegEx.create_from_string("\\d")
+	for id in t:
+		var row: Dictionary = t[id]
+		check(row.keys() == CaseText.VENDOR_KEYS, "%s: exactly the six keys (%s)" % [id, row.keys()])
+		for k in row:
+			var v = row[k]
+			check(v is String and v != "" and clock.search(v) == null and not String(v).contains("truth:"), "%s.%s: a line with no digit" % [id, k])
+			var filled := CaseText.vendor_line(id, k, {"price": 999, "credits": 99999})
+			check(filled.length() <= 60, "%s.%s fits 60 characters filled (%d)" % [id, k, filled.length()])
+		var offer := String(row["offer"])
+		check(offer.contains("{price}") and offer.contains("{credits}") and offer.begins_with(String(row["item"])), "%s: offer holds both slots and starts with the item" % id)
+		check(String(row["bought"]).contains("{price}"), "%s: bought holds the price" % id)
+		for k in ["shut", "bought", "credits", "full"]:
+			check(String(row[k]).ends_with("."), "%s.%s ends with a full stop" % [id, k])
+		var item := String(row["item"])
+		check(item == item.to_lower() and not item.contains(" ") and item.length() <= 12, "%s: the item is one lower-case word" % id)
+	check(CaseText.vendor_line("seo_cart", "offer", {"price": 40, "credits": 115}) == "broth, 40 credits (you have 115)", "the cart's offer filled")
+	check(CaseText.vendor_line("seo_cart", "bought", {"price": 40}) == "Broth. 40 credits.", "the cart's bought line")
+	check(CaseText.vendor_line("nope", "offer") == "" and CaseText.vendor_line("seo_cart", "nope") == "", "unknown: empty")
+
+
+func test_vend_prompt_words() -> void:
+	check(Hud.vend_text("seo_cart", 115) == "broth, 40 credits (you have 115)", "the cart's offer (%s)" % Hud.vend_text("seo_cart", 115))
+	check(Hud.prompt_line("enter", "x", false) == "E: enter", "an action wins over a note")
+	check(Hud.prompt_line("", "The cart is shuttered.", true) == "The cart is shuttered.", "a note with no key")
+	check(Hud.prompt_line("", "", true) == "", "nothing")
+	var font := ThemeDB.fallback_font
+	for id in CombatData.VENDORS:
+		for line in [Hud.prompt_text(CaseText.vendor_line(id, "offer", {"price": 999, "credits": 99999}), true), CaseText.vendor_line(id, "shut")]:
+			var wd := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.PROMPT_SIZE).x
+			check(wd <= 1280.0 - 2.0 * Hud.MARGIN, "'%s' fits 1280 wide (%d)" % [line, wd])
+
+
+func test_vend_marks() -> void:
+	var w := _m412_world()
+	var cw: CaseWorld = w["cw"]
+	var combat: CombatSystem = w["combat"]
+	var story: StoryDirector = w["story"]
+	var rows: Array = w["rows"].call()
+	var ids := func(marks: Array) -> Array: return marks.map(func(m: Dictionary) -> String: return m["id"])
+	check(ids.call(cw.vend_marks(combat, rows)) == ["seo_cart", "lantern_bar"], "hurt and able to pay: both marked")
+	combat.player["hp"] = combat.player["max_hp"]
+	check(cw.vend_marks(combat, rows).is_empty(), "full health: none")
+	combat.player["hp"] = 40.0
+	combat.player["credits"] = 39
+	check(cw.vend_marks(combat, rows).is_empty(), "39 credits: none")
+	combat.player["credits"] = 100
+	var gone := rows.filter(func(r: Dictionary) -> bool: return r["person"] != "seo")
+	check(ids.call(cw.vend_marks(combat, gone)) == ["lantern_bar"], "Seo gone: only the bar")
+	var marks := cw.vend_marks(combat, rows)
+	var view := WorldView3D.new()
+	var rig := CameraRig.new()
+	view.build(w["district"], combat, story, rig, w["region"])
+	var state := JSON.stringify([combat.to_save(), story.to_save()])
+	view.set_vend_marks([marks[0]])
+	view.sync(0.016)
+	check(view.vend_views.size() == 1, "the cart's mark on the street: one marker")
+	view.set_vend_marks([marks[1]])
+	view.sync(0.016)
+	check(view.vend_views.size() == 0, "the bar's mark from the street: none (another space)")
+	view.set_vend_marks([])
+	view.sync(0.016)
+	check(view.vend_views.size() == 0, "no marks: none")
+	view.set_vend_marks(marks)
+	for i in 60:
+		view.sync(0.016)
+	check(JSON.stringify([combat.to_save(), story.to_save()]) == state, "sixty frames change nothing")
+	view.free()
+	rig.free()
+	story.free()
+
+
+func test_meal_budget() -> void:
+	var total := 0
+	for z in CombatData.ZONE_ROSTERS:
+		for tok in CombatData.ZONE_ROSTERS[z]:
+			if tok == "swarm_pack":
+				total += 3 * int(CombatData.ROLES["swarm"]["credits"])
+			else:
+				total += int(CombatData.ROLES[tok]["credits"])
+	check(total == 522, "the rosters pay 522 (%d)" % total)
+	var all := total + int(CombatData.ROLES["warden"]["credits"])
+	check(all == 672, "with the Warden 672 (%d)" % all)
+	check(all / CombatData.vendor_price("seo_cart") == 16, "sixteen meals at the cart")
+	for id in CombatData.VENDORS:
+		var meals := all / CombatData.vendor_price(id)
+		check(meals >= 8 and meals <= 24, "%s: %d meals, inside 8 to 24" % [id, meals])

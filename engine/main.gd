@@ -92,6 +92,9 @@ extends Node3D
 ##                        M4-10: --fixture=map (beat 6, Normal, Clay at the precinct), map:story
 ##                        (the same on Story: rings where a required clue can be found), map:late
 ##                        (beat 11, Auberon's supplies promise on its talk step).
+##                        M4-12: --fixture=vend:seo|shut|lantern (beat 9, Clay hurt with 115 credits on
+##                        a seller's point: Mama Seo's cart, the cart with Seo gone, the Lantern's
+##                        bar); vend:seo --fixture-step=bought buys one meal.
 ##   --difficulty=story|normal|hard  difficulty for this run only (not saved); default
 ##                        is the stored setting. Recorded in replay headers.
 ##   --health=N           Clay's health steps for this run only (0..4, +50% each)
@@ -537,6 +540,13 @@ func _physics_process(_delta: float) -> void:
 	if bool(input["interact"]) and not fetch.is_empty():
 		input["interact"] = false
 		story_command("quest_take", String(fetch["quest"]))
+	# M4-12: a seller's point after the fetch point and before people, unless
+	# the person in reach has something for Clay (CaseWorld.interact_choice).
+	var vend := _vend_here()
+	if bool(input["interact"]) and not vend.is_empty() and CaseWorld.interact_choice(
+			case_world.person_in_reach(Story.case, Story.state, here, combat.player["pos"]), _people_wanted, vend) == "vend":
+		input["interact"] = false
+		_buy_here(String(vend["id"]))
 	var row := CaseWorld.talk_row(case_world, Story, combat, here, input)
 	if not row.is_empty():
 		input["interact"] = false
@@ -714,11 +724,12 @@ func _process(delta: float) -> void:
 		return
 	if view:
 		_push_city_look()
+		view.set_vend_marks(_vend_marks())  # M4-12
 		view.sync(delta)
 		_sync_audio(delta)
 	# Door and clue prompt (M1-9, M2-5): a read-only query, set per rendered
 	# frame so frozen screenshot runs show it too.
-	hud.set_prompt(_prompt())
+	hud.set_prompt(_prompt(), _prompt_note())
 	if combat != null:
 		hud.set_boss(combat.boss_view())  # M3-9: {} hides the bar
 		_tutorial_tick(delta)  # M4-2: the lesson strip and the hint line's context
@@ -1369,6 +1380,10 @@ func story_command(command: String, arg: String) -> bool:
 		"quest_take":
 			# M3-5: a fetch point, with Clay's space and position.
 			return Story.quest_take(arg, spaces.current if spaces != null else "", combat.player["pos"])
+		"buy":
+			# M4-12: a meal at a seller's point; reach, calm and the keeper are checked in CaseWorld.buy.
+			return case_world != null and bool(CaseWorld.buy(case_world, combat, _people_rows_now(),
+				spaces.current if spaces != null else "", arg)["ok"])
 		"present":
 			# M2-7: "<person>|<clue id>", with Clay's space and position.
 			_note("present")
@@ -1539,6 +1554,9 @@ func _prompt() -> String:
 		if not _fetch_point_here().is_empty():
 			return "pick up"  # M3-5: before people, as Interact does
 		var row := case_world.person_in_reach(Story.case, Story.state, spaces.current, combat.player["pos"])
+		var vend := _vend_here()
+		if CaseWorld.interact_choice(row, _people_wanted, vend) == "vend":
+			return Hud.vend_text(String(vend["id"]), int(combat.player["credits"]))  # M4-12
 		if not row.is_empty():
 			var said := "answer the phone" if bool(row["phone"]) else "talk to " + _first_name(String(row["person"]))
 			var kind := String(_people_wanted.get(String(row["person"]), ""))
@@ -1546,6 +1564,50 @@ func _prompt() -> String:
 				said += "  [%s]" % CaseText.promise_word(kind + "_tag")  # M3-14
 			return said
 	return spaces.prompt(combat.player["pos"])
+
+
+# --- sellers (M4-12) -------------------------------------------------------------
+
+## The seller's point Clay could use now: {"id", "space", "cell", "open": bool}.
+## {} with no case world or no case, when not calm, or with no point in reach.
+func _vend_here() -> Dictionary:
+	if case_world == null or Story.state == null or not CaseWorld.is_calm(combat):
+		return {}
+	var pt := case_world.vendor_in_reach(spaces.current if spaces != null else "", combat.player["pos"])
+	if pt.is_empty():
+		return {}
+	var out := pt.duplicate()
+	out["open"] = CaseWorld.vendor_open(String(pt["id"]), _people_rows_now())
+	return out
+
+
+## One press at an open point: a refusal says why in a toast; a meal goes
+## through story_command("buy", ...) and toasts the bought line.
+func _buy_here(vendor_id: String) -> void:
+	var check := combat.meal_check(vendor_id, true)
+	if not bool(check["ok"]):
+		if String(check["why"]) in ["credits", "full"]:
+			hud.toast(CaseText.vendor_line(vendor_id, String(check["why"])))
+		return
+	if story_command("buy", vendor_id):
+		hud.toast(CaseText.vendor_line(vendor_id, "bought", {"price": check["price"]}))
+
+
+## The shut line when Clay is in reach of a shut point, else "".
+func _prompt_note() -> String:
+	if spaces == null or downed or _bot != null or story_screen != "":
+		return ""
+	var vend := _vend_here()
+	if vend.is_empty() or bool(vend["open"]):
+		return ""
+	return CaseText.vendor_line(String(vend["id"]), "shut")
+
+
+## The marks the view draws: open sellers where Clay could eat now.
+func _vend_marks() -> Array:
+	if case_world == null or Story.state == null:
+		return []
+	return case_world.vend_marks(combat, _people_rows_now())
 
 
 # --- the Investigation Board (M2-6) --------------------------------------------------
@@ -1945,6 +2007,9 @@ func _apply_fixture(name: String) -> void:
 		return
 	if name.begins_with("promise:"):
 		_apply_promise_fixture(name.get_slice(":", 1))
+		return
+	if name.begins_with("vend:"):
+		_apply_vend_fixture(name.get_slice(":", 1))
 		return
 	if name.begins_with("people:"):
 		_apply_people_fixture(int(name.get_slice(":", 1)) if name.get_slice(":", 1).is_valid_int() else 7,
@@ -3165,6 +3230,37 @@ static func quest_toast(slate: Dictionary, quests: Dictionary, id: String, what:
 
 
 ## M3-14 fixtures (region, live slate): promise:offer|last|step|notebook.
+## M4-12 fixtures (region): --fixture=vend:seo|shut|lantern. The Canon Case at
+## beat 9, Clay at 45% health with 115 credits on a seller's point.
+func _apply_vend_fixture(which: String) -> void:
+	hud.toast_hold = _args.has("screenshot")
+	if case_world == null or Story.state == null or region == null:
+		push_warning("Wraith Gate: --fixture=vend:%s needs --gen=2." % which)
+		return
+	if not which in ["seo", "shut", "lantern"]:
+		push_warning("Wraith Gate: --fixture=vend: unknown %s." % which)
+		return
+	_apply_people_fixture(9, "", "seo_cart")
+	combat.player["hp"] = 0.45 * float(combat.player["max_hp"])
+	combat.player["credits"] = 115
+	var vendor := "lantern_bar" if which == "lantern" else "seo_cart"
+	if which == "lantern":
+		spaces.enter(combat, "paper_lantern")
+	var pt := case_world.vendor_point(vendor)
+	if not pt.is_empty():
+		combat.player["pos"] = Iso.cell_center(pt["cell"])
+	combat.player["facing"] = Vector2(0, -1)
+	if which == "lantern":
+		_space_changed(false)
+	if which == "shut":
+		Story.fates["seo"] = "gone"
+		_rows_key = []
+	if which == "seo" and String(_args.get("fixture-step", "")) == "bought":
+		_buy_here("seo_cart")
+	view.sync(0.0)
+	rig.snap_to_target()
+
+
 func _apply_promise_fixture(which: String) -> void:
 	hud.toast_hold = _args.has("screenshot")  # a frozen screenshot keeps the toast (rendering is slow)
 	if case_world == null or Story.state == null or Quests.quest(Story.quest_slate, "q_licence").is_empty():

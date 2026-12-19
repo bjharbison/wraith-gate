@@ -21,6 +21,8 @@ signal projectile_ended(pos: Vector2, dir: Vector2, reason: String)
 signal pickup_dropped(id: String, kind: String, pos: Vector2)
 ## Clay took it. healed is the hp actually gained (after the clamp to max hp).
 signal pickup_collected(id: String, kind: String, pos: Vector2, healed: float)
+## Clay ate (M4-12). healed is the hp actually gained, after the clamp to max hp.
+signal meal_bought(vendor_id: String, price: int, healed: float)
 ## A level-up choice is waiting (M3-8): level is the level being chosen for,
 ## offer the perk ids. Emitted when pending_choices() goes from 0 to above 0,
 ## and again after a pick while another choice is still pending.
@@ -1440,6 +1442,35 @@ func _apply_pickup(pk: Dictionary) -> float:
 			player["hp"] = minf(player["max_hp"], before + CombatData.heal_amount(pk["kind"], player["max_hp"]))
 			return player["hp"] - before
 	return -1.0
+
+
+## What buy_meal would return now (M4-12). Changes nothing. open: whether the
+## seller serves (the caller decides; this reads no world and no story).
+func meal_check(vendor_id: String, open: bool, vendors: Dictionary = CombatData.VENDORS) -> Dictionary:
+	if not vendors.has(vendor_id):
+		return {"ok": false, "why": "unknown", "price": 0, "healed": 0.0}
+	var price := CombatData.vendor_price(vendor_id, vendors)
+	var hp := float(player["hp"])
+	var max_hp := float(player["max_hp"])
+	if not open or hp <= 0.0:
+		return {"ok": false, "why": "closed", "price": price, "healed": 0.0}
+	if hp >= max_hp:
+		return {"ok": false, "why": "full", "price": price, "healed": 0.0}
+	if int(player["credits"]) < price:
+		return {"ok": false, "why": "credits", "price": price, "healed": 0.0}
+	var healed := minf(max_hp, hp + CombatData.meal_heal(vendor_id, max_hp, vendors)) - hp
+	return {"ok": true, "why": "", "price": price, "healed": healed}
+
+
+## meal_check, and when it is ok: credits down by the price, hp up, the signal.
+func buy_meal(vendor_id: String, open: bool, vendors: Dictionary = CombatData.VENDORS) -> Dictionary:
+	var out := meal_check(vendor_id, open, vendors)
+	if not bool(out["ok"]):
+		return out
+	player["credits"] = maxi(0, int(player["credits"]) - int(out["price"]))
+	player["hp"] = float(player["hp"]) + float(out["healed"])
+	meal_bought.emit(vendor_id, int(out["price"]), float(out["healed"]))
+	return out
 
 
 ## Loads cells from a save list; a bad entry is skipped, never a crash. Emits nothing.

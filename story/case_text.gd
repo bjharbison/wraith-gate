@@ -26,6 +26,8 @@ const SYSTEM_PATH := "res://story/text/system.json"        # {key: line}; M4-15 
 const FINALE_PATH := "res://story/text/finale.json"        # {"aperture": {tag, title, body}, key: line}; M4-14
 const MAP_PATH := "res://story/text/map.json"              # {key: word}; M4-10 (CityMap.WORD_KEYS)
 const CASEFILE_PATH := "res://story/text/casefile.json"    # {key: label, line or format}; M4-11 (CaseFile.KEYS)
+const VENDORS_PATH := "res://story/text/vendors.json"      # {vendor id: {key: line}}; M4-12
+const VENDOR_KEYS := ["item", "offer", "shut", "bought", "credits", "full"]
 const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}, "new": {beat id: {"<fact>" | "default": {title, body}}}}
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
@@ -168,6 +170,23 @@ static func hint(key: String, path: String = HINTS_PATH) -> String:
 static func promise_word(key: String, path: String = PROMISES_PATH) -> String:
 	var line = load_table(path).get(key, "")
 	return line if line is String else ""
+
+
+## A seller's line (M4-12; "" for an unknown vendor or key). "{price}" and
+## "{credits}" are replaced with str(int(slots[...])) when slots has the key;
+## nothing else is ever put into the line.
+static func vendor_line(vendor_id: String, key: String, slots: Dictionary = {}, path: String = VENDORS_PATH) -> String:
+	var row = load_table(path).get(vendor_id, null)
+	if not (row is Dictionary) or not VENDOR_KEYS.has(key):
+		return ""
+	var line = row.get(key, "")
+	if not (line is String):
+		return ""
+	var out: String = line
+	for slot in ["price", "credits"]:
+		if slots.has(slot):
+			out = out.replace("{%s}" % slot, str(int(slots[slot])))
+	return out
 
 
 ## A page of the finale table (M4-14): {"tag", "title", "body"}, all Strings;

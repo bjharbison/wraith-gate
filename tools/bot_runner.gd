@@ -69,6 +69,7 @@ var _city_defeated := 0
 ## M3-13: opts["quests"] (with opts["case"]), or a replay whose header has "quests": true.
 var keep_promises := false
 var _cast_side: Array = []        # cast.json "side", read once in attach when keep_promises
+var _vendor_side: Array = []      # cast.json "side", read on the first buy (M4-12)
 var _quest_breaks: Array = []     # [[quest id, beat]] in the order they broke; one row per quest
 var _quest_unreached := 0         # bot commands the audit stopped (must stay 0)
 var _rows_key: Array = []
@@ -512,6 +513,8 @@ func _dead_end_tick() -> bool:
 ##   link <clue a|clue b>, theory <suspect|means|opportunity|motive> (M2-6):
 ##     StoryDirector.board_command. The bot issues theory (M2-9), never link.
 ##   accuse CaseFlow.pack_accusation(...) (M2-8): StoryDirector.accuse.
+##   buy <vendor id> (M4-12): CaseWorld.buy with vendor_rows(); reach, calm and
+##     the keeper checked there. The bot never issues it; a replay may.
 func story_command(command: String, arg: String) -> bool:
 	var ok := false
 	match command:
@@ -533,6 +536,9 @@ func story_command(command: String, arg: String) -> bool:
 		"accuse":
 			var a := CaseFlow.unpack_accusation(arg)
 			ok = not story.accuse(String(a["suspect"]), a["links"]).is_empty()
+		"buy":
+			if world != null:
+				ok = bool(CaseWorld.buy(world, combat, vendor_rows(), spaces.current if spaces != null else "", arg)["ok"])
 	if ok and record:
 		_story.append([ticks, command, arg])
 	if ok:
@@ -558,6 +564,16 @@ func people_rows_now() -> Array:
 		_rows_key = key
 		_rows_cache = world.people_rows(story.case, story.state, _cast_side, more)
 	return _rows_cache
+
+
+## The rows a buy is judged by (M4-12): people_rows with the side cast always
+## (people_rows_now has it only on promise-keeping runs). Not cached.
+func vendor_rows() -> Array:
+	if world == null or story == null or story.state == null:
+		return []
+	if _vendor_side.is_empty():
+		_vendor_side = StoryDirector.load_cast().get("side", [])
+	return world.people_rows(story.case, story.state, _vendor_side, people_more())
 
 
 func people_more() -> Dictionary:

@@ -66,6 +66,7 @@ REQUIRED = [
     "story/text/finale.json",
     "engine/city_map.gd", "ui/map_screen.gd", "story/text/map.json",
     "story/case_file.gd", "story/text/casefile.json",
+    "story/text/vendors.json",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -136,7 +137,7 @@ else:
         exc = re.search(r'^exclude_filter="([^"]*)"', sec, re.M)
         for data in ("story/data/cast.json", "story/canon_case.json", "story/dialogue/varga.json",
                      "story/text/canon_clues.json", "story/text/clues.json", "story/text/beats.json",
-                     "story/text/epilogues.json", "story/text/hints.json", "story/text/promises.json",
+                     "story/text/epilogues.json", "story/text/hints.json", "story/text/promises.json", "story/text/vendors.json",
                      "story/text/journal.json", "story/text/city.json", "story/text/system.json",
                      "story/text/finale.json", "story/text/map.json", "story/text/casefile.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
@@ -918,6 +919,44 @@ for _p in sorted((ROOT / "tools").rglob("*.gd")):
     _t = _p.read_text(encoding="utf-8")
     if "case_file_seen" in _t or "CaseFile." in _t:
         errors.append(f"{_p.relative_to(ROOT)}: names case_file_seen or CaseFile. (M4-11: the bot never sees the case file)")
+
+# M4-12: credits buy a meal. Every seller has its six lines; the bot never
+# buys; only CombatSystem spends credits; the view draws what it is handed.
+_VKEYS = ("item", "offer", "shut", "bought", "credits", "full")
+if (ROOT / "combat/combat_data.gd").exists():
+    _cd = (ROOT / "combat/combat_data.gd").read_text(encoding="utf-8")
+    _vm = re.search(r"^const VENDORS := \{(.*?)^\}", _cd, re.M | re.S)
+    _vids = re.findall(r'^\t"(\w+)":', _vm.group(1), re.M) if _vm else []
+    if not _vids:
+        errors.append("combat/combat_data.gd: no VENDORS table found (M4-12)")
+    try:
+        _vt = json.loads((ROOT / "story/text/vendors.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as _e:
+        _vt = {}
+        errors.append(f"story/text/vendors.json: unreadable ({_e})")
+    for _id in _vids:
+        _row = _vt.get(_id) if isinstance(_vt, dict) else None
+        if not isinstance(_row, dict):
+            errors.append(f"story/text/vendors.json: no row for {_id} (M4-12)")
+            continue
+        for _k in _VKEYS:
+            _v = _row.get(_k)
+            if not isinstance(_v, str) or not (1 <= len(_v) <= 60) or re.search(r"\d", _v):
+                errors.append(f"story/text/vendors.json: {_id}.{_k} is not a 1 to 60 character line with no digit (M4-12)")
+if (ROOT / "tools/bot_player.gd").exists() and '"buy"' in _code_of("tools/bot_player.gd"):
+    errors.append('tools/bot_player.gd: contains "buy" (M4-12: the bot never buys)')
+for _p in sorted(ROOT.rglob("*.gd")):
+    _rel = str(_p.relative_to(ROOT))
+    if _rel.startswith(".") or "/." in _rel or _rel == "combat/combat_system.gd":
+        continue
+    _t = _p.read_text(encoding="utf-8")
+    if '["credits"] -=' in _t or 'maxi(0, int(player["credits"])' in _t:
+        errors.append(f"{_rel}: spends credits (M4-12: only CombatSystem.buy_meal does)")
+if (ROOT / "engine/world_view_3d.gd").exists():
+    _t = (ROOT / "engine/world_view_3d.gd").read_text(encoding="utf-8")
+    for _b in ("VENDORS", "meal_check"):
+        if _b in _t:
+            errors.append(f"engine/world_view_3d.gd: contains {_b} (M4-12: the view draws the marks it is handed)")
 
 if errors:
     print("validate_project: FAIL")

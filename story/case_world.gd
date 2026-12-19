@@ -362,6 +362,123 @@ static func talk_row(world: CaseWorld, story: StoryDirector, combat: CombatSyste
 	return world.person_in_reach(story.case, story.state, space, combat.player["pos"])
 
 
+## A seller's point (M4-12): {"id", "space", "cell": Vector2i}; {} when it
+## cannot be placed. The cell is the landmark's cell plus the row's offset when
+## that tile is walkable in the space's grid, else the landmark's cell.
+func vendor_point(vendor_id: String) -> Dictionary:
+	if region == null or not CombatData.VENDORS.has(vendor_id):
+		return {}
+	var V: Dictionary = CombatData.VENDORS[vendor_id]
+	var space_id := String(V["space"])
+	var at := place_cell(space_id, String(V["place"]))
+	if at.is_empty():
+		return {}
+	if not region.has_zone(space_id) and String(at["space"]) != space_id:
+		return {}  # a world built without that room: place_cell answered with the street door
+	var grid: WorldGrid = null
+	if String(at["space"]) == "":
+		grid = region.grid
+	elif interiors.has(String(at["space"])):
+		grid = (interiors[String(at["space"])] as Interior).grid
+	var off: Array = V.get("offset", [0, 0])
+	var cell: Vector2i = at["cell"]
+	var moved := cell + Vector2i(int(off[0]), int(off[1]))
+	if grid != null and grid.is_walkable(moved):
+		cell = moved
+	return {"id": vendor_id, "space": String(at["space"]), "cell": cell}
+
+
+## Every seller's point, VENDORS order (M4-12).
+func vendor_points() -> Array:
+	var out: Array = []
+	for id in CombatData.VENDORS:
+		var pt := vendor_point(String(id))
+		if not pt.is_empty():
+			out.append(pt)
+	return out
+
+
+## The nearest seller's point in reach (REACH, in_reach), open or shut; {} if none.
+func vendor_in_reach(space: String, pos: Vector2) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for pt in vendor_points():
+		if not in_reach(pt, space, pos):
+			continue
+		var d := pos.distance_to(Iso.cell_center(pt["cell"]))
+		if d < best_d:
+			best = pt
+			best_d = d
+	return best
+
+
+## Open (M4-12): one of rows has "person" == keeper, "zone" == the vendor's
+## space and "place" == the vendor's place. rows: people_rows with the side
+## cast. Pure. Compares zone and place, not the cell: a keeper moved to a stand
+## cell is still at their post.
+static func vendor_open(vendor_id: String, rows: Array) -> bool:
+	if not CombatData.VENDORS.has(vendor_id):
+		return false
+	var V: Dictionary = CombatData.VENDORS[vendor_id]
+	for r in rows:
+		if String(r.get("person", "")) == String(V["keeper"]) and String(r.get("zone", "")) == String(V["space"]) \
+				and String(r.get("place", "")) == String(V["place"]):
+			return true
+	return false
+
+
+## A person in reach has something for Clay (M4-12): a clue to give or to be
+## pressed for, or the person is a key of wanted (Quests.people_wanted).
+static func has_for_clay(row: Dictionary, wanted: Dictionary) -> bool:
+	if row.is_empty():
+		return false
+	return String(row.get("clue", "")) != "" or wanted.has(String(row.get("person", "")))
+
+
+## What one Interact press means where a person and a seller's point may both
+## be in reach (M4-12): "talk", "vend" or "". row: person_in_reach or {};
+## vend: {} or {"id", ..., "open": bool}.
+static func interact_choice(row: Dictionary, wanted: Dictionary, vend: Dictionary) -> String:
+	if not row.is_empty() and has_for_clay(row, wanted):
+		return "talk"
+	if not vend.is_empty() and bool(vend.get("open", false)):
+		return "vend"
+	if not row.is_empty():
+		return "talk"
+	return ""
+
+
+## The one way a meal is bought (M4-12): main and BotRunner both call it for
+## the "buy" story command. Reach, calm and open are checked here, so a replay
+## that buys out of reach is refused.
+static func buy(world: CaseWorld, combat: CombatSystem, rows: Array, space: String, vendor_id: String) -> Dictionary:
+	var no := {"ok": false, "why": "unknown", "price": 0, "healed": 0.0}
+	if world == null or combat == null or not CombatData.VENDORS.has(vendor_id):
+		return no
+	var pt := world.vendor_point(vendor_id)
+	if pt.is_empty():
+		return no
+	if not world.in_reach(pt, space, combat.player["pos"]):
+		no["why"] = "reach"
+		return no
+	if not is_calm(combat):
+		no["why"] = "busy"
+		return no
+	return combat.buy_meal(vendor_id, vendor_open(vendor_id, rows))
+
+
+## Points to mark now (M4-12): every vendor_points() row whose seller is open
+## and where combat.meal_check(id, true) is ok. [{"id", "space", "cell"}].
+func vend_marks(combat: CombatSystem, rows: Array) -> Array:
+	var out: Array = []
+	if combat == null:
+		return out
+	for pt in vendor_points():
+		if vendor_open(String(pt["id"]), rows) and bool(combat.meal_check(String(pt["id"]), true)["ok"]):
+			out.append(pt)
+	return out
+
+
 ## The Investigation Board may open (M2-6): a case, not paused, not downed, no
 ## bot at the wheel, no other story screen, and calm (an aggro enemy refuses it).
 static func can_open_board(story: StoryDirector, combat: CombatSystem, paused: bool, downed: bool,

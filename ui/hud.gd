@@ -626,9 +626,25 @@ static func toast_top(shown: bool, scale: float) -> float:
 
 
 ## action: what Interact does here ("enter the precinct", "leave") or "".
-func set_prompt(action: String) -> void:
+## M4-12: note is shown as it is when there is no action (a shut seller's
+## line: not something Interact does, so no key in front).
+func set_prompt(action: String, note: String = "") -> void:
 	if _prompt != null:
-		_prompt.text = prompt_text(action, _pad, bindings)
+		_prompt.text = prompt_line(action, note, _pad, bindings)
+
+
+## The prompt label's text (M4-12): prompt_text(action, pad) when action != "",
+## else the note as it is (no key in front).
+static func prompt_line(action: String, note: String, pad: bool, overrides: Dictionary = {}) -> String:
+	if action != "":
+		return prompt_text(action, pad, overrides)
+	return note
+
+
+## The buy prompt's action (M4-12): the seller's "offer" line with its clamped
+## price and Clay's credits.
+static func vend_text(vendor_id: String, credits: int) -> String:
+	return CaseText.vendor_line(vendor_id, "offer", {"price": CombatData.vendor_price(vendor_id), "credits": credits})
 
 
 func prompt_shown() -> String:

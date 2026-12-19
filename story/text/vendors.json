@@ -1,0 +1,18 @@
+{
+	"seo_cart": {
+		"item": "broth",
+		"offer": "broth, {price} credits (you have {credits})",
+		"shut": "The cart is shuttered.",
+		"bought": "Broth. {price} credits.",
+		"credits": "Not enough credits.",
+		"full": "You are not hungry."
+	},
+	"lantern_bar": {
+		"item": "plate",
+		"offer": "plate, {price} credits (you have {credits})",
+		"shut": "Nobody is serving.",
+		"bought": "A plate. {price} credits.",
+		"credits": "Not enough credits.",
+		"full": "You are not hungry."
+	}
+}

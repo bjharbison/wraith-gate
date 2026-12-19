@@ -466,6 +466,40 @@ static func heal_amount(kind: String, max_hp: float) -> float:
 	return clampf(float(row["amount"]), PICKUP_HEAL_MIN, PICKUP_HEAL_MAX) * max_hp
 
 
+## Sellers (M4-12). Credits buy health and nothing else. keeper: a side cast id;
+## space: the zone or interior id CaseWorld.place_cell takes; place: a landmark
+## there (the keeper's own tile); offset: tiles from that landmark's cell to the
+## point Clay buys at; item: an id, never shown (the word is in vendors.json).
+## Read price and heal_frac only through the helpers below (they clamp).
+const VENDORS := {
+	"seo_cart": {"keeper": "seo", "space": "neon_arcade", "place": "seo_cart", "offset": [0, 2], "price": 40, "heal_frac": 0.5, "item": "broth"},
+	"lantern_bar": {"keeper": "pim", "space": "paper_lantern", "place": "lantern_bar", "offset": [0, 2], "price": 40, "heal_frac": 0.5, "item": "plate"},
+}
+const VENDOR_PRICE_MIN := 1
+const VENDOR_PRICE_MAX := 999
+const VENDOR_HEAL_MIN := 0.1
+const VENDOR_HEAL_MAX := 1.0
+
+
+## A seller's price, clamped to 1..999; 0 for an unknown id.
+static func vendor_price(id: String, vendors: Dictionary = VENDORS) -> int:
+	if not vendors.has(id):
+		return 0
+	return clampi(int(vendors[id].get("price", 0)), VENDOR_PRICE_MIN, VENDOR_PRICE_MAX)
+
+
+## A seller's heal as a fraction of max hp, clamped to 0.1..1.0; 0.0 for an unknown id.
+static func vendor_heal_frac(id: String, vendors: Dictionary = VENDORS) -> float:
+	if not vendors.has(id):
+		return 0.0
+	return clampf(float(vendors[id].get("heal_frac", 0.0)), VENDOR_HEAL_MIN, VENDOR_HEAL_MAX)
+
+
+## Hp one meal restores at this max hp (before the clamp to max hp).
+static func meal_heal(id: String, max_hp: float, vendors: Dictionary = VENDORS) -> float:
+	return vendor_heal_frac(id, vendors) * max_hp
+
+
 ## Stun frames a Hack gives a role (M3-7): half for a role with "boss": true.
 ## Takes the role row so a test can pass a role that is not in ROLES.
 static func hack_stun_frames(R: Dictionary) -> int:
