@@ -23,6 +23,11 @@ const DEFAULT_ZONE := "downtown"
 signal saved
 signal loaded(data: Dictionary)
 
+## Player keys CombatSystem.to_save writes only while they hold something
+## (M3-7's Hack cooldown). Absent means zero, so the previous payload's value
+## must never come back (M4-4: a reload restarted a Hack long since ready).
+const PLAYER_WHEN_SET := ["hack_cd"]
+
 const SLOTS := ["save", "auto"]   # "save": the player's own; "auto": the checkpoint (M4-15)
 
 var save_path := "user://wraith_gate_save.json"
@@ -289,7 +294,7 @@ static func _pack_common(seed: String, generation_version: int, mode: String, pl
 	else:
 		player["level_choices"] = prev_player.get("level_choices", []).duplicate(true)
 	for k in prev_player.keys():
-		if not player.has(k):
+		if not player.has(k) and not PLAYER_WHEN_SET.has(k):
 			player[k] = prev_player[k]
 	out["player"] = player
 	out["story"]["collected"] = story_save.get("collected", []).duplicate()

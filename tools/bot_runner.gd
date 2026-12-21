@@ -61,6 +61,7 @@ var start_space := ""
 var reloads := 0
 var reload_mismatches := 0
 var on_beat: Callable  # opts["on_beat"]: called with the new beat (tests)
+var on_beat_row: Callable  # opts["on_beat_row"] (M4-4): called with (beat, beat_row(...)) on every beat change (tests)
 ## M3-4: gated region runs keep their own LivingCity (model 2), fed exactly as
 ## main.gd feeds the autoload (CityData), so a replay's city agrees with play.
 ## Not in the state hash: the city decides nothing the bot does.
@@ -109,6 +110,23 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 		if refused != "":
 			return {"ok": false, "result": "refused", "reason": refused, "seed": seed, "ticks": 0, "deaths": 0,
 				"collected": 0, "evidence_total": 0, "defeated": 0, "state_hash": 0, "replay": replay}
+	var runner := build(seed, o)
+	while runner.tick() == "":
+		pass
+	var r := runner.result()
+	runner.story.free()
+	return r
+
+
+## Builds the private world run_headless plays and returns the attached runner,
+## not yet ticked (M4-4). The caller frees runner.story when done. opts["load"]:
+## a v2 payload (already through SaveStore.migrate) laid over the fresh world the
+## way main.load_game does; region only.
+static func build(seed: String, opts: Dictionary = {}) -> BotRunner:
+	var o := opts.duplicate()
+	var replay: Dictionary = o.get("replay", {})
+	var load_data: Dictionary = o.get("load", {})
+	o.erase("load")
 	if bool(o.get("case", false)):
 		# M2-9: a case run is generation 2 and follows the story's gates.
 		o["generation_version"] = 2
@@ -146,6 +164,13 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 	if start_space != "" and spaces != null and spaces.interior(start_space) != null:
 		spaces.enter(combat, start_space)
 		combat.player["pos"] = Iso.cell_center(spaces.interior(start_space).spawn())
+	var loading := not load_data.is_empty() and spaces != null
+	if loading:
+		var saved_story: Dictionary = load_data.get("story", {})
+		apply_checkpoint(combat, {"player": load_data.get("player", {}), "zones": SaveStore.region_zones(load_data)})
+		apply_spaces(spaces, combat, load_data.get("player", {}))
+		story.apply_save(saved_story)
+		BeatGate.after_load(story, saved_story)  # before the city adopts the gates, as main.load_game (M4-22)
 	var src
 	if replay.is_empty():
 		src = BotPlayer.new(combat, grid, story, o)
@@ -153,11 +178,58 @@ static func run_headless(seed: String, opts: Dictionary = {}) -> Dictionary:
 		src = ReplaySource.new(ReplayCodec.decode(replay.get("inputs", [])))
 	var runner := BotRunner.new()
 	runner.attach(seed, district, grid, combat, story, src, o, spaces)
-	while runner.tick() == "":
-		pass
-	var r := runner.result()
-	story.free()
-	return r
+	if loading and runner.city != null:
+		runner.city.apply_save(load_data.get("city", {}))
+		CityData.adopt_gates(runner.city, story.flags.get("gates", []))
+		CityData.feed(runner.city, combat, combat.region.zone_ids())
+	return runner
+
+
+## What main.save_game writes for this run (M4-4): SaveStore.pack_region
+## (SaveStore.pack on the slice) from the player save merged with where he is,
+## every zone, the story and the run's city ({} without one). previous is main's
+## _last_save: the payload last written or read.
+func save_payload(previous: Dictionary = {}) -> Dictionary:
+	var mode := NewGame.mode_for(seed_text, StoryDirector.load_cast())
+	var played := int(previous.get("playtime_ticks", 0)) + ticks
+	var city_save: Dictionary = city.to_save() if city != null else {}
+	if combat.region == null or spaces == null:
+		return SaveStore.pack(seed_text, story.generation_version, mode, played, SaveStore.DEFAULT_ZONE,
+			combat.to_save(), story.to_save(), city_save, previous)
+	var player: Dictionary = combat.to_save()["player"]
+	player.merge(spaces.to_save(), true)
+	var zone: String = spaces.current if spaces.current != "" else combat.region.zone_of(combat.player["pos"])
+	return SaveStore.pack_region(seed_text, story.generation_version, mode, played, zone, player,
+		combat.zones_to_save(), story.to_save(), city_save, previous)
+
+
+## The facts a save must not lose, at one moment (M4-4). Sorted, JSON-stable.
+static func beat_row(p_story: StoryDirector, p_combat: CombatSystem) -> Dictionary:
+	var found: Array = []
+	var facts: Array = []
+	var promised := {}
+	var fates: Array = []
+	if p_story.state != null:
+		found = p_story.state.found.keys()
+		facts = p_story.to_save()["facts"].duplicate()
+	var ids: Array = p_story.quests.keys()
+	ids.sort()
+	for id in ids:
+		promised[id] = "%s:%d" % [String(p_story.quests[id].get("state", "")), int(p_story.quests[id].get("step", 0))]
+	for id in p_story.fates.keys():
+		fates.append("%s:%s" % [id, p_story.fates[id]])
+	var marks: Array = p_story.marks.duplicate()
+	var open: Array = p_combat.region.open_zones() if p_combat.region != null else []
+	var ledger: Array = p_combat.defeated.duplicate()
+	for list in [found, facts, fates, marks, open, ledger]:
+		list.sort()
+	return {
+		"beat": p_story.state.beat if p_story.state != null else 0,
+		"found": found, "facts": facts,
+		"accused": p_story.state.accused if p_story.state != null else "",
+		"quests": promised, "fates": fates, "marks": marks, "open": open, "ledger": ledger,
+		"credits": int(p_combat.player["credits"]), "xp": int(p_combat.player["xp"]), "level": int(p_combat.player["level"]),
+	}
 
 
 ## "" when a replay can be played back; otherwise why not. M2-9 deleted the
@@ -277,6 +349,7 @@ func attach(p_seed: String, p_district: Dictionary, p_grid: WorldGrid, p_combat:
 	start_space = String(replay_expect.get("start_space", "")) if not replay_expect.is_empty() else String(opts.get("start_space", ""))
 	reload_each_beat = bool(opts.get("reload_each_beat", false))
 	on_beat = opts.get("on_beat", Callable())
+	on_beat_row = opts.get("on_beat_row", Callable())
 	if not replay_expect.is_empty():
 		# A playback may need as long as the run it reproduces (a case runs long).
 		max_ticks = maxi(max_ticks, int(replay_expect.get("ticks", 0)) + 1)
@@ -415,6 +488,8 @@ func tick() -> String:
 		_dead_clock = 0
 		if on_beat.is_valid():
 			on_beat.call(beat_now)
+		if on_beat_row.is_valid():
+			on_beat_row.call(beat_now, beat_row(story, combat))
 		if reload_each_beat:
 			_reload_through_text()
 

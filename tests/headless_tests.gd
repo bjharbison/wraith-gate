@@ -259,6 +259,9 @@ func _init() -> void:
 		"test_version_label", "test_credits_shape", "test_credits_name_every_pack",
 		"test_credits_screen_fits_1280x800", "test_credits_screen_pages", "test_title_has_credits_row", "test_title_version_fits",
 		"test_licenses_text",
+		"test_runner_build_and_payload", "test_launch_args_title_shot", "test_cp2_save_loads_with_defaults",
+		"test_cp2_save_plays_to_accusation", "test_save_load_every_beat_canon", "test_save_load_every_beat_new_case",
+		"test_save_load_every_beat_keeper",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -7390,6 +7393,7 @@ func test_replay_codec_story_list() -> void:
 ## The cached Canon Case run (tests 1, 2, 5, 9, 11 share it).
 var _canon_case := {}
 var _canon_beats: Array = []
+var _canon_rows: Array = []  # BotRunner.beat_row at each beat change (M4-4)
 
 
 func _bot_case(seed: String, extra := {}) -> Dictionary:
@@ -7402,7 +7406,9 @@ func _canon_case_run() -> Dictionary:
 	if _canon_case.is_empty():
 		var t := Time.get_ticks_msec()
 		_canon_beats = []
-		_canon_case = _bot_case(SEED, {"on_beat": func(b): _canon_beats.append(b)})
+		_canon_rows = []
+		_canon_case = _bot_case(SEED, {"on_beat": func(b): _canon_beats.append(b),
+			"on_beat_row": func(_b, row): _canon_rows.append(row)})
 		print("  BOT canon case: ticks=%d deaths=%d clues=%d defeated=%d hash=%d (%d ms)" % [_canon_case["ticks"],
 			_canon_case["deaths"], _canon_case["clues"], _canon_case["defeated"], _canon_case["state_hash"], Time.get_ticks_msec() - t])
 	return _canon_case
@@ -7462,10 +7468,22 @@ func test_bot_case_reload_each_beat() -> void:
 const BOT_CASE_SEEDS := 8
 
 
+## The cached New Case run of WG-BOT-CASE-0 (test_bot_case_new_seeds and M4-4 share it).
+var _new_case := {}
+var _new_case_rows: Array = []
+
+
+func _new_case_run() -> Dictionary:
+	if _new_case.is_empty():
+		_new_case_rows = []
+		_new_case = _bot_case("WG-BOT-CASE-0", {"on_beat_row": func(_b, row): _new_case_rows.append(row)})
+	return _new_case
+
+
 func test_bot_case_new_seeds() -> void:
 	for i in BOT_CASE_SEEDS:
 		var seed := "WG-BOT-CASE-%d" % i
-		var r := _bot_case(seed)
+		var r := _new_case_run() if i == 0 else _bot_case(seed)
 		var story := _bound_story(seed)
 		var culprit := String(story.case["truth"]["culprit"])  # the test may read the truth; the bot may not
 		story.free()
@@ -15324,12 +15342,14 @@ func test_bot_quest_priority() -> void:
 
 ## The cached promise-keeping Canon run (tests 5, 7, 8, 10 share it).
 var _keeper := {}
+var _keeper_rows: Array = []  # M4-4
 
 
 func _keeper_run() -> Dictionary:
 	if _keeper.is_empty():
 		var t := Time.get_ticks_msec()
-		_keeper = _bot_case(SEED, {"quests": true})
+		_keeper_rows = []
+		_keeper = _bot_case(SEED, {"quests": true, "on_beat_row": func(_b, row): _keeper_rows.append(row)})
 		print("  BOT canon keeper: ticks=%d deaths=%d kept=%d broken=%d hash=%d (%d ms)" % [_keeper["ticks"], _keeper["deaths"],
 			_keeper["quests"]["kept"].size(), _keeper["quests"]["broken"].size(), _keeper["state_hash"], Time.get_ticks_msec() - t])
 	return _keeper
@@ -20119,3 +20139,306 @@ func test_licenses_text() -> void:
 		var i := out.find("\n%s\n" % h)
 		check(i > at, "'%s' in order" % h)
 		at = i
+
+
+# --- M4-4: save and load at every beat, and a save from before promises ---------
+
+const M44_STORY_KEYS := ["beat", "found", "facts", "accused", "quests", "fates", "marks", "open"]
+const M44_COMBAT_KEYS := ["ledger", "credits", "xp", "level"]
+
+
+## Through a real file and back: written, read, migrated. {} is a failure.
+func _m44_through_file(payload: Dictionary) -> Dictionary:
+	var store := _slot_store()
+	check(store.write(payload), "the save is written")
+	var back := store.read()
+	check(store.last_error() == "" and not back.is_empty(), "and read back (%s)" % store.last_error())
+	check(not FileAccess.file_exists(store.backup_path(1)), "with no backup: it is the current version")
+	_slot_done(store)
+	return back
+
+
+## What must come back from a file, as JSON strings by part; hp as a float,
+## because it is saved as a fraction of the maximum.
+func _m44_parts(runner: BotRunner) -> Dictionary:
+	var saved := runner.combat.to_save()
+	var player: Dictionary = saved["player"].duplicate(true)
+	var hp := float(player["hp"])
+	player.erase("hp")
+	player.erase("hp_frac")
+	var open: Array = runner.combat.region.open_zones().duplicate()
+	open.sort()
+	# Pickups are saved zone by zone, so a load lists them in zone order: the
+	# same cells, compared as a set (M4-4 as built).
+	var cells: Array = saved["pickups"].map(func(pk) -> String: return JSON.stringify(pk))
+	cells.sort()
+	return {
+		"story": JSON.stringify(runner.story.to_save()), "player": JSON.stringify(player),
+		"enemies": JSON.stringify(saved["enemies"]), "pickups": JSON.stringify(cells),
+		"zones": JSON.stringify(runner.combat.zones_to_save()), "space": JSON.stringify(runner.spaces.to_save()),
+		"open": JSON.stringify(open), "city": JSON.stringify(runner.city.to_save()) if runner.city != null else "",
+		"owed": "%d|%s|%d" % [int(runner.combat.player["level"]), runner.combat.player["level_choices"], runner.combat.pending_choices()],
+		"hp": hp,
+	}
+
+
+## The parts whose values differ; hp differs when the gap is 0.001 or more.
+func _m44_diff(a: Dictionary, b: Dictionary) -> Array:
+	var out: Array = []
+	for k in a.keys():
+		if k == "hp":
+			if absf(float(a[k]) - float(b[k])) >= 0.001:
+				out.append(k)
+		elif a[k] != b[k]:
+			out.append(k)
+	return out
+
+
+## "" when rows and ref agree on keys at every index; else "beat N: key".
+func _m44_rows_differ(rows: Array, ref: Array, keys: Array) -> String:
+	if rows.size() != ref.size():
+		return "%d rows, want %d" % [rows.size(), ref.size()]
+	for i in rows.size():
+		for k in keys:
+			if JSON.stringify(rows[i][k]) != JSON.stringify(ref[i][k]):
+				return "beat %d: %s" % [int(ref[i]["beat"]), k]
+	return ""
+
+
+## One case walk through BotRunner.build. reload true: before the first tick, and
+## after every tick in which the beat changed, the run is saved to a file, read
+## back, and a new world built from it plays on (the tick that ends the run too:
+## then the reloaded world is what is measured). first: a payload to start from.
+## "lost" names each part the file did not bring back, as "beat N: part".
+func _m44_walk(seed: String, opts: Dictionary = {}, reload: bool = true, first: Dictionary = {}) -> Dictionary:
+	var t := Time.get_ticks_msec()
+	var rows: Array = []
+	var o := opts.duplicate()
+	o.merge({"case": true, "record": false, "on_beat_row": func(_b, row): rows.append(row)}, true)
+	var start := o.duplicate()
+	if not first.is_empty():
+		start["load"] = first
+	var out := {"ticks": 0, "deaths": 0, "reloads": 0, "beats": [], "lost": []}
+	var last := first
+	var runner := BotRunner.build(seed, start)
+	var beat := -1  # so the first world is reloaded before its first tick
+	var res := ""
+	while true:
+		if reload and runner.story.state.beat != beat:
+			beat = runner.story.state.beat
+			var before := _m44_parts(runner)
+			var payload := runner.save_payload(last)
+			last = _m44_through_file(payload)
+			var next_opts := o.duplicate()
+			next_opts["load"] = last
+			var next := BotRunner.build(seed, next_opts)
+			var after := _m44_parts(next)
+			for part in _m44_diff(before, after):
+				out["lost"].append("beat %d: %s" % [beat, part])
+				if OS.get_environment("WG_M44_DEBUG") != "":
+					print("    %s\n    %s" % [before[part], after[part]])
+			out["ticks"] += runner.ticks
+			out["deaths"] += runner.deaths
+			out["reloads"] += 1
+			out["beats"].append(beat)
+			runner.story.free()
+			runner = next
+		if res != "":
+			break
+		if int(out["ticks"]) + runner.ticks >= BotRunner.CASE_MAX_TICKS:
+			res = "timeout"
+			break
+		res = runner.tick()
+	out["ticks"] += runner.ticks
+	out["deaths"] += runner.deaths
+	out["result"] = res
+	out["rows"] = rows
+	out["hash"] = runner.state_hash()
+	out["closed"] = runner.story.is_case_closed()
+	out["accused"] = runner.story.state.accused
+	out["outcome"] = String(runner.story.flags.get("accusation", {}).get("outcome", ""))
+	var found: Array = runner.story.state.found.keys()
+	found.sort()
+	out["found"] = found
+	out["quests"] = BotRunner.quest_summary(runner.story)
+	out["city"] = JSON.stringify(runner.city.to_save())
+	runner.story.free()
+	out["ms"] = Time.get_ticks_msec() - t
+	return out
+
+
+func _m44_missing(seed: String, found: Array) -> Array:
+	var story := _bound_story(seed)
+	var out: Array = []
+	for c in story.case["clues"]:
+		if bool(c["required"]) and not found.has(c["id"]):
+			out.append(c["id"])
+	story.free()
+	return out
+
+
+func test_runner_build_and_payload() -> void:
+	var r := BotRunner.build(SEED, {"case": true})
+	var again := BotRunner.build(SEED, {"case": true})
+	check(r.ticks == 0 and r.gated and r.city != null and r.story.state.beat == 1, "build hands back a gated run at beat 1, not ticked")
+	check(r.state_hash() == again.state_hash(), "two builds are the same world")
+	var p := r.save_payload()
+	check(int(p["save_version"]) == 2 and p["seed"] == SEED and int(p["generation_version"]) == 2 and p["mode"] == "canon", "the header main writes (%s)" % p["mode"])
+	check(p["player"]["zone"] == "precinct_row" and p["player"]["space"] == "", "Clay on the Row's street")
+	var ids: Array = p["zones"].keys()
+	ids.sort()
+	check(ids == ["canal_edge", "helix_plaza", "neon_arcade", "precinct_row", "the_stacks"], "five zones and no downtown key (%s)" % [ids])
+	check(int(p["story"]["beat"]) == 1 and int(p["city"]["model"]) == 2, "beat 1, city model 2")
+	var row := BotRunner.beat_row(r.story, r.combat)
+	check(row.has_all(M44_STORY_KEYS + M44_COMBAT_KEYS) and row.size() == 12 and row["open"].has("precinct_row"), "a beat row holds its twelve keys (%s)" % [row.keys()])
+	r.story.free()
+	again.story.free()
+	var o := {"max_ticks": 300, "record": false, "generation_version": 2}
+	check(BotRunner.run_headless(SEED, o)["state_hash"] == BotRunner.run_headless(SEED, o)["state_hash"], "run_headless leaves nothing behind")
+	# The Hack's cooldown is written only while it runs, so a payload built on
+	# the last one must not bring an old cooldown back.
+	var used := SaveStore.pack_region(SEED, 2, "new", 1, "precinct_row", {"hack_cd": 90}, {}, {}, {})
+	check(int(used["player"].get("hack_cd", 0)) == 90, "a running Hack cooldown is in the file")
+	var ready := SaveStore.pack_region(SEED, 2, "new", 2, "precinct_row", {"hp": 1.0}, {}, {}, {}, used)
+	check(not ready["player"].has("hack_cd"), "a Hack that is ready again is not saved as cooling")
+
+
+func test_launch_args_title_shot() -> void:
+	check(LaunchArgs.title_shot({"screenshot-title": "a.jpg"}) == "a.jpg" and LaunchArgs.wants_title({"screenshot-title": "a.jpg"}), "a title photo is a plain launch")
+	check(LaunchArgs.title_shot_error({"screenshot-title": "a.jpg"}) == "" and LaunchArgs.title_shot_error({}) == "", "usable or absent: no error")
+	var bad: Array = [{"screenshot-title": true}, {"screenshot-title": ""}]
+	for key in LaunchArgs.NOT_TITLE:
+		bad.append({"screenshot-title": "a.jpg", key: "x"})
+	for args in bad:
+		check(LaunchArgs.title_shot(args) == "" and LaunchArgs.title_shot_error(args) != "", "refused: %s" % [args])
+	check(not LaunchArgs.NOT_TITLE.has("screenshot-title"), "the flag itself does not skip the title")
+	check(not LaunchArgs.checkpoints({"screenshot-title": "a.jpg"}), "a photo run writes no checkpoint")
+	check(LaunchArgs.parse(PackedStringArray(["--screenshot-title=a.jpg"])) == {"screenshot-title": "a.jpg"}, "parsed as written")
+
+
+## A save as the CP2 build (2026-12-10) wrote it: no promises, marks, perks or
+## city model 2, and one story flag (spec section 5).
+func _m44_cp2_payload() -> Dictionary:
+	var w := make_region_world()
+	var home := Vector2.ZERO
+	for e in (w["combat"] as CombatSystem).enemies:
+		if e["id"] == "precinct_row/e04_bruiser":
+			home = e["home"]
+	(w["story"] as StoryDirector).free()
+	var zones := {}
+	var districts := {}
+	for id in ["precinct_row", "helix_plaza", "neon_arcade", "the_stacks", "canal_edge"]:
+		zones[id] = {"visited": false, "defeated": [], "enemies": [], "pickups": []}
+		districts[id] = {"stability": 75.5, "threat": 23.6, "panic": 27.4, "hope": 58.8, "failed": false}
+	zones["precinct_row"] = {"visited": true, "defeated": ["precinct_row/e00_drifter"], "pickups": [],
+		"enemies": [{"id": "precinct_row/e04_bruiser", "pos": [home.x, home.y], "hp": 50.0, "aggro": false}]}
+	return {
+		"save_version": 2, "seed": SEED, "generation_version": 2, "mode": "new", "playtime_ticks": 5400,
+		"player": {"pos": [30.5, 82.5], "facing": [1.0, 0.0], "hp": 64.0, "hp_frac": 0.64, "stamina": 80.0,
+			"xp": 130, "credits": 45, "weapon": "pulse", "damage_taken_mult": 1.0,
+			"zone": "precinct_row", "level_choices": [], "space": "", "entered_from": [22, 80]},
+		"zones": zones,
+		"story": {
+			"beat": 4, "accused": "",
+			"collected": ["c_call", "c_captain_line", "c_evidence_kit", "c_tod_report"],
+			"facts": ["alibi_claim:castellan:tod_0220_0240", "lie:castellan", "standing:accident_line",
+				"standing:call_logged", "standing:kit_signed", "tod_reported:0220_0240"],
+			"flags": {"quests_started": []},
+			"board": {"links": [], "theory": {"suspect": "", "means": "", "opportunity": "", "motive": ""}, "failed": 0},
+			"interviews": {},
+		},
+		"quests": {},
+		"city": {"turn": 3, "accum": 12.5, "characters": {}, "districts": districts},
+	}
+
+
+func test_cp2_save_loads_with_defaults() -> void:
+	var data := _m44_through_file(_m44_cp2_payload())
+	var r := BotRunner.build(SEED, {"case": true, "load": data})
+	var story := r.story
+	var combat := r.combat
+	check(story.state.beat == 4 and story.state.found.size() == 4 and story.state.known.size() == 6,
+		"beat 4, four clues, six facts (%d, %d, %d)" % [story.state.beat, story.state.found.size(), story.state.known.size()])
+	for id in data["story"]["collected"]:
+		check(story.state.found.has(id), "%s is found" % id)
+	for f in data["story"]["facts"]:
+		check(story.state.known.has(f), "%s is known" % f)
+	check(story.quests.is_empty() and story.fates.is_empty() and story.marks.is_empty() and story.quests_started.is_empty(), "no quest state is no promise taken")
+	check(int(story.flags["beats_applied"]) == 4 and not story.flags.has("ungated") and not story.flags.has("gates"), "the beats reached count as run (%s)" % [story.flags])
+	var open: Array = combat.region.open_zones().duplicate()
+	open.sort()
+	check(open == ["helix_plaza", "precinct_row"], "beat 4's zones are open (%s)" % [open])
+	check(combat.player["pos"].is_equal_approx(Vector2(30.5, 82.5)) and combat.space == "", "Clay where he stood (%s)" % combat.player["pos"])
+	check(absf(combat.player["hp"] - 64.0) < 0.001 and int(combat.player["credits"]) == 45 and int(combat.player["xp"]) == 130, "his health, credits and xp")
+	check(int(combat.player["level"]) == 2 and combat.player["level_choices"].is_empty() and combat.pending_choices() == 1, "a save from before perks owes its pick")
+	var seen := 0
+	for e in combat.enemies:
+		if e["id"] == "precinct_row/e00_drifter":
+			seen += 1
+			check(not e["alive"] and combat.defeated.has(e["id"]), "cleared stays cleared")
+		elif e["id"] == "precinct_row/e04_bruiser":
+			seen += 1
+			check(e["alive"] and is_equal_approx(e["hp"], 50.0), "the Bruiser is still hurt (%s)" % e["hp"])
+	check(seen == 2, "both are on the Row's roster")
+	check(r.city.model == 2 and r.city.gates.is_empty() and r.city.panic_floor == 0.0 and r.city.turn == 3, "the city takes the numbers and keeps model 2")
+	check(is_equal_approx(float(r.city.districts["precinct_row"]["stability"]), 75.5), "the Row's stability")
+	var next: Dictionary = JSON.parse_string(JSON.stringify(r.save_payload(data)))
+	check(next["city"].has("characters") and next["quests"] == {} and int(next["story"]["flags"].get("beats_applied", 0)) == 4, "the next save keeps the old keys and writes the new record")
+	check(int(next["playtime_ticks"]) == 5400, "and the playtime goes on")
+	story.free()
+
+
+func test_cp2_save_plays_to_accusation() -> void:
+	var w := _m44_walk(SEED, {}, false, _m44_through_file(_m44_cp2_payload()))
+	print("  SAVE cp2 walk: ticks=%d deaths=%d (%d ms)" % [w["ticks"], w["deaths"], w["ms"]])
+	check(w["result"] == "done" and w["closed"] and w["accused"] == "lin" and w["outcome"] == "proven",
+		"a CP2 save plays on to a proven case (%s, %s, %s)" % [w["result"], w["accused"], w["outcome"]])
+	check(int(w["deaths"]) <= 2, "within two deaths (%d)" % w["deaths"])
+	var missing := _m44_missing(SEED, w["found"])
+	check(missing.is_empty(), "every required clue was found (missing %s)" % [missing])
+
+
+func test_save_load_every_beat_canon() -> void:
+	var a := _canon_case_run()
+	var w := _m44_walk(SEED)
+	print("  SAVE canon every beat: ticks=%d (plain %d) reloads=%d hash=%d (%d ms)" % [w["ticks"], a["ticks"], w["reloads"], w["hash"], w["ms"]])
+	check(w["result"] == "done", "the walk ends done (%s)" % w["result"])
+	check(int(w["reloads"]) == 15 and w["beats"] == range(1, 16), "a real file at each of the fifteen beats (%s)" % [w["beats"]])
+	check(w["lost"].is_empty(), "nothing is lost in a file (%s)" % [w["lost"]])
+	check(w["closed"] and w["accused"] == "lin" and w["outcome"] == "proven", "it names Lin and proves it (%s, %s)" % [w["accused"], w["outcome"]])
+	check(w["found"] == a["found_ids"], "with the same clues")
+	var d := _m44_rows_differ(w["rows"], _canon_rows, M44_STORY_KEYS + M44_COMBAT_KEYS)
+	check(d == "", "every beat as in the plain run (%s)" % d)
+	check(int(w["hash"]) == int(a["state_hash"]), "and the same end (%d, want %d)" % [w["hash"], a["state_hash"]])
+	check(int(w["ticks"]) < BotRunner.CASE_MAX_TICKS, "inside the tick limit")
+
+
+## The New Case and keeper forms: story columns hard, combat columns a note
+## (spec section 7: a fight after a reload may spend other health there).
+func _m44_check_form(name: String, seed: String, w: Dictionary, a: Dictionary, ref: Array) -> void:
+	print("  SAVE %s every beat: ticks=%d (plain %d) reloads=%d hash=%d (%d ms)" % [name, w["ticks"], a["ticks"], w["reloads"], w["hash"], w["ms"]])
+	check(w["result"] == "done" and int(w["reloads"]) == w["rows"].size() + 1, "%s: done, reloaded at every beat (%s, %d)" % [name, w["result"], w["reloads"]])
+	check(w["lost"].is_empty(), "%s: nothing is lost in a file (%s)" % [name, w["lost"]])
+	check(w["closed"] and w["outcome"] == "proven" and w["accused"] == a["accused"], "%s: proven on the same person (%s, %s)" % [name, w["accused"], w["outcome"]])
+	var missing := _m44_missing(seed, w["found"])
+	check(missing.is_empty(), "%s: every required clue was found (missing %s)" % [name, missing])
+	var d := _m44_rows_differ(w["rows"], ref, M44_STORY_KEYS)
+	check(d == "", "%s: every beat's story as in the plain run (%s)" % [name, d])
+	var note := _m44_rows_differ(w["rows"], ref, M44_COMBAT_KEYS)
+	if note == "" and int(w["hash"]) != int(a["state_hash"]):
+		note = "final hash %d, plain %d" % [w["hash"], a["state_hash"]]
+	if note != "":
+		print("  NOTE %s: %s" % [name, note])
+
+
+func test_save_load_every_beat_new_case() -> void:
+	var a := _new_case_run()
+	_m44_check_form("new case", "WG-BOT-CASE-0", _m44_walk("WG-BOT-CASE-0"), a, _new_case_rows)
+
+
+func test_save_load_every_beat_keeper() -> void:
+	var a := _keeper_run()
+	var w := _m44_walk(SEED, {"quests": true})
+	_m44_check_form("keeper", SEED, w, a, _keeper_rows)
+	check(w["accused"] == "lin", "the keeper names Lin")
+	check(w["quests"]["kept"] == a["quests"]["kept"] and w["quests"]["broken"].is_empty(), "and keeps every promise (%s)" % [w["quests"]])

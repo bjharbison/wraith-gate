@@ -984,6 +984,41 @@ if (ROOT / "ui/credits_screen.gd").exists():
     if re.search(r"\b(Story|City|Narrative|SaveSystem|Settings)\.", _code) or "FileAccess" in _code or "CaseText." in _code:
         errors.append("ui/credits_screen.gd: reads an autoload, a file or CaseText (M4-16: it shows the pages it is handed)")
 
+# M4-4: the Deck preset as recorded in docs/PERF.md is the one in quality.gd,
+# key for key and value for value, in order.
+_perf = (ROOT / "docs/PERF.md").read_text(encoding="utf-8")
+_m = re.search(r"^## Deck preset as recorded[^\n]*\n(.*?)(?=^## |\Z)", _perf, re.M | re.S)
+_doc_rows = re.findall(r"^\| `(\w+)` \| (.+?) \|\s*$", _m.group(1), re.M) if _m else []
+_q = (ROOT / "engine/quality.gd").read_text(encoding="utf-8")
+_qm = re.search(r'^\t"deck": \{\n(.*?)^\t\},', _q, re.M | re.S)
+_code_rows = []
+if _qm:
+    for _line in _qm.group(1).splitlines():
+        _t = _line.split("#")[0].strip()
+        _r = re.fullmatch(r'"(\w+)":\s*(.+?),', _t)
+        if _r:
+            _code_rows.append((_r.group(1), _r.group(2).strip()))
+if not _doc_rows or not _code_rows:
+    errors.append("docs/PERF.md or engine/quality.gd: the Deck preset could not be read (M4-4)")
+elif [k for k, _ in _doc_rows] != [k for k, _ in _code_rows]:
+    _gone = [k for k, _ in _code_rows if k not in [d for d, _ in _doc_rows]] or [k for k, _ in _doc_rows if k not in [c for c, _ in _code_rows]] or ["order"]
+    errors.append(f"docs/PERF.md: the Deck table's keys differ from quality.gd ({_gone[0]}) (M4-4)")
+else:
+    for (_k, _dv), (_, _cv) in zip(_doc_rows, _code_rows):
+        if _dv.strip() != _cv:
+            errors.append(f"docs/PERF.md: Deck {_k} is {_dv.strip()} but quality.gd says {_cv} (M4-4)")
+# M4-4: the title photo is read only once the title is up; the runner never
+# names the save autoload (it is the second caller of the load steps).
+_mc = _code_of("engine/main.gd")
+if "LaunchArgs.title_shot(" not in _mc:
+    errors.append("engine/main.gd: does not call LaunchArgs.title_shot( (M4-4)")
+_rd = _mc[_mc.find("func _ready()"):]
+_rd = _rd[:_rd.find("\nfunc ", 1)]
+if '"screenshot-title"' not in _rd or "_show_title()" not in _rd or _rd.find('"screenshot-title"') < _rd.find("_show_title()"):
+    errors.append('engine/main.gd: _ready must read "screenshot-title" only after _show_title() (M4-4)')
+if "SaveSystem" in _code_of("tools/bot_runner.gd"):
+    errors.append("tools/bot_runner.gd: names SaveSystem (M4-4: SaveStore statics only)")
+
 if errors:
     print("validate_project: FAIL")
     for e in errors:

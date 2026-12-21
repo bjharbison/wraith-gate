@@ -49,6 +49,7 @@ extends Node3D
 ##   --tutorial=off|fresh M4-2: no lessons this run, or every lesson from the start without saving
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
+##   --screenshot-title=PATH  a plain launch; photograph the title after 90 frames, quit (M4-4)
 ##   --perf=PATH          region (M1-10): freeze the sim, stand Clay at each PerfProbe.SPOTS
 ##                        landmark, read the renderer's draw counts, write JSON to PATH, quit
 ##   --capture=DIR        scripted demo (tools/demo_pilot.gd): steps the sim
@@ -248,6 +249,13 @@ func _ready() -> void:
 		_start_bot()
 	if LaunchArgs.wants_title(_args):
 		_show_title()
+	if _args.has("screenshot-title"):
+		if LaunchArgs.title_shot_error(_args) != "":
+			print("SHOT " + LaunchArgs.title_shot_error(_args))
+			get_tree().quit(5)
+			return
+		_shot_path = LaunchArgs.title_shot(_args)
+		_shot_frames = LaunchArgs.TITLE_SHOT_FRAMES
 
 
 func get_story() -> StoryDirector:

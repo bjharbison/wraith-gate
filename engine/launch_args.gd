@@ -70,7 +70,7 @@ static func wants_title(args: Dictionary) -> bool:
 
 ## Arguments that turn checkpoints off (M4-15): a run nobody is playing, or one
 ## that starts from a made-up state.
-const NO_CHECKPOINTS := ["fixture", "screenshot", "capture", "perf", "bot", "bot-sweep", "replay"]
+const NO_CHECKPOINTS := ["fixture", "screenshot", "capture", "perf", "bot", "bot-sweep", "replay", "screenshot-title"]
 
 
 ## True when a launch with these arguments may write the checkpoint file.
@@ -100,3 +100,24 @@ static func bot_quests_error(args: Dictionary) -> String:
 	if not args.has("bot-quests") or args.has("replay") or bot_quests(args):
 		return ""
 	return "--bot-quests needs --bot-case or --bot-sweep"
+
+
+## --screenshot-title=PATH (M4-4): a plain launch photographed at its title. Not
+## in NOT_TITLE on purpose: the point is that the launch stays plain.
+const TITLE_SHOT_FRAMES := 90  # as a --screenshot run renders
+
+
+## The path of --screenshot-title=PATH when the launch is otherwise plain
+## (wants_title) and PATH is a non-empty string; else "".
+static func title_shot(args: Dictionary) -> String:
+	var path = args.get("screenshot-title", "")
+	if typeof(path) != TYPE_STRING or not wants_title(args):
+		return ""
+	return path
+
+
+## "" when --screenshot-title is absent or usable; else why not.
+static func title_shot_error(args: Dictionary) -> String:
+	if not args.has("screenshot-title") or title_shot(args) != "":
+		return ""
+	return "--screenshot-title needs a path and a plain launch"

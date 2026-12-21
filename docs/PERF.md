@@ -2,6 +2,35 @@
 
 Recorded by the runs; M1-10 (performance pass) extends this file with draw calls and light budgets per zone.
 
+## Deck preset as recorded (M4-4)
+
+No value has changed since M1-10; Brian has sent no FPS notes. Change a number here and in `engine/quality.gd` together (a static check holds the two to each other). The levers to pull first when notes come, in order, are in `docs/specs/M4-4.md` section 3.5: MSAA 2x to FXAA, `scaling_3d_scale` 1.0 to 0.85, `max_dynamic_lights` 12 to 8.
+
+| Key | Value |
+| --- | --- |
+| `msaa_3d` | 1 |
+| `screen_space_aa` | 0 |
+| `scaling_3d_scale` | 1.0 |
+| `shadows` | true |
+| `directional_shadow_size` | 2048 |
+| `shadow_atlas_size` | 2048 |
+| `omni_shadows` | false |
+| `max_dynamic_lights` | 12 |
+| `max_shadowed_lights` | 0 |
+| `clutter_shadows` | false |
+| `glow` | true |
+| `glow_intensity` | 0.55 |
+| `ssr` | false |
+| `ssao` | false |
+| `volumetric_fog` | false |
+| `fog_density` | 0.006 |
+| `reflections` | "fake" |
+| `particles_scale` | 0.5 |
+| `light_shafts` | "cards" |
+| `backdrop_layers` | 2 |
+| `fog_cards` | 10 |
+| `crowd_scale` | 0.6 |
+
 ## Particles (M1-7)
 
 All effects are `CPUParticles3D` (same picture on Forward+ and the cloud's software fallback; no shader compile hitch on the Deck). Pools are built once; a fight allocates nothing.
