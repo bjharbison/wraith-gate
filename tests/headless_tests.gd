@@ -256,6 +256,9 @@ func _init() -> void:
 		"test_buy_needs_reach", "test_vend_interact_choice", "test_buy_command_replays", "test_bot_never_buys",
 		"test_vendors_change_nothing", "test_vendor_text_table", "test_vend_prompt_words", "test_vend_marks",
 		"test_meal_budget",
+		"test_version_label", "test_credits_shape", "test_credits_name_every_pack",
+		"test_credits_screen_fits_1280x800", "test_credits_screen_pages", "test_title_has_credits_row", "test_title_version_fits",
+		"test_licenses_text",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -11753,7 +11756,7 @@ func test_title_rows() -> void:
 	var parts := NewGame.parse("EMBER-QUAY-41")
 	check(not String(TitleScreen.rows_for("root", {}, parts, "")[0]).begins_with("Continue"), "no save, no Continue row")
 	check(TitleScreen.rows_for("root", {"label": "Canon Case"}, parts, "")[0] == "Continue  Canon Case", "with a save Continue leads")
-	check(TitleScreen.rows_for("root", {}, parts, "") == ["Canon Case", "New Case", "Settings", "Quit"], "the root rows (M4-2: Settings)")
+	check(TitleScreen.rows_for("root", {}, parts, "") == ["Canon Case", "New Case", "Settings", "Credits", "Quit"], "the root rows (M4-2: Settings; M4-16: Credits)")
 	check(TitleScreen.rows_for("new", {}, parts, "")[0] == "Start  EMBER-QUAY-41", "New Case shows the offered seed")
 	check(TitleScreen.rows_for("seed", {}, parts, "") == ["First   < EMBER >", "Second   < QUAY >", "Number   < 41 >", "Use this seed"], "the three parts between < and >")
 	check(TitleScreen.rows_for("confirm", {}, parts, "new") == ["Start", "Not yet"], "the confirm rows")
@@ -16617,7 +16620,7 @@ func test_pause_menu_top_level() -> void:
 			var size := PauseMenu.layout_size({"case_label": "New Case  YARROW-CULVERT-88"}, sc, pad)
 			check(size.x <= room.x and size.y <= room.y, "fits at %.1f (pad=%s): %s" % [sc, pad, size])
 	check(PauseMenu.layout_size({}, 1.5, true).x > PauseMenu.layout_size({}, 1.0, true).x, "it grows with the text")
-	check(TitleScreen.row_ids("root", {}) == ["canon", "new", "settings", "quit"], "the title's root rows")
+	check(TitleScreen.row_ids("root", {}) == ["canon", "new", "settings", "credits", "quit"], "the title's root rows")
 	var t := _title_open({})
 	var tg: Array = []
 	t.settings_requested.connect(func(): tg.append("settings"))
@@ -18395,6 +18398,9 @@ func test_panels_emit_feedback() -> void:
 	var pm := PauseMenu.new()
 	pm.open({})
 	panels.append(pm)
+	var cs := CreditsScreen.new()  # M4-16
+	cs.open(CaseText.credits(), "v9")
+	panels.append(cs)
 	for panel in panels:
 		for pair in [["up", "move"], ["accept", "accept"], ["cancel", "cancel"], ["right", "move"]]:
 			if panel is AccusationScreen and pair[0] != "up":
@@ -19881,3 +19887,235 @@ func test_meal_budget() -> void:
 	for id in CombatData.VENDORS:
 		var meals := all / CombatData.vendor_price(id)
 		check(meals >= 8 and meals <= 24, "%s: %d meals, inside 8 to 24" % [id, meals])
+
+
+# --- credits and the version line (M4-16) -------------------------------------
+
+## The packs of assets/LICENSES.md, one row each, in the file's order.
+func _license_rows() -> Array:
+	var out: Array = []
+	var form := RegEx.create_from_string("^(.+) \\(([^()]+)\\)$")
+	for line in FileAccess.get_file_as_string("res://assets/LICENSES.md").split("\n"):
+		var row := String(line).strip_edges()
+		if not row.begins_with("|"):
+			continue
+		var cells: Array = Array(row.trim_prefix("|").trim_suffix("|").split("|")).map(func(c): return String(c).strip_edges())
+		if cells.size() < 4 or cells[0] == "Asset / pack" or String(cells[0]).begins_with("---"):
+			continue
+		var m := form.search(cells[0])
+		check(m != null, "a LICENSES.md row needs '<pack> (<author>)': %s" % cells[0])
+		if m != null:
+			out.append({"name": m.get_string(1), "author": m.get_string(2),
+				"path": String(cells[1]).replace("`", ""), "licence": cells[3]})
+	return out
+
+
+func test_version_label() -> void:
+	check(GameVersion.label_for("0.1.0", "release candidate") == "v0.1.0 release candidate", "version and stage")
+	check(GameVersion.label_for("0.1.0", "") == "v0.1.0", "no stage")
+	check(GameVersion.label_for("0.1.0", "  ") == "v0.1.0", "a blank stage is no stage")
+	check(GameVersion.label_for("1.2.3", "beta") == "v1.2.3 beta", "any version, any stage")
+	check(GameVersion.label() == GameVersion.label_for(GameVersion.NAME, GameVersion.STAGE), "label() is the constants'")
+	check(RegEx.create_from_string("^\\d+\\.\\d+\\.\\d+$").search(GameVersion.NAME) != null, "NAME is three numbers")
+	check(ProjectSettings.get_setting("application/config/version") == GameVersion.NAME, "project.godot says the same version")
+
+
+func test_credits_shape() -> void:
+	var pages := CaseText.credits()
+	check(pages.map(func(p): return p["title"]) == ["Wraith Gate", "Built on", "Art and sound, given freely", "Thank you"], "the four pages, in order")
+	if pages.size() != 4:
+		return
+	for p in pages:
+		var lines: Array = p["lines"]
+		check(p["title"] is String and p["title"] != "" and not lines.is_empty(), "a title and lines")
+		for i in lines.size():
+			check(lines[i] is String, "%s: line %d is a String" % [p["title"], i])
+			var l := String(lines[i])
+			if l == "":
+				check(i > 0 and i < lines.size() - 1 and lines[i - 1] != "", "%s: a spacer stands between two lines" % p["title"])
+			check(not l.contains("truth:") and not l.contains(char(0x2014)) and not l.contains(char(0x2013)), "%s: no dash, no truth (%s)" % [p["title"], l])
+			check(not l.begins_with("v0") and not l.contains(GameVersion.NAME), "the version is not stored (%s)" % l)
+			for s in SettingsStore.TEXT_SCALES:
+				check(font_fits(l, CasePanel.BODY_SIZE, s), "no credit wraps at %.2f (%s)" % [s, l])
+	check(pages[0]["lines"] == ["A detective story in the rain.", "", "Design and direction: Brian Harbison",
+		"Writing, code and world: Claude (Anthropic), in scheduled runs to Brian's design"], "page 1 says who made it")
+	var engine: Array = pages[1]["lines"]
+	var v := Engine.get_version_info()
+	check(String(engine[0]).contains("%d.%d.%d" % [v["major"], v["minor"], v["patch"]]), "page 2 names the engine running these tests")
+	for l in ["Copyright (c) 2014-present Godot Engine contributors.", "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.",
+			"Full licence texts ship beside the game in LICENSES.md."]:
+		check(engine.has(l), "page 2 holds '%s'" % l)
+	check(pages[3]["lines"] == ["For playing.", "Cleared stays cleared."], "page 4")
+	check(CaseText.credits("user://no_such_credits.json") == [], "no table, no pages")
+	var path := "user://test_credits.json"
+	for pair in [[{"version": 1, "pages": [{"title": "A", "lines": ["x", 7]}, "junk", {"title": "B"}, {"lines": ["y"]}]}, [{"title": "A", "lines": ["x", "7"]}]],
+			[[{"title": "A", "lines": ["x"]}], []]]:
+		CaseText.clear_cache()
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(pair[0]))
+		f.close()
+		check(CaseText.credits(path) == pair[1], "only whole pages are read (%s)" % [CaseText.credits(path)])
+	CaseText.clear_cache()
+	_remove(path)
+	var a := CaseText.credits()
+	var b := CaseText.credits()
+	check(a == b, "two reads agree")
+	a[0]["lines"].append("graffiti")
+	a.pop_back()
+	check(b.size() == 4 and not b[0]["lines"].has("graffiti") and CaseText.credits() == b, "a changed copy changes no other")
+
+
+func test_credits_name_every_pack() -> void:
+	var rows := _license_rows()
+	check(rows.size() >= 4, "packs are listed (%d)" % rows.size())
+	for r in rows:
+		check(String(r["licence"]).begins_with("CC0"), "%s is CC0" % r["name"])
+		check(DirAccess.dir_exists_absolute("res://" + r["path"]), "%s is in the repo" % r["path"])
+	check(rows.size() == DirAccess.get_directories_at("res://assets/kits").size(), "a row for every folder under assets/kits")
+	var want: Array = rows.map(func(r): return "%s - %s - CC0" % [r["name"], r["author"]])
+	var pages := CaseText.credits()
+	if pages.size() < 3:
+		check(false, "no assets page")
+		return
+	var lines: Array = pages[2]["lines"]
+	check(lines[-1] == "Everything else you see was built in code for this game.", "the closing line")
+	var named: Array = lines.slice(0, -1).filter(func(l): return l != "")
+	check(named == want, "page 3 names every pack once, in LICENSES.md's order: %s, want %s" % [named, want])
+
+
+func test_credits_screen_fits_1280x800() -> void:
+	var pages := CaseText.credits()
+	var version := GameVersion.label_for(GameVersion.NAME, "release candidate")  # the longest the line gets
+	var room := Vector2(1280.0 - 2.0 * CasePanel.MARGIN, 800.0 - 2.0 * CasePanel.MARGIN)
+	for s in [0.8, 1.0, 1.5]:
+		check(font_fits(version, CasePanel.BODY_SIZE, s), "the version line fits at %.2f" % s)
+		for i in pages.size():
+			var content := CreditsScreen.content_for(pages, i, version)
+			check(CasePanel.body_fits(content, s), "page %d shows whole at %.2f: with more packs, drop the spacer on page 3" % [i + 1, s])
+			check(font_fits(content["tag"], CasePanel.TAG_SIZE, s), "page %d's tag fits" % (i + 1))
+			check(font_fits(content["title"], CasePanel.TITLE_SIZE, s), "page %d's title fits" % (i + 1))
+			for pad in [false, true]:
+				var size := CasePanel.panel_size(content, s, pad)
+				check(size.x <= room.x and size.y <= room.y, "page %d fits at %.2f (%s)" % [i + 1, s, size])
+				check(font_fits(CasePanel.hint_text(content["hints"], pad), CasePanel.FOOTER_SIZE, s), "page %d's hints fit" % (i + 1))
+	for i in pages.size():
+		var body := String(CreditsScreen.content_for(pages, i, version)["body"])
+		check(body.ends_with("\n\n" + version) if i == 0 else not body.contains(version), "the version stands under page 1 only")
+	check(not String(CreditsScreen.content_for(pages, 0, "")["body"]).ends_with("\n"), "no version, no gap")
+	check(CreditsScreen.content_for(pages, 4, version) == {} and CreditsScreen.content_for(pages, -1, version) == {}
+		and CreditsScreen.content_for([], 0, version) == {}, "no such page, no content")
+	check(CreditsScreen.content_for([pages[3]], 0, "")["tag"] == CreditsScreen.TAG, "one page needs no number")
+
+
+func test_credits_screen_pages() -> void:
+	var pages := CaseText.credits()
+	var c := CreditsScreen.new()
+	var closed: Array = []
+	var stray: Array = []
+	c.closed.connect(func(): closed.append(c.page))
+	c.accepted.connect(func(_i): stray.append("accepted"))
+	c.cancelled.connect(func(): stray.append("cancelled"))
+	c.turned.connect(func(_d): stray.append("turned"))
+	c.open(pages, "v9", 1.0)
+	check(c.visible and c.page == 0 and c._content["tag"] == "Credits  1 / 4", "page 1 first")
+	check(c.body_shown().ends_with("v9"), "with the version")
+	check(c.footer_shown().contains("Next") and not c.footer_shown().contains("Close"), "A is Next (%s)" % c.footer_shown())
+	c.handle_action("left")
+	check(c.page == 0, "nothing before page 1")
+	c.handle_action("ui_accept")
+	check(c.page == 1 and c._content["tag"] == "Credits  2 / 4" and c._content["title"] == "Built on", "A turns the page")
+	c.handle_action("right")
+	c.handle_action("right")
+	check(c.page == 3 and c.footer_shown().contains("Close") and not c.footer_shown().contains("Next"), "A is Close on the last page")
+	c.handle_action("right")
+	check(c.page == 3 and closed.is_empty(), "Right never closes")
+	c.handle_action("left")
+	check(c.page == 2, "Left goes back")
+	c.handle_action("accept")
+	c.handle_action("accept")
+	check(c.page == 3 and closed == [3], "A on the last page closes, once (%s)" % [closed])
+	c.open(pages, "v9", 1.0)
+	c.handle_action("cancel")
+	check(closed == [3, 0], "B closes from any page")
+	c.handle_action("up")
+	c.handle_action("down")
+	check(c.page == 0, "Up and Down turn no page")
+	c.open(pages, "v9", 1.0, 2)
+	check(c.page == 2, "opened at a page")
+	c.open(pages, "v9", 1.0, 99)
+	check(c.page == 3, "clamped to the last")
+	for i in pages.size():
+		c.open(pages, "v9", 1.5, i)
+		check(not c.footer_shown().contains("Read on"), "page %d does not scroll" % (i + 1))
+	c.open([], "v9")
+	check(not c.visible, "no pages, no screen")
+	check(stray.is_empty(), "the panel's own signals stay quiet (%s)" % [stray])
+	c.free()
+
+
+func test_title_has_credits_row() -> void:
+	var parts := NewGame.parse("EMBER-QUAY-41")
+	for mode in ["new", "seed", "confirm"]:
+		check(not TitleScreen.row_ids(mode, {}).has("credits"), "%s has no Credits row" % mode)
+	for save in [{}, {"label": "Canon Case"}]:
+		var ids := TitleScreen.row_ids("root", save)
+		check(ids.slice(-3) == ["settings", "credits", "quit"], "Credits sits between Settings and Quit (%s)" % [ids])
+		check((ids[0] == "continue") == not save.is_empty(), "Continue leads only with a save")
+		var rows := TitleScreen.rows_for("root", save, parts, "")
+		check(rows.size() == ids.size() and rows[ids.find("credits")] == "Credits", "the row and its id line up")
+		var t := _title_open(save)
+		var got := _title_record(t)
+		t.settings_requested.connect(func(): got.append("settings"))
+		t.credits_requested.connect(func(): got.append("credits"))
+		t.select_row(ids.find("credits"))
+		t.handle_action("ui_accept")
+		check(got == ["credits"], "Credits asks for the credits, once (%s)" % [got])
+		t.hide_panel()
+		t.reopen("credits")
+		check(t.visible and t.mode == "root" and ids[t.index] == "credits", "back on the Credits row")
+		t.reopen()
+		check(ids[t.index] == "settings", "reopen() alone: the settings row")
+		t.reopen("nope")
+		check(t.index == 0, "an unknown row: the first")
+		t.free()
+
+
+func test_title_version_fits() -> void:
+	var m := CasePanel.MARGIN
+	var safe := Rect2(m, m, 1280.0 - 2.0 * m, 800.0 - 2.0 * m)
+	var widest := {"first": NewGame.FIRST.find("YARROW"), "second": NewGame.SECOND.find("CULVERT"), "number": 88}
+	for s in SettingsStore.TEXT_SCALES:
+		for label in [GameVersion.label_for(GameVersion.NAME, "release candidate"), GameVersion.label_for(GameVersion.NAME, "")]:
+			var r := TitleScreen.version_rect(label, s)
+			check(safe.encloses(r) and r.end == safe.end, "'%s' sits in the safe corner at %.2f (%s)" % [label, s, r])
+			for mode in ["root", "new", "seed", "confirm"]:
+				for refused in [false, true]:
+					var content := TitleScreen.content_for(mode, {"label": "New Case  YARROW-CULVERT-88"}, widest, refused)
+					for pad in [false, true]:
+						var size := CasePanel.panel_size(content, s, pad)
+						var panel := Rect2((CasePanel.SCREEN - size) * 0.5, size)
+						check(not panel.intersects(r), "%s: the version line is clear of the panel at %.2f" % [mode, s])
+	var t := _title_open({})
+	check(t.version_shown() == GameVersion.label(), "the title shows the version")
+	check(t.version_rect_shown().is_equal_approx(TitleScreen.version_rect(GameVersion.label(), 1.0)), "where the rule puts it (%s)" % t.version_rect_shown())
+	t.reopen("settings", 1.5)
+	check(t.version_rect_shown().is_equal_approx(TitleScreen.version_rect(GameVersion.label(), 1.5)) and t._scale == 1.5, "a new text size moves the line and the panel")
+	t.reopen()
+	check(t._scale == 1.5, "and it stays")
+	t.free()
+
+
+func test_licenses_text() -> void:
+	var tool = load("res://tools/build_licenses.gd")
+	var row := "| Pack X (Someone) | `p/` | u | CC0 1.0 |"
+	var out: String = tool.text(row)
+	check(out.begins_with("# Wraith Gate " + GameVersion.label()), "the game's version first")
+	check(out.contains(Engine.get_license_text().strip_edges()) and out.contains("Juan Linietsky"), "Godot's licence")
+	check(out.contains(row), "the asset table as handed in")
+	for k in Engine.get_license_info():
+		check(out.contains("\n### %s\n" % k), "the text of %s" % k)
+	var at := -1
+	for h in ["## Godot Engine", "## Third-party parts of Godot Engine", "## Licence texts", "## Art and sound"]:
+		var i := out.find("\n%s\n" % h)
+		check(i > at, "'%s' in order" % h)
+		at = i

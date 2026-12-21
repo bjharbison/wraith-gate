@@ -77,6 +77,8 @@ ui/          hud.gd, pause_menu.gd (the pause screen, ui_* actions), settings_me
              title_screen.gd (TitleScreen, M3-6: a CasePanel over the default seed's world, held
              still; Continue, Canon Case, New Case with a pad-set seed, Quit; emits what was
              chosen; main.start_case / quit_to_title). Pause menu: "Quit to title", case line
+             credits_screen.gd (CreditsScreen, M4-16: four pages of story/text/credits.json from the
+             title's Credits row; the version line is engine/version.gd, GameVersion)
              region.gd (Region: five zones on one 160x120 grid, gates set from the story
              beat, wanted_zones / active_zones, world_for(version)); zones/downtown_region.gd
              and zones/zone_<id>.gd (authored layout data); region_view.gd + zone_view.gd

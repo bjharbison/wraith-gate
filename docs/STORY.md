@@ -291,7 +291,10 @@ All under `story/text/`, all read through `CaseText` (pure; cached per path; eve
 | `casefile.json` (M4-11) | `CaseText.casefile_line(key)` | 23 labels, lines and number formats (`CaseFile.KEYS`), at most 80 characters, second person, the formats `count`, `promises_value`, `streets_value` and `level_value` | the case file: the closing page after the epilogue and the Notebook's File page |
 | `vendors.json` (M4-12) | `CaseText.vendor_line(id, key, slots)` | per seller the six keys of `CaseText.VENDOR_KEYS`, at most 60 characters filled, no digit; only `{price}` and `{credits}` are filled in | the sellers: the offer prompt, the shut note, and the bought, too-poor and not-hungry toasts |
 | `system.json` (M4-15) | `CaseText.system(key)` | nine fixed lines, nothing substituted | the checkpoint toast and the downed screen |
+| `credits.json` (M4-16) | `CaseText.credits()` | `{"version": 1, "pages": [{title, lines}]}`, four pages; no line wraps at any text size; the version is not in the file | the credits screen, from the title |
 | `journal.json` | `CaseText.journal(case, beat_id)` | `{canon: {beat id: {title, body}}, new: {beat id: {"<fact>" or "default": {title, body}}}}` (M3-1b: 25 New Case pages) | the journal screen (M3-5) |
+
+The credits are not case text: they name real people and packs, are held to `assets/LICENSES.md` by a test, and are not in the bible.
 
 ### Rules for this text (the tests hold them)
 

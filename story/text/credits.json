@@ -1,0 +1,45 @@
+{
+	"version": 1,
+	"pages": [
+		{
+			"title": "Wraith Gate",
+			"lines": [
+				"A detective story in the rain.",
+				"",
+				"Design and direction: Brian Harbison",
+				"Writing, code and world: Claude (Anthropic), in scheduled runs to Brian's design"
+			]
+		},
+		{
+			"title": "Built on",
+			"lines": [
+				"Godot Engine 4.4.1 - MIT licence - godotengine.org",
+				"",
+				"Copyright (c) 2014-present Godot Engine contributors.",
+				"Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.",
+				"",
+				"Full licence texts ship beside the game in LICENSES.md."
+			]
+		},
+		{
+			"title": "Art and sound, given freely",
+			"lines": [
+				"KayKit City Builder Bits 1.0 - Kay Lousberg - CC0",
+				"KayKit Space Base Bits 1.0 - Kay Lousberg - CC0",
+				"KayKit Prototype Bits 1.0 - Kay Lousberg - CC0",
+				"KayKit Adventurers Character Pack 1.0 - Kay Lousberg - CC0",
+				"Kenney Starter Kit FPS - Kenney - CC0",
+				"Kenney Starter Kit 3D Platformer - Kenney - CC0",
+				"Kenney Starter Kit City Builder - Kenney - CC0",
+				"Everything else you see was built in code for this game."
+			]
+		},
+		{
+			"title": "Thank you",
+			"lines": [
+				"For playing.",
+				"Cleared stays cleared."
+			]
+		}
+	]
+}

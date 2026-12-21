@@ -101,7 +101,8 @@ extends Node3D
 ##
 ## A plain launch (none of fixture, screenshot, capture, perf, bot, bot-sweep, replay,
 ## seed, load, gen, beat) opens the title screen over the default seed's world,
-## held still (M3-6). --fixture=title[:new|:seed|:confirm] shows it on purpose.
+## held still (M3-6). --fixture=title[:new|:seed|:confirm|:settings|:credits[:N]]
+## shows it on purpose.
 
 const DEFAULT_SEED := "HELIX-ALPHA-2049"
 const NEW_GAME_VERSION := LaunchArgs.NEW_GAME_VERSION
@@ -143,6 +144,7 @@ var sprint_toggle := SprintToggle.new()  # M4-2: Sprint Hold or Toggle, resolved
 var settings_menu: SettingsMenu  # M4-2: the Settings page, from the pause menu and the title
 var controls_screen: ControlsScreen  # M4-8: remapping, behind Settings > Controls
 var tutorial := Tutorial.new()  # M4-2: the lessons; never written to the simulation
+var credits_screen: CreditsScreen  # M4-16: in the title's place
 var _settings_from := ""  # M4-2: "pause" or "title", who opened the Settings page
 var _tutorial_fresh := false  # M4-2: --tutorial=fresh: nothing seen, nothing written
 var _lesson_fixture := ""  # M4-2: --fixture=tutorial:<id> holds the strip
@@ -886,6 +888,8 @@ func _hide_title() -> void:
 	at_title = false
 	if title_screen != null:
 		title_screen.hide_panel()
+	if credits_screen != null:
+		credits_screen.hide_panel()
 	hud.visible = true
 
 
@@ -912,9 +916,9 @@ func quit_to_title() -> void:
 	_show_title()
 
 
-## --fixture=title[:new|:seed|:confirm]: a save on file faked as the Canon Case,
+## --fixture=title[:new|:seed|:confirm|:settings|:credits[:N]]: a save on file faked as the Canon Case,
 ## a fixed offer so the shots repeat.
-func _apply_title_fixture(step: String) -> void:
+func _apply_title_fixture(step: String, arg: String = "") -> void:
 	var faked := {"label": "Canon Case"}
 	_show_title(faked, "EMBER-QUAY-41")
 	if step in ["new", "seed", "confirm"]:
@@ -928,6 +932,8 @@ func _apply_title_fixture(step: String) -> void:
 		title_screen.handle_action("accept")
 	elif step == "settings":
 		title_screen.select_row(TitleScreen.row_ids("root", faked).find("settings"))  # M4-2: the new root row
+	elif step == "credits":  # M4-16: :N is the page number the tag shows
+		_open_credits(maxi(1, int(arg)) - 1 if arg.is_valid_int() else 0)
 
 
 # --- pause menu and quality (M0-8) ------------------------------------------------
@@ -975,6 +981,7 @@ func _setup_pause_menu() -> void:
 	pause_menu.settings_requested.connect(func(): _open_settings("pause"))
 	pause_menu.save_requested.connect(_on_menu_save)
 	title_screen.settings_requested.connect(func(): _open_settings("title"))
+	title_screen.credits_requested.connect(func(): _open_credits())
 	# M3-8: the level-up offer under the pause menu's input (suspended while
 	# paused), the sheet in the menu's place.
 	level_menu = LevelUpMenu.new()
@@ -999,6 +1006,10 @@ func _setup_pause_menu() -> void:
 	settings_menu.setting_changed.connect(_on_setting_changed)
 	settings_menu.controls_requested.connect(_open_controls)
 	settings_menu.closed.connect(_on_settings_closed)
+	credits_screen = CreditsScreen.new()  # M4-16
+	layer.add_child(credits_screen)
+	credits_screen.hide_panel()
+	credits_screen.closed.connect(_on_credits_closed)
 	controls_screen = ControlsScreen.new()  # M4-8: in the Settings page's place
 	layer.add_child(controls_screen)
 	controls_screen.hide_panel()
@@ -1018,7 +1029,7 @@ func _setup_audio() -> void:
 	_apply_volumes()
 	audio.watch_story(Story)
 	for p in [pause_menu, case_panel, dialogue_screen, board_panel, accusation_screen, title_screen,
-			settings_menu, controls_screen, downed_screen, map_screen]:
+			settings_menu, controls_screen, downed_screen, map_screen, credits_screen]:
 		audio.watch_panel(p)
 
 
@@ -1103,11 +1114,29 @@ func _open_settings(from: String, row: String = "difficulty") -> void:
 func _on_settings_closed() -> void:
 	settings_menu.hide_panel()
 	if _settings_from == "title" and at_title:
-		title_screen.reopen()
+		title_screen.reopen("settings", text_scale())
 	elif paused:
 		pause_menu.open(_menu_settings(), text_scale())
 		pause_menu.select(PauseMenu.ITEMS.find("settings"))
 	_settings_from = ""
+
+
+## M4-16: the credits from the title (at_title stays true). Nothing when the
+## table is empty: the title stays up.
+func _open_credits(at: int = 0) -> void:
+	var pages := CaseText.credits()
+	if pages.is_empty():
+		return
+	title_screen.hide_panel()
+	credits_screen.open(pages, GameVersion.label(), text_scale(), at)
+	_note("credits")
+
+
+## B, or A on the last page: back to the title on its Credits row.
+func _on_credits_closed() -> void:
+	credits_screen.hide_panel()
+	if at_title:
+		title_screen.reopen("credits", text_scale())
 
 
 ## M4-2: the Save row keeps the menu open and says how it went.
@@ -1986,7 +2015,8 @@ func _apply_fixture(name: String) -> void:
 		_apply_down_fixture(name.get_slice(":", 1) if name.contains(":") else "")
 		return
 	if name == "title" or name.begins_with("title:"):
-		_apply_title_fixture(name.get_slice(":", 1) if name.contains(":") else "")
+		_apply_title_fixture(name.get_slice(":", 1) if name.contains(":") else "",
+			name.get_slice(":", 2) if name.get_slice_count(":") > 2 else "")
 		return
 	if name == "kits" or name.begins_with("kits:"):
 		_apply_kit_showcase(name.trim_prefix("kits").trim_prefix(":"))

@@ -8,6 +8,7 @@ config_version=5
 
 config/name="Wraith Gate"
 config/description="Isometric cyberpunk detective action RPG."
+config/version="0.1.0"
 run/main_scene="res://engine/main.tscn"
 config/features=PackedStringArray("4.4", "Forward Plus")
 

@@ -2,10 +2,10 @@
 
 Builds are on the [`playtest-builds` branch](https://github.com/bjharbison/wraith-gate/tree/playtest-builds) (or a GitHub release, where one exists). Each build has two zips:
 
-- `WraithGate-windows-x86_64.zip`: one file, `WraithGate.exe`
-- `WraithGate-linux-x86_64.zip`: one file, `WraithGate.x86_64` (also the one for Steam Deck)
+- `WraithGate-windows-x86_64.zip`: `WraithGate.exe` and `LICENSES.md`
+- `WraithGate-linux-x86_64.zip`: `WraithGate.x86_64` and `LICENSES.md` (also the one for Steam Deck)
 
-The game data is packed inside the executable, so there is nothing else to install. It needs a GPU with Vulkan support (any Steam Deck, and most PCs from 2016 on).
+The game data is packed inside the executable, so there is nothing to install; `LICENSES.md` is the licence text of the engine and the art, and the game does not need it to run. The game needs a GPU with Vulkan support (any Steam Deck, and most PCs from 2016 on).
 
 ## Windows PC
 

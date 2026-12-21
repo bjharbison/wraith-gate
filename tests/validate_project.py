@@ -67,6 +67,7 @@ REQUIRED = [
     "engine/city_map.gd", "ui/map_screen.gd", "story/text/map.json",
     "story/case_file.gd", "story/text/casefile.json",
     "story/text/vendors.json",
+    "engine/version.gd", "ui/credits_screen.gd", "story/text/credits.json", "tools/build_licenses.gd",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -139,7 +140,7 @@ else:
                      "story/text/canon_clues.json", "story/text/clues.json", "story/text/beats.json",
                      "story/text/epilogues.json", "story/text/hints.json", "story/text/promises.json", "story/text/vendors.json",
                      "story/text/journal.json", "story/text/city.json", "story/text/system.json",
-                     "story/text/finale.json", "story/text/map.json", "story/text/casefile.json"):
+                     "story/text/finale.json", "story/text/map.json", "story/text/casefile.json", "story/text/credits.json"):
             if not inc or not any(fnmatchcase(data, pat) for pat in _patterns(inc.group(1))):
                 errors.append(f"export_presets.cfg: preset {name} does not include {data} (add story/*.json to include_filter)")
             if exc and any(fnmatchcase(data, pat) for pat in _patterns(exc.group(1))):
@@ -957,6 +958,31 @@ if (ROOT / "engine/world_view_3d.gd").exists():
     for _b in ("VENDORS", "meal_check"):
         if _b in _t:
             errors.append(f"engine/world_view_3d.gd: contains {_b} (M4-12: the view draws the marks it is handed)")
+
+# M4-16: one version, said once in code and once in project.godot; the credits
+# show what they are handed and no screen names a button by hand.
+if (ROOT / "engine/version.gd").exists():
+    _nm = re.search(r'^const NAME := "([^"]+)"', (ROOT / "engine/version.gd").read_text(encoding="utf-8"), re.M)
+    _pv = re.search(r'^config/version="([^"]*)"', (ROOT / "project.godot").read_text(encoding="utf-8"), re.M)
+    if not _nm:
+        errors.append("engine/version.gd: no const NAME (M4-16)")
+    if not _pv:
+        errors.append("project.godot: no config/version (M4-16)")
+    if _nm and _pv and _nm.group(1) != _pv.group(1):
+        errors.append(f"project.godot config/version {_pv.group(1)} does not match GameVersion.NAME {_nm.group(1)}")
+    if _nm and not re.fullmatch(r"\d+\.\d+\.\d+", _nm.group(1)):
+        errors.append(f"engine/version.gd: NAME {_nm.group(1)} is not three numbers (M4-16)")
+for _rel in ("ui/credits_screen.gd", "ui/title_screen.gd"):
+    if not (ROOT / _rel).exists():
+        continue
+    _code = _code_of(_rel)
+    for _b in ('"A"', '"B"', '"Enter"', '"Esc"', "PAD_LABELS", "KEY_LABELS"):
+        if _b in _code:
+            errors.append(f"{_rel}: contains {_b} (M4-16: hints go through CasePanel)")
+if (ROOT / "ui/credits_screen.gd").exists():
+    _code = _code_of("ui/credits_screen.gd")
+    if re.search(r"\b(Story|City|Narrative|SaveSystem|Settings)\.", _code) or "FileAccess" in _code or "CaseText." in _code:
+        errors.append("ui/credits_screen.gd: reads an autoload, a file or CaseText (M4-16: it shows the pages it is handed)")
 
 if errors:
     print("validate_project: FAIL")

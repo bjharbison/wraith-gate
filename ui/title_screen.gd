@@ -2,7 +2,8 @@ class_name TitleScreen
 extends CasePanel
 ## The title screen on a plain launch (M3-6, spec docs/specs/M3-6.md 3.3):
 ## Continue the saved case, start the Canon Case, or start a New Case on a
-## seed the game offers or the player sets with the pad. A CasePanel, so it
+## seed the game offers or the player sets with the pad; Settings, Credits (M4-16)
+## and Quit. The game's version stands small in the corner. A CasePanel, so it
 ## fits any text size and shows pad or keyboard hints. It holds no game state:
 ## it emits what was chosen, and asks the generator only "is this playable"
 ## (through the check Callable main passes in).
@@ -12,6 +13,7 @@ signal canon_requested
 signal new_case_requested(seed: String)
 signal quit_requested
 signal settings_requested  # M4-2: main opens the Settings page over the title
+signal credits_requested   # M4-16: main opens the credits over the title
 
 const TITLE := "WRAITH GATE"
 const ROOT_BODY := "Vesper Bay, 02:40. A scientist is dead and everybody has a story."
@@ -26,6 +28,7 @@ const CONFIRM_BODY := "Your saved case stays on file until you save this one."
 ## the next offer differs in every part, not only the number.
 const ROLL_STRIDE := 7919
 const ROLL_TRIES := 100
+const VERSION_SIZE := CasePanel.FOOTER_SIZE   # M4-16: the version line at text scale 1
 
 var mode := "root"      # "root", "new", "seed", "confirm"
 var parts := {}         # the New Case seed on offer
@@ -37,6 +40,14 @@ var _refused := false    # "new" shows the refusal line
 var _pending := ""       # what confirm's Start emits: "canon" or "new"
 var _confirm_from := ""  # the mode confirm returns to
 var _before_edit := {}   # the parts as they were when "seed" opened
+var _version: Label      # M4-16: a child of the screen, so hide_panel hides it
+
+
+func _init() -> void:
+	super()
+	_version = _label(self, VERSION_SIZE, Palette.PANEL_DIM)
+	_version.text = GameVersion.label()
+	_version.set_anchors_preset(Control.PRESET_CENTER)
 
 
 ## save_info: {} when there is no save, else {"label": String} (NewGame.case_label of the save's seed).
@@ -79,7 +90,7 @@ static func rows_for(mode: String, save_info: Dictionary, parts: Dictionary, pen
 			var rows: Array = []
 			if not save_info.is_empty():
 				rows.append("Continue  %s" % String(save_info.get("label", "")))
-			rows.append_array(["Canon Case", "New Case", "Settings", "Quit"])
+			rows.append_array(["Canon Case", "New Case", "Settings", "Credits", "Quit"])
 			return rows
 		"new":
 			return ["Start  %s" % NewGame.seed_text(parts), "Roll another", "Set the seed", "Back"]
@@ -98,7 +109,7 @@ static func row_ids(mode: String, save_info: Dictionary) -> Array:
 	match mode:
 		"root":
 			var ids: Array = ["continue"] if not save_info.is_empty() else []
-			ids.append_array(["canon", "new", "settings", "quit"])
+			ids.append_array(["canon", "new", "settings", "credits", "quit"])
 			return ids
 		"new":
 			return ["start", "roll", "set", "back"]
@@ -172,6 +183,8 @@ func _accept() -> void:
 					_go("new")
 				"settings":
 					settings_requested.emit()
+				"credits":
+					credits_requested.emit()
 				"quit":
 					quit_requested.emit()
 		"new":
@@ -206,10 +219,13 @@ func _accept() -> void:
 				_go(_confirm_from)
 
 
-## M4-2: back from the Settings page: the current mode again, the cursor on
-## the settings row (root; other modes keep their first row).
-func reopen() -> void:
-	var at := row_ids(mode, _save).find("settings")
+## Back from Settings (M4-2) or the credits (M4-16): the current mode again with
+## the cursor on `row` (root; a mode without that row keeps its first row).
+## text_scale > 0 replaces the stored scale first.
+func reopen(row: String = "settings", text_scale: float = 0.0) -> void:
+	if text_scale > 0.0:
+		_text_scale = text_scale
+	var at := row_ids(mode, _save).find(row)
 	_redraw(at if at >= 0 else 0)
 
 
@@ -255,3 +271,38 @@ func _go(to: String) -> void:
 func _redraw(cursor: int) -> void:
 	show_panel(content_for(mode, _save, parts, _refused), _text_scale)
 	select_row(cursor)
+	_place_version()
+
+
+# --- the version line (M4-16) --------------------------------------------------
+
+## Where the version line sits on the 1280x800 screen: its size is the fallback
+## font's size of `text` at this text scale, its right and bottom edges are
+## CasePanel.MARGIN inside the screen's.
+static func version_rect(text: String, text_scale: float) -> Rect2:
+	var s := clampf(text_scale, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
+	var size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(VERSION_SIZE * s)).ceil()
+	return Rect2(SCREEN - Vector2(MARGIN, MARGIN) - size, size)
+
+
+## The version text shown now (tests).
+func version_shown() -> String:
+	return _version.text
+
+
+## The label's rectangle now, in the same 1280x800 coordinates (tests).
+func version_rect_shown() -> Rect2:
+	return Rect2(Vector2(_version.offset_left, _version.offset_top) + SCREEN * 0.5,
+		Vector2(_version.offset_right - _version.offset_left, _version.offset_bottom - _version.offset_top))
+
+
+## Anchored to the centre, as the panel is, so on a wider window the line stays
+## inside the centred 1280x800 area.
+func _place_version() -> void:
+	_version.add_theme_font_size_override("font_size", roundi(VERSION_SIZE * _scale))
+	var r := version_rect(_version.text, _text_scale)
+	var c := SCREEN * 0.5
+	_version.offset_left = r.position.x - c.x
+	_version.offset_top = r.position.y - c.y
+	_version.offset_right = r.end.x - c.x
+	_version.offset_bottom = r.end.y - c.y

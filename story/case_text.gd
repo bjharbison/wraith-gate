@@ -28,6 +28,7 @@ const MAP_PATH := "res://story/text/map.json"              # {key: word}; M4-10 
 const CASEFILE_PATH := "res://story/text/casefile.json"    # {key: label, line or format}; M4-11 (CaseFile.KEYS)
 const VENDORS_PATH := "res://story/text/vendors.json"      # {vendor id: {key: line}}; M4-12
 const VENDOR_KEYS := ["item", "offer", "shut", "bought", "credits", "full"]
+const CREDITS_PATH := "res://story/text/credits.json"      # {"version": 1, "pages": [{"title", "lines"}]}; M4-16
 const JOURNAL_PATH := "res://story/text/journal.json"      # {"canon": {beat id: {title, body}}, "new": {beat id: {"<fact>" | "default": {title, body}}}}
 const KIND_LABEL := {"forensic": "Forensic", "digital": "Digital", "witness": "Witness",
 	"environmental": "Environmental", "dimensional": "Dimensional"}
@@ -339,6 +340,26 @@ static func load_table(path: String) -> Dictionary:
 ## The quest slate (M3-5): {} when missing or not an object. Quests.check judges it.
 static func quests(path: String = QUESTS_PATH) -> Dictionary:
 	return load_table(path)
+
+
+## The credits pages (M4-16): [{"title": String, "lines": Array of String}]. []
+## when the file is missing, is not an object or has no "pages" array. An entry
+## that is not a dictionary with a String title and an Array of lines is left
+## out; every line comes back a String. Fixed text: nothing is substituted.
+static func credits(path: String = CREDITS_PATH) -> Array:
+	var out: Array = []
+	var pages = load_table(path).get("pages")
+	if not (pages is Array):
+		return out
+	for p in pages:
+		if not (p is Dictionary) or not (p.get("title") is String) or not (p.get("lines") is Array):
+			continue
+		var lines: Array = []
+		for l in p["lines"]:
+			# JSON numbers are floats: str() of a whole one would read "7.0".
+			lines.append(str(int(l)) if l is float and l == floorf(l) else str(l))
+		out.append({"title": p["title"], "lines": lines})
+	return out
 
 
 ## Tests write temporary tables; this drops the cache.
