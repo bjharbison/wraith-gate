@@ -1208,3 +1208,22 @@ One entry per scheduled run, appended at the bottom. Format:
 - Not done here: nobody loaded a real save in a played game after the fix. The five specs are unverified against a build. M4-5's reading of every file by voice and the lighting pass are still to do. The M4-4 helper could not read the CP2 save shape from history (main's history starts 2026-12-13), so its old-save payload is rebuilt from the specs.
 - For Brian: any save or checkpoint from a build before today has lost its promises and, if made after the accusation, the verdict; the next checkpoint build fixes new saves. No CP3 notes yet. Calls to check: no line for Lin at the lock; Varga's envelope line.
 - Next: Build runs take M4-16, M4-4, M4-17. Next Design run: the rest of M4-5. 65 of 77 backlog items done.
+
+## 2026-12-21 Build A
+- Item: M4-16 (credits and the version line), the top unblocked `[O]` item with a spec. No unmerged `run/*` branch needs work (the ones listed as ahead of main predate the re-root). Main green at start (83155 passed, 0 failed, run in a second worktree). Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access.
+- Done: on main at 428efbd (branch `run/20261221-buildA-M4-16`, fast-forward).
+  - `engine/version.gd` (`GameVersion`: NAME 0.1.0, STAGE "release candidate"), the same number as `config/version` in `project.godot`, held by a static check.
+  - The title: a Credits row between Settings and Quit, the version small and dim in the bottom right of the 1280x800 area. `TitleScreen.reopen(row, text_scale)` also fixes an old fault: after a Text size change in Settings the title came back at the old size.
+  - `ui/credits_screen.gd` (`CreditsScreen`) and `story/text/credits.json`: four pages; A walks and closes after the last, Left / Right walk, B closes. Page 3 is held to `assets/LICENSES.md` by a test.
+  - `tools/build_licenses.gd`: the 86 kB licence file each build zip must carry from the next checkpoint on (`docs/RUN_RULES.md`, checkpoint step 2). Run once to a scratch path; not committed.
+  - Fixture `title:credits[:N]`; docs of the spec's section 3.10; the export smoke list and preset check name `credits.json`.
+- Decisions (in the spec's "As built"):
+  - **Seven packs, no spacer on page 3**: M4-3 landed first. The page is at its eight-line limit; an eighth pack needs a fifth page.
+  - **The credits screen ticks like every other panel** (M4-3's `feedback`, which the spec predates); it joins `test_panels_emit_feedback`.
+  - The first step's tests were run red before the code; tests 4 to 8 were written in the same pass as their code.
+- Hashes: none moved; nothing re-recorded (no simulation file touched).
+- Tests: 83649 passed, 0 failed (was 83155). New: the spec's eight (`test_version_label` ... `test_licenses_text`). Changed on purpose: the root-row lists in `test_title_rows` and `test_pause_menu_top_level` gain Credits, and `test_panels_emit_feedback` gains the credits screen.
+- Screenshots (looked at, `docs/screenshots/m4-16-*.jpg`): `title` and `title-large` (six rows; the version line inside the screen and clear of the panel at both sizes), `credits` and `credits-large` (page 1 whole; the widest line fits on one line at the largest size), `credits-assets` (seven packs and the closing line, nothing wrapped). A 1600x900 window was also looked at, not committed: the version line stays inside the centred area.
+- Not done here: nobody pressed the buttons in a played game (the screens' buttons are covered by tests; main's hand-over from title to credits and back only by the fixture and reading). No zip with two files has been made, and the exports have not been run with `config/version` set.
+- For Brian: page 1 reads "Design and direction: Brian Harbison" and "Writing, code and world: Claude (Anthropic), in scheduled runs to Brian's design". Say so if you want different wording; it is two lines in `story/text/credits.json` and one test.
+- Next: Build runs take M4-4 (start at step 2 of its section 9), then M4-17. 66 of 77 backlog items done.
