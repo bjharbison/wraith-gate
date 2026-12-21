@@ -72,7 +72,8 @@
 			"lines": [
 				{"who": "varga", "text": "Her calendar says T.O., Lantern, {time:0230}. A dead woman with an appointment in the Arcade.", "when": ["fact:standing:courier_meeting"]},
 				{"who": "varga", "text": "T.O. is Tobi Okafor. Fixer. He keeps a booth at the Paper Lantern and a file here thick enough to sit on.", "when": ["fact:standing:courier_meeting"]},
-				{"who": "varga", "text": "The Arcade's open to us now. Somebody down there saw something. Somebody down there always has.", "when": ["!fact:standing:courier_meeting"]}
+				{"who": "varga", "text": "The Arcade's open to us now. Somebody down there saw something. Somebody down there always has.", "when": ["!fact:standing:courier_meeting"]},
+				{"who": "varga", "text": "A sealed envelope, carried by hand to a suspect's booth. I'm writing it down as 'lost property returned'. Don't make me learn a longer phrase, Mercer.", "when": ["quest:q_debt:s_settle"]}
 			],
 			"choices": [
 				{"text": "What's in his file?", "when": ["fact:standing:courier_meeting"], "goto": "okafor_file"},
@@ -101,7 +102,8 @@
 				{"who": "varga", "text": "Shuttle log, badge records, the bar camera. One of them contradicts him. Find out which.", "when": ["fact:seen:okafor", "!fact:herring:okafor"]},
 				{"who": "varga", "text": "He's sitting on a dead woman's case, Mercer. Put that in front of him and watch what his face does.", "when": ["fact:herring:okafor", "!fact:caught:okafor"]},
 				{"who": "varga", "text": "So he carried for her. That's a lie caught, not a murder solved. I've moved his pin, I haven't taken it out.", "when": ["fact:caught:okafor"]},
-				{"who": "varga", "text": "Keep going. Every one of them told you where they were. Somebody out there can say different.", "when": ["!fact:seen:okafor"]}
+				{"who": "varga", "text": "Keep going. Every one of them told you where they were. Somebody out there can say different.", "when": ["!fact:seen:okafor"]},
+				{"who": "varga", "text": "A sealed envelope, carried by hand to a suspect's booth. I'm writing it down as 'lost property returned'. Don't make me learn a longer phrase, Mercer.", "when": ["quest:q_debt:s_settle"]}
 			],
 			"choices": [
 				{"text": "Castellan's window.", "when": ["fact:tod_reported"], "goto": "on_window"},
@@ -122,7 +124,8 @@
 				{"who": "clay", "text": "I was standing under it."},
 				{"who": "varga", "text": "Then it goes on the board. I don't know which column."},
 				{"who": "varga", "text": "And your fixer's clean. The bar camera has him from {time:0135}, losing at cards. So who was in that tower?", "when": ["fact:clears:okafor:lantern_camera"]},
-				{"who": "varga", "text": "Kade's badge opened Sublevel Seven at {time:0205}. He told you the gate until {time:0235}. That's half an hour he owes us.", "when": ["fact:herring:kade:badge_0205"]}
+				{"who": "varga", "text": "Kade's badge opened Sublevel Seven at {time:0205}. He told you the gate until {time:0235}. That's half an hour he owes us.", "when": ["fact:herring:kade:badge_0205"]},
+				{"who": "varga", "text": "A sealed envelope, carried by hand to a suspect's booth. I'm writing it down as 'lost property returned'. Don't make me learn a longer phrase, Mercer.", "when": ["quest:q_debt:s_settle"]}
 			],
 			"choices": [
 				{"text": "Has Brandt asked about me?", "when": ["!fact:secret:varga"], "goto": "brandt"},
@@ -133,7 +136,8 @@
 			"lines": [
 				{"who": "varga", "text": "Rhee has phoned Brandt twice. Brandt has phoned me once. Nobody has phoned you, which I'd take as a compliment."},
 				{"who": "varga", "text": "The Bay Signal has the story. Marchetti's in Arcade Court handing it out like bread.", "when": ["!found:c_story_printed"]},
-				{"who": "varga", "text": "It's printed. Whatever we do next, we do it with the whole city reading over our shoulder.", "when": ["found:c_story_printed"]}
+				{"who": "varga", "text": "It's printed. Whatever we do next, we do it with the whole city reading over our shoulder.", "when": ["found:c_story_printed"]},
+				{"who": "varga", "text": "A sealed envelope, carried by hand to a suspect's booth. I'm writing it down as 'lost property returned'. Don't make me learn a longer phrase, Mercer.", "when": ["quest:q_debt:s_settle"]}
 			],
 			"choices": [
 				{"text": "Has Brandt asked about me?", "when": ["!fact:secret:varga"], "goto": "brandt_again"},

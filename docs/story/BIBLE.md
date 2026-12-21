@@ -455,7 +455,7 @@ Nine things Clay can promise, one per giver (`story/text/quests.json`; the machi
 | The Kessler | Ruk Tanaka | clear the nest in the container yard (third row, where he was cutting locks for the yard office) and lift the rig by the bed | the rig on its bench; he gives the first key away, to the shelter | SOLD AS SEEN in the window; he sells his stove to Amparo and goes |
 | The Marguerite | Old Tam | a hull came up under the west bridge when the water turned; clear the reach and search it | half a nameboard, cut as smooth as the rope: she was divided, not wrecked. It goes in the tin | the hull goes out on the turn; Tam walks the banks |
 
-Details this writing fixed: the examiner's van carries six field kits that have expired twice unopened; the yard's pay window is forty wage packets and one cash box; Tam's stage lamp was Eli's; Pim has known Tam six years and goes down to the ferry stage in the mornings. Nobody in these lines says what was in Dex's envelope, and nothing a promise does finds a clue or reveals a fact.
+Details this writing fixed: the examiner's van carries six field kits that have expired twice unopened; the yard's pay window is forty wage packets and one cash box; Tam's stage lamp was Eli's; Pim has known Tam six years and goes down to the ferry stage in the mornings. Nobody in these lines says what was in Dex's envelope, and nothing a promise does finds a clue or reveals a fact. While Clay carries the envelope to Okafor's booth, Varga remarks on it once per visit and writes it down as "lost property returned" (M4-5, 2026-12-21); the Captain says nothing, because nobody has told him.
 
 ## 9. Writing rules for everyone who adds text
 

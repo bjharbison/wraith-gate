@@ -91,6 +91,7 @@ func _init() -> void:
 		"test_region_enemies_reachable_and_safe", "test_region_closed_gate_blocks_aggro",
 		"test_tiering_changes_nothing", "test_dormant_enemy_wakes", "test_zone_ledgers_roundtrip",
 		"test_region_dev_save_downtown_key_dropped", "test_pack_region_preserves_unknown_keys",
+		"test_pack_region_carries_story_flags", "test_pack_region_carries_city", "test_old_save_rebuilds_gate_facts",
 		"test_slice_unchanged", "test_city_has_zone_records", "test_main_default_version",
 		"test_region_bot_death_keeps_ledger", "test_combat_step_timing", "test_enemy_views_by_distance",
 		"test_facade_recipes_complete", "test_facade_plan_deterministic", "test_facade_plan_bounds",
@@ -3830,6 +3831,85 @@ func test_pack_region_preserves_unknown_keys() -> void:
 	check(out["player"]["level_choices"] == ["grit"] and out["player"]["zone"] == "precinct_row", "player keys survive and zone is set")
 	check(not previous["zones"].has("precinct_row"), "previous not mutated into")
 	w["story"].free()
+
+
+## M4-22: a real save file carries every flag the director writes. Until
+## 2026-12-21 pack_region wrote quests_started alone, so a load forgot the
+## promises, the marks, who was gone, the accusation's record and the gates.
+func test_pack_region_carries_story_flags() -> void:
+	var story := _quest_story()
+	story.flags = {"beats_applied": 9, "gates": ["gate:the_stacks:open"], "varga_out": false, "epilogue_seen": true,
+		"accusation": {"suspect": "kade", "correct": false, "supported": false, "outcome": "wrong",
+			"links": {"means": "", "opportunity": "", "motive": ""}}}
+	story.marks = ["want_amparo"]
+	story.quests_started = ["q_test_alley"]
+	story.quests = {"q_test_alley": {"state": "active", "step": 0,
+		"targets": ["neon_arcade/e01_bruiser", "neon_arcade/e02_swarm"], "at": "s_clear"}}
+	story.fates = {"amparo": "gone"}
+	var saved := story.to_save()
+	var packed: Dictionary = JSON.parse_string(JSON.stringify(SaveStore.pack_region(SEED, 2, "new", 10, "precinct_row",
+		{}, {}, saved, {}, {"save_version": 2, "story": {"flags": {"seen_rain": true, "marks": ["old"]}}})))
+	var got: Dictionary = packed["story"]["flags"]
+	for k in saved["flags"].keys():
+		check(got.has(k) and _json_same(got[k], saved["flags"][k]), "the file carries flag %s" % k)
+	check(got.get("seen_rain") == true, "a flag only the previous payload has survives")
+	check(got.get("marks") == ["want_amparo"], "the director's marks win over the previous payload's")
+	var back := _quest_story()
+	back.apply_save(packed["story"])
+	back.flags.erase("seen_rain")  # the previous payload's own flag, kept above
+	check(_json_same(back.to_save(), saved), "a director loaded from the file saves the same again (%s / %s)" % [JSON.stringify(back.to_save().get("flags")), JSON.stringify(saved.get("flags"))])
+	var bare := _quest_story()
+	var plain := SaveStore.pack_region(SEED, 2, "new", 10, "precinct_row", {}, {}, bare.to_save(), {}, {})
+	check(plain["story"]["flags"] == {"quests_started": []}, "a director with no flags packs quests_started alone (%s)" % [plain["story"]["flags"]])
+	story.free()
+	back.free()
+	bare.free()
+
+
+## Equal as a save file holds them: JSON reads every number as a float.
+func _json_same(a, b) -> bool:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(a))) == JSON.stringify(JSON.parse_string(JSON.stringify(b)))
+
+
+func test_pack_region_carries_city() -> void:
+	var zones: Array = Region.downtown().zone_ids()
+	var a := LivingCity.new()
+	a.setup(SEED, zones, {}, 2)
+	a.raise_panic_floor(15.0)
+	a.set_gate("helix_plaza", "sealed")
+	a.advance(31.0)
+	var packed: Dictionary = JSON.parse_string(JSON.stringify(SaveStore.pack_region(SEED, 2, "new", 10, "precinct_row",
+		{}, {}, {}, a.to_save(), {"save_version": 2, "city": {"characters": {"x": 1}}})))
+	var b := LivingCity.new()
+	b.setup(SEED, zones, {}, 2)
+	b.apply_save(packed["city"])
+	check(_json_same(b.to_save(), a.to_save()), "a city loaded from the file saves the same again")
+	check(float(packed["city"].get("panic_floor", 0.0)) == a.panic_floor and a.panic_floor > 0.0, "the panic floor is in the file")
+	check(packed["city"].get("gates", {}).get("helix_plaza", "") == "sealed", "the city's gates are in the file")
+	check(int(packed["city"].get("characters", {}).get("x", 0)) == 1, "a city key only the previous payload has survives")
+	a.free()
+	b.free()
+
+
+## A file written before M4-22 has no gate facts; the beats reached say which.
+func test_old_save_rebuilds_gate_facts() -> void:
+	var a := _bound_story()
+	a.apply_save({"beat": 12, "collected": [], "facts": []})
+	BeatGate.after_load(a, {"beat": 12})
+	var b := _bound_story()
+	b.state.beat = 12
+	BeatGate.run_pending(b, null)
+	check(not a.flags.get("gates", []).is_empty() and a.flags.get("gates", []) == b.flags.get("gates", []),
+		"an old save gets the gate facts its beats set (%s / %s)" % [a.flags.get("gates", []), b.flags.get("gates", [])])
+	check(a.flags.get("varga_out", false) == b.flags.get("varga_out", false) and a.flags.get("varga_out", false) == true, "and Varga is out after beat 11")
+	check(int(a.flags["beats_applied"]) == 12, "every beat reached counts as run")
+	var c := _bound_story()
+	c.apply_save({"beat": 12, "collected": [], "facts": [], "flags": {"beats_applied": 12}})
+	BeatGate.after_load(c, {"beat": 12, "flags": {"beats_applied": 12}})
+	check(not c.flags.has("gates"), "a save that carries its own record is not touched")
+	a.free()
+	b.free()
+	c.free()
 
 
 func test_slice_unchanged() -> void:

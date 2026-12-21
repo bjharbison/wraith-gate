@@ -91,4 +91,17 @@ static func after_load(story: StoryDirector, saved_story: Dictionary) -> void:
 	if int(saved_story.get("beat", 0)) == 0:
 		story.flags["ungated"] = true
 	if not story.flags.has("beats_applied"):
+		# M4-22: a file written before pack_region carried the flags has no
+		# gate facts either. The beats reached say which were set. No city
+		# call: the district numbers came with the save.
+		for n in range(1, story.state.beat + 1):
+			var def := BeatSheet.beat(n)
+			var gate := String(def["city"].get("gate", ""))
+			if gate != "":
+				var gates: Array = story.flags.get("gates", [])
+				if not gates.has(gate):
+					gates.append(gate)
+				story.flags["gates"] = gates
+			if String(def["loses"].get("ally", "")) == "varga":
+				story.flags["varga_out"] = true
 		story.flags["beats_applied"] = story.state.beat

@@ -418,15 +418,18 @@ func load_game(slot: String = "") -> bool:
 	else:
 		combat.apply_save(SaveStore.combat_view(data, SaveStore.DEFAULT_ZONE))
 	Story.apply_save(data.get("story", {}))
+	# M2-8: a save from before gating stays open for good; beat effects are not
+	# re-run (flags.beats_applied came with the save). M4-22: this comes before
+	# the city adopts the gates, because a file from before 2026-12-21 carries
+	# no flags and after_load rebuilds its gate facts from the beats reached.
+	BeatGate.after_load(Story, data.get("story", {}))
 	_promises_seed()  # M3-14: nothing in the loaded state is news
 	City.apply_save(data.get("city", {}))
 	if region != null:
-		CityData.adopt_gates(City, Story.flags.get("gates", []))  # M3-4: a save from before model 2
+		CityData.adopt_gates(City, Story.flags.get("gates", []))  # a save whose city has no gates of its own
 	_feed_city()
-	# M2-8: a save from before gating stays open for good; beat effects are not
-	# re-run (flags.beats_applied came with the save). Then the gates, the
-	# accusation's consequences, and Clay out of any zone that is shut.
-	BeatGate.after_load(Story, data.get("story", {}))
+	# Then the gates, the accusation's consequences, and Clay out of any zone
+	# that is shut.
 	_sync_gates()
 	_apply_accusation_state()
 	if beat_card != null:

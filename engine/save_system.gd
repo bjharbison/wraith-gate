@@ -304,11 +304,19 @@ static func _pack_common(seed: String, generation_version: int, mode: String, pl
 	if story_save.has("beat"):
 		out["story"]["interviews"] = story_save.get("interviews", {}).duplicate(true)
 		var flags: Dictionary = out["story"].get("flags", {}) if out["story"].get("flags") is Dictionary else {}
+		# M4-22: every flag the director wrote (the accusation's record, the
+		# gates, marks, promises, who is gone). A flag only previous has stays.
+		var live = story_save.get("flags", {})
+		if live is Dictionary:
+			for k in live.keys():
+				var v = live[k]
+				flags[k] = v.duplicate(true) if typeof(v) in [TYPE_ARRAY, TYPE_DICTIONARY] else v
 		flags["quests_started"] = story_save.get("flags", {}).get("quests_started", []).duplicate()
 		out["story"]["flags"] = flags
-	for k in ["turn", "accum", "districts"]:
-		if city_save.has(k):
-			out["city"][k] = city_save[k] if typeof(city_save[k]) != TYPE_DICTIONARY else city_save[k].duplicate(true)
+	# M4-22: every key the city writes (panic_floor, model and gates too).
+	for k in city_save.keys():
+		var cv = city_save[k]
+		out["city"][k] = cv.duplicate(true) if typeof(cv) in [TYPE_ARRAY, TYPE_DICTIONARY] else cv
 	return out
 
 
