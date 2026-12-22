@@ -66,7 +66,7 @@ Difficulty (Story, Normal, Hard) and Clay's health (Standard up to +200%) are on
 
 The game opens on a title screen: **Continue** your saved case, start the **Canon Case**, or start a **New Case** on a seed the game offers (Roll another for a different one, or Set the seed with Left and Right to type in a friend's, such as `EMBER-QUAY-41`). The pause menu shows the case and its seed, and **Quit to title** (press it twice; nothing is saved) goes back. Starting a case keeps your save on file until you save the new one.
 
-A case starts at its first beat: Clay's office phone. The green line under the seed says what to do next and how much evidence has been found. Zone gates open as the case moves on.
+A case starts at its first beat: Clay's office phone. The green line under your health and credits says what to do next and how much evidence has been found. Zone gates open as the case moves on.
 
 - **Evidence:** walk up to a marker and press Interact to examine it; the clue goes into the case.
 - **People:** Interact to talk. In an interview, choose **Present evidence** and pick a clue that contradicts what they told you; a wrong pick only costs a little trust, so try again.

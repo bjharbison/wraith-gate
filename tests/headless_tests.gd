@@ -224,7 +224,7 @@ func _init() -> void:
 		"test_tutorial_early_action_skips", "test_tutorial_waits_for_card_and_screens", "test_tutorial_off_shows_nothing",
 		"test_action_labels_cover_every_action", "test_tutorial_settings_roundtrip", "test_sprint_toggle",
 		"test_settings_menu_rows", "test_settings_menu_navigation", "test_settings_menu_fits_1280x800", "test_pause_menu_top_level",
-		"test_hud_layout_fits_every_text_scale", "test_lessons_occur_in_canon_case", "test_tutorial_changes_no_hash",
+		"test_hud_layout_fits_every_text_scale", "test_hud_stats_line_has_no_seed", "test_lessons_occur_in_canon_case", "test_tutorial_changes_no_hash",
 		"test_reduced_motion_audit",
 		"test_input_defaults_match_the_old_map", "test_input_tables_agree", "test_binding_tokens_roundtrip",
 		"test_rebind_free_button", "test_rebind_swaps_on_conflict", "test_rebind_keeps_devices_apart",
@@ -704,7 +704,7 @@ func test_hud_hint_contexts() -> void:
 	var tag := CaseText.promise_word("step_tag")
 	var long_text := "%s: %s %s" % [tag, last, ("word " .repeat(32)).strip_edges()]
 	for scale in [1.0, 1.5]:
-		check(112.0 + font.get_height(16) <= Hud.PROMISE_TOP, "the promise line starts under the objective (%.1f)" % (112.0 + font.get_height(16)))
+		check((Hud.layout(scale)["objective"] as Rect2).end.y <= (Hud.layout(scale)["promise"] as Rect2).position.y, "the promise line starts under the objective at %.1f" % scale)
 		for q in slate["quests"]:
 			for st in q["steps"]:
 				var line := "%s: %s %s" % [tag, last, st["text"]]
@@ -16653,6 +16653,22 @@ func test_pause_menu_top_level() -> void:
 	t.free()
 
 
+# M4-17: the stats line is one line and carries no seed; the seed's two homes still answer.
+func test_hud_stats_line_has_no_seed() -> void:
+	var p := {"weapon": "pulse", "level": 3, "xp": 120, "credits": 45, "cooldowns": {}}
+	var pulse := Hud.stats_text(p)
+	check(pulse == "PULSE GUN   HACK   LVL 3   XP 120   45 cr", "the stats line reads weapon, hack, level, XP, credits (%s)" % pulse)
+	p["weapon"] = "katana"
+	var katana := Hud.stats_text(p)
+	check(katana.begins_with("PLASMA KATANA   HACK   LVL 3"), "the katana stats line (%s)" % katana)
+	for t in [pulse, katana]:
+		check(not t.contains("\n") and not t.containsn("seed"), "one line, no seed: %s" % t)
+	var font := ThemeDB.fallback_font
+	for sc in SettingsStore.TEXT_SCALES:
+		var h := (Hud.layout(sc)["stats"] as Rect2).size.y
+		check(is_equal_approx(h, font.get_height(roundi(16 * sc))), "the stats rect is one line tall at %.2f (%.1f)" % [sc, h])
+	check(PauseMenu.case_line(NewGame.case_label("EMBER-QUAY-41", StoryDirector.load_cast())) == "Case: New Case  EMBER-QUAY-41", "the pause menu still shows a New Case seed")
+
 func test_hud_layout_fits_every_text_scale() -> void:
 	var font := ThemeDB.fallback_font
 	var screen := Rect2(0, 0, 1280, 800)
@@ -16682,6 +16698,9 @@ func test_hud_layout_fits_every_text_scale() -> void:
 					check(rb.end.y <= ra.position.y if names[b] == "boss" else ra.end.y <= rb.position.y, "the boss block ends above the stats top at %.2f" % sc)
 					continue
 				check(not ra.intersects(rb), "%s and %s do not overlap at %.2f (%s, %s)" % [names[a], names[b], sc, ra, rb])
+		check((L["objective"] as Rect2).position.y >= (L["stats"] as Rect2).end.y, "the objective starts under the stats at %.2f" % sc)
+		check(is_equal_approx((L["objective"] as Rect2).position.y - (L["stats"] as Rect2).end.y, 50.0 - 2.0 * font.get_height(16)), "the same stats-to-objective gap at %.2f" % sc)
+		check(is_equal_approx((L["objective"] as Rect2).end.y, 112.0 + 2.0 * (font.get_height(roundi(16 * sc)) - font.get_height(16))), "the objective ends where it used to start at %.2f" % sc)
 		check(Hud.toast_top(true, sc) >= (L["promise"] as Rect2).end.y and (L["objective"] as Rect2).end.y <= (L["promise"] as Rect2).position.y, "the promise line sits between the objective and the moved toast at %.2f" % sc)
 		var s16 := roundi(16 * sc)
 		var sw := font.get_string_size("PLASMA KATANA   HACK 12s   LVL 6   XP 1000   99999 cr", HORIZONTAL_ALIGNMENT_LEFT, -1, s16).x
@@ -16692,7 +16711,8 @@ func test_hud_layout_fits_every_text_scale() -> void:
 		var pw := font.get_string_size("B: talk to %s" % longest_first, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(Hud.PROMPT_SIZE * sc)).x
 		check(pw <= (L["prompt"] as Rect2).size.x, "the widest prompt fits at %.2f" % sc)
 	var L1 := Hud.layout(1.0)
-	check((L1["stats"] as Rect2).position.y == 62.0 and (L1["objective"] as Rect2).position.y == 112.0 and (L1["toast"] as Rect2).position.y == Hud.TOAST_TOP, "scale 1: today's top stack")
+	check((L1["stats"] as Rect2).position.y == 62.0 and (L1["objective"] as Rect2).position.y == 112.0 - font.get_height(16) and (L1["toast"] as Rect2).position.y == Hud.TOAST_TOP, "scale 1: the top stack, the objective one line up")
+	check((L1["objective"] as Rect2).position.y == 89.0, "scale 1: the recorded objective top")
 	check((L1["card"] as Rect2).position.y == BeatCard.TOP and BeatCard.top_for(1.0) == BeatCard.TOP, "scale 1: today's card top")
 	check(Hud.boss_rect(1.0) == Rect2(Hud.BOSS_X, Hud.BOSS_TOP, Hud.boss_rect().size.x, Hud.BOSS_NAME_SIZE + 8.0 + Hud.BOSS_BAR_H), "scale 1: today's boss block")
 	check(is_equal_approx((L1["hint"] as Rect2).position.y, 770.0) and is_equal_approx((L1["prompt"] as Rect2).position.y, 800.0 - Hud.PROMPT_BOTTOM), "scale 1: today's bottom stack")

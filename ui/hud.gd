@@ -42,7 +42,7 @@ const TOAST_SIZE := 15
 const TOAST_W := 560.0
 ## The promise line (M3-14): one line (two when it wraps) under the objective,
 ## in the quest gold. The only HUD text that follows the text scale.
-const PROMISE_TOP := 138.0       # under the objective line (112 + its height)
+const PROMISE_TOP := 138.0       # where the objective ended before M4-17; the objective now ends one line higher
 const PROMISE_SIZE := 14         # at text scale 1.0
 const PROMISE_W := 620.0
 const PROMISE_LINES := 2
@@ -183,6 +183,14 @@ static func hack_text(p: Dictionary) -> String:
 	return "HACK %ds" % ceili(float(cd) / float(CombatData.FPS))
 
 
+## The stats line (M4-17): weapon, hack, level, XP, credits. One line; the seed
+## is on the pause menu's case line and in the case file, not here.
+static func stats_text(p: Dictionary) -> String:
+	return "%s   %s   LVL %d   XP %d   %d cr" % [
+		"PULSE GUN" if p["weapon"] == "pulse" else "PLASMA KATANA", hack_text(p),
+		p["level"], p["xp"], p["credits"]]
+
+
 ## M4-2: the bottom line: at most three prompts for what Clay is doing now.
 ## The full list is Settings > Controls.
 const HINT_CONTEXTS := {"explore": ["sprint", "board", "pause"], "fight": ["attack", "dash", "swap_weapon"], "none": []}
@@ -215,15 +223,16 @@ static func _h(n: float) -> float:
 ## "stats", "objective", "promise" (M3-14, its two lines' room), "toast" (four
 ## lines, no promise line above it), "card" (position only: BeatCard's top),
 ## "boss", "lesson" (its widest), "prompt", "hint", "center". At s == 1.0 every
-## position is the pre-M4-2 one, to the pixel. The top stack moves down as its
+## position but the objective's is the pre-M4-2 one, to the pixel; M4-17 took the
+## seed line out of the stats and moved the objective up by one line. The top stack moves down as its
 ## lines grow; the bottom stack is built upward from the hint line.
 static func layout(s: float) -> Dictionary:
 	var sc := clampf(s, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
 	var w := 1280.0 - 2.0 * MARGIN
 	var d16 := _h(16 * sc) - _h(16)
 	var out := {}
-	out["stats"] = Rect2(MARGIN, 62.0, w, 2.0 * _h(16 * sc))
-	out["objective"] = Rect2(MARGIN, 112.0 + 2.0 * d16, w, _h(16 * sc))
+	out["stats"] = Rect2(MARGIN, 62.0, w, _h(16 * sc))
+	out["objective"] = Rect2(MARGIN, 112.0 - _h(16) + d16, w, _h(16 * sc))
 	out["promise"] = Rect2(MARGIN, PROMISE_TOP + 3.0 * d16, PROMISE_W, PROMISE_LINES * _h(PROMISE_SIZE * sc))
 	out["toast"] = Rect2(MARGIN, TOAST_TOP + 3.0 * d16, minf(TOAST_W * sc, w), 4.0 * _h(TOAST_SIZE * sc))
 	out["card"] = Rect2(0.0, BeatCard.TOP + 3.0 * d16 + 2.0 * (_h(TOAST_SIZE * sc) - _h(TOAST_SIZE)), 0.0, 0.0)
@@ -258,7 +267,7 @@ func setup(orchestrator) -> void:
 	_jam_tag.text = JAM_TAG
 	_jam_tag.visible = false
 	_stats = _label(root, Vector2(24, 62), 16, Color("#cfe9ff"))
-	_objective = _label(root, Vector2(24, 112), 16, Palette.GREEN)
+	_objective = _label(root, (layout(1.0)["objective"] as Rect2).position, 16, Palette.GREEN)
 	_promise = _label(root, Vector2(MARGIN, PROMISE_TOP), PROMISE_SIZE, Palette.QUEST)
 	_promise.custom_minimum_size = Vector2(PROMISE_W, 0)
 	_promise.size.x = PROMISE_W
@@ -671,9 +680,7 @@ func _process(delta: float) -> void:
 	var jammed: bool = game.combat.is_jammed()
 	_st_fill.color = stamina_color(p, jammed)
 	_jam_tag.visible = jammed
-	_stats.text = "%s   %s   LVL %d   XP %d   %d cr\nSeed %s" % [
-		"PULSE GUN" if p["weapon"] == "pulse" else "PLASMA KATANA", hack_text(p),
-		p["level"], p["xp"], p["credits"], game.seed_text]
+	_stats.text = stats_text(p)
 	var st = game.get_story()
 	var open_line := String(game.finale_objective()) if game.has_method("finale_objective") else ""
 	_objective.text = objective_text(st, open_line)

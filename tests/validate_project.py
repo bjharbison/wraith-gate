@@ -751,6 +751,10 @@ for _p in sorted(ROOT.rglob("*.gd")):
 # M4-15: checkpoints and the downed screen.
 def _code_of(rel):
     return "\n".join(line.split("#")[0] for line in (ROOT / rel).read_text(encoding="utf-8").splitlines())
+# M4-17: the seed left the HUD.
+_code = _code_of("ui/hud.gd")
+if "seed_text" in _code or "Seed %s" in _code:
+    errors.append("ui/hud.gd: shows the seed (M4-17: the pause menu's case line and the case file show it)")
 if (ROOT / "engine/checkpoint.gd").exists():
     _code = _code_of("engine/checkpoint.gd")
     for _b in ("Story.", "City.", "Settings.", "SaveSystem.", "Narrative.", "Input.", "FileAccess", "Vector2", "Vector3", "extends Node"):
