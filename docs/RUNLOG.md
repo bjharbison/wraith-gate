@@ -1245,3 +1245,21 @@ One entry per scheduled run, appended at the bottom. Format:
 - Not done here: nobody loaded a real save in a played game; the walk drives the runner, not `main.gd` (main's `load_game` has the same steps, in the same order, plus the view).
 - For Brian: saves made after using the Hack in any build before this one come back with the Hack cooling; harmless, gone on the next save.
 - Next: Build B takes M4-17 (the seed leaves the HUD), then M4-19. 67 of 77 backlog items done.
+
+## 2026-12-21 Build B
+- Items: M4-17 (the seed leaves the HUD), then M4-19 (time to read a beat card), the top two unblocked `[O]` items with specs. No unmerged `run/*` branch needs work: today's Design, Build A and Build C branches are on main; the older ones predate the re-root. Main at start was Build C's 7bbf4a4, left green by Build C (83866 passed); not re-run alone, the M4-17 branch run is the first figure. Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access.
+- Done: both on main, fast-forward.
+  - **M4-17** at 37b5f79 (branch `run/20261221-buildB-M4-17`): `Hud.stats_text` (one line: weapon, hack, level, XP, credits), the objective one line up at every text size (`112 - _h(16) + d16`; 89 at scale 1), `setup` places it from `layout(1.0)`, the static check that `ui/hud.gd` shows no seed, INSTALL "the green line under your health and credits". Step 1 printed the spec's font heights (18 / 23 / 28 / 34), so nothing in the table changed; the gap under the stats is 4 px at every scale.
+  - **M4-19** at 038a121 (branch `run/20261221-buildB-M4-19`): `BeatCard.show_seconds` (5 s + 0.05 s a character, at most 12 s, x7/6 at 1.25, x4/3 at 1.5), `SHOW_SECONDS` removed, `test_beat_card` changed in the spec's three places, `test_beat_card_show_seconds`, `test_beat_cards_real_times`, a static check that only the card reads its timer, one ARCHITECTURE clause.
+  - Build C's `m4-4-title-launch.jpg.import` was left uncommitted; it went in with M4-17.
+- Decisions: both as specced ("As built" in each spec). M4-19 was built in a second worktree so the bot sweep could run on main's M4-17 commit at the same time.
+- Hashes: none moved; nothing re-recorded. Canon 10641 / 1035802174, keeper 26369 / 1098039271, reload-each-beat 1035802174.
+- Tests: 83888 passed after M4-17 (was 83866), 83945 passed, 0 failed after M4-19. Strictly, only the static checks were run red before the code; the GDScript tests first ran after it.
+- Bot (main 37b5f79; M4-19 after it touches only the card's timer, which no bot code reads):
+  - `SWEEP done=11 of 11 worst_ticks=14217` (canon 10641 ticks, hash 1035802174; every case proven, 0 deaths).
+  - `SWEEP done=11 of 11 worst_ticks=27902 kept_all=11 of 11` (`--bot-quests`; no QUEST line; canon keeper 26369 / 1098039271).
+  - Today's seeds with `--bot --bot-case`: WG-20261221-1 done 13001 (Kade proven), -2 done 13066 (Rhee), -3 done 14310 (Kade); 0 deaths, no stall. Findings: none.
+- Screenshots (looked at): `docs/screenshots/m4-17-hud.jpg` (combat fixture: one stats line ending in `cr`, the green line right under it), `m4-17-hud-large.jpg` (boss at 1.5: stats, objective, the Warden's name and bar apart), `m4-17-hud-promise.jpg` and `-deck.jpg` (the promise line and toast where they were; at scale 1 an empty line's room under the objective), `m4-19-beat-card.jpg` (The Seam, the same as the "before" render). 97 to 210 KB.
+- Not done here: nobody timed the opening card in a windowed game or pressed accept over a panel with a card up (M4-19 section 9). The Canon Case now shows `HELIX-ALPHA-2049` on no screen (pause and case file say "Canon Case"), read in the code: for the Design run to confirm.
+- For Brian: the HUD lost its seed line; the room under the objective before a promise line (`m4-17-hud-promise.jpg`) is on purpose, say if it reads as a gap. Beat cards now stay 7.8 to 9.5 s (more at large text); accept still closes them. If the opening drags, `PER_CHAR` is the lever.
+- Next: Build runs take M4-18 (other window shapes), then M4-20. The spec buffer is two: the next Design run writes specs before the rest of M4-5. 69 of 77 backlog items done.
