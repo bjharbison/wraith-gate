@@ -751,6 +751,16 @@ for _p in sorted(ROOT.rglob("*.gd")):
 # M4-15: checkpoints and the downed screen.
 def _code_of(rel):
     return "\n".join(line.split("#")[0] for line in (ROOT / rel).read_text(encoding="utf-8").splitlines())
+# M4-19: the beat card's time is presentation only.
+for _p in sorted(ROOT.rglob("*.gd")):
+    _rel = _p.relative_to(ROOT).as_posix()
+    if _rel.startswith(".godot/") or _rel in ("ui/beat_card.gd", "tests/headless_tests.gd"):
+        continue
+    _code = _code_of(_rel)
+    if "SHOW_SECONDS" in _code or "show_seconds(" in _code or ".time_left(" in _code:
+        errors.append(f"{_rel}: reads the beat card's timer (M4-19: the card's time is presentation only)")
+if "SHOW_SECONDS" in _code_of("ui/beat_card.gd"):
+    errors.append("ui/beat_card.gd: still has SHOW_SECONDS (M4-19: show_seconds replaced it)")
 # M4-17: the seed left the HUD.
 _code = _code_of("ui/hud.gd")
 if "seed_text" in _code or "Seed %s" in _code:

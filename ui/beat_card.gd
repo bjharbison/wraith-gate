@@ -4,11 +4,15 @@ extends CasePanel
 ## ["title"], never the sheet's name or number) over its one line. Built on
 ## CasePanel for the look, but not a story screen: no shade, it sits at the top
 ## of the screen, the game keeps running and it takes no input but ui_accept
-## (which dismisses it without consuming the press). It fades after
-## SHOW_SECONDS; with reduced motion it appears and vanishes without a fade.
+## (which dismisses it without consuming the press). It stays for
+## show_seconds(title, line, text scale) and fades over the last FADE_SECONDS;
+## with reduced motion it appears and vanishes without a fade.
 
-const SHOW_SECONDS := 5.0
-const FADE_SECONDS := 1.0
+const BASE_SECONDS := 5.0             # an empty card
+const PER_CHAR := 0.05                # for each character of title and line
+const MAX_SECONDS := 12.0             # before the text-scale factor
+const LARGE_TEXT_FACTOR := 4.0 / 3.0  # at SettingsStore.TEXT_SCALE_MAX (1.5); x1 at 1.0 and below
+const FADE_SECONDS := 1.0             # unchanged: the last second of the time
 const TOP := 196.0  # below the HUD's case line and a two-line toast (Hud.TOAST_TOP)
 
 var reduced_motion := false
@@ -40,12 +44,21 @@ static func top_for(s: float) -> float:
 	return (Hud.layout(s)["card"] as Rect2).position.y
 
 
+## M4-19: seconds a card with this title and line stays up at this text scale.
+## Pure. minf(BASE_SECONDS + PER_CHAR * characters, MAX_SECONDS), then times
+## lerpf(1.0, LARGE_TEXT_FACTOR, clampf((text_scale - 1.0) / 0.5, 0.0, 1.0)).
+static func show_seconds(title: String, line: String, text_scale: float) -> float:
+	var t := minf(BASE_SECONDS + PER_CHAR * float(title.length() + line.length()), MAX_SECONDS)
+	var k := clampf((text_scale - 1.0) / (SettingsStore.TEXT_SCALE_MAX - 1.0), 0.0, 1.0)
+	return t * lerpf(1.0, LARGE_TEXT_FACTOR, k)
+
+
 ## title: CaseText.beat(id)["title"]; line: its card.
 func show_beat(title: String, line: String, text_scale: float = 1.0) -> void:
 	_top_box.offset_top = top_for(text_scale)
 	show_panel({"tag": "", "title": title, "body": line, "rows": [], "hints": []}, text_scale)
 	_footer.visible = false
-	_left = SHOW_SECONDS
+	_left = show_seconds(title, line, text_scale)
 	modulate.a = 1.0
 
 

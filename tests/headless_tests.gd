@@ -165,7 +165,7 @@ func _init() -> void:
 		"test_beat_gate_follows_the_case", "test_beat_gate_eject", "test_pending_beats_run_once",
 		"test_old_save_stays_ungated", "test_gating_keeps_rosters", "test_accuse_command_replays",
 		"test_accusation_screen_flow", "test_launch_args_story_gated", "test_named_answer_plays",
-		"test_hud_objective_follows_the_beat", "test_beat_card",
+		"test_hud_objective_follows_the_beat", "test_beat_card", "test_beat_card_show_seconds", "test_beat_cards_real_times",
 		"test_hints_enabled_by_difficulty", "test_link_nudge_basics", "test_link_nudge_only_found_and_placed",
 		"test_link_nudge_is_stable", "test_weak_pillar_waits_for_three", "test_weak_pillar_follows_known_facts",
 		"test_weak_pillar_matches_deduce", "test_contradicted_lines_gate", "test_failed_checks_saved",
@@ -11284,21 +11284,60 @@ func test_beat_card() -> void:
 	var text := CaseText.beat(String(BeatSheet.beat(9)["id"]))
 	card.show_beat(text["title"], text["card"])
 	check(card.is_open() and text["title"] == "The Seam", "the card shows the beat's title")
-	check(is_equal_approx(card.time_left(), BeatCard.SHOW_SECONDS), "for five seconds")
-	card._process(2.0)
+	var t := BeatCard.show_seconds(text["title"], text["card"], 1.0)
+	check(is_equal_approx(card.time_left(), t) and is_equal_approx(t, 8.45), "The Seam stays 8.45 s (%.2f)" % t)
+	card._process(t - 1.5)
 	check(card.is_open() and card.modulate.a == 1.0, "whole until the last second")
-	card._process(2.5)
+	card._process(1.0)
 	check(card.is_open() and card.modulate.a < 1.0, "then it fades")
 	card._process(1.0)
-	check(not card.is_open(), "gone after five seconds")
+	check(not card.is_open(), "gone after its time")
 	card.reduced_motion = true
 	card.show_beat("x", "y")
 	card._process(4.5)
 	check(card.is_open() and card.modulate.a == 1.0, "reduced motion: no fade")
+	check(is_equal_approx(card.time_left(), 0.6), "reduced motion does not change the time")
 	card.handle_action("ui_accept")
 	check(not card.is_open(), "accept dismisses it")
 	var size := CasePanel.panel_size({"title": text["title"], "body": text["card"], "rows": [], "hints": []}, SettingsStore.TEXT_SCALE_MAX, true)
 	check(size.y + BeatCard.top_for(SettingsStore.TEXT_SCALE_MAX) < (Hud.layout(SettingsStore.TEXT_SCALE_MAX)["lesson"] as Rect2).position.y, "fits above the lesson strip at the largest text size (M4-2: top_for)")
+	card.free()
+
+
+# M4-19: a card's time from its length and the text size.
+func test_beat_card_show_seconds() -> void:
+	check(is_equal_approx(BeatCard.show_seconds("", "", 1.0), 5.0), "an empty card: 5 s")
+	var x := "x".repeat(100)
+	check(is_equal_approx(BeatCard.show_seconds(x, x, 1.0), 12.0), "the cap: 12 s")
+	check(is_equal_approx(BeatCard.show_seconds(x, x, 1.5), 16.0), "the cap at 1.5: 16 s")
+	check(is_equal_approx(BeatCard.show_seconds("", "", 1.5), 5.0 * 4.0 / 3.0), "a third longer at 1.5")
+	check(is_equal_approx(BeatCard.show_seconds("", "", 1.25), 5.0 * 7.0 / 6.0), "a sixth longer at 1.25")
+	check(is_equal_approx(BeatCard.show_seconds("", "", SettingsStore.TEXT_SCALE_MIN), 5.0), "no shorter below 1.0")
+	check(is_equal_approx(BeatCard.show_seconds("", "", 2.0), BeatCard.show_seconds("", "", 1.5)), "no longer above 1.5")
+	check(is_equal_approx(BeatCard.show_seconds("ab", "cde", 1.0), 5.25) and is_equal_approx(BeatCard.show_seconds("ab", "cde", 1.0), BeatCard.show_seconds("abcde", "", 1.0)), "title and line count alike")
+	check(BeatCard.BASE_SECONDS == 5.0 and BeatCard.PER_CHAR == 0.05 and BeatCard.MAX_SECONDS == 12.0 and is_equal_approx(BeatCard.LARGE_TEXT_FACTOR, 4.0 / 3.0), "the constants")
+
+
+func test_beat_cards_real_times() -> void:
+	var longest := 0
+	var longest_row := {}
+	for n in range(1, BeatSheet.COUNT + 1):
+		var row := CaseText.beat(String(BeatSheet.beat(n)["id"]))
+		var title := String(row["title"])
+		var line := String(row["card"])
+		var chars := title.length() + line.length()
+		check(chars > 0, "beat %d has a card" % n)
+		var t1 := BeatCard.show_seconds(title, line, 1.0)
+		check(is_equal_approx(t1, 5.0 + 0.05 * chars) and t1 > 5.0 and t1 < BeatCard.MAX_SECONDS, "beat %d: %.2f s, under the cap" % [n, t1])
+		var t15 := BeatCard.show_seconds(title, line, 1.5)
+		check(is_equal_approx(t15, t1 * 4.0 / 3.0) and t15 <= 16.0, "beat %d at 1.5: %.2f s" % [n, t15])
+		if chars > longest:
+			longest = chars
+			longest_row = {"title": title, "card": line}
+	check(is_equal_approx(BeatCard.show_seconds(longest_row["title"], longest_row["card"], 1.0), 5.0 + 0.05 * longest), "the longest card's time")
+	var card := BeatCard.new()
+	card.show_beat(longest_row["title"], longest_row["card"], 1.5)
+	check(is_equal_approx(card.time_left(), BeatCard.show_seconds(longest_row["title"], longest_row["card"], 1.5)), "a card on screen agrees")
 	card.free()
 
 
