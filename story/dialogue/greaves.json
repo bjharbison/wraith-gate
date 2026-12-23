@@ -54,7 +54,7 @@
 		},
 		"late": {
 			"lines": [
-				{"who": "greaves", "text": "Varga came through that door for me when the room came down. I had the keys in my hand and couldn't find the lock."},
+				{"who": "greaves", "text": "Varga came through that door for me when the Row came down. I had the keys in my hand and couldn't find the lock."},
 				{"who": "greaves", "text": "They've taken her across the bay. She'll keep the arm, they say. Her desk is as she left it."},
 				{"who": "greaves", "text": "There's a folder on it with the Captain's name on the front. I didn't read it. I'm only telling you it's there.", "when": ["!found:c_varga_report"]},
 				{"who": "greaves", "text": "You read the folder. I can tell by your face. For what it's worth, she never once asked me about you. She only asked where you'd gone.", "when": ["found:c_varga_report"]}
@@ -156,7 +156,7 @@
 			"lines": [
 				{"who": "greaves", "text": "Six reports of a man standing in the rain who isn't one. I wrote them up as loitering. There's no box for the other thing.", "when": ["before:9"]},
 				{"who": "greaves", "text": "The Stacks desk has stopped answering. Either they're busy or there's no desk.", "when": ["after:9", "before:11"]},
-				{"who": "greaves", "text": "They came down the Row like weather. I've swept glass out of that room twice and I keep finding more.", "when": ["after:11"]}
+				{"who": "greaves", "text": "They came down the Row like weather. I've swept glass off my desk twice and I keep finding more.", "when": ["after:11"]}
 			],
 			"goto": "more"
 		},

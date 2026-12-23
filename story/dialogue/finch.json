@@ -24,7 +24,7 @@
 				{"who": "finch", "text": "I keep it by hand. The reader counts double in the wet. The {time:0140} left with four badges aboard, and Dr. Lin's wasn't one of them."},
 				{"who": "clay", "text": "She told me the {time:0140}."},
 				{"who": "finch", "text": "Her badge taps out on the last run of the night, the {time:0210}. I wrote the line myself, and I was awake for it."},
-				{"who": "note", "text": "Finch's shuttle log, kept by hand: Dr. Lin's badge is not on the {time:0140}. It taps out on the {time:0210}, the last run. She was in the tower half an hour longer than she told me."}
+				{"who": "note", "text": "Finch's shuttle log, kept by hand: Dr. Lin's badge is not on the {time:0140}. It taps out on the {time:0210}, the last run. She told me she took the {time:0140}."}
 			],
 			"effects": ["find:c_herring_first", "mark:met_finch"],
 			"choices": [
@@ -44,7 +44,7 @@
 				{"who": "finch", "text": "Dock camera, {time:0131}. Rain coming straight down. Then for eleven seconds it falls sideways, toward the tower. And there's a shape on the platform where nobody is standing."},
 				{"who": "clay", "text": "A person?"},
 				{"who": "finch", "text": "The outline of one. Like a coat with the man taken out. Then the rain drops straight and it's gone. I've watched it thirty times."},
-				{"who": "note", "text": "Shuttle dock camera, {time:0131}: eleven seconds of rain bending toward the tower, and a figure with nobody in it. Whatever Run 41 opened was not shut when they said."}
+				{"who": "note", "text": "Shuttle dock camera, {time:0131}: eleven seconds of rain bending toward the tower, and a figure with nobody in it. Finch says he has watched it thirty times."}
 			],
 			"effects": ["find:c_shuttle_camera", "mark:met_finch"],
 			"choices": [

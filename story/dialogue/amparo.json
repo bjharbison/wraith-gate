@@ -156,7 +156,7 @@
 		"ask_supplies": {
 			"lines": [
 				{"who": "amparo", "text": "You asked what the shelter needs and then you stayed. I'll take it you were listening."},
-				{"who": "amparo", "text": "The pharmacies have decided the living are 'allocated'. The dead, I'm told, are well supplied. The examiner's office keeps field kits: dressings, saline, all of it. They ride about in a van and are opened twice a year."},
+				{"who": "amparo", "text": "The pharmacies have decided the living are 'allocated'. The dead, I'm told, are well supplied. The examiner's office keeps field kits: dressings, saline, all of it. They ride about in a van and nobody opens them."},
 				{"who": "amparo", "text": "I can't ask them. I'm a woman with a soup pot. You're police. Go and be official at somebody."}
 			],
 			"choices": [

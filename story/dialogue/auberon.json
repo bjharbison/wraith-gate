@@ -23,9 +23,9 @@
 				{"who": "auberon", "text": "Detective Mercer? Felix Auberon. I assist Dr. Castellan. Mostly I hold things and label them.", "when": ["!mark:met_auberon"]},
 				{"who": "auberon", "text": "Detective Mercer. You'll want the sheet, I expect. Everybody wants a sheet in the end.", "when": ["mark:met_auberon"]},
 				{"who": "clay", "text": "Where was she when Helix called it in?"},
-				{"who": "auberon", "text": "County, across town. I was with her. A transfer came in and the intake needs the examiner's signature. She signed out at {time:0300}. It's on the sheet."},
+				{"who": "auberon", "text": "County, across town. A transfer came in and the intake needs the examiner's signature. She signed out at {time:0300}. It's on the sheet."},
 				{"who": "auberon", "text": "The van was already out on a river call with the night crew. That's how it reached the tower so quickly. She wasn't on it."},
-				{"who": "note", "text": "County morgue intake log, and Auberon beside her: Castellan was across town until {time:0300}. She was never at Helix that night."}
+				{"who": "note", "text": "County morgue intake log, and Auberon's word: Castellan was across town until {time:0300}. She was never at Helix that night."}
 			],
 			"effects": ["find:c_clear_castellan", "mark:met_auberon"],
 			"choices": [
@@ -116,7 +116,7 @@
 		},
 		"gate_open": {
 			"lines": [
-				{"who": "auberon", "text": "The windows rattled when it opened. Every drawer in the cold room slid out an inch. I pushed them back. I said sorry to each one, which I'm told is a bad sign."}
+				{"who": "auberon", "text": "The windows rattled when it opened. Every drawer in the cold room slid out an inch. I pushed them back and checked each label, which I'm told is a bad sign."}
 			],
 			"choices": [
 				{"text": "How are you sleeping, Felix?", "goto": "want"},
@@ -183,7 +183,7 @@
 		},
 		"more": {
 			"lines": [
-				{"who": "auberon", "text": "Is there anything else? I should look busy."}
+				{"who": "auberon", "text": "Was there more? I've a drawer to label."}
 			],
 			"choices": [
 				{"text": "How are you sleeping, Felix?", "goto": "want"},
@@ -224,7 +224,7 @@
 				{"who": "auberon", "text": "Felix Auberon. I label things and hold the other end of them.", "when": ["!mark:met_auberon"]},
 				{"who": "clay", "text": "The field kits in the examiner's van. The Stacks shelter has forty-one people and nothing to dress a cut with."},
 				{"who": "auberon", "text": "Those are for scenes. For the living at scenes, technically, which never comes up. They've expired twice on my inventory without anybody opening one."},
-				{"who": "auberon", "text": "I'm not allowed to give them away. I am allowed to write 'issued at scene', and the whole city's a scene now. The van is at the car pool. The back isn't locked. I'd know. I'm the one who forgets."}
+				{"who": "auberon", "text": "I can't give them away. I can write 'issued at scene', and the whole city's a scene now. The van is at the car pool. The back isn't locked, because I'm the one who forgets."}
 			],
 			"effects": ["quest:q_supplies:s_morgue", "mark:met_auberon"],
 			"goto": "more"

@@ -79,7 +79,7 @@
 				{"who": "castellan", "text": "Earlier, Clay. A good half hour earlier. I moved it and told myself the cold made it honest."},
 				{"who": "clay", "text": "Why?"},
 				{"who": "castellan", "text": "Helix paid for my annex. Forty beds. The price was two lab deaths I signed as accidents, years ago. Tonight they asked for a later hour, and I've had practice not asking why."},
-				{"who": "note", "text": "Castellan moved the time of death. Her own first reading puts it a good half hour before the window she reported. Every alibi I checked against the late window has to be checked again."}
+				{"who": "note", "text": "Castellan moved the time of death. Her own first reading puts it a good half hour before the window she reported. She says Helix paid for her annex and asked for a later hour."}
 			],
 			"choices": [
 				{"text": "You lied to me, Wren.", "goto": "lied"},
@@ -127,7 +127,7 @@
 			"lines": [
 				{"who": "clay", "text": "The Shuttle Lane camera, Wren. Your van, pointed at the tower, before anyone had reported a death. County has it out of the yard at {time:0130}."},
 				{"who": "castellan", "text": "My van. Not my hands on the wheel. I keep a night crew, Clay, and they don't ring me before they answer a radio."},
-				{"who": "clay", "text": "You told me you were at County all night."},
+				{"who": "clay", "text": "You told me you were at County."},
 				{"who": "castellan", "text": "I was. Signing transfers until my hand went. Ask the forms. They've a better memory than either of us.", "when": ["!caught"]},
 				{"who": "castellan", "text": "I did. And you've caught me improving one number already, so I won't ask you to take a second thing on trust. The transfers are in ink. Check them.", "when": ["caught"]},
 				{"who": "castellan", "text": "You're looking at me the way I look at a chart that won't add up. Keep doing it. I'd sooner be checked by you than believed by you."}
@@ -167,7 +167,7 @@
 			"caught": "probe_note",
 			"prompt": "Go on, then. Show the doctor where it hurts.",
 			"deflect": [
-				"That's interesting, Clay, and it isn't mine. My table says what it says.",
+				"Not one of mine, Clay. My table says what it says.",
 				"You're showing a pathologist something that isn't a body. I'm flattered and unmoved.",
 				"Wrong specimen. Come back when it argues with me and not just with the weather."
 			]
@@ -176,7 +176,7 @@
 			"caught": "probe_note",
 			"prompt": "Go on, then. Show the doctor where it hurts.",
 			"deflect": [
-				"That's interesting, Clay, and it isn't mine. My table says what it says.",
+				"Not one of mine, Clay. My table says what it says.",
 				"You're showing a pathologist something that isn't a body. I'm flattered and unmoved.",
 				"Wrong specimen. Come back when it argues with me and not just with the weather."
 			]

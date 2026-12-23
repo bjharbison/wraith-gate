@@ -19,7 +19,7 @@
 				{"who": "dragan", "text": "Vesna Dragan. That's my name over the door and my voice on the stage, when there's anyone left to sing to. You're the detective Tobi keeps not mentioning.", "when": ["!mark:met_dragan"]},
 				{"who": "dragan", "text": "Detective. Sit. I'm between sets, and I've been deciding whether to tell you something.", "when": ["mark:met_dragan"]},
 				{"who": "clay", "text": "I'm told you walk the canal between sets."},
-				{"who": "dragan", "text": "To rest the voice. The night of the alarm there was a car on Quay Road, lights off, driver awake. A Helix board car. They don't come south of the Line for the music."},
+				{"who": "dragan", "text": "To rest the voice. The night of the alarm there was a car on Quay Road, lights off, driver awake. A Helix board car. Nobody parks on Quay Road for the music."},
 				{"who": "clay", "text": "You spoke to him."},
 				{"who": "dragan", "text": "I asked what he was waiting for. Ms. Rhee had taken a call at {time:0208}, he said, and he was to stand by. He said it like a man reading it off a card."},
 				{"who": "clay", "text": "Rhee told me she knew nothing until six."},
@@ -54,7 +54,7 @@
 				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "What do you see from the stage?", "goto": "night"},
 				{"text": "Your barman watches the till.", "goto": "about"},
-				{"text": "Good night.", "goto": ""}
+				{"text": "That's all.", "goto": ""}
 			]
 		},
 		"around": {
@@ -66,7 +66,7 @@
 				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "What do you see from the stage?", "goto": "night"},
 				{"text": "Your barman watches the till.", "goto": "about"},
-				{"text": "Good night.", "goto": ""}
+				{"text": "That's all.", "goto": ""}
 			]
 		},
 		"gate_open": {
@@ -77,7 +77,7 @@
 				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "What do you see from the stage?", "goto": "night"},
 				{"text": "Your barman watches the till.", "goto": "about"},
-				{"text": "Good night.", "goto": ""}
+				{"text": "That's all.", "goto": ""}
 			]
 		},
 		"late": {
@@ -88,7 +88,7 @@
 				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "What do you see from the stage?", "goto": "night"},
 				{"text": "Your barman watches the till.", "goto": "about"},
-				{"text": "Good night.", "goto": ""}
+				{"text": "That's all.", "goto": ""}
 			]
 		},
 		"after_all": {
@@ -99,7 +99,7 @@
 				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "What do you see from the stage?", "goto": "night"},
 				{"text": "Your barman watches the till.", "goto": "about"},
-				{"text": "Good night.", "goto": ""}
+				{"text": "That's all.", "goto": ""}
 			]
 		},
 		"afraid": {
@@ -110,7 +110,7 @@
 				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "What do you see from the stage?", "goto": "night"},
 				{"text": "Your barman watches the till.", "goto": "about"},
-				{"text": "Good night.", "goto": ""}
+				{"text": "That's all.", "goto": ""}
 			]
 		},
 		"hopeful": {
@@ -121,7 +121,7 @@
 				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "What do you see from the stage?", "goto": "night"},
 				{"text": "Your barman watches the till.", "goto": "about"},
-				{"text": "Good night.", "goto": ""}
+				{"text": "That's all.", "goto": ""}
 			]
 		},
 		"more": {
@@ -132,7 +132,7 @@
 				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "What do you see from the stage?", "goto": "night"},
 				{"text": "Your barman watches the till.", "goto": "about"},
-				{"text": "Good night.", "goto": ""}
+				{"text": "That's all.", "goto": ""}
 			]
 		},
 		"want_why": {
@@ -191,7 +191,7 @@
 				{"text": "What do you want out of this?", "goto": "want"},
 				{"text": "What do you see from the stage?", "goto": "night"},
 				{"text": "Your barman watches the till.", "goto": "about"},
-				{"text": "Good night.", "goto": ""}
+				{"text": "That's all.", "goto": ""}
 			]
 		}
 	},

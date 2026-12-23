@@ -76,7 +76,7 @@
 				{"who": "kade", "text": "Badges get borrowed. Logs get corrupted. I have a tower full of both problems tonight."},
 				{"who": "clay", "text": "That's two explanations. Most people stop at one."},
 				{"who": "kade", "text": "Careful, Detective. I have forty people whose jobs depend on this being an accident. You have a notebook."},
-				{"who": "kade", "text": "I'll say this once and deny it Thursday. I went down. I found what I found. I did not make it happen.", "when": ["after:10"]}
+				{"who": "kade", "text": "Off the record, and I'll deny it. I went down. I found what I found. I did not make it happen.", "when": ["after:10"]}
 			],
 			"choices": [
 				{"text": "Then tell me what you found.", "when": ["after:10"], "goto": "what_found"},

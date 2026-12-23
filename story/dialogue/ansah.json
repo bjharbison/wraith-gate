@@ -99,7 +99,7 @@
 			"effects": ["mark:met_ansah"],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -111,7 +111,7 @@
 			],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -122,7 +122,7 @@
 			],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -133,7 +133,7 @@
 			],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -144,7 +144,7 @@
 			],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -155,7 +155,7 @@
 			],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -166,7 +166,7 @@
 			],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -177,7 +177,7 @@
 			],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -188,7 +188,7 @@
 			],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -246,7 +246,7 @@
 			"effects": ["mark:said_adjoa"],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -258,7 +258,7 @@
 			"effects": ["mark:said_adjoa"],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -270,7 +270,7 @@
 			"effects": ["mark:said_licence_a"],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]
@@ -282,7 +282,7 @@
 			"effects": ["mark:said_licence_a"],
 			"choices": [
 				{"text": "Why talk to me at all?", "goto": "want"},
-				{"text": "What does Helix call them?", "goto": "night"},
+				{"text": "What is Helix seeing?", "goto": "night"},
 				{"text": "What did Kade tell the staff?", "goto": "about"},
 				{"text": "Thank you, Theo.", "goto": ""}
 			]

@@ -95,10 +95,10 @@
 			"lines": [
 				{"who": "clay", "text": "A sealed case. Helix dock tag, her seal. Collected at the shuttle dock at {time:0115}. By you."},
 				{"who": "okafor", "text": "Fine. Fine! Tobi knew the lady. Tobi carried for the lady."},
-				{"who": "okafor", "text": "She paid in advance, Detective. In my line that's how you know a person is frightened. One case, one crossing, hand it back at {time:0230}. She never came."},
+				{"who": "okafor", "text": "She paid in advance, Detective. In Tobi's line that means a frightened client. One case, one crossing, hand it back at {time:0230}. She never came."},
 				{"who": "clay", "text": "And you kept it."},
 				{"who": "okafor", "text": "A dead client's property, in Tobi's hands, on the night she died? He kept it very quietly. You'd have done the same, with a worse haircut."},
-				{"who": "note", "text": "Okafor was Voss's courier. He collected her sealed case at {time:0115} and has had it since. He lied because the case makes him look like the man who killed her."}
+				{"who": "note", "text": "Okafor was Voss's courier. He collected her sealed case at {time:0115} and has had it since. He says he lied because a dead client's case looks bad."}
 			],
 			"choices": [
 				{"text": "What was she afraid of?", "goto": "afraid"},

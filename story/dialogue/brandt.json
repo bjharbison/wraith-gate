@@ -36,7 +36,7 @@
 			"lines": [
 				{"who": "brandt", "text": "There's a report on your desk. It says accident. All it wants is a signature."},
 				{"who": "clay", "text": "The body says otherwise."},
-				{"who": "brandt", "text": "Bodies don't sign reports. Detectives do. Think about which you'd rather be tonight."}
+				{"who": "brandt", "text": "Bodies don't sign reports. Detectives do. Think about which you'd rather be."}
 			],
 			"effects": ["mark:brandt_report"],
 			"choices": [
@@ -89,7 +89,7 @@
 		},
 		"around": {
 			"lines": [
-				{"who": "brandt", "text": "You're still in my doorway, Mercer. The accident is across town.", "when": ["found:c_captain_line"]},
+				{"who": "brandt", "text": "You're still in my doorway, Mercer. The accident is up at Helix.", "when": ["found:c_captain_line"]},
 				{"who": "brandt", "text": "Still here, Mercer? Then answer that phone of yours on the way out.", "when": ["!found:c_captain_line"]}
 			],
 			"choices": [
@@ -163,7 +163,7 @@
 		"night": {
 			"lines": [
 				{"who": "brandt", "text": "Patrol calls them trespassers. A trespasser goes when you shout. Write it up as public order and keep walking.", "when": ["before:9"]},
-				{"who": "brandt", "text": "A hole in the sky over the docks, and my switchboard wants to know which ordinance covers it. None. I looked.", "when": ["after:9", "before:11"]},
+				{"who": "brandt", "text": "A hole in the sky over the Stacks, and my switchboard asks which ordinance covers it. None. I looked.", "when": ["after:9", "before:11"]},
 				{"who": "brandt", "text": "They walked through my precinct as if it were a street. Whatever Helix opened, it has stopped being Helix's problem.", "when": ["after:11"]}
 			],
 			"goto": "more"

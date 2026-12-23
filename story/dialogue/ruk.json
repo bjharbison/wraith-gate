@@ -18,7 +18,7 @@
 				{"who": "ruk", "text": "Tanaka. Keys cut, scrap bought, no questions asked. And in walks a man made of questions. Mind the bench.", "when": ["!mark:met_ruk"]},
 				{"who": "ruk", "text": "You again, and still made of questions. Mind the bench.", "when": ["mark:met_ruk"]},
 				{"who": "clay", "text": "Tobi Okafor. What did he bring you?"},
-				{"who": "ruk", "text": "Days back, a Helix board token. The real article, he said, and he wanted it copied before he sold it on. I passed. I don't cut board tokens for men who smile that much."},
+				{"who": "ruk", "text": "Days back, a Helix board token for sale. The real article, he said, and he wanted it copied first. I passed. I don't cut board tokens for men who smile that much."},
 				{"who": "clay", "text": "And since?"},
 				{"who": "ruk", "text": "Round again the night of the alarm, pleased with himself. A pickup at the Helix shuttle dock, {time:0115}. Told me twice, like I'd asked once."},
 				{"who": "note", "text": "Ruk Tanaka: days ago Okafor tried to sell him a Helix board token and wanted it copied first. On the night of the death Okafor bragged to him of a pickup at the Helix shuttle dock at {time:0115}."}
@@ -48,7 +48,7 @@
 		},
 		"around": {
 			"lines": [
-				{"who": "ruk", "text": "Still no rig. Still filing. Ask me something a file can answer."}
+				{"who": "ruk", "text": "Keys, scrap, opinions. Ask me something a file can answer."}
 			],
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},

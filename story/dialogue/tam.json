@@ -17,7 +17,7 @@
 			"lines": [
 				{"who": "tam", "text": "Ferry's a coin each way. Talk is free, if you don't mind it slow."},
 				{"who": "clay", "text": "I need a way under Helix Tower that isn't the front door."},
-				{"who": "tam", "text": "Outflow Seven. West end of the north bank, where the warm water comes out. There's a grating a man can lift if he doesn't mind his knees. I'll put you across."},
+				{"who": "tam", "text": "Outflow Seven. North bank, west end, where the warm water comes out. A grating a man can lift, if his knees allow. I'll put you across, or it's the west bridge."},
 				{"who": "clay", "text": "You've been in?"},
 				{"who": "tam", "text": "My brother went near it the night the sky went wrong. They found his mooring rope. Cut clean, no boat. Find out what took it, Detective, and the crossing's on me for life."},
 				{"who": "note", "text": "Old Tam Whitlock: the tower's outflow on the north bank of the canal leads under Helix. He will ferry me across. The long way round is the west bridge."}
@@ -113,7 +113,7 @@
 		},
 		"night": {
 			"lines": [
-				{"who": "tam", "text": "It runs up toward the tower now, an hour either side of the turn. I've worked this cut fifty years. It never ran uphill for anybody.", "when": ["before:15"]},
+				{"who": "tam", "text": "It runs up toward the tower now, an hour either side of the turn. I've worked this cut forty years. It never ran uphill for anybody.", "when": ["before:15"]},
 				{"who": "tam", "text": "Rain's falling up over the west reach. Not much. Like a kettle thinking about it. I keep my hat on out of habit.", "when": ["after:15"]}
 			],
 			"goto": "more"
@@ -142,7 +142,7 @@
 		},
 		"marguerite_done": {
 			"lines": [
-				{"who": "clay", "text": "It's her, Tam. Half the nameboard. M, A, R, G, and then the same cut as your rope. Smooth as a candle."},
+				{"who": "clay", "text": "It's her, Tam. Half the nameboard. M, A, R, G, and then the same cut as your rope. No fray."},
 				{"who": "tam", "text": "Nothing aboard?"},
 				{"who": "clay", "text": "Nothing and nobody. No damage past the cut. She wasn't wrecked. She was divided."},
 				{"who": "tam", "text": "Then it wasn't the water, and it wasn't Eli's seamanship, and the Row can keep its 'adrift'. Give me the board. It goes in the tin with the rope."}

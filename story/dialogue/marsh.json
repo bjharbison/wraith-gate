@@ -54,7 +54,7 @@
 				{"who": "marsh", "text": "And the custody book has him signing for a missing board token. He signed for the report. Nobody ever handed my gate a token; I'd have had to log it.", "when": ["fact:herring:kade:token_custody"]},
 				{"who": "clay", "text": "He told me the gate until {time:0235}.", "when": ["fact:lie:kade"]},
 				{"who": "marsh", "text": "He told me to say that too. I'm saying this instead. I'd like it noted that I'm also asking for a transfer."},
-				{"who": "note", "text": "Corporal Marsh and the gate recorder put Kade on the plaza gate through the true time of death. He went down afterwards and found her. He lied about what he did next, not about that."}
+				{"who": "note", "text": "Corporal Marsh and the gate recorder put Kade on the plaza gate through the true time of death. She says he went down only when a door alarm came up from the sublevel."}
 			],
 			"effects": ["find:c_clear_second", "mark:met_marsh"]
 		},
@@ -195,7 +195,7 @@
 		},
 		"tape_sign": {
 			"lines": [
-				{"who": "clay", "text": "Clay Mercer, Row precinct. The dock attendant tells me you read his log.", "when": ["!mark:met_marsh"]},
+				{"who": "clay", "text": "Clay Mercer, Row precinct. The shuttle log wants a witness. You read it.", "when": ["!mark:met_marsh"]},
 				{"who": "marsh", "text": "Corporal Marsh, plaza gate. I do read it. It's the only account of this plaza that isn't written afterwards.", "when": ["!mark:met_marsh"]},
 				{"who": "clay", "text": "Corporal. The shuttle log wants a witness's signature before the Row will take it.", "when": ["mark:met_marsh"]},
 				{"who": "marsh", "text": "I've read every page. I'm not required to sign anything that leaves the plaza. I've checked the standing orders, and I'm not forbidden either."},

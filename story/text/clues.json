@@ -127,8 +127,8 @@
 	},
 	"c_clear_kade": {
 		"default": {
-			"title": "Marsh: he never left the gate",
-			"body": "Corporal Ysolde Marsh stood the plaza gate with Kade and would enjoy saying otherwise. She can't. He was at her elbow from the run until a door alarm came up from the sublevel, after two, and the gate recorder has every minute of it. Set that against the hour Dr. Voss really died. Whatever else Kade did tonight, he was not at the lock."
+			"title": "Marsh: Kade held the gate",
+			"body": "Corporal Ysolde Marsh stood the plaza gate with Kade and would enjoy saying otherwise. She can't. He was at her elbow from the run until a door alarm came up from the sublevel, after two, and the gate recorder has every minute of it. Set that against the hour Dr. Voss really died. Whatever else Kade did, he was not at the lock."
 		}
 	},
 	"c_clear_lin": {
@@ -310,7 +310,7 @@
 		},
 		"herring:kade:token_custody": {
 			"title": "The custody book",
-			"body": "The gatehouse keeps a custody book for lost credentials, and lost credentials are signed to security. A week back: one board token, reported missing by S. Rhee, 'search ongoing', received M. Kade. Two pages on, tonight's door sheet has Kade's own badge opening the sublevel at 02:05. The man who says he never left this gate was holding the board's missing token, and was not at the gate."
+			"body": "The gatehouse keeps a custody book for lost credentials, and lost credentials are signed to security. A week back: one board token, reported missing by S. Rhee, 'search ongoing', received M. Kade. Two pages on, the door sheet has Kade's own badge opening the sublevel at 02:05. The man who says he never left this gate was holding the board's missing token, and was not at the gate."
 		},
 		"herring:lin:lattice_key_log": {
 			"title": "What the lift reader kept",
@@ -322,7 +322,7 @@
 		},
 		"herring:okafor:token_fenced": {
 			"title": "Tanaka: a token for sale",
-			"body": "Ruk Tanaka cuts keys and buys what falls off jobs. Days back a man tried to sell him a Helix board token, the real article, no questions: Tobi Okafor, who wanted it copied first. Tanaka passed. Okafor was round again tonight, pleased with himself over a pickup at the Helix shuttle dock at 01:15. A fixer with a board token to sell, and business at the tower."
+			"body": "Ruk Tanaka cuts keys and buys what falls off jobs. Days back a man tried to sell him a Helix board token, the real article, no questions: Tobi Okafor, who wanted it copied first. Tanaka passed. Okafor was round again since, pleased with himself over a pickup at the Helix shuttle dock at 01:15. A fixer with a board token to sell, and business at the tower."
 		},
 		"herring:rhee:car_on_quay": {
 			"title": "Dragan: a car on Quay Road",
@@ -330,7 +330,7 @@
 		},
 		"herring:castellan:van_on_shuttle_lane": {
 			"title": "One frame on Shuttle Lane",
-			"body": "Nine sells you the last frame before the bought hour on the Shuttle Lane camera. It shows the back of the examiner's van, heading for the tower, well before any death had been reported. County's vehicle log has that van out of the yard at 01:30. Dr. Castellan says she was at County all night and never near Helix. Her van was on its way there before Dr. Voss was dead."
+			"body": "Nine sells you the last frame before the bought hour on the Shuttle Lane camera. It shows the back of the examiner's van, heading for the tower, well before any death had been reported. County's vehicle log has that van out of the yard at 01:30. Dr. Castellan says she was across town and never near Helix. Her van was on its way there before Dr. Voss was dead."
 		}
 	},
 	"c_access_second": {
@@ -462,7 +462,7 @@
 		},
 		"herring_explained:okafor": {
 			"title": "Adeyemi: Okafor in shot",
-			"body": "Pim Adeyemi runs the Paper Lantern's bar camera back once more, this time against the real hour. Okafor is in his booth, in shot, through every minute of it, arguing over a hand of cards. He did hawk a board token round the Stacks. It was a blank he hoped to pass off as real, and the real one never left its owner. A cheat, as charged. Not at the tower."
+			"body": "Pim Adeyemi runs the Paper Lantern's bar camera back once more, this time against the real hour. Okafor is in his booth, in shot, through every minute of it, arguing over a hand of cards. He did hawk a board token round the Stacks. It was a blank he hoped to pass off as real, and the real one never left its owner. A cheat, as charged. Not at the lock."
 		},
 		"herring_explained:rhee": {
 			"title": "Both calls, one fixed line",
@@ -480,7 +480,7 @@
 		},
 		"alibi_true:castellan:intake_unsigned": {
 			"title": "Another hand on the intake sheet",
-			"body": "The county intake sheet that covers Dr. Castellan until three o'clock is on file at the morgue, and you read it the way an examiner would. Every line that night is in the clerk's hand except hers. Her entry is in a different ink, in writing that is working hard to look hurried, and nobody at County initialled it. Measured against the hour Dr. Voss really died, Castellan has no one who saw her."
+			"body": "The county intake sheet that covers Dr. Castellan until 03:00 is on file at the morgue, and you read it the way an examiner would. Every line that night is in the clerk's hand except hers. Her entry is in a different ink, in writing that is working hard to look hurried, and nobody at County initialled it. Measured against the hour Dr. Voss really died, Castellan has no one who saw her."
 		},
 		"alibi_true:okafor:lantern_gap_0140": {
 			"title": "Twenty-five minutes off camera",

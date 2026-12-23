@@ -64,7 +64,7 @@
 		"second_shuttle": {
 			"lines": [
 				{"who": "clay", "text": "The shuttle again. You said around two. I need it closer than that."},
-				{"who": "seo", "text": "The fixer was early. Before the second pot, so half past one, near enough. I said two because police like a round number."},
+				{"who": "seo", "text": "The fixer was early. Second pot just on, so half past one, near enough. I said two because police like a round number."},
 				{"who": "seo", "text": "But the last shuttle, the {time:0210}. A woman got off alone. Lab shoes, no umbrella, wet through. Dr. Lin. She buys broth on Fridays and corrects my change."},
 				{"who": "clay", "text": "You didn't mention her."},
 				{"who": "seo", "text": "You asked about the fixer. Ask a small question, Detective, and you get a small bowl."},
@@ -189,7 +189,7 @@
 		"night": {
 			"lines": [
 				{"who": "seo", "text": "Things stand in the side alleys that don't order and don't blink. My regulars call them static. I call them bad for business.", "when": ["before:9"]},
-				{"who": "seo", "text": "It opened over the yard where I sleep. Two streets from my door. I came to work. What else do you do with a sky like that?", "when": ["after:9", "before:11"]},
+				{"who": "seo", "text": "It opened over the yard. Two streets from my door. I came to work. What else do you do with a sky like that?", "when": ["after:9", "before:11"]},
 				{"who": "seo", "text": "More of them every hour, and they've learned the main street. One stood by the cart a whole pot long. I didn't serve it. It didn't complain.", "when": ["after:11"]}
 			],
 			"goto": "more"
