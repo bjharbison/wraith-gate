@@ -1301,3 +1301,19 @@ One entry per scheduled run, appended at the bottom. Format:
 - Not done here: no real monitor, no window resized while the game runs (only `set_screen` in tests and the first frame in renders); level-up, sheet, downed, accusation, controls and beat card not rendered at other shapes (covered by test 7 or by reading).
 - For Brian: on a 16:9 PC screen the title's version line sits a little in from the corner, on purpose; say if it should hug the corner.
 - Next: Build runs take M4-20 (people in the dark), then M4-23. 71 of 78 backlog items done.
+
+## 2026-12-23 Build C
+- Item: M4-20 (people in the dark), the top unblocked `[O]` item with a spec. No unmerged `run/*` branch needs work: this afternoon's Build A branch is on main; the older ones predate the re-root. Main at start was Build A's 2aa2405 (85503 passed at its end). Godot 4.4.1 from the GitHub release (by `curl`). The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access.
+- Done: on main at 66d2a91 (branch `run/20261223-buildC-M4-20`, fast-forward), in the spec's order.
+  - `person_disc.gdshader` (and its `.uid`), `MaterialLibrary.PROMISE_MARK_ENERGY`, `PERSON_DISC`, `PERSON_DISC_ENERGY_SHARE`, `person_disc()`; `PrimitiveKit._promise_mark()` reads the constant (the mark is unchanged).
+  - `PeopleView`: `DISC_RADIUS`, `DISC_HEIGHT`, `DISC_NODE`, `disc_rebuilds`, `disc_points` (pure, id order), `disc_count`, `_sync_discs` (last in `sync` and `clear`; refills only when the bodies' positions change). One `PersonDiscs` `MultiMeshInstance3D` of `PlaneMesh` quads, shadows off, no light, no collider.
+  - Static checks 5 to 7 in `validate_project.py`; `docs/SHADERS.md`, `docs/PERF.md`, `assets/STYLE_GUIDE.md`.
+- Decisions:
+  - **Spec correction: the falloff, not only the alpha.** The drafted `fall * fall` from the centre at alpha 0.3 could not be seen in either after picture, and at 0.45 (the top of step 4's range) it was still barely there: almost all of the pool sat under the body and its blob shadow. A throwaway render with the disc painted solid red proved it was drawn in the right place and size. The shader now holds full opacity to 0.3 of the radius and fades to 0 at the rim with one smoothstep; `PERSON_DISC["alpha"]` is 0.4. Energy (0.6), colour, radius, height, priority and the cap are as written. In the spec's "As built".
+  - `MultiMesh.instance_count` reads back headless, so test 3 keeps that check; no `custom_aabb` was needed.
+- Hashes: none moved; nothing re-recorded. Canon 10641 / 1035802174, reload-each-beat 1035802174, keeper 26369 / 1098039271.
+- Tests: 85553 passed, 0 failed (was 85503). New: `test_person_disc_material`, `test_person_disc_points`, `test_person_discs_follow_bodies`, `test_person_discs_change_nothing`; one line in `_shader_materials()`. No test changed. Strictly, tests 2 to 4 were written before `PeopleView` changed but were not run red first.
+- Screenshots (looked at, `docs/screenshots/m4-20-*.jpg`, 62 to 188 KB; no `SHADER ERROR` in any log): `plaza-before` / `plaza-after`, `stacks-before` / `stacks-after`, `lantern`, `gold-mark`. Amparo stands in a warm pool on the wet yard; Pim, Dragan and a third patron at the Lantern each have one and Clay has none, the gold marker at his feet unchanged; Seo's gold mark is still the brightest thing on her. Under the Plaza's shuttle-dock canopy (faded by the camera) the pool is faint. Their `.import` files are not committed.
+- Not done here: judged on the software renderer only; no real screen.
+- For Brian: on the Deck, say if the pools are too faint (the Plaza) or too strong (the Lantern); `PERSON_DISC["alpha"]` is the one number.
+- Next: Build runs take M4-23 (stale side-cast lines), then M4-21, M4-13, M4-9. 72 of 78 backlog items done.
