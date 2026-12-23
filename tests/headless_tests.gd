@@ -210,7 +210,7 @@ func _init() -> void:
 		"test_bot_quests_off_changes_nothing", "test_bot_quest_lines",
 		"test_promise_urgency", "test_people_wanted", "test_promise_notices", "test_promise_most_urgent",
 		"test_promise_text_table", "test_quest_hints_checked", "test_hud_promise_line", "test_notebook_urgency",
-		"test_people_view_marks", "test_promises_change_nothing", "test_promise_prompt_words", "test_quest_offered", "test_quest_start_command",
+		"test_people_view_marks", "test_person_disc_material", "test_person_disc_points", "test_person_discs_follow_bodies", "test_person_discs_change_nothing", "test_promises_change_nothing", "test_promise_prompt_words", "test_quest_offered", "test_quest_start_command",
 		"test_clear_targets", "test_clear_step_advances", "test_talk_step_needs_its_line", "test_fetch_step",
 		"test_fact_step", "test_deadline_breaks_once", "test_fate_never_core_and_never_unset",
 		"test_quests_save_roundtrip", "test_dialogue_quest_conditions", "test_quest_offer_is_a_choice",
@@ -2592,6 +2592,7 @@ func _shader_materials() -> Array:
 	out.append(MaterialLibrary.light_shaft(Palette.LAMP_LIGHT, "cards", 3.4))
 	out.append(MaterialLibrary.backdrop())
 	out.append(MaterialLibrary.glitch_overlay("CYAN", false))  # M3-7
+	out.append(MaterialLibrary.person_disc())  # M4-20
 	var kit := AssetTable.spawn("building.block_a")
 	out.append(_first_override(kit))
 	kit.free()
@@ -15734,6 +15735,159 @@ func test_people_view_marks() -> void:
 	pv.free()
 	story.free()
 
+
+
+# --- M4-20: people in the dark (docs/specs/M4-20.md) ---------------------------
+
+## The gold marker's emission energy in WorldView3D._gold_marker (a literal there).
+const GOLD_MARKER_ENERGY := 0.7
+
+
+func test_person_disc_material() -> void:
+	var m := MaterialLibrary.person_disc()
+	check(m != null and m == MaterialLibrary.person_disc(), "person_disc() is one shared material")
+	if m == null:
+		return
+	check(m is ShaderMaterial and String(m.get_meta("wg_shader", "")) == "person_disc", "a person_disc ShaderMaterial")
+	var e := float(m.get_shader_parameter("disc_energy"))
+	var a := float(m.get_shader_parameter("disc_alpha"))
+	check(e <= MaterialLibrary.PROMISE_MARK_ENERGY * MaterialLibrary.PERSON_DISC_ENERGY_SHARE, "energy within its share of the promise mark (%.2f)" % e)
+	check(e < GOLD_MARKER_ENERGY, "energy under the gold marker's 0.7 in WorldView3D._gold_marker (%.2f)" % e)
+	check(e < 1.0, "energy under the glow threshold (%.2f)" % e)
+	check(a > 0.0 and a <= 0.5, "alpha in (0, 0.5] (%.2f)" % a)
+	check(Color(m.get_shader_parameter("disc_color")) == Palette.KEY_LIGHT, "the colour is KEY_LIGHT")
+	check(Palette.BY_NAME.has(String(MaterialLibrary.PERSON_DISC["color"])), "the colour is a palette name")
+	check(m.render_priority == -1, "drawn before every other see-through thing")
+	var src := _shader_source("person_disc")
+	for want in ["blend_mix", "unshaded", "depth_draw_never"]:
+		check(src.contains(want), "the shader has %s" % want)
+	for bad in ["TIME", "blend_add", "wg_motion", "sampler2D"]:
+		check(not src.contains(bad), "the shader has no %s" % bad)
+	var mark := AssetTable.spawn("prop.promise_mark")
+	check(mark != null, "the promise mark spawns")
+	if mark != null:
+		for part in ["Mark", "Band"]:
+			var n := mark.get_node_or_null(part) as GeometryInstance3D
+			check(n != null and n.material_override != null, "the promise mark's %s keeps its material" % part)
+		mark.free()
+
+
+func test_person_disc_points() -> void:
+	check(PeopleView.disc_points({}) == [], "no bodies: no points")
+	var a := {"seo": Vector3(3, 0, 4), "ansah": Vector3(1, 0, 2)}
+	var b := {"ansah": Vector3(1, 0, 2), "seo": Vector3(3, 0, 4)}
+	var copy := a.duplicate()
+	var pa := PeopleView.disc_points(a)
+	check(pa == [Vector3(1, 0.02, 2), Vector3(3, 0.02, 4)], "id order, raised to 0.02 (%s)" % [pa])
+	check(PeopleView.disc_points(b) == pa, "insertion order does not matter")
+	var up := PeopleView.disc_points({"x": Vector3(0, 0.5, 0)})
+	check(up.size() == 1 and is_equal_approx(up[0].y, 0.52), "a raised body keeps its height (%s)" % [up])
+	check(a == copy, "the input is not changed")
+
+
+func _disc_world() -> Dictionary:
+	var w := _spaces_world()
+	var story: StoryDirector = w["story"]
+	var sp: WorldSpaces = w["spaces"]
+	var cw := CaseWorld.new()
+	cw.setup(w["region"], sp.interiors)
+	story.bind_world(cw)
+	story.generate(SEED, w["district"], 2)
+	for id in ["c_call", "c_evidence_kit"]:
+		story.find_clue(id)
+	var pv := PeopleView.new()
+	pv.setup(story, cw)
+	var car := cw.place_cell("precinct_row", "car_pool")
+	w["pv"] = pv
+	w["street"] = Iso.cell_center(car["cell"]) + Vector2(0, 2)
+	w["office"] = Iso.cell_center(cw.place_cell("clay_office", "greaves_desk")["cell"])
+	return w
+
+
+func _disc_stands(pv: PeopleView) -> Dictionary:
+	var out := {}
+	for person in pv._bodies:
+		out[person] = (pv._bodies[person] as Node3D).position
+	return out
+
+
+func _disc_nodes(pv: PeopleView) -> Array:
+	return pv.get_children().filter(func(n: Node) -> bool: return n.name == PeopleView.DISC_NODE)
+
+
+func test_person_discs_follow_bodies() -> void:
+	var w := _disc_world()
+	var pv: PeopleView = w["pv"]
+	var story: StoryDirector = w["story"]
+	check(pv.disc_count() == 0 and _disc_nodes(pv).is_empty(), "before any sync: no disc and no node")
+	pv.sync("", w["street"])
+	check(pv.disc_count() == pv.shown_people().size(), "street: one disc per body (%d, %d)" % [pv.disc_count(), pv.shown_people().size()])
+	check(pv.has_phone("castellan") and not pv.shown_people().has("castellan"), "the handset is not a body, so it has no disc")
+	pv.sync("clay_office", w["office"])
+	var n := pv.disc_count()
+	check(n == pv.shown_people().size() and n >= 1, "office: one disc per body, Brandt at least (%d)" % n)
+	var nodes := _disc_nodes(pv)
+	check(nodes.size() == 1, "exactly one PersonDiscs node (%d)" % nodes.size())
+	if nodes.size() == 1:
+		var mmi := nodes[0] as MultiMeshInstance3D
+		check(mmi != null, "it is a MultiMeshInstance3D")
+		if mmi != null:
+			check(mmi.multimesh.instance_count == n, "one instance per disc (%d)" % mmi.multimesh.instance_count)
+			check(mmi.visible and mmi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and mmi.get_child_count() == 0,
+				"visible, no shadow, no children")
+	check(pv._disc_points == PeopleView.disc_points(_disc_stands(pv)), "the points are the bodies' positions")
+	var rebuilds := pv.disc_rebuilds
+	var pts: Array = pv._disc_points.duplicate()
+	for i in 120:
+		pv.sync("clay_office", w["office"], 0.2)
+	check(pv.disc_rebuilds == rebuilds, "standing people: no refill in 120 frames (%d -> %d)" % [rebuilds, pv.disc_rebuilds])
+	pv.wanted = {"brandt": "offer"}
+	pv.sync("clay_office", w["office"], 0.2)
+	pv.reduced_motion = true
+	pv.sync("clay_office", w["office"], 0.2)
+	pv.sync("clay_office", w["office"], 0.2)
+	check(pv.disc_rebuilds == rebuilds and pv._disc_points == pts, "a mark and reduced motion change no disc")
+	pv.reduced_motion = false
+	pv.wanted = {}
+	pv.sync("", w["street"])
+	check(pv.disc_count() == pv.shown_people().size(), "back on the street the count matches again")
+	pv.clear()
+	check(pv.disc_count() == 0, "clear: no disc")
+	nodes = _disc_nodes(pv)
+	if nodes.size() == 1:
+		var mmi2 := nodes[0] as MultiMeshInstance3D
+		check(not mmi2.visible and mmi2.multimesh.instance_count == 0, "clear: the node is hidden and empty")
+	var bad := 0
+	for c in pv.find_children("*", "", true, false):
+		if c is Light3D or c is CollisionObject3D or c.name == "Ring":
+			bad += 1
+	check(bad == 0, "no light, collider or ring under the view (%d)" % bad)
+	pv.free()
+	story.free()
+
+
+func test_person_discs_change_nothing() -> void:
+	var w := _disc_world()
+	var pv: PeopleView = w["pv"]
+	var story: StoryDirector = w["story"]
+	var c: CombatSystem = w["combat"]
+	var before := JSON.stringify([c.to_save(), story.to_save()])
+	var wants := [{}, {"brandt": "offer"}, {"brandt": "step", "castellan": "offer"}]
+	for i in 120:
+		pv.wanted = wants[i % 3]
+		if (i / 10) % 2 == 0:
+			pv.sync("", w["street"], 1.0 / 60.0)
+		else:
+			pv.sync("clay_office", w["office"], 1.0 / 60.0)
+	check(JSON.stringify([c.to_save(), story.to_save()]) == before, "120 frames with discs changed nothing")
+	var counts := MaterialLibrary.look_counts("precinct_row")
+	MaterialLibrary.open_look_group("precinct_row")
+	MaterialLibrary.person_disc()
+	MaterialLibrary.close_look_group()
+	check(MaterialLibrary.look_counts("precinct_row") == counts, "the disc joins no look group")
+	pv.clear()
+	pv.free()
+	story.free()
 
 ## _quest_run()["hash"] on main before M3-14 (recorded 2026-12-13, Build C).
 const QUEST_RUN_HASH := 1641330321

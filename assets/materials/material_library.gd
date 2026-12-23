@@ -82,7 +82,7 @@ const SHADER_DIR := "res://assets/materials/shaders/"
 ## with a "_fade" twin can be faded by the camera (set_fade, faded).
 const SHADERS := [
 	"wet_street", "grime", "grime_fade", "neon_sign", "neon_sign_fade",
-	"fog_card", "light_shaft", "backdrop", "glitch",
+	"fog_card", "light_shaft", "backdrop", "glitch", "person_disc",
 ]
 const SHADER_INCLUDES := ["noise", "grime", "neon_sign"]  # SHADER_DIR/name.gdshaderinc
 const GRIME_COLOR := "BG"  # dirt is the night's own colour, darkened
@@ -109,6 +109,13 @@ const SURFACES := {
 ## Camera yaw is fixed at 45 degrees, so "away from the camera" on the ground is (-1, -1).
 const STREAK_DIR := Vector2(-0.7071, -0.7071)
 const SHAFT_STRENGTH := {"cards": 0.3, "volumetric": 0.15}  # by QualityPresets "light_shafts"
+## The gold promise mark's emission energy (PrimitiveKit._promise_mark). M4-20 named it
+## so the person disc can be held under it.
+const PROMISE_MARK_ENERGY := 2.0
+## The ground disc under a person Clay can talk to (M4-20). color: a Palette name.
+## energy: times the colour (unshaded). alpha: opacity at the centre; it falls to 0 at the rim.
+const PERSON_DISC := {"color": "KEY_LIGHT", "energy": 0.6, "alpha": 0.4}
+const PERSON_DISC_ENERGY_SHARE := 0.4  # the most the disc's energy may be, as a share of the mark's
 
 static var _cache := {}
 static var _styled := {}  # [texture, style] key -> StandardMaterial3D
@@ -531,6 +538,20 @@ static func light_shaft(col: Color, mode: String, height: float) -> ShaderMateri
 		_shader_mats[key] = shader_material("light_shaft", {
 			"color": col, "strength": float(SHAFT_STRENGTH.get(mode, SHAFT_STRENGTH["cards"])), "height": height})
 	return _shader_mats[key]
+
+
+## The one shared ground-disc material (M4-20). Never mutate it. Clamped: energy to
+## [0, PROMISE_MARK_ENERGY * PERSON_DISC_ENERGY_SHARE], alpha to [0, 1]. render_priority -1:
+## it is drawn before every other see-through thing, so shadows, mist and telegraphs lie over it.
+static func person_disc() -> ShaderMaterial:
+	if not _shader_mats.has("person_disc"):
+		var mat := shader_material("person_disc", {
+			"disc_color": Palette.get_color(String(PERSON_DISC["color"])),
+			"disc_energy": clampf(float(PERSON_DISC["energy"]), 0.0, PROMISE_MARK_ENERGY * PERSON_DISC_ENERGY_SHARE),
+			"disc_alpha": clampf(float(PERSON_DISC["alpha"]), 0.0, 1.0)})
+		mat.render_priority = -1
+		_shader_mats["person_disc"] = mat
+	return _shader_mats["person_disc"]
 
 
 ## Shared Cyberdeck status overlay (M3-7) per (Palette colour name, reduced

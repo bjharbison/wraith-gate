@@ -33,6 +33,7 @@
 | Drifter | code-built column | translucent, no limbs: a Wraith, not a person | green veil | green |
 - Telegraphs are drawn on the ground: a red disc for melee, a yellow line for ranged. They brighten as the windup progresses.
 - Clay carries a soft key light so he reads in dark alleys.
+- People Clay can talk to have no ring; they stand in a soft warm pool (`KEY_LIGHT`, M4-20), dimmer than any gold mark, and it never moves.
 - Lights are assigned per mesh, so large surfaces (the ground) are split into 4x4 chunks.
 
 ## Zones

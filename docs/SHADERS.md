@@ -5,7 +5,7 @@ What makes Downtown look wet, dirty and lit. Everything here is presentation: no
 ## Rules
 
 1. **Shader files live in `assets/materials/shaders/` and are listed in `MaterialLibrary.SHADERS`.** A static check fails on a shader anywhere else, an unlisted one, an include that does not resolve, or a global that `project.godot` does not declare.
-2. **Only `MaterialLibrary` names a uniform.** Game code asks for a material by purpose (`surface`, `neon`, `grimy`, `fog_card`, `light_shaft`, `backdrop`) and never calls `set_shader_parameter` itself. A headless test checks that every parameter the library sets is declared in the shader, because the headless renderer compiles nothing and a GPU ignores a misspelt name silently.
+2. **Only `MaterialLibrary` names a uniform.** Game code asks for a material by purpose (`surface`, `neon`, `grimy`, `fog_card`, `light_shaft`, `backdrop`, `person_disc`) and never calls `set_shader_parameter` itself. A headless test checks that every parameter the library sets is declared in the shader, because the headless renderer compiles nothing and a GPU ignores a misspelt name silently.
 3. **Materials are opaque to the rest of the game.** Some are `StandardMaterial3D`, some `ShaderMaterial`. Use `MaterialLibrary.set_fade`, `is_faded`, `atlas_of`, `tint_of`; do not read `transparency` or `albedo_texture`.
 4. **No screen-space reads.** No screen texture, depth texture or normal-roughness texture (static check). The Deck preset has no screen-space passes, and the cloud screenshots run on the Compatibility fallback, where they behave differently.
 5. **No textures.** All noise is computed in `noise.gdshaderinc`. Nothing to license, nothing to stream, identical on every renderer.
@@ -22,6 +22,7 @@ What makes Downtown look wet, dirty and lit. Everything here is presentation: no
 | `fog_card` | mist sheets | `fog_card(colour, density)` | A flat quad of drifting noise, soft at its edge |
 | `light_shaft` | cones under lamps | `light_shaft(colour, mode, height)` | Lit air under a lamp: bright at the head, gone at the street, soft at the silhouette, slow dust. Alpha-mixed, not additive, so it cannot push a lit wall over the glow threshold |
 | `backdrop` | one plane under the whole map | `backdrop()` | The city below the city: walks down the view ray through up to four procedural layers of rooftops with skylights; lower streets show through the gaps |
+| `person_disc` | a pool of light under each person Clay can talk to | `person_disc()` | A flat quad on the ground under every body `PeopleView` draws (M4-20): `Palette.KEY_LIGHT` times 0.6, full opacity (0.4) from the centre to 0.3 of the radius, gone at the rim. Unshaded, alpha-mixed, no depth write, `render_priority` -1, no `TIME`: it never moves and cannot bloom. One shared material in no look group, so a mood does not dim it |
 
 `*_fade` twins define `FADE` and write `ALPHA`; the body is shared through a `.gdshaderinc`. `set_fade` swaps a fresh material to its twin; `faded(src, a)` gives the cached transparent twin of a shared kit material.
 

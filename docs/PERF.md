@@ -112,6 +112,10 @@ While a look eases (2 s) a zone makes one `set_look` a frame: about 140 paramete
 
 `CaseWorld.people_rows` is computed once a frame in main (`_people_rows_now`, cached on the frame, beat, clues found, accusation and city turn) and shared by `PeopleView`, the prompt and Interact. The most people in one zone: the Arcade at beat 7 of the Canon Case, 6 on the street (Seo, Ansah, Finch, Marsh, Moreau, Marchetti) and 5 in the Paper Lantern (Greaves, Auberon, Pim, Dragan, Okafor); 17 rows in the whole region. Bodies are still made and freed by distance (`PeopleView.SHOW_RADIUS`).
 
+### People's ground discs (M4-20)
+
+On in both presets; no preset key. One `MultiMeshInstance3D` (`PersonDiscs`, under `People`) for the one space on screen, so one more draw call in all however many people are drawn, with one shared material. It is refilled only on a frame where a body is made or dropped (`PeopleView.disc_rebuilds`), never per frame for standing people. No light, nothing in the shadow pass, not part of a zone, so `PerfProbe.zone_report` does not count it and no `ZONE_BUDGET` number moved.
+
 ### Pooling
 
 Effects were pooled in M1-7 (`FxPool`, 51 fixed emitters; a fight allocates nothing). Enemy rigs are made and freed by distance (`Region.LOAD_MARGIN`); with at most about 20 in range that is a handful of instantiations as Clay crosses a zone, inside the streaming budget, so they are not pooled. Steam: 20 columns in the region, at most 6 a zone, only loaded zones draw theirs. Occlusion: at most 6 enemy rays a frame plus Clay's 6 probes (M1-12).

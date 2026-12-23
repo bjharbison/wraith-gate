@@ -234,7 +234,7 @@ static func _promise_mark() -> Node3D:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.26, 0.26, 0.26)
 	mark.mesh = bm
-	mark.material_override = MaterialLibrary.emissive(Palette.QUEST, 2.0)
+	mark.material_override = MaterialLibrary.emissive(Palette.QUEST, MaterialLibrary.PROMISE_MARK_ENERGY)
 	mark.rotation = Vector3(PI / 4.0, 0, PI / 4.0)
 	root.add_child(mark)
 	var band := MeshInstance3D.new()
@@ -243,7 +243,7 @@ static func _promise_mark() -> Node3D:
 	torus.inner_radius = 0.26
 	torus.outer_radius = 0.31
 	band.mesh = torus
-	band.material_override = MaterialLibrary.emissive(Palette.QUEST, 2.0)
+	band.material_override = MaterialLibrary.emissive(Palette.QUEST, MaterialLibrary.PROMISE_MARK_ENERGY)
 	root.add_child(band)
 	for m in [mark, band]:
 		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -1042,6 +1042,24 @@ for _rel in sorted([p.relative_to(ROOT).as_posix() for p in (ROOT / "ui").glob("
         if _size_re.search(_line):
             errors.append(f"{_rel}:{_n}: names a screen size (M4-18: ask ScreenFit)")
 
+# M4-20: only MaterialLibrary names the disc's uniforms; only PeopleView draws the disc.
+for _p in sorted(ROOT.rglob("*.gd")):
+    _rel = _p.relative_to(ROOT).as_posix()
+    if _rel.startswith(".godot/") or _rel.startswith("assets/materials/") or _rel.startswith("tests/"):
+        continue
+    _code = _code_of(_rel)
+    for _w in ("disc_color", "disc_energy", "disc_alpha"):
+        if _w in _code:
+            errors.append(f"{_rel}: names the person disc's uniform {_w} (M4-20: only MaterialLibrary does)")
+    if _rel != "engine/people_view.gd":
+        for _w in ("person_disc(", "PersonDiscs"):
+            if _w in _code:
+                errors.append(f"{_rel}: draws the person disc ({_w}) (M4-20: only PeopleView does)")
+_pv = _code_of("engine/people_view.gd")
+for _w in ("seed", "RandomNumberGenerator", "randi", "randf", "rng", "Light3D", "set_shader_parameter"):
+    if _w in _pv:
+        errors.append(f"engine/people_view.gd: contains {_w} (M4-20: the view reads its bodies only)")
+
 if errors:
     print("validate_project: FAIL")
     for e in errors:

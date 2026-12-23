@@ -33,6 +33,13 @@ var wanted := {}                 # person -> "offer" | "step"; set by the world 
 var reduced_motion := false
 var _marks := {}                 # person -> Node3D
 var _time := 0.0
+## M4-20: a soft ground disc under every body. One MultiMesh for the space on screen.
+const DISC_RADIUS := 0.55   # tiles
+const DISC_HEIGHT := 0.02   # over the body's feet
+const DISC_NODE := "PersonDiscs"
+var disc_rebuilds := 0            # times the multimesh was refilled (tests)
+var _discs: MultiMeshInstance3D = null
+var _disc_points: Array = []      # what the multimesh holds now: Array of Vector3
 
 
 static func role_for(person: String) -> String:
@@ -98,6 +105,7 @@ func sync(space: String, player_pos: Vector2, delta: float = 0.0) -> void:
 			v.get_node("Body").rotation.y = atan2(to_clay.x, to_clay.y)
 		v.apply({"logical": "idle", "mode": "loop", "t": 0.0, "speed": 1.0}, delta)
 	_sync_marks()
+	_sync_discs()
 
 
 ## One mark per wanted person drawn this frame (a body or a handset); others freed.
@@ -127,6 +135,56 @@ func _sync_marks() -> void:
 		var band := m.get_node_or_null("Band") as Node3D
 		if band != null:
 			band.visible = String(wanted[person]) == "step"
+
+
+
+## Where the discs go. stands: {person: Vector3}, the position of each drawn body.
+## Returns one Vector3 per person, in order of person id, each DISC_HEIGHT above its
+## body's position. Pure. A handset is not passed in and gets no disc.
+static func disc_points(stands: Dictionary) -> Array:
+	var ids: Array = stands.keys()
+	ids.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
+	var out: Array = []
+	for id in ids:
+		var p: Vector3 = stands[id]
+		out.append(Vector3(p.x, p.y + DISC_HEIGHT, p.z))
+	return out
+
+
+## Discs now drawn (0 before the first body).
+func disc_count() -> int:
+	return _disc_points.size()
+
+
+## Called last in sync() and last in clear(). Refills the one multimesh only when
+## the bodies' positions changed. Reads nothing but _bodies.
+func _sync_discs() -> void:
+	var stands := {}
+	for person in _bodies:
+		stands[person] = (_bodies[person] as Node3D).position
+	var points := disc_points(stands)
+	if points == _disc_points:
+		return
+	if _discs == null:
+		if points.is_empty():
+			return
+		var mesh := PlaneMesh.new()
+		mesh.size = Vector2(DISC_RADIUS * 2.0, DISC_RADIUS * 2.0)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		_discs = MultiMeshInstance3D.new()
+		_discs.name = DISC_NODE
+		_discs.multimesh = mm
+		_discs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_discs.material_override = MaterialLibrary.person_disc()
+		add_child(_discs)
+	_discs.multimesh.instance_count = points.size()
+	for i in points.size():
+		_discs.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, points[i]))
+	_discs.visible = points.size() > 0
+	_disc_points = points
+	disc_rebuilds += 1
 
 
 ## {person: "offer" | "step"} for every mark drawn right now (tests).
@@ -163,6 +221,7 @@ func clear() -> void:
 		_drop(_phones, person)
 	for person in _marks.keys():
 		_free_mark(person)
+	_sync_discs()
 
 
 func _drop(table: Dictionary, person: String) -> void:
