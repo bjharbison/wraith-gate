@@ -10,7 +10,6 @@ extends Control
 signal closed
 signal feedback(kind: String)  # M4-3: the close press (AudioDirector.ui)
 
-const SCREEN := Vector2(1280, 800)
 const MARGIN := 24.0
 const SIDE_W := 256.0            # the column right of the picture
 const GAP := 16.0
@@ -41,6 +40,7 @@ var _shade: ColorRect
 var _picture: TextureRect
 var _overlay: Control
 var _image: Image = null
+var _screen := ScreenFit.DESIGN  # M4-18: the logical screen, from this control's own size
 
 
 class Overlay extends Control:
@@ -67,15 +67,18 @@ static func _text_size(text: String, font_size: int) -> Vector2:
 	return Vector2(_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, _font().get_height(font_size))
 
 
-## {"px", "map": Rect2, "side": Rect2}. The picture does not grow with the text scale.
-static func layout(map_size: Vector2i, _text_scale: float) -> Dictionary:
-	var room := Vector2(SCREEN.x - 2.0 * MARGIN - SIDE_W - GAP, SCREEN.y - 2.0 * MARGIN)
+## {"px", "map": Rect2, "side": Rect2}. The picture does not grow with the text
+## scale or the screen (PX_MAX); M4-18: the picture and the side column are one
+## block, centred on the logical screen (DESIGN by default: the map at 24, 40).
+static func layout(map_size: Vector2i, _text_scale: float, screen: Vector2 = ScreenFit.DESIGN) -> Dictionary:
+	var room := Vector2(screen.x - 2.0 * MARGIN - SIDE_W - GAP, screen.y - 2.0 * MARGIN)
 	var w := maxi(map_size.x, 1)
 	var h := maxi(map_size.y, 1)
 	var px := mini(PX_MAX, maxi(1, floori(minf(room.x / w, room.y / h))))
 	var size := Vector2(w * px, h * px)
-	var top := floorf((SCREEN.y - size.y) * 0.5)
-	var map := Rect2(Vector2(MARGIN, top), size)
+	var top := floorf((screen.y - size.y) * 0.5)
+	var left := floorf((screen.x - (size.x + GAP + SIDE_W)) * 0.5)
+	var map := Rect2(Vector2(left, top), size)
 	var side := Rect2(Vector2(map.end.x + GAP, top), Vector2(SIDE_W, size.y))
 	return {"px": float(px), "map": map, "side": side}
 
@@ -219,14 +222,39 @@ func open(view: Dictionary, text_scale: float = 1.0) -> void:
 	_view = view
 	_scale = _clamp_scale(text_scale)
 	_pad = not Input.get_connected_joypads().is_empty()
-	var size: Vector2i = view.get("size", Vector2i(160, 120))
-	_lay = layout(size, _scale)
-	_blocks = zone_blocks(view, _lay, _scale)
-	_labels = place_labels(view, _lay, _scale)
+	visible = true
+	_relay()
+
+
+## The layout lines of open(), again on the stored view and screen (M4-18).
+func _relay() -> void:
+	var size: Vector2i = _view.get("size", Vector2i(160, 120))
+	_lay = layout(size, _scale, _screen)
+	_blocks = zone_blocks(_view, _lay, _scale)
+	_labels = place_labels(_view, _lay, _scale)
 	_picture.position = (_lay["map"] as Rect2).position
 	_picture.size = (_lay["map"] as Rect2).size
-	visible = true
 	_overlay.queue_redraw()
+
+
+## The logical screen changed (M4-18): store it, and lay out again when open.
+## A size under 1 px wide is ignored.
+func set_screen(size: Vector2) -> void:
+	if size.x < 1.0:
+		return
+	_screen = size
+	if visible:
+		_relay()
+
+
+## The picture's rectangle now (tests).
+func picture_rect() -> Rect2:
+	return Rect2(_picture.position, _picture.size)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		set_screen(size)
 
 
 ## Hides; does not emit.

@@ -25,7 +25,7 @@ REQUIRED = [
     "engine/world_grid.gd", "engine/save_system.gd", "engine/camera_rig.gd",
     "engine/world_view_3d.gd", "combat/combat_system.gd", "combat/combat_data.gd",
     "story/story_director.gd", "simulation/living_city.gd", "ai/narrative_provider.gd",
-    "ui/hud.gd", "tests/headless_tests.gd", "docs/3D_MIGRATION.md",
+    "ui/hud.gd", "ui/screen_fit.gd", "tests/headless_tests.gd", "docs/3D_MIGRATION.md",
     "docs/story/BIBLE.md", "story/data/cast.json", "docs/specs/README.md",
     "assets/asset_table.gd", "assets/materials/material_library.gd", "assets/primitives/primitive_kit.gd",
     "tools/bot_player.gd", "tools/bot_runner.gd", "tools/replay_codec.gd",
@@ -1032,6 +1032,15 @@ if '"screenshot-title"' not in _rd or "_show_title()" not in _rd or _rd.find('"s
     errors.append('engine/main.gd: _ready must read "screenshot-title" only after _show_title() (M4-4)')
 if "SaveSystem" in _code_of("tools/bot_runner.gd"):
     errors.append("tools/bot_runner.gd: names SaveSystem (M4-4: SaveStore statics only)")
+# M4-18: a layout is given the logical screen; only ScreenFit names a screen size.
+SCREEN_SIZE_ALLOWED = ("ui/screen_fit.gd",)
+_size_re = re.compile(r"(?<![\w.])(1280|800|640|400)(\.0)?(?![\w.])")
+for _rel in sorted([p.relative_to(ROOT).as_posix() for p in (ROOT / "ui").glob("*.gd")] + ["engine/main.gd", "engine/camera_rig.gd"]):
+    if _rel in SCREEN_SIZE_ALLOWED:
+        continue
+    for _n, _line in enumerate(_code_of(_rel).splitlines(), 1):
+        if _size_re.search(_line):
+            errors.append(f"{_rel}:{_n}: names a screen size (M4-18: ask ScreenFit)")
 
 if errors:
     print("validate_project: FAIL")

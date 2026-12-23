@@ -30,7 +30,6 @@ const PAD := 20.0            # inside the frame
 const GAP := 8.0
 const ROW_GAP := 2.0
 const EDGE := 2
-const SCREEN := Vector2(1280, 800)  # authored for the Steam Deck, like the HUD and PauseMenu
 
 const RING_SIZE := 14.0     # M2-11: the Story-mode hint ring, at text scale 1
 const RING_GAP := 6.0
@@ -340,7 +339,7 @@ static func panel_size(content: Dictionary, text_scale: float, pad: bool) -> Vec
 
 
 static func panel_width(s: float) -> float:
-	return minf(WIDTH * s, SCREEN.x - 2.0 * MARGIN)
+	return minf(WIDTH * s, ScreenFit.DESIGN.x - 2.0 * MARGIN)  # M4-18: sized for the design size, centred on any screen
 
 
 ## Everything but the body.
@@ -369,7 +368,7 @@ static func body_height(content: Dictionary, s: float) -> float:
 	var font := ThemeDB.fallback_font
 	var size := roundi(BODY_SIZE * s)
 	var inner := panel_width(s) - 2.0 * PAD
-	var room := SCREEN.y - 2.0 * MARGIN - _fixed_height(content, s) - GAP
+	var room := ScreenFit.DESIGN.y - 2.0 * MARGIN - _fixed_height(content, s) - GAP
 	var cap := BODY_MAX_LINES * font.get_height(size) + (BODY_MAX_LINES - 1) * LINE_GAP
 	return maxf(0.0, minf(text_height(body, inner, size), minf(cap, room)))
 

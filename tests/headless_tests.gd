@@ -263,6 +263,8 @@ func _init() -> void:
 		"test_cp2_save_plays_to_accusation", "test_save_load_every_beat_canon", "test_save_load_every_beat_new_case",
 		"test_save_load_every_beat_keeper",
 		"test_launch_args_window", "test_screen_fit_logical_sizes", "test_screen_fit_never_under_design",
+		"test_hud_layout_every_shape", "test_hud_layout_default_is_design", "test_hud_follows_the_screen",
+		"test_panels_fit_every_shape", "test_map_layout_every_shape", "test_map_screen_follows_the_screen",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -20173,7 +20175,7 @@ func test_title_version_fits() -> void:
 					var content := TitleScreen.content_for(mode, {"label": "New Case  YARROW-CULVERT-88"}, widest, refused)
 					for pad in [false, true]:
 						var size := CasePanel.panel_size(content, s, pad)
-						var panel := Rect2((CasePanel.SCREEN - size) * 0.5, size)
+						var panel := Rect2((ScreenFit.DESIGN - size) * 0.5, size)  # M4-18: CasePanel.SCREEN moved to ScreenFit
 						check(not panel.intersects(r), "%s: the version line is clear of the panel at %.2f" % [mode, s])
 	var t := _title_open({})
 	check(t.version_shown() == GameVersion.label(), "the title shows the version")
@@ -20549,3 +20551,144 @@ func test_screen_fit_never_under_design() -> void:
 				check(false, "centred() off at %s: %s" % [s, r])
 	check(ok, "the logical screen is never under DESIGN and keeps it on one axis")
 	check(centred, "centred() centres")
+
+
+func test_hud_layout_every_shape() -> void:
+	var hp_rect := Rect2(Hud.MARGIN, Hud.MARGIN, Hud.hp_bar_width(float(CombatData.STAT_CLAMPS["max_hp"][1])), 12)
+	var st_rect := Rect2(Hud.MARGIN, 44, Hud.BAR_W, 12)
+	var stats_rect := Rect2(24, 62, 560, 44)
+	var toast_rect := Rect2(Hud.MARGIN, Hud.TOAST_TOP, Hud.TOAST_W, 80)
+	for screen in _m418_screens():
+		var whole := Rect2(Vector2.ZERO, screen)
+		for sc in [0.8, 1.0, 1.25, 1.5]:
+			var L := Hud.layout(sc, screen)
+			var D := Hud.layout(sc)
+			for key in ["stats", "objective", "promise", "toast", "boss", "lesson", "prompt", "hint", "center", "banner_name", "banner_line"]:
+				check(whole.encloses(L[key]), "%s inside %s at %.2f (%s)" % [key, screen, sc, L[key]])
+			var names := ["stats", "objective", "toast", "boss", "lesson", "prompt", "hint"]
+			for a in names.size():
+				for b in range(a + 1, names.size()):
+					var ra: Rect2 = L[names[a]]
+					var rb: Rect2 = L[names[b]]
+					if names[a] == "stats" and names[b] == "boss":
+						check(rb.end.y <= ra.position.y, "the boss block ends above the stats top at %s %.2f" % [screen, sc])
+						continue
+					check(not ra.intersects(rb), "%s and %s do not overlap at %s %.2f (%s, %s)" % [names[a], names[b], screen, sc, ra, rb])
+			for key in ["banner_name", "banner_line"]:
+				var r: Rect2 = L[key]
+				check(absf(r.get_center().x - screen.x * 0.5) <= 1.0, "%s centred at %s (%s)" % [key, screen, r])
+				check(not r.intersects(hp_rect) and not r.intersects(st_rect) and not r.intersects(stats_rect) and not r.intersects(toast_rect), "%s clear of the bars, stats and toasts at %s" % [key, screen])
+			for key in ["stats", "objective", "promise", "toast", "hint"]:
+				check((L[key] as Rect2).position.x == Hud.MARGIN, "%s starts at the margin at %s" % [key, screen])
+			for key in ["hint", "prompt"]:
+				check(is_equal_approx(screen.y - (L[key] as Rect2).position.y, ScreenFit.DESIGN.y - (D[key] as Rect2).position.y), "%s hangs from the real bottom at %s %.2f" % [key, screen, sc])
+			var boss: Rect2 = L["boss"]
+			var boss_d: Rect2 = D["boss"]
+			check(absf((boss.position.x - screen.x * 0.5) - (boss_d.position.x - ScreenFit.DESIGN.x * 0.5)) <= 1.0, "the boss block keeps its offset from the centre at %s (%s)" % [screen, boss])
+
+
+func test_hud_layout_default_is_design() -> void:
+	for sc in [0.8, 1.0, 1.25, 1.5]:
+		var a := Hud.layout(sc)
+		var b := Hud.layout(sc, ScreenFit.DESIGN)
+		check(a.keys() == b.keys(), "the same keys at %.2f" % sc)
+		for k in a:
+			check(a[k] == b[k], "%s is the same at %.2f (%s, %s)" % [k, sc, a[k], b[k]])
+		check(Hud.boss_rect(sc) == Hud.boss_rect(sc, ScreenFit.DESIGN), "boss_rect default at %.2f" % sc)
+	check(Hud.banner_rects() == [Hud.BANNER_NAME_RECT, Hud.BANNER_LINE_RECT], "banner_rects default is the constants")
+
+
+func test_hud_follows_the_screen() -> void:
+	var hud := Hud.new()
+	hud.setup(null)
+	var wide := Vector2(1422, 800)
+	hud.set_screen(wide)
+	var br := Hud.banner_rects(wide)
+	# Position and width: a label is never shorter than its font (the line's label is 23 px in a 19 px rect, as before M4-18).
+	for i in 2:
+		var got := hud.node_rect(["banner_name", "banner_line"][i])
+		check(got.position == (br[i] as Rect2).position and got.size.x == (br[i] as Rect2).size.x, "the banner moved to the centre of 1422 (%s, %s)" % [got, br[i]])
+	check(hud.node_rect("boss").position == Hud.boss_rect(1.0, wide).position, "the boss bar moved (%s)" % [hud.node_rect("boss")])
+	check(absf(hud.lesson_rect().get_center().x - 711.0) <= 1.0, "the lesson strip is centred on 711 (%s)" % [hud.lesson_rect()])
+	check(hud.label_pos("hint") == (Hud.layout(1.0, wide)["hint"] as Rect2).position, "the hint at its layout place (%s)" % [hud.label_pos("hint")])
+	var tall := Vector2(1280, 960)
+	hud.set_screen(tall)
+	check(is_equal_approx(hud.label_pos("hint").y, (Hud.layout(1.0, tall)["hint"] as Rect2).position.y), "the hint hangs from 960 (%s)" % [hud.label_pos("hint")])
+	check(absf(hud.node_rect("banner_name").get_center().x - 640.0) <= 1.0, "the banner is back on 640")
+	var before := hud.node_rect("banner_name")
+	hud.set_screen(Vector2.ZERO)
+	check(hud.node_rect("banner_name") == before and is_equal_approx(hud.label_pos("hint").y, (Hud.layout(1.0, tall)["hint"] as Rect2).position.y), "a zero screen changes nothing")
+	hud.free()
+
+
+func test_panels_fit_every_shape() -> void:
+	# The inputs of the fits_1280x800 tests; panels keep the design size and are centred.
+	var settings := [
+		{"difficulty": "story", "health_steps": CombatData.HEALTH_STEPS_MAX, "text_scale": 1.5, "tutorial": false, "sprint_mode": "toggle", "quality": "deck", "reduced_motion": true,
+			"volume_master": 10, "volume_sfx": 10, "volume_ambience": 10},
+		{"difficulty": "normal", "health_steps": 0, "text_scale": 1.0, "tutorial": true, "sprint_mode": "hold", "quality": "pc",
+			"volume_master": 0, "volume_sfx": 0, "volume_ambience": 0},
+	]
+	var all: Array = []
+	for id in CombatData.PERK_ORDER:
+		for n in int(CombatData.PERKS[id]["max"]):
+			all.append(id)
+	var player := {"xp": 1000, "credits": 99999, "level_choices": all.slice(0, 5)}
+	for screen in _m418_screens():
+		var room: Vector2 = screen - 2.0 * Vector2(CasePanel.MARGIN, CasePanel.MARGIN)
+		var whole := Rect2(Vector2.ZERO, screen)
+		for sc in [0.8, 1.0, 1.25, 1.5]:
+			var sizes: Array = []
+			for pad in [false, true]:
+				for st in [{}, {"case_label": "New Case  YARROW-CULVERT-88", "has_case": true}]:
+					sizes.append(["pause", PauseMenu.layout_size(st, sc, pad)])
+				for st in settings:
+					for again in [false, true]:
+						sizes.append(["settings", CasePanel.panel_size(SettingsMenu.content_for(st, pad, again), sc, pad)])
+			sizes.append(["level-up", LevelUpMenu.layout_size(["vital", "thick_coat", "finders_fee"], [], sc)])
+			sizes.append(["sheet", CharacterSheet.layout_size(player, CombatData.player_stats(all, 4), sc)])
+			for it in sizes:
+				var size: Vector2 = it[1]
+				check(size.x <= room.x and size.y <= room.y, "%s fits %s at %.2f (%s)" % [it[0], screen, sc, size])
+				var r := ScreenFit.centred(size, screen)
+				check(whole.encloses(r) and (r.get_center() - screen * 0.5).length() <= 1.0, "%s centred on %s at %.2f (%s)" % [it[0], screen, sc, r])
+
+
+func test_map_layout_every_shape() -> void:
+	for screen in _m418_screens():
+		var L := MapScreen.layout(Vector2i(160, 120), 1.0, screen)
+		var map: Rect2 = L["map"]
+		var side: Rect2 = L["side"]
+		var inner := Rect2(Vector2(MapScreen.MARGIN, MapScreen.MARGIN), screen - 2.0 * Vector2(MapScreen.MARGIN, MapScreen.MARGIN))
+		check(float(L["px"]) == 6.0, "6 px a tile at %s" % [screen])
+		check(inner.encloses(map) and inner.encloses(side), "map and side inside the margins at %s (%s, %s)" % [screen, map, side])
+		check(not map.intersects(side) and is_equal_approx(side.position.x, map.end.x + MapScreen.GAP), "side starts GAP right of the map at %s" % [screen])
+		check(absf((map.position.x + side.end.x) * 0.5 - screen.x * 0.5) <= 1.0, "the block is centred across %s" % [screen])
+		check(absf(map.get_center().y - screen.y * 0.5) <= 1.0, "the map is centred down %s" % [screen])
+	var D := MapScreen.layout(Vector2i(160, 120), 1.0)
+	check(D["map"] == Rect2(24, 40, 960, 720) and (D["side"] as Rect2).position.x == 1000.0, "at DESIGN the map is where it was (%s, %s)" % [D["map"], D["side"]])
+
+
+func test_map_screen_follows_the_screen() -> void:
+	var r := Region.downtown()
+	var story := _bound_story()
+	_story_played_to(story, 6)
+	var view := CityMap.view(r, _m410_info(story, true))
+	var screen := MapScreen.new()
+	get_root().add_child(screen)
+	screen.set_base(CityMap.base_image(r))
+	screen.open(view, 1.0)
+	var wide := Vector2(1422, 800)
+	screen.set_screen(wide)
+	check(screen.picture_rect() == MapScreen.layout(Vector2i(160, 120), 1.0, wide)["map"], "the picture follows a wider screen (%s)" % [screen.picture_rect()])
+	var before := screen.picture_rect()
+	screen.set_screen(Vector2.ZERO)
+	check(screen.picture_rect() == before, "a zero screen changes nothing")
+	screen.close()
+	var tall := Vector2(1280, 960)
+	screen.set_screen(tall)
+	check(screen.picture_rect() == before, "a closed map only stores the screen")
+	screen.open(view, 1.0)
+	check(screen.picture_rect() == MapScreen.layout(Vector2i(160, 120), 1.0, tall)["map"], "and opens on it (%s)" % [screen.picture_rect()])
+	screen.queue_free()
+	story.free()

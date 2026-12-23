@@ -148,6 +148,19 @@ Full reference in `docs/SHADERS.md`. Ground and water are one shader (`wet_stree
 
 Spec: `docs/specs/M4-3.md`. Everything audible is in `engine/audio/`, the only folder that names `AudioServer`, `AudioStreamPlayer` or `AudioStreamWAV`. `SoundData` holds the tables: one-shot events (`EVENTS`: streams, bus, level, pitch and jitter, polyphony, cooldown, priority, placed or not) and looping layers (`LOOPS`: five zone beds, room tone, rain outside and muffled inside, the open Gate's drone, the katana hum). A role is either a CC0 file in `AssetTable.AUDIO` (fifteen Kenney starter-kit sounds for shots, hits, dash, swap and pickups) or a recipe in `SoundSynth.RECIPES`, generated at startup from fixed math with its only noise an RNG seeded from `hash(role)`. `SoundMix` is pure: placement (five fixed pan lanes, level cut by distance; no positional players), hash-driven variation, the ambience targets for a context, and the voice ledger (16 voices on the director's own clock). `AudioDirector` is owned by `main`, is handed the combat, the story and the panels, finds dash, swap, swing and wind-up by comparing state between two `sync` calls, and never writes to any of them: no new simulation signal, so no hash, replay or save moves. Buses are made in code (Ambience, SFX with four pan lanes, UI). Volumes are three settings rows (0 to 10), never save or replay data. Headless runs set the director up silent: nothing is built or played. Story stings wait while a snap is pending (a new case or a load is not news).
 
+## Window shapes (M4-18)
+
+Spec: `docs/specs/M4-18.md`. `project.godot` stretches `canvas_items` with aspect `expand` from 1280x800, so the tighter axis of the window keeps the design size and the other grows: the logical screen (`get_visible_rect().size`) is never smaller than `ScreenFit.DESIGN`, and anything that fits 1280x800 fits every window.
+
+| Window | Logical screen | One logical px on screen |
+| --- | --- | --- |
+| 1280x800 (Deck) | 1280 x 800 | 1.0 |
+| 1280x720, 1920x1080 | 1422 x 800 | 0.9, 1.35 |
+| 1024x768 | 1280 x 960 | 0.8 |
+| 2560x1080 | 1896 x 800 | 1.35 |
+
+The rule: a layout function is given the logical screen and only `ui/screen_fit.gd` names a screen size (a static check holds it). Panels (`CasePanel` and everything built on it, the pause menu, level-up, sheet) are sized for the design size and centred. The HUD's top-left stack stays on the top-left corner, the hint, prompt and lesson hang from the real bottom, and the zone banner and the boss bar keep their place against the centre line (`Hud.set_screen`, fed by the root control's `resized`). The map's picture and side column are one block, centred (`MapScreen.set_screen`). The camera keeps its height (`KEEP_HEIGHT`): a wider window sees more to the sides. `--window=WxH` sets one run's window size; a `--screenshot` run prints the logical screen as `screen: (W, H)`.
+
 ## Building looks (M1-16)
 
 Full reference in `docs/FACADES.md`. A kit building gets a wall look (a tint and a procedural pattern, `MaterialLibrary.STYLES[style]["variants"]`, chosen per zone by a hash of where it stands), lit windows and roof gravel from the `grime` shader, and code-built clutter from `FacadeKit` (two draw calls a building, never blocking, fading with the building). `BuildingKit.kit_shape(role)` measures where a kit model's walls and roof really are. Looks never depend on the game seed or an RNG.

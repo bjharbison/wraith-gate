@@ -34,7 +34,8 @@ var _hint_context := "explore"
 var _hint_case := true
 
 const BAR_W := 260.0
-## Layout is authored for 1280x800 (Steam Deck); canvas_items stretch scales it up.
+## Layout is authored for ScreenFit.DESIGN (the Steam Deck); canvas_items stretch
+## scales it up, and layout() is given the logical screen (M4-18).
 const MARGIN := 24.0
 const HINT_SIZE := 13
 const TOAST_TOP := 140.0
@@ -53,7 +54,7 @@ const BANNER_SECONDS := 2.0
 const BANNER_FADE := 0.4            # the last part of BANNER_SECONDS; no fade with reduced motion
 const BANNER_NAME_SIZE := 18
 const BANNER_LINE_SIZE := 13
-const BANNER_NAME_RECT := Rect2(520, 14, 240, 24)   # 1280x800 pixels, both centred on x 640
+const BANNER_NAME_RECT := Rect2(520, 14, 240, 24)   # at the design size, both centred on its middle (M4-18: banner_rects)
 const BANNER_LINE_RECT := Rect2(420, 40, 440, 19)
 ## Stamina bar (M1-14): yellow while Clay sprints, dim cyan while sprint is locked.
 const STAMINA_SPRINT := Palette.YELLOW
@@ -63,6 +64,7 @@ const PROMPT_SIZE := 18
 const PROMPT_BOTTOM := 64.0  # px from the bottom edge to the prompt's top
 
 var _pad := false
+var _screen := ScreenFit.DESIGN  # M4-18: the logical screen, from the root control's size
 var bindings := {}  # M4-8: the stored bindings (and move_stick); main sets it, prompts follow it
 
 ## The Aperture Warden's bar (M3-9): name above, fill, three pylon pips to its
@@ -219,16 +221,18 @@ static func _h(n: float) -> float:
 	return ThemeDB.fallback_font.get_height(roundi(n))
 
 
-## M4-2: every element's rectangle in 1280x800 at text scale s, by name:
+## M4-2: every element's rectangle in logical pixels (ScreenFit) at text scale s
+## on a logical screen of this size (M4-18; DESIGN by default), by name:
 ## "stats", "objective", "promise" (M3-14, its two lines' room), "toast" (four
 ## lines, no promise line above it), "card" (position only: BeatCard's top),
-## "boss", "lesson" (its widest), "prompt", "hint", "center". At s == 1.0 every
+## "boss", "lesson" (its widest), "prompt", "hint", "center", "banner_name",
+## "banner_line" (M4-18). At s == 1.0 every
 ## position but the objective's is the pre-M4-2 one, to the pixel; M4-17 took the
 ## seed line out of the stats and moved the objective up by one line. The top stack moves down as its
 ## lines grow; the bottom stack is built upward from the hint line.
-static func layout(s: float) -> Dictionary:
+static func layout(s: float, screen: Vector2 = ScreenFit.DESIGN) -> Dictionary:
 	var sc := clampf(s, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
-	var w := 1280.0 - 2.0 * MARGIN
+	var w := screen.x - 2.0 * MARGIN
 	var d16 := _h(16 * sc) - _h(16)
 	var out := {}
 	out["stats"] = Rect2(MARGIN, 62.0, w, _h(16 * sc))
@@ -236,15 +240,45 @@ static func layout(s: float) -> Dictionary:
 	out["promise"] = Rect2(MARGIN, PROMISE_TOP + 3.0 * d16, PROMISE_W, PROMISE_LINES * _h(PROMISE_SIZE * sc))
 	out["toast"] = Rect2(MARGIN, TOAST_TOP + 3.0 * d16, minf(TOAST_W * sc, w), 4.0 * _h(TOAST_SIZE * sc))
 	out["card"] = Rect2(0.0, BeatCard.TOP + 3.0 * d16 + 2.0 * (_h(TOAST_SIZE * sc) - _h(TOAST_SIZE)), 0.0, 0.0)
-	out["boss"] = boss_rect(sc)
-	var hint_top := 800.0 - 30.0 - (_h(HINT_SIZE * sc) - _h(HINT_SIZE))
+	out["boss"] = boss_rect(sc, screen)
+	var hint_top := screen.y - 30.0 - (_h(HINT_SIZE * sc) - _h(HINT_SIZE))
 	out["hint"] = Rect2(MARGIN, hint_top, w, _h(HINT_SIZE * sc))
 	var prompt_top := hint_top - (PROMPT_BOTTOM - 30.0) - (_h(PROMPT_SIZE * sc) - _h(PROMPT_SIZE))
 	out["prompt"] = Rect2(MARGIN, prompt_top, w, _h(PROMPT_SIZE * sc))
 	var lh := _h(LESSON_SIZE * sc) + 16.0
 	out["lesson"] = Rect2(MARGIN, prompt_top - 10.0 - lh, w, lh)
-	out["center"] = Rect2(0.0, 0.0, 1280.0, 800.0)
+	out["center"] = Rect2(Vector2.ZERO, screen)
+	var banner := banner_rects(screen)
+	out["banner_name"] = banner[0]
+	out["banner_line"] = banner[1]
 	return out
+
+
+## [name rect, line rect] (M4-18): BANNER_NAME_RECT and BANNER_LINE_RECT moved
+## right by ScreenFit.shift_x(screen), so both stay on the screen's centre line.
+static func banner_rects(screen: Vector2 = ScreenFit.DESIGN) -> Array:
+	var dx := Vector2(ScreenFit.shift_x(screen), 0.0)
+	return [Rect2(BANNER_NAME_RECT.position + dx, BANNER_NAME_RECT.size), Rect2(BANNER_LINE_RECT.position + dx, BANNER_LINE_RECT.size)]
+
+
+## The logical screen changed (M4-18): store it and place everything again. A
+## size under 1 px wide is ignored (a root off the tree has no size).
+func set_screen(size: Vector2) -> void:
+	if size.x < 1.0:
+		return
+	_screen = size
+	set_text_scale(_scale)
+	if _banner_name != null:
+		var br := banner_rects(_screen)
+		_banner_name.position = (br[0] as Rect2).position
+		_banner_line.position = (br[1] as Rect2).position
+
+
+## A built node's rectangle in logical pixels by name (tests): "banner_name",
+## "banner_line", "boss".
+func node_rect(name: String) -> Rect2:
+	var c: Control = {"banner_name": _banner_name, "banner_line": _banner_line, "boss": _boss_root}.get(name)
+	return Rect2(c.position, c.size) if c != null else Rect2()
 
 
 func setup(orchestrator) -> void:
@@ -298,6 +332,9 @@ func setup(orchestrator) -> void:
 	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	set_text_scale(_scale)
+	# M4-18: root fills the logical screen; a new window shape re-places the HUD.
+	root.resized.connect(func() -> void: set_screen(root.size))
+	set_screen(root.size)
 
 
 ## M4-2: the lesson strip, a CasePanel-look box with one line, over the prompt.
@@ -365,7 +402,7 @@ func set_text_scale(s: float) -> void:
 	_scale = clampf(s, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
 	if _stats == null:
 		return
-	var L := layout(_scale)
+	var L := layout(_scale, _screen)
 	_font(_stats, 16)
 	_stats.position = L["stats"].position
 	_font(_objective, 16)
@@ -374,12 +411,12 @@ func set_text_scale(s: float) -> void:
 	_toast.custom_minimum_size = Vector2(L["toast"].size.x, 0)
 	_toast.size.x = L["toast"].size.x
 	_toast.position.y = toast_top(_promise != null and _promise.visible, _scale)
-	# The bottom stack hangs from the bottom edge (the window may be taller than 800).
+	# The bottom stack hangs from the bottom edge (the window may be taller than DESIGN).
 	_font(_hint, HINT_SIZE)
-	_hint.offset_top = L["hint"].position.y - 800.0
+	_hint.offset_top = L["hint"].position.y - _screen.y
 	_hint.offset_bottom = _hint.offset_top + L["hint"].size.y
 	_font(_prompt, PROMPT_SIZE)
-	_prompt.offset_top = L["prompt"].position.y - 800.0
+	_prompt.offset_top = L["prompt"].position.y - _screen.y
 	_prompt.offset_bottom = _prompt.offset_top + roundi(PROMPT_SIZE * _scale) + 8
 	_font(_center, 28)
 	_font(_lesson_mark, LESSON_SIZE)
@@ -400,11 +437,11 @@ func _font(l: Label, base: int) -> void:
 func _place_lesson() -> void:
 	if _lesson == null:
 		return
-	var r: Rect2 = layout(_scale)["lesson"]
+	var r: Rect2 = layout(_scale, _screen)["lesson"]
 	var font := ThemeDB.fallback_font
 	var size := roundi(LESSON_SIZE * _scale)
 	var tw := font.get_string_size("> " + _lesson_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 32.0
-	var w := minf(tw, 1280.0 - 2.0 * MARGIN)
+	var w := minf(tw, _screen.x - 2.0 * MARGIN)
 	# Bottom-centre anchors, so a taller or wider window keeps it over the prompt.
 	_lesson.anchor_left = 0.5
 	_lesson.anchor_right = 0.5
@@ -413,25 +450,25 @@ func _place_lesson() -> void:
 	_lesson.custom_minimum_size = Vector2(w, r.size.y)
 	_lesson.offset_left = -w * 0.5
 	_lesson.offset_right = w * 0.5
-	_lesson.offset_top = r.position.y - 800.0
-	_lesson.offset_bottom = r.position.y - 800.0 + r.size.y
+	_lesson.offset_top = r.position.y - _screen.y
+	_lesson.offset_bottom = r.position.y - _screen.y + r.size.y
 
 
-## The lesson strip's rectangle in 1280x800 pixels now (tests).
+## The lesson strip's rectangle in logical pixels (ScreenFit) now (tests).
 func lesson_rect() -> Rect2:
 	if _lesson == null:
 		return Rect2()
-	return Rect2(640.0 + _lesson.offset_left, 800.0 + _lesson.offset_top, _lesson.offset_right - _lesson.offset_left, _lesson.offset_bottom - _lesson.offset_top)
+	return Rect2(_screen.x * 0.5 + _lesson.offset_left, _screen.y + _lesson.offset_top, _lesson.offset_right - _lesson.offset_left, _lesson.offset_bottom - _lesson.offset_top)
 
 
-## The top-left of a built label in 1280x800 pixels by name (tests): "stats",
+## The top-left of a built label in logical pixels (ScreenFit) by name (tests): "stats",
 ## "objective", "toast", "hint", "prompt" (the last two hang from the bottom edge).
 func label_pos(name: String) -> Vector2:
 	match name:
 		"hint":
-			return Vector2(_hint.offset_left, 800.0 + _hint.offset_top)
+			return Vector2(_hint.offset_left, _screen.y + _hint.offset_top)
 		"prompt":
-			return Vector2(_prompt.offset_left, 800.0 + _prompt.offset_top)
+			return Vector2(_prompt.offset_left, _screen.y + _prompt.offset_top)
 	var l: Label = {"stats": _stats, "objective": _objective, "toast": _toast}.get(name)
 	return l.position if l != null else Vector2.ZERO
 
@@ -442,18 +479,20 @@ func label_font_size(name: String) -> int:
 	return l.get_theme_font_size("font_size") if l != null else 0
 
 
-## The whole boss block in 1280x800 pixels: name, bar and pips. M4-2: the bar
+## The whole boss block in logical pixels (ScreenFit): name, bar and pips. M4-18:
+## it keeps its distance from the screen's centre line, so it moves right by
+## ScreenFit.shift_x on a wider screen. M4-2: the bar
 ## stays at y 47 to 59 at every text scale; the name grows upward.
-static func boss_rect(s: float = 1.0) -> Rect2:
+static func boss_rect(s: float = 1.0, screen: Vector2 = ScreenFit.DESIGN) -> Rect2:
 	var top := BOSS_BAR_Y - (roundi(BOSS_NAME_SIZE * s) + 8.0)
-	return Rect2(BOSS_X, top, BOSS_W + 3.0 * (BOSS_PIP + BOSS_PIP_GAP) + BOSS_PIP_GAP, BOSS_BAR_Y + BOSS_BAR_H - top)
+	return Rect2(BOSS_X + ScreenFit.shift_x(screen), top, BOSS_W + 3.0 * (BOSS_PIP + BOSS_PIP_GAP) + BOSS_PIP_GAP, BOSS_BAR_Y + BOSS_BAR_H - top)
 
 
 ## M4-2: the boss name and pip numbers by the text scale; the bar never moves.
 func _place_boss() -> void:
 	if _boss_root == null:
 		return
-	var r := boss_rect(_scale)
+	var r := boss_rect(_scale, _screen)
 	_boss_root.position = r.position
 	_boss_root.size = r.size
 	var bar_y := BOSS_BAR_Y - r.position.y

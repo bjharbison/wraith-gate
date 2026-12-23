@@ -276,13 +276,13 @@ func _redraw(cursor: int) -> void:
 
 # --- the version line (M4-16) --------------------------------------------------
 
-## Where the version line sits on the 1280x800 screen: its size is the fallback
+## Where the version line sits on the design-size screen (ScreenFit.DESIGN): its size is the fallback
 ## font's size of `text` at this text scale, its right and bottom edges are
 ## CasePanel.MARGIN inside the screen's.
 static func version_rect(text: String, text_scale: float) -> Rect2:
 	var s := clampf(text_scale, SettingsStore.TEXT_SCALE_MIN, SettingsStore.TEXT_SCALE_MAX)
 	var size := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(VERSION_SIZE * s)).ceil()
-	return Rect2(SCREEN - Vector2(MARGIN, MARGIN) - size, size)
+	return Rect2(ScreenFit.DESIGN - Vector2(MARGIN, MARGIN) - size, size)
 
 
 ## The version text shown now (tests).
@@ -290,18 +290,18 @@ func version_shown() -> String:
 	return _version.text
 
 
-## The label's rectangle now, in the same 1280x800 coordinates (tests).
+## The label's rectangle now, in the same design-size coordinates (tests).
 func version_rect_shown() -> Rect2:
-	return Rect2(Vector2(_version.offset_left, _version.offset_top) + SCREEN * 0.5,
+	return Rect2(Vector2(_version.offset_left, _version.offset_top) + ScreenFit.DESIGN * 0.5,
 		Vector2(_version.offset_right - _version.offset_left, _version.offset_bottom - _version.offset_top))
 
 
 ## Anchored to the centre, as the panel is, so on a wider window the line stays
-## inside the centred 1280x800 area.
+## inside the centred design-size area (M4-18: decided by M4-16, kept).
 func _place_version() -> void:
 	_version.add_theme_font_size_override("font_size", roundi(VERSION_SIZE * _scale))
 	var r := version_rect(_version.text, _text_scale)
-	var c := SCREEN * 0.5
+	var c := ScreenFit.DESIGN * 0.5
 	_version.offset_left = r.position.x - c.x
 	_version.offset_top = r.position.y - c.y
 	_version.offset_right = r.end.x - c.x
