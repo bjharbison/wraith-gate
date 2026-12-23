@@ -49,6 +49,8 @@ extends Node3D
 ##   --tutorial=off|fresh M4-2: no lessons this run, or every lesson from the start without saving
 ##   --zoom=SIZE          camera size for --screenshot and --capture
 ##   --screenshot=PATH    freeze the sim, render 90 frames, save a PNG, quit
+##   --window=WxH         M4-18: the window's size in pixels for this run only (not saved;
+##                        still a plain launch). For checking other window shapes.
 ##   --screenshot-title=PATH  a plain launch; photograph the title after 90 frames, quit (M4-4)
 ##   --perf=PATH          region (M1-10): freeze the sim, stand Clay at each PerfProbe.SPOTS
 ##                        landmark, read the renderer's draw counts, write JSON to PATH, quit
@@ -196,6 +198,12 @@ func _ready() -> void:
 	InputSetup.register()
 	_apply_bindings()  # M4-8: the stored bindings over the code defaults
 	_args = _parse_args()
+	if _args.has("window"):  # M4-18: this run's window size, never saved
+		var win := LaunchArgs.window_size(_args)
+		if win != Vector2i.ZERO:
+			get_window().size = win
+		else:
+			push_warning("Wraith Gate: --window wants WxH, for example --window=1280x720.")
 	seed_text = String(_args.get("seed", DEFAULT_SEED))
 	_cast = StoryDirector.load_cast()
 	_cast_side = _cast.get("side", [])
@@ -758,6 +766,7 @@ func _process(delta: float) -> void:
 			else:
 				img.save_png(_shot_path)
 			print("screenshot saved: ", _shot_path)
+			print("screen: ", get_viewport().get_visible_rect().size)  # M4-18: the logical screen
 			print("audio: ", audio.report())
 			get_tree().quit()
 

@@ -121,3 +121,25 @@ static func title_shot_error(args: Dictionary) -> String:
 	if not args.has("screenshot-title") or title_shot(args) != "":
 		return ""
 	return "--screenshot-title needs a path and a plain launch"
+
+
+## --window=WxH (M4-18) bounds: a side outside these gives no size.
+const WINDOW_MIN := Vector2i(640, 360)
+const WINDOW_MAX := Vector2i(7680, 4320)
+
+
+## --window=WxH (M4-18): the window's size in pixels for this run only, not saved.
+## Vector2i.ZERO when the argument is absent, is not "<int>x<int>" (lower-case x),
+## or either side is outside WINDOW_MIN..WINDOW_MAX. Not in NOT_TITLE or
+## NO_CHECKPOINTS: --window alone is still a plain launch.
+static func window_size(args: Dictionary) -> Vector2i:
+	var v = args.get("window", "")
+	if typeof(v) != TYPE_STRING:
+		return Vector2i.ZERO
+	var parts := String(v).split("x")
+	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+		return Vector2i.ZERO
+	var size := Vector2i(parts[0].to_int(), parts[1].to_int())
+	if size.x < WINDOW_MIN.x or size.y < WINDOW_MIN.y or size.x > WINDOW_MAX.x or size.y > WINDOW_MAX.y:
+		return Vector2i.ZERO
+	return size

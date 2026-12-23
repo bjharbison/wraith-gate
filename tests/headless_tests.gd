@@ -262,6 +262,7 @@ func _init() -> void:
 		"test_runner_build_and_payload", "test_launch_args_title_shot", "test_cp2_save_loads_with_defaults",
 		"test_cp2_save_plays_to_accusation", "test_save_load_every_beat_canon", "test_save_load_every_beat_new_case",
 		"test_save_load_every_beat_keeper",
+		"test_launch_args_window", "test_screen_fit_logical_sizes", "test_screen_fit_never_under_design",
 	]
 	# WG_TEST_FILTER=case runs only the tests with "case" in the name: a quick
 	# loop while writing an item ("a|b" runs either). tools/run_tests.sh never sets it.
@@ -20501,3 +20502,50 @@ func test_save_load_every_beat_keeper() -> void:
 	_m44_check_form("keeper", SEED, w, a, _keeper_rows)
 	check(w["accused"] == "lin", "the keeper names Lin")
 	check(w["quests"]["kept"] == a["quests"]["kept"] and w["quests"]["broken"].is_empty(), "and keeps every promise (%s)" % [w["quests"]])
+
+
+# --- M4-18: other window shapes ------------------------------------------------
+
+func _m418_screens() -> Array:
+	var out: Array = []
+	for s in ScreenFit.SHAPES:
+		out.append(ScreenFit.logical_size(s[1]))
+	return out
+
+
+func test_launch_args_window() -> void:
+	check(LaunchArgs.window_size({"window": "1280x720"}) == Vector2i(1280, 720), "1280x720 parses")
+	check(LaunchArgs.window_size({"window": "1920x1080"}) == Vector2i(1920, 1080), "1920x1080 parses")
+	check(LaunchArgs.window_size({"window": "1024x768"}) == Vector2i(1024, 768), "1024x768 parses")
+	check(LaunchArgs.window_size({}) == Vector2i.ZERO, "no argument gives zero")
+	for bad in [true, "1280", "1280X720", "axb", "0x0", "100x100", "99999x720"]:
+		check(LaunchArgs.window_size({"window": bad}) == Vector2i.ZERO, "%s gives zero" % [bad])
+	check(LaunchArgs.wants_title({"window": "1280x720"}), "--window alone still shows the title")
+	check(LaunchArgs.checkpoints({"window": "1280x720"}), "--window alone keeps checkpoints")
+
+
+func test_screen_fit_logical_sizes() -> void:
+	var want := [Vector2(1280, 800), Vector2(1422, 800), Vector2(1422, 800), Vector2(1280, 960), Vector2(1896, 800)]
+	check(ScreenFit.SHAPES.size() == want.size(), "five shapes")
+	for i in ScreenFit.SHAPES.size():
+		var got := ScreenFit.logical_size(ScreenFit.SHAPES[i][1])
+		check(got == want[i], "%s gives %s (%s)" % [ScreenFit.SHAPES[i][0], want[i], got])
+	check(ScreenFit.logical_size(Vector2i(0, 720)) == ScreenFit.DESIGN and ScreenFit.logical_size(Vector2i(1280, 0)) == ScreenFit.DESIGN, "a zero side gives DESIGN")
+	check(ScreenFit.shift_x(ScreenFit.DESIGN) == 0.0 and ScreenFit.shift_x(Vector2(1422, 800)) == 71.0, "shift_x is 0 and 71")
+
+
+func test_screen_fit_never_under_design() -> void:
+	var ok := true
+	var centred := true
+	for w in range(640, 3841, 160):
+		for h in range(360, 2161, 120):
+			var s := ScreenFit.logical_size(Vector2i(w, h))
+			if s.x < ScreenFit.DESIGN.x or s.y < ScreenFit.DESIGN.y or (s.x != ScreenFit.DESIGN.x and s.y != ScreenFit.DESIGN.y):
+				ok = false
+				check(false, "%dx%d gives %s" % [w, h, s])
+			var r := ScreenFit.centred(Vector2(880, 300), s)
+			if (r.get_center() - s * 0.5).length() > 1.0:
+				centred = false
+				check(false, "centred() off at %s: %s" % [s, r])
+	check(ok, "the logical screen is never under DESIGN and keeps it on one axis")
+	check(centred, "centred() centres")
