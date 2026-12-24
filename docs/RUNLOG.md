@@ -1317,3 +1317,23 @@ One entry per scheduled run, appended at the bottom. Format:
 - Not done here: judged on the software renderer only; no real screen.
 - For Brian: on the Deck, say if the pools are too faint (the Plaza) or too strong (the Lantern); `PERSON_DISC["alpha"]` is the one number.
 - Next: Build runs take M4-23 (stale side-cast lines), then M4-21, M4-13, M4-9. 72 of 78 backlog items done.
+
+## 2026-12-23 Build B
+- Item: M4-23 (side-cast lines that are stale or out of place), the top unblocked `[O]` item with a spec. No unmerged `run/*` branch needs work: Build A's and Build C's branches are on main; the older ones predate the re-root. Main at start was Build C's 442c972 (85553 passed at its end). Godot 4.4.1 from the GitHub release (by `curl`). The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access.
+- Done: on main at c91d18f (branch `run/20261223-buildB-M4-23`, fast-forward), in the spec's order.
+  - `Dialogue.AT_OFF` and `at:off` in `cond_error` and `holds` (home or haunt; the context never carries it).
+  - The conditions of 3.2 and 3.3 and the 34 lines of section 4 in 14 dialogue files, by one script that matched each line by node and opening words and refused anything but one match. The section 6 Python check: each file equals main once `when` lists and the 34 new lines are taken away; `entries`, `idle`, `interview` untouched.
+  - `--fixture-step=kept` in `_apply_talk_fixture`; `docs/STORY.md` section 9 row, section 11 rules 12 (added to), 17 and 18, section 12 rule 12.
+- Decisions:
+  - **Spec correction**: section 8's backlog line is tagged `[D]`, which is no role here. It went in as M4-24 `[F]` (choosing the tense of a line is writing). In the spec's "As built".
+  - The baseline suite on main was run while I was already editing the working tree, so its pass count is not a clean figure; its bot lines are, because no bot code reads a dialogue file, and they match the earlier runs' figures to the digit.
+  - The picture's `.import` is not committed, as with today's other pictures.
+- Hashes: none moved; nothing re-recorded. Canon 10641 / 1035802174, reload-each-beat 1035802174, keeper 26369 / 1098039271, WG-KEEP-1 / -2 / -3 at 27156 / 27980 / 27707 ticks, nine kept each.
+- Tests: 86311 passed, 0 failed (was 85553). New: the spec's eight (`test_dialogue_at_off` ... `test_new_side_lines_are_short`) and helpers `_spoken_rows`, `_choice_gotos`, `_ended_row`. No test changed. Red first: the filtered run of the eight failed before the data went in (Seo, Moreau, Ruk, Tam and the rest still asking after a kept promise); all green at the first run after.
+- Bot (main c91d18f):
+  - `SWEEP done=11 of 11 worst_ticks=14217` (canon 10641 ticks, hash 1035802174; every case proven, 0 deaths).
+  - `SWEEP done=11 of 11 worst_ticks=27902 kept_all=11 of 11` (`--bot-quests`; no QUEST line; canon keeper 26369 / 1098039271).
+  - Today's seeds with `--bot --bot-case`: WG-20261223-1 done 12443 (Okafor proven), -2 done 13433 (Kade), -3 done 12313 (Okafor); 0 deaths, no stall. Findings: none.
+- Screenshot (looked at): `docs/screenshots/m4-23-want-kept.jpg` (157 KB): Mama Jun Seo at her cart, "It hangs on its nail over the pot, a little creased. Thirty years on this corner, and now a piece of paper agrees with me." whole in the panel, no choice list yet, as section 7 asks.
+- Not done here (the spec's section 10, for Brian): nobody played a first meeting with Pim or Amparo on the last morning; the 34 lines were not heard in a game. Read first for voice: Dragan's two, Amparo's broken line, Tam's `after_all`. Ruk's evening haunt (the canal is shut both evenings) and Seo's morning shelter (only beat 15) are routine data nobody can reach, left for whoever next reads `cast.json`.
+- Next: the Design run starts on the spec buffer (three `[O]` specs left: M4-21, M4-13, M4-9) and M4-24 (present-tense lines about people who left). Build runs take M4-21, M4-13, M4-9. 73 of 79 backlog items done.
