@@ -27,7 +27,7 @@ extends Node3D
 ##                        is available, Clay one tile south of its point, enemies parked)
 ##                        | examine:<clue id> (the same, with the examine view open)
 ##                        | talk:<person>[:<beat>] (region, M2-4: the conversation open;
-##                        --fixture-step=choices|template|closed|met|ask)
+##                        --fixture-step=choices|template|closed|met|ask|kept)
 ##                        | interview:<person>[:<beat>] (region, M2-7: as talk, interview clues
 ##                        left unfound, the evidence list open; --fixture-step=deflect|caught)
 ##                        | board[:<beat>[:<page>[:checked]]] (region, M2-6: the case played to
@@ -2689,14 +2689,25 @@ func _apply_talk_fixture(person: String, beat: int, step: String, interview: boo
 		# M3-3: the want has been heard, so the conversation opens at the promise asked.
 		story_command("mark", "met_" + person)
 		story_command("mark", "want_" + person)
+	if step == "kept":
+		# M4-23: the promise this person asked for is kept; the talk runs to the hub and asks the want.
+		story_command("mark", "met_" + person)
+		story_command("mark", "want_" + person)
+		for id in Quests.ids(Story.quest_slate):
+			var q := Quests.quest(Story.quest_slate, id)
+			if String(q.get("giver", "")) == person:
+				Story.quests[id] = {"state": "kept", "step": (q.get("steps", []) as Array).size(), "targets": [], "at": ""}
 	_open_dialogue(person)
 	if step == "template" and story_screen == "dialogue":
 		dialogue_screen.handle_action("ui_accept")  # to the giving line
-	if step == "choices" or step == "ask":
+	if step == "choices" or step == "ask" or step == "kept":
 		var guard := 0
 		while story_screen == "dialogue" and dialogue_screen.shown()["choices"].is_empty() and guard < 20:
 			dialogue_screen.handle_action("ui_accept")
 			guard += 1
+	if step == "kept" and story_screen == "dialogue":
+		dialogue_screen.index = 0  # the want
+		dialogue_screen.handle_action("ui_accept")
 
 
 ## M2-7: --fixture=interview:<person>[:<beat>] [--fixture-step=deflect|caught].

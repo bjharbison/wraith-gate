@@ -35,11 +35,12 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "marchetti", "text": "The name, an hour before the Captain has it. I'm not greedy, Mercer. I'm on deadline."}
+				{"who": "marchetti", "text": "The name, an hour before the Captain has it. I'm not greedy, Mercer. I'm on deadline.", "when": ["!accused"]},
+				{"who": "marchetti", "text": "The name an hour early, and you gave it to the whole city at once. Now I want the story after that one, Mercer, which is whether it stands.", "when": ["accused"]}
 			],
 			"effects": ["mark:want_marchetti"],
 			"choices": [
-				{"text": "Why an hour?", "goto": "want_why"},
+				{"text": "Why an hour?", "when": ["!accused"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},

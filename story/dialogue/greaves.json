@@ -33,11 +33,13 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "greaves", "text": "Fourteen months. I have a calendar and a red pen. Don't lose anything of mine before then."}
+				{"who": "greaves", "text": "Fourteen months. I have a calendar and a red pen. Don't lose anything of mine before then.", "when": ["!quest:q_room:kept", "!quest:q_room:broken"]},
+				{"who": "greaves", "text": "Fourteen months, and one reason fewer for the board to find. The red pen is back on the calendar, Mercer, where it belongs.", "when": ["quest:q_room:kept"]},
+				{"who": "greaves", "text": "Fourteen months on the calendar and a file at the board with my name on it. I've stopped counting, Mercer, since they're counting for me.", "when": ["quest:q_room:broken"]}
 			],
 			"effects": ["mark:want_greaves"],
 			"choices": [
-				{"text": "And after?", "goto": "want_why"},
+				{"text": "And after?", "when": ["!quest:q_room:kept", "!quest:q_room:broken"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},

@@ -37,23 +37,25 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "ruk", "text": "My cutter rig's in a yard the borrowed things have made a nest of. I'm doing this with a hand file and bad language."},
-				{"who": "ruk", "text": "Get me the rig back and you'll have the best keys in the Stacks. Until then you get opinions."}
+				{"who": "ruk", "text": "My cutter rig's in a yard the borrowed things have made a nest of. I'm doing this with a hand file and bad language.", "when": ["!quest:q_rig:kept"]},
+				{"who": "ruk", "text": "Get me the rig back and you'll have the best keys in the Stacks. Until then you get opinions.", "when": ["!quest:q_rig:kept"]},
+				{"who": "ruk", "text": "Kessler's back on the bench and cutting true. Business is keys again, though I've kept a few opinions by for the regulars.", "when": ["quest:q_rig:kept"]}
 			],
 			"effects": ["mark:want_ruk"],
 			"choices": [
-				{"text": "What's a rig worth?", "goto": "want_why"},
+				{"text": "What's a rig worth?", "when": ["!quest:q_rig:kept"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},
 		"around": {
 			"lines": [
-				{"who": "ruk", "text": "Keys, scrap, opinions. Ask me something a file can answer."}
+				{"who": "ruk", "text": "Keys, scrap, opinions. Ask me something a file can answer.", "when": ["!quest:q_rig:kept"]},
+				{"who": "ruk", "text": "Keys, scrap, and a cutter that cuts. Ask me something worth switching her off for.", "when": ["quest:q_rig:kept"]}
 			],
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -67,7 +69,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -78,7 +80,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -89,7 +91,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -100,7 +102,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -111,18 +113,19 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
 		"more": {
 			"lines": [
-				{"who": "ruk", "text": "Well? The file's waiting."}
+				{"who": "ruk", "text": "Well? The file's waiting.", "when": ["!quest:q_rig:kept"]},
+				{"who": "ruk", "text": "Well? The Kessler's warm, and she likes waiting no better than I do.", "when": ["quest:q_rig:kept"]}
 			],
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -179,7 +182,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "goto": "about"},
+				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		}

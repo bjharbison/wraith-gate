@@ -59,7 +59,8 @@
 		},
 		"around": {
 			"lines": [
-				{"who": "finch", "text": "Still got the recording. Still nobody wants it.", "when": ["found:c_shuttle_camera"]},
+				{"who": "finch", "text": "Still got the recording. Still nobody wants it.", "when": ["found:c_shuttle_camera", "!quest:q_tape:kept"]},
+				{"who": "finch", "text": "The recording's on the Row under a number. First time in my life I've been glad of an empty drawer.", "when": ["found:c_shuttle_camera", "quest:q_tape:kept"]},
 				{"who": "finch", "text": "Log's up to date. It's always up to date. Ask me about something else and see how I get on.", "when": ["!found:c_shuttle_camera"]}
 			],
 			"choices": [
@@ -140,7 +141,9 @@
 		},
 		"at_home": {
 			"lines": [
-				{"who": "finch", "text": "They shut the dock and kept my log. Twenty-two years of it, in a box, 'pending'. So I watch the water. It keeps worse time than the shuttle."}
+				{"who": "finch", "text": "They shut the dock and kept my log. Twenty-two years of it, in a box, 'pending'. So I watch the water. It keeps worse time than the shuttle.", "when": ["!quest:q_tape:kept", "!quest:q_tape:broken"]},
+				{"who": "finch", "text": "They shut the dock, but the log got out first, signed and under a number on the Row. I watch the water now and I don't write any of it down.", "when": ["quest:q_tape:kept"]},
+				{"who": "finch", "text": "They shut the dock with my recording still inside it. So I watch the water, Detective, and I don't write any of it down.", "when": ["quest:q_tape:broken"]}
 			],
 			"choices": [
 				{"text": "What do you want out of this, Finch?", "goto": "want"},
@@ -162,11 +165,13 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "finch", "text": "One person with a badge to sit through eleven seconds of tape and then say out loud what is on it. Not 'the lens'. Not 'weather'. What is on it."}
+				{"who": "finch", "text": "One person with a badge to sit through eleven seconds of tape and then say out loud what is on it. Not 'the lens'. Not 'weather'. What is on it.", "when": ["!quest:q_tape:kept", "!quest:q_tape:broken"]},
+				{"who": "finch", "text": "I wanted one person with a badge to say what was on the tape, and one did. Now I'd like the shuttle to run on time, which is asking more.", "when": ["quest:q_tape:kept"]},
+				{"who": "finch", "text": "Nothing now, Detective. I wanted eleven seconds watched, and they sealed the eleven seconds in a drawer.", "when": ["quest:q_tape:broken"]}
 			],
 			"effects": ["mark:want_finch"],
 			"choices": [
-				{"text": "Who told you it was the lens?", "goto": "want_why"},
+				{"text": "Who told you it was the lens?", "when": ["!quest:q_tape:kept", "!quest:q_tape:broken"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},

@@ -31,7 +31,7 @@
 			"choices": [
 				{"text": "Tell me about your brother's boat.", "goto": "want"},
 				{"text": "How's the water?", "goto": "night"},
-				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "The Sister says you won't take her coin.", "when": ["mark:met_amparo"], "goto": "about"},
 				{"text": "Mind the edge, Tam.", "goto": ""}
 			]
 		},
@@ -45,18 +45,19 @@
 			"choices": [
 				{"text": "Tell me about your brother's boat.", "goto": "want"},
 				{"text": "How's the water?", "goto": "night"},
-				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "The Sister says you won't take her coin.", "when": ["mark:met_amparo"], "goto": "about"},
 				{"text": "Mind the edge, Tam.", "goto": ""}
 			]
 		},
 		"after_all": {
 			"lines": [
-				{"who": "tam", "text": "They say you've your name. Then you've a minute for an old man's question. Not who killed the lady. What took the boat."}
+				{"who": "tam", "text": "They say you've your name. Then you've a minute for an old man's question. Not who killed the lady. What took the boat.", "when": ["!quest:q_marguerite:kept"]},
+				{"who": "tam", "text": "They say you've your name. I've half of one myself, on a board in a tin, and it's more than I had.", "when": ["quest:q_marguerite:kept"]}
 			],
 			"choices": [
 				{"text": "Tell me about your brother's boat.", "goto": "want"},
 				{"text": "How's the water?", "goto": "night"},
-				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "The Sister says you won't take her coin.", "when": ["mark:met_amparo"], "goto": "about"},
 				{"text": "Mind the edge, Tam.", "goto": ""}
 			]
 		},
@@ -67,7 +68,7 @@
 			"choices": [
 				{"text": "Tell me about your brother's boat.", "goto": "want"},
 				{"text": "How's the water?", "goto": "night"},
-				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "The Sister says you won't take her coin.", "when": ["mark:met_amparo"], "goto": "about"},
 				{"text": "Mind the edge, Tam.", "goto": ""}
 			]
 		},
@@ -78,7 +79,7 @@
 			"choices": [
 				{"text": "Tell me about your brother's boat.", "goto": "want"},
 				{"text": "How's the water?", "goto": "night"},
-				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "The Sister says you won't take her coin.", "when": ["mark:met_amparo"], "goto": "about"},
 				{"text": "Mind the edge, Tam.", "goto": ""}
 			]
 		},
@@ -89,18 +90,20 @@
 			"choices": [
 				{"text": "Tell me about your brother's boat.", "goto": "want"},
 				{"text": "How's the water?", "goto": "night"},
-				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "The Sister says you won't take her coin.", "when": ["mark:met_amparo"], "goto": "about"},
 				{"text": "Mind the edge, Tam.", "goto": ""}
 			]
 		},
 		"want": {
 			"lines": [
-				{"who": "tam", "text": "The Marguerite. Twenty foot, tarred every spring, moored by the outflow because the warm water keeps the ice off her. Eli slept aboard."},
-				{"who": "tam", "text": "The night the sky went wrong, I heard the rope sing. Came down with a lamp. Rope cut clean, no boat, no Eli. No wake either. A boat leaves a wake."}
+				{"who": "tam", "text": "The Marguerite. Twenty foot, tarred every spring, moored by the outflow because the warm water keeps the ice off her. Eli slept aboard.", "when": ["!quest:q_marguerite:kept", "!quest:q_marguerite:broken"]},
+				{"who": "tam", "text": "The night the sky went wrong, I heard the rope sing. Came down with a lamp. Rope cut clean, no boat, no Eli. No wake either. A boat leaves a wake.", "when": ["!quest:q_marguerite:kept", "!quest:q_marguerite:broken"]},
+				{"who": "tam", "text": "The Marguerite, twenty foot and tarred every spring. Half her nameboard is in a tin with the rope, so I know she didn't drift.", "when": ["quest:q_marguerite:kept"]},
+				{"who": "tam", "text": "The Marguerite, twenty foot and tarred every spring. A hull came up under the west bridge and went out again on the turn, and I never learned whose.", "when": ["quest:q_marguerite:broken"]}
 			],
 			"effects": ["mark:want_tam"],
 			"choices": [
-				{"text": "Cut with what?", "goto": "want_why"},
+				{"text": "Cut with what?", "when": ["!quest:q_marguerite:kept", "!quest:q_marguerite:broken"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},
@@ -158,7 +161,7 @@
 			"choices": [
 				{"text": "Tell me about your brother's boat.", "goto": "want"},
 				{"text": "How's the water?", "goto": "night"},
-				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "The Sister says you won't take her coin.", "when": ["mark:met_amparo"], "goto": "about"},
 				{"text": "Mind the edge, Tam.", "goto": ""}
 			]
 		},
@@ -170,7 +173,7 @@
 			"choices": [
 				{"text": "Tell me about your brother's boat.", "goto": "want"},
 				{"text": "How's the water?", "goto": "night"},
-				{"text": "The Sister says you won't take her coin.", "goto": "about"},
+				{"text": "The Sister says you won't take her coin.", "when": ["mark:met_amparo"], "goto": "about"},
 				{"text": "Mind the edge, Tam.", "goto": ""}
 			]
 		}

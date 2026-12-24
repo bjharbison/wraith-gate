@@ -210,6 +210,7 @@ A lie breaks when every fact its interview clue `requires` is known and the clue
 | `accused` | someone has been named |
 | `mark:<id>` | that mark has been set (M3-2; section 11) |
 | `at:home` / `at:work` / `at:haunt` | the person is met in that slot of their routine (M3-2; filled since M3-4 by `main.person_slot`) |
+| `at:off` | the person is met away from work, in the `home` or the `haunt` slot (M4-23). A condition only: the context never carries it |
 | `mood:afraid` / `mood:hopeful` | the zone the person is in is frightened, or hopeful (M3-2; filled since M3-4 by `main.person_mood` from `City.mood_of`) |
 
 A leading `!` negates. Effects: `find:<clue id>`, `trust:+n` / `trust:-n` (1 to 3), `quest:<id>`, `mark:<id>` (M3-2). Text: whole lines of at most 240 characters; the only slots are `{name:<cast id>}` and `{time:<hhmm>}`.
@@ -368,11 +369,13 @@ nodes:    each of the above ends in the same four choices: the want, the city, s
 
 Rules, held by `test_side_cast_trees`, `test_side_cast_meetings` and `test_side_cast_reactions`:
 
-12. **Nobody is introduced twice.** A node that finds a clue also sets `met_<id>`; where a clue node opens with the person's name, that line is tagged `!mark:met_<id>` and has a second line beside it for someone Clay already knows (Pim, Dragan, Ruk, Marsh, Auberon, Marchetti).
+12. **Nobody is introduced twice.** A node that finds a clue also sets `met_<id>`; where a clue node opens with the person's name, that line is tagged `!mark:met_<id>` and has a second line beside it for someone Clay already knows (Pim, Dragan, Ruk, Marsh, Auberon, Marchetti). Marsh's two gate nodes open three ways: the introduction on `!mark:met_marsh`, the line that looks back on the fact, and a plain line for a Marsh Clay has met who has not told him of the call.
 13. **The hub never strands and never repeats itself in one breath.** Every greeting node lists the four choices; `night` has exactly one line that holds at any beat; every topic has something to say at every beat.
 14. **A side character never reads guilt**, and **after the accusation nobody names a suspect** unless the line is conditioned on `fact:accused:<that id>`. What they say once a name is given is true whether the name was right or wrong.
 15. **Trust does not move in the tree.** A trust step is allowed only where a clue is found (once) or behind a mark. M3-3's quests are what move trust; no file starts a quest yet.
 16. **The city shows in what they say**: each has a line for a frightened zone, one for a hopeful one, and their answer about the streets changes when the Gate opens (beat 9) and when the Row is hit (beat 11).
+17. **A first meeting fits where it happens.** A `hello` line that needs the workplace is tagged `!at:off` and has a line beside it tagged `at:off` that is true at the haunt and at home (Marsh, Auberon, Ansah, Pim, Amparo).
+18. **The hub quotes only people Clay has met.** An `about` choice that reports what somebody said is conditioned on `mark:met_<that person>`.
 
 ### Routines
 
@@ -422,6 +425,7 @@ How the files carry a quest (the tests hold all of it: `test_live_quest_slate_so
 9. **Endings are said once.** `quest:<id>:kept` / `broken` with `!mark:said_<x>` enters a node that sets the mark and offers the hub. The giver speaks of both endings unless the ending takes the giver away; one other person speaks of both.
 10. **Quest text is true when it is shown.** A `kept` text is read the moment the promise is kept, which may be many beats before its deadline: it does not mention what happens later. What the deadline's beat did is told by a line conditioned on the beat (`room_kept` needs `after:11`).
 11. **No new line in a side file names a suspect** (Marsh says "the security office", Moreau "the man with the booth"), so rule 14 of section 11 needs no guard.
+12. **The want ends with the promise.** In the giver's `want` every open line carries `!quest:<id>:kept` (and `!quest:<id>:broken` where the giver stays in the city), one line tagged `quest:<id>:kept` or `broken` says what is true now, and the second question is not offered. Any other line an ending makes untrue is paired the same way (`test_want_follows_the_promise`, `test_stale_lines_follow_the_promise`). The same holds for a want the accusation ends (`!accused` / `accused`).
 
 ### On screen (M3-14)
 

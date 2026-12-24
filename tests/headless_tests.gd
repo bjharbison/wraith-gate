@@ -147,6 +147,9 @@ func _init() -> void:
 		"test_people_where", "test_trust_clamped_and_saved", "test_dialogue_commands_replay",
 		"test_dialogue_marks_places_moods", "test_marks_command_and_save", "test_mark_effect_through_the_screen",
 		"test_side_cast_trees", "test_side_cast_meetings", "test_side_cast_reactions", "test_side_cast_routines",
+		"test_dialogue_at_off", "test_want_follows_the_promise", "test_stale_lines_follow_the_promise",
+		"test_want_after_the_accusation", "test_marsh_is_introduced_once", "test_hello_fits_where_they_stand",
+		"test_hub_asks_only_what_clay_knows", "test_new_side_lines_are_short",
 		"test_dialogue_screen_shows_session", "test_dialogue_screen_fits_1280x800", "test_talk_needs_idle_and_reach",
 		"test_people_view_streams", "test_npc_roles_meet_actor_contract",
 		"test_interview_open_and_holdings", "test_interview_contradicting", "test_interview_judge",
@@ -6770,6 +6773,326 @@ func _spoken(file: Dictionary, node_id: String, ctx: Dictionary) -> Array:
 		if Dialogue.all_hold(line.get("when", []), ctx) and String(line["who"]) == String(file["person"]):
 			out.append(String(line["text"]))
 	return out
+
+
+## M4-23: the lines a node shows in this context, speaker's own only, as rows.
+func _spoken_rows(file: Dictionary, node_id: String, ctx: Dictionary) -> Array:
+	var out: Array = []
+	for line in file["nodes"][node_id]["lines"]:
+		if Dialogue.all_hold(line.get("when", []), ctx) and String(line["who"]) == String(file["person"]):
+			out.append(line)
+	return out
+
+
+## M4-23: where the choices of a node that hold in this context go.
+func _choice_gotos(file: Dictionary, node_id: String, ctx: Dictionary) -> Array:
+	var out: Array = []
+	for choice in file["nodes"][node_id].get("choices", []):
+		if Dialogue.all_hold(choice.get("when", []), ctx):
+			out.append(String(choice.get("goto", "")))
+	return out
+
+
+func _ended_row(slate: Dictionary, id: String, ending: String) -> Dictionary:
+	var steps := (Quests.quest(slate, id).get("steps", []) as Array).size()
+	return {"state": ending, "step": steps if ending == "kept" else 0, "targets": [], "at": ""}
+
+
+## M4-23: `at:off` holds at home and at the haunt, never at work or nowhere.
+func test_dialogue_at_off() -> void:
+	check(Dialogue.cond_error("at:off") == "" and Dialogue.cond_error("!at:off") == "", "at:off is a sound condition")
+	check(Dialogue.cond_error("at:roof") != "" and Dialogue.cond_error("at:") != "", "at:roof and at: are still refused")
+	var case := _case()
+	var state := CaseState.new()
+	for slot in ["home", "haunt"]:
+		var ctx := Dialogue.context(case, state, "marsh", 0, {"at": slot})
+		check(Dialogue.holds("at:off", ctx) and not Dialogue.holds("!at:off", ctx), "at:off holds at %s" % slot)
+	for more in [{"at": "work"}, {}]:
+		var ctx := Dialogue.context(case, state, "marsh", 0, more)
+		check(not Dialogue.holds("at:off", ctx) and Dialogue.holds("!at:off", ctx), "at:off does not hold with %s" % [more])
+	check(String(Dialogue.context(case, state, "marsh", 0, {"at": "off"})["at"]) == "", "the context never carries off")
+	var slate := _quest_slate()
+	slate["quests"][0]["open"] = ["at:off"]
+	check(not Quests.check(slate, _cast(), _case_world().quest_places()).is_empty(), "an offer cannot wait on at:off")
+
+
+## M4-23: once a promise ends, the giver's want says what is true now and the
+## second question is not offered. Nobody speaks for a giver who has gone.
+func test_want_follows_the_promise() -> void:
+	var case := _case()
+	var slate := Quests.load_slate()
+	var walked := 0
+	var broken_walked := 0
+	for id in Quests.ids(slate):
+		var q := Quests.quest(slate, id)
+		var giver := String(q["giver"])
+		var file := Dialogue.load_file(giver)
+		var gone := (q["broken"].get("effects", []) as Array).has("fate:%s:gone" % giver)
+		var first_beat := 1
+		for cond in q.get("open", []):
+			if String(cond).begins_with("after:"):
+				first_beat = int(String(cond).substr(6))
+		walked += 1
+		if not gone:
+			broken_walked += 1
+		for beat in [first_beat, 15]:
+			var state := _case_played_to(case, beat)
+			var marks := ["met_%s" % giver, "want_%s" % giver]
+			var open_ctx := Dialogue.context(case, state, giver, 0, {"marks": marks})
+			var open_rows := _spoken_rows(file, "want", open_ctx)
+			check(not open_rows.is_empty(), "%s %s at beat %d: the open want is not silent" % [giver, id, beat])
+			for row in open_rows:
+				var when: Array = row.get("when", [])
+				check(not when.has("quest:%s:kept" % id) and not when.has("quest:%s:broken" % id), "%s at beat %d: an open want line is not an ended one (%s)" % [giver, beat, row["text"]])
+			check(_choice_gotos(file, "want", open_ctx).has("want_why"), "%s at beat %d: the open want offers the second question" % [giver, beat])
+			var open_first := String(open_rows[0]["text"]) if not open_rows.is_empty() else ""
+			var kept_ctx := Dialogue.context(case, state, giver, 0, {"marks": marks, "quests": {id: _ended_row(slate, id, "kept")}})
+			var kept_rows := _spoken_rows(file, "want", kept_ctx)
+			check(not kept_rows.is_empty(), "%s at beat %d: the kept want is not silent" % [giver, beat])
+			var kept_first := String(kept_rows[0]["text"]) if not kept_rows.is_empty() else ""
+			check(kept_first != open_first, "%s at beat %d: the kept want says something new" % [giver, beat])
+			for row in kept_rows:
+				check((row.get("when", []) as Array).has("quest:%s:kept" % id), "%s at beat %d: every kept want line is the kept one (%s)" % [giver, beat, row["text"]])
+			check(_choice_gotos(file, "want", kept_ctx) == ["more"], "%s at beat %d: kept, the want goes on to 'more' only (%s)" % [giver, beat, _choice_gotos(file, "want", kept_ctx)])
+			if gone:
+				for line in file["nodes"]["want"]["lines"]:
+					check(not (line.get("when", []) as Array).has("quest:%s:broken" % id), "%s: nobody is there to say a broken want" % giver)
+				continue
+			var broken_ctx := Dialogue.context(case, state, giver, 0, {"marks": marks, "quests": {id: _ended_row(slate, id, "broken")}})
+			var broken_rows := _spoken_rows(file, "want", broken_ctx)
+			check(not broken_rows.is_empty(), "%s at beat %d: the broken want is not silent" % [giver, beat])
+			var broken_first := String(broken_rows[0]["text"]) if not broken_rows.is_empty() else ""
+			check(broken_first != open_first and broken_first != kept_first, "%s at beat %d: the broken want says something of its own" % [giver, beat])
+			for row in broken_rows:
+				check((row.get("when", []) as Array).has("quest:%s:broken" % id), "%s at beat %d: every broken want line is the broken one (%s)" % [giver, beat, row["text"]])
+			check(_choice_gotos(file, "want", broken_ctx) == ["more"], "%s at beat %d: broken, the want goes on to 'more' only (%s)" % [giver, beat, _choice_gotos(file, "want", broken_ctx)])
+	check(walked == 9 and broken_walked == 5, "nine givers walked, five through broken (%d, %d)" % [walked, broken_walked])
+
+
+## M4-23: other lines an ending makes untrue have a twin for that ending.
+func test_stale_lines_follow_the_promise() -> void:
+	var case := _case()
+	var slate := Quests.load_slate()
+	var rows := [
+		["ruk", "more", "q_rig", "kept", 9], ["ruk", "around", "q_rig", "kept", 9],
+		["finch", "around", "q_tape", "kept", 8], ["finch", "at_home", "q_tape", "kept", 13],
+		["finch", "at_home", "q_tape", "broken", 13], ["tam", "after_all", "q_marguerite", "kept", 14],
+		["dragan", "night", "q_street", "kept", 7], ["pim", "night", "q_street", "kept", 7],
+		["pim", "want_why", "q_street", "broken", 10],
+	]
+	for r in rows:
+		var person := String(r[0])
+		var node := String(r[1])
+		var id := String(r[2])
+		var ending := String(r[3])
+		var file := Dialogue.load_file(person)
+		var state := _case_played_to(case, int(r[4]))
+		var marks := ["met_%s" % person]
+		var plain := _spoken_rows(file, node, Dialogue.context(case, state, person, 0, {"marks": marks}))
+		var changed := _spoken_rows(file, node, Dialogue.context(case, state, person, 0, {"marks": marks, "quests": {id: _ended_row(slate, id, ending)}}))
+		var tag := "%s %s %s %s" % [person, node, id, ending]
+		check(not plain.is_empty() and plain.size() == changed.size(), "%s: as many lines either way (%d, %d)" % [tag, plain.size(), changed.size()])
+		if node == "night":
+			check(plain.size() == 1, "%s: one answer about the city" % tag)
+		if plain.size() != changed.size():
+			continue
+		var differ: Array = []
+		for i in plain.size():
+			if String(plain[i]["text"]) != String(changed[i]["text"]):
+				differ.append(i)
+		check(differ.size() == 1, "%s: exactly one line changes (%s)" % [tag, differ])
+		if differ.size() != 1:
+			continue
+		var at: int = differ[0]
+		check((changed[at].get("when", []) as Array).has("quest:%s:%s" % [id, ending]), "%s: the new line is the %s one" % [tag, ending])
+		check((plain[at].get("when", []) as Array).has("!quest:%s:%s" % [id, ending]), "%s: the plain line steps aside" % tag)
+
+
+## M4-23: the Captain and Marchetti stop asking for the name once it is given.
+func test_want_after_the_accusation() -> void:
+	var case := _case()
+	var before := _case_played_to(case, 14)
+	var named := _case_played_to(case, 14)
+	named.accuse(case, String(case["truth"]["culprit"]))
+	var openings := {"marchetti": "The name, an hour before", "brandt": "A closed case and a quiet line"}
+	for person in openings:
+		var file := Dialogue.load_file(person)
+		var marks := ["met_%s" % person, "want_%s" % person]
+		var b_ctx := Dialogue.context(case, before, person, 0, {"marks": marks})
+		var b := _spoken_rows(file, "want", b_ctx)
+		check(not b.is_empty() and String(b[0]["text"]).begins_with(openings[person]), "%s: before the name, the want as it was" % person)
+		check(_choice_gotos(file, "want", b_ctx).has("want_why"), "%s: before the name, the second question" % person)
+		var a_ctx := Dialogue.context(case, named, person, 0, {"marks": marks})
+		var a := _spoken_rows(file, "want", a_ctx)
+		check(a.size() == 1 and (a[0].get("when", []) as Array).has("accused"), "%s: after the name, one line of its own (%d)" % [person, a.size()])
+		check(not a.is_empty() and not b.is_empty() and String(a[0]["text"]) != String(b[0]["text"]), "%s: after the name, the want has moved on" % person)
+		check(_choice_gotos(file, "want", a_ctx) == ["more"], "%s: after the name, on to 'more' only (%s)" % [person, _choice_gotos(file, "want", a_ctx)])
+	for person in _side_ids():
+		if openings.has(person):
+			continue
+		var file := Dialogue.load_file(person)
+		for line in file["nodes"]["want"]["lines"]:
+			var when: Array = line.get("when", [])
+			check(not when.has("accused") and not when.has("!accused"), "%s: the want does not turn on the accusation" % person)
+
+
+## M4-23: Marsh says her name once, whichever gate node Clay meets her in.
+func test_marsh_is_introduced_once() -> void:
+	var case := _case()
+	var file := Dialogue.load_file("marsh")
+	for node in ["gate_phone", "gate_log", "gate_log_plain", "tape_sign"]:
+		for met in [false, true]:
+			for knows in [false, true]:
+				var state := CaseState.new()
+				if knows:
+					state.known["herring:rhee:call_0208"] = true
+				var ctx := Dialogue.context(case, state, "marsh", 0, {"marks": ["met_marsh"] if met else []})
+				var tag := "%s, %s, %s" % [node, "met" if met else "not met", "fact known" if knows else "fact unknown"]
+				var names := 0
+				for text in _spoken(file, node, ctx):
+					if String(text).contains("Corporal Marsh"):
+						names += 1
+				if met:
+					check(names == 0, "%s: not introduced again (%d)" % [tag, names])
+				else:
+					check(names <= 1 and (knows or names == 1), "%s: introduced once (%d)" % [tag, names])
+				if node == "gate_log" or node == "gate_log_plain":
+					var opening := 0
+					for line in file["nodes"][node]["lines"]:
+						if String(line["who"]) == "clay":
+							break
+						if Dialogue.all_hold(line.get("when", []), ctx):
+							opening += 1
+					check(opening == 1, "%s: one opening line (%d)" % [tag, opening])
+
+
+const OFF_DUTY_HELLOS := ["marsh", "auberon", "ansah", "pim", "amparo"]
+
+
+## M4-23: a first meeting away from work does not talk like the workplace.
+func test_hello_fits_where_they_stand() -> void:
+	var case := _case()
+	var cast := _cast()
+	var state := CaseState.new()
+	for person in OFF_DUTY_HELLOS:
+		var file := Dialogue.load_file(person)
+		var name_parts := Dialogue.person_name(cast, person).split(" ")
+		var surname := name_parts[name_parts.size() - 1]
+		var lines_at := func(more: Dictionary) -> Array:
+			var ctx := Dialogue.context(case, state, person, 0, more)
+			var out: Array = []
+			for line in file["nodes"]["hello"]["lines"]:
+				if Dialogue.all_hold(line.get("when", []), ctx):
+					out.append(line)
+			return out
+		var texts := func(rows: Array, who: String) -> Array:
+			var out: Array = []
+			for row in rows:
+				if (String(row["who"]) == person) == (who == person):
+					out.append(String(row["text"]))
+			return out
+		var nowhere: Array = lines_at.call({"marks": []})
+		var work: Array = lines_at.call({"marks": [], "at": "work"})
+		check(texts.call(nowhere, person) == texts.call(work, person) and texts.call(nowhere, "clay") == texts.call(work, "clay"), "%s: the plain hello is the workplace one" % person)
+		for row in work:
+			check(not (row.get("when", []) as Array).has("at:off"), "%s: at work, no off-duty line" % person)
+		var work_names := 0
+		for text in texts.call(work, person):
+			if String(text).contains(surname):
+				work_names += 1
+		for slot in ["home", "haunt"]:
+			var off: Array = lines_at.call({"marks": [], "at": slot})
+			check(texts.call(off, person).size() == texts.call(work, person).size(), "%s at %s: as many lines as at work" % [person, slot])
+			var tagged := 0
+			for row in off:
+				var when: Array = row.get("when", [])
+				if when.has("at:off"):
+					tagged += 1
+				check(not when.has("!at:off"), "%s at %s: no workplace line (%s)" % [person, slot, row["text"]])
+			check(tagged >= 1, "%s at %s: an off-duty line" % [person, slot])
+			check(texts.call(off, person) != texts.call(work, person), "%s at %s: something differs from work" % [person, slot])
+			var names := 0
+			for text in texts.call(off, person):
+				if String(text).contains(surname):
+					names += 1
+			check(names == 1 and work_names == 1, "%s at %s: the name said once (%d, at work %d)" % [person, slot, names, work_names])
+			check(texts.call(off, "clay") == texts.call(work, "clay"), "%s at %s: Clay says the same" % [person, slot])
+		var row := {}
+		for c in cast["side"]:
+			if String(c["id"]) == person:
+				row = c
+		var work_place := ""
+		var off_slot := false
+		for part in row["routine"]:
+			if String(row["routine"][part]["as"]) == "work":
+				work_place = String(row["routine"][part]["place"])
+			else:
+				off_slot = true
+		var home_at: Dictionary = row.get("home_at", {})
+		check(off_slot or (not home_at.is_empty() and String(home_at.get("place", "")) != work_place), "%s is met off work somewhere" % person)
+	for person in _side_ids():
+		if OFF_DUTY_HELLOS.has(person):
+			continue
+		var file := Dialogue.load_file(person)
+		for line in file["nodes"]["hello"]["lines"]:
+			for cond in line.get("when", []):
+				check(not String(cond).trim_prefix("!").begins_with("at:"), "%s: hello does not turn on the place" % person)
+
+
+## M4-23: Clay quotes only somebody he has met.
+func test_hub_asks_only_what_clay_knows() -> void:
+	var case := _case()
+	var state := _case_played_to(case, 13)
+	for pair in [["tam", "met_amparo", 8], ["marsh", "met_finch", 11], ["ruk", "met_moreau", 8]]:
+		var person := String(pair[0])
+		var mark := String(pair[1])
+		var file := Dialogue.load_file(person)
+		var n := 0
+		for id in file["nodes"]:
+			for choice in file["nodes"][id].get("choices", []):
+				if String(choice.get("goto", "")) == "about":
+					n += 1
+					check(choice.get("when", []) == ["mark:%s" % mark], "%s, %s: the about choice waits for %s" % [person, id, mark])
+		check(n == pair[2], "%s: %d about choices (%d)" % [person, pair[2], n])
+		var unmet := Dialogue.context(case, state, person, 0, {"marks": ["met_%s" % person]})
+		check(_choice_gotos(file, "around", unmet) == ["want", "night", ""], "%s: three ways on before %s (%s)" % [person, mark, _choice_gotos(file, "around", unmet)])
+		var met := Dialogue.context(case, state, person, 0, {"marks": ["met_%s" % person, mark]})
+		check(_choice_gotos(file, "around", met) == ["want", "night", "about", ""], "%s: four ways on after %s" % [person, mark])
+
+
+## M4-23: the 34 lines this item added are short, plain and the speaker's.
+func test_new_side_lines_are_short() -> void:
+	var added := 0
+	var marsh_when := ["mark:met_marsh", "!fact:herring:rhee:call_0208"]
+	for person in _side_ids():
+		var file := Dialogue.load_file(person)
+		for id in file["nodes"]:
+			for line in file["nodes"][id]["lines"]:
+				var when: Array = line.get("when", [])
+				var new_line: bool = when == marsh_when or when.has("at:off") or (id == "want" and when.has("accused"))
+				for cond in when:
+					var c := String(cond)
+					if c.begins_with("quest:") and (c.ends_with(":kept") or c.ends_with(":broken")):
+						new_line = true
+				if not new_line:
+					continue
+				added += 1
+				var text := String(line["text"])
+				check(String(line["who"]) == person, "%s, %s: the line is the speaker's" % [person, id])
+				check(text.length() <= 160, "%s, %s: 160 characters or fewer (%d)" % [person, id, text.length()])
+				var plain := true
+				for i in text.length():
+					var u := text.unicode_at(i)
+					if u < 32 or u > 126:
+						plain = false
+				check(plain and not text.contains("-") and not text.contains("{"), "%s, %s: plain ASCII, no dash, no brace" % [person, id])
+				var bare := text.replace("Dr. ", "Dr ")
+				var stops := 0
+				for i in bare.length():
+					if ".?!".contains(bare[i]) and (i == bare.length() - 1 or bare[i + 1] == " "):
+						stops += 1
+				check(stops <= 2, "%s, %s: two sentences at most (%d)" % [person, id, stops])
+	check(added == 34, "34 lines added (%d)" % added)
 
 
 ## M3-2: every side character has a tree: a first meeting, a hub, their want in

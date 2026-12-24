@@ -38,12 +38,14 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "ansah", "text": "My sister's in the Stacks. If they lock the district down, she's on the wrong side of it."},
-				{"who": "ansah", "text": "I thought a detective might know somebody at a gate. That's all. That's the whole reason. I'm sorry it isn't a better one."}
+				{"who": "ansah", "text": "My sister's in the Stacks. If they lock the district down, she's on the wrong side of it.", "when": ["!quest:q_adjoa:kept", "!quest:q_adjoa:broken"]},
+				{"who": "ansah", "text": "I thought a detective might know somebody at a gate. That's all. That's the whole reason. I'm sorry it isn't a better one.", "when": ["!quest:q_adjoa:kept", "!quest:q_adjoa:broken"]},
+				{"who": "ansah", "text": "Because Adjoa is paying the yard from a table by the shelter stove, and that was you. I haven't a favour left to ask, and I'm sorry, I keep checking.", "when": ["quest:q_adjoa:kept"]},
+				{"who": "ansah", "text": "I wanted my sister out before they shut the Stacks, and they have shut the Stacks. There isn't anything left to ask you for, and I'm sorry I asked.", "when": ["quest:q_adjoa:broken"]}
 			],
 			"effects": ["mark:want_ansah"],
 			"choices": [
-				{"text": "Why doesn't she walk out?", "goto": "want_why"},
+				{"text": "Why doesn't she walk out?", "when": ["!quest:q_adjoa:kept", "!quest:q_adjoa:broken"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},
@@ -92,7 +94,8 @@
 		},
 		"hello": {
 			"lines": [
-				{"who": "ansah", "text": "Please keep walking while I talk. If we both look at the timetable, it's only two people reading a timetable."},
+				{"who": "ansah", "text": "Please keep walking while I talk. If we both look at the timetable, it's only two people reading a timetable.", "when": ["!at:off"]},
+				{"who": "ansah", "text": "Please don't stop on my account. If you stand a little to one side, it's only two people who happen to be in the same place.", "when": ["at:off"]},
 				{"who": "clay", "text": "Clay Mercer, Row precinct. And you are?"},
 				{"who": "ansah", "text": "Theo Ansah. Console technician, junior. I press what I'm told to press. I'm sorry, I already know that isn't an answer."}
 			],

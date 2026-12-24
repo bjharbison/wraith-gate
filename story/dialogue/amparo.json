@@ -24,7 +24,8 @@
 			"lines": [
 				{"who": "amparo", "text": "If you're hurt, the queue is on the left. If you're police, hold this lamp. You may as well be useful while you ask."},
 				{"who": "clay", "text": "Clay Mercer, Row precinct."},
-				{"who": "amparo", "text": "Amparo Reyes. Sister, if you like titles. I run the mission on the quay, and since the sky tore, this place too. Nobody else put a hand up."}
+				{"who": "amparo", "text": "Amparo Reyes. Sister, if you like titles. I run the mission on the quay, and since the sky tore, this place too. Nobody else put a hand up.", "when": ["!at:off"]},
+				{"who": "amparo", "text": "Amparo Reyes, or Sister if you like titles. This is my mission, and since the sky tore I run the shelter in the Stacks as well, for want of anyone else.", "when": ["at:off"]}
 			],
 			"effects": ["mark:met_amparo"],
 			"choices": [
@@ -124,12 +125,14 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "amparo", "text": "Dressings, saline, something for a child's fever. I have a cupboard of donated cough sweets and a great deal of goodwill. Neither closes a wound."},
-				{"who": "amparo", "text": "The Row has a pharmacy. The Arcade has one that never shuts. Both tell me the stock is 'allocated'. To whom, Detective? I'd like to meet them."}
+				{"who": "amparo", "text": "Dressings, saline, something for a child's fever. I have a cupboard of donated cough sweets and a great deal of goodwill. Neither closes a wound.", "when": ["!quest:q_supplies:kept", "!quest:q_supplies:broken"]},
+				{"who": "amparo", "text": "The Row has a pharmacy. The Arcade has one that never shuts. Both tell me the stock is 'allocated'. To whom, Detective? I'd like to meet them.", "when": ["!quest:q_supplies:kept", "!quest:q_supplies:broken"]},
+				{"who": "amparo", "text": "Less than it did, thanks to a morgue. I have dressings and saline now; what I'm short of is hands, and you can't put those in a van.", "when": ["quest:q_supplies:kept"]},
+				{"who": "amparo", "text": "Everything, Detective, which makes the list short. We ran out of dressings, so what the shelter needs now is fewer people, and I can't ask for that.", "when": ["quest:q_supplies:broken"]}
 			],
 			"effects": ["mark:want_amparo"],
 			"choices": [
-				{"text": "What are you treating?", "goto": "want_why"},
+				{"text": "What are you treating?", "when": ["!quest:q_supplies:kept", "!quest:q_supplies:broken"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},

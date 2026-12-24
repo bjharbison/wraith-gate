@@ -49,12 +49,13 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "moreau", "text": "A man with a booth and a long memory. Not a lot. Enough that I carry what I'm pointed at."},
-				{"who": "moreau", "text": "If you're looking for a favour to do me, Detective, that's the one."}
+				{"who": "moreau", "text": "A man with a booth and a long memory. Not a lot. Enough that I carry what I'm pointed at.", "when": ["!quest:q_debt:kept"]},
+				{"who": "moreau", "text": "If you're looking for a favour to do me, Detective, that's the one.", "when": ["!quest:q_debt:kept"]},
+				{"who": "moreau", "text": "Nobody, and Pallet says it out loud now and then to hear how it sounds. It sounds like a lighter crate.", "when": ["quest:q_debt:kept"]}
 			],
 			"effects": ["mark:want_moreau"],
 			"choices": [
-				{"text": "How did you get into his book?", "goto": "want_why"},
+				{"text": "How did you get into his book?", "when": ["!quest:q_debt:kept"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},

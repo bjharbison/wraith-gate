@@ -46,7 +46,8 @@
 		},
 		"gate_log": {
 			"lines": [
-				{"who": "marsh", "text": "Detective. Corporal Marsh. They've shut the Plaza and sent the gate detail home, so I'm waiting on a shuttle that isn't running.", "when": ["!fact:herring:rhee:call_0208"]},
+				{"who": "marsh", "text": "Detective. Corporal Marsh. They've shut the Plaza and sent the gate detail home, so I'm waiting on a shuttle that isn't running.", "when": ["!mark:met_marsh", "!fact:herring:rhee:call_0208"]},
+				{"who": "marsh", "text": "They've shut the Plaza and stood the gate detail down, Detective. I'm at a shuttle stop with no shuttle, which I'm told is leave.", "when": ["mark:met_marsh", "!fact:herring:rhee:call_0208"]},
 				{"who": "marsh", "text": "Detective. They've shut the Plaza and sent the gate detail home. So this time I'm not even standing near you on duty.", "when": ["fact:herring:rhee:call_0208"]},
 				{"who": "clay", "text": "The night of Run 41. I have the real time of death now. Where was Kade?"},
 				{"who": "marsh", "text": "On the gate, with me. From the run until a door alarm came up from the sublevel, a few minutes after two. Then he went down. The gate recorder has every minute."},
@@ -60,7 +61,8 @@
 		},
 		"gate_log_plain": {
 			"lines": [
-				{"who": "marsh", "text": "Detective. Corporal Marsh, plaza gate. If this is about the night of Run 41, I've been waiting for someone to ask me properly.", "when": ["!fact:herring:rhee:call_0208"]},
+				{"who": "marsh", "text": "Detective. Corporal Marsh, plaza gate. If this is about the night of Run 41, I've been waiting for someone to ask me properly.", "when": ["!mark:met_marsh", "!fact:herring:rhee:call_0208"]},
+				{"who": "marsh", "text": "If this is about the night of Run 41, Detective, ask it properly. I've been waiting for somebody to.", "when": ["mark:met_marsh", "!fact:herring:rhee:call_0208"]},
 				{"who": "marsh", "text": "Detective. Twice in one case. People will say I'm cooperating. If this is about Mr. Kade, ask it properly.", "when": ["fact:herring:rhee:call_0208"]},
 				{"who": "clay", "text": "I have the real time of death now. Where was Kade?"},
 				{"who": "marsh", "text": "On the gate, with me. From the run until a door alarm came up from the sublevel, a few minutes after two. Then he went down. The gate recorder has every minute."},
@@ -77,21 +79,23 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
 		"hello": {
 			"lines": [
-				{"who": "marsh", "text": "Stop there, please. Name and business, and I'll tell you which of them the gate objects to."},
+				{"who": "marsh", "text": "Stop there, please. Name and business, and I'll tell you which of them the gate objects to.", "when": ["!at:off"]},
+				{"who": "marsh", "text": "You're police. I'm off duty, so I can't ask your business, and I notice I'd still like to know it.", "when": ["at:off"]},
 				{"who": "clay", "text": "Clay Mercer, Row precinct. Homicide."},
-				{"who": "marsh", "text": "Corporal Marsh, plaza gate. The gate objects to both. I'm required to say so. I'm not required to enjoy it."}
+				{"who": "marsh", "text": "Corporal Marsh, plaza gate. The gate objects to both. I'm required to say so. I'm not required to enjoy it.", "when": ["!at:off"]},
+				{"who": "marsh", "text": "Corporal Marsh, Helix gate detail, when I'm on it. Off the gate I'm not required to object to you, and I find I don't.", "when": ["at:off"]}
 			],
 			"effects": ["mark:met_marsh"],
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
@@ -102,7 +106,7 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
@@ -113,7 +117,7 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
@@ -124,7 +128,7 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
@@ -135,7 +139,7 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
@@ -146,7 +150,7 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
@@ -157,7 +161,7 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
@@ -168,7 +172,7 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
@@ -212,7 +216,7 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		},
@@ -224,7 +228,7 @@
 			"choices": [
 				{"text": "What do you want, Corporal?", "goto": "want"},
 				{"text": "What does the gate see?", "goto": "night"},
-				{"text": "The dock attendant says you read his log.", "goto": "about"},
+				{"text": "The dock attendant says you read his log.", "when": ["mark:met_finch"], "goto": "about"},
 				{"text": "Understood, Corporal.", "goto": ""}
 			]
 		}

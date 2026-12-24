@@ -102,9 +102,11 @@
 		},
 		"hello": {
 			"lines": [
-				{"who": "auberon", "text": "Oh. Detective. Dr. Castellan is on the telephone, or out, or both. I'm told to say both."},
+				{"who": "auberon", "text": "Oh. Detective. Dr. Castellan is on the telephone, or out, or both. I'm told to say both.", "when": ["!at:off"]},
+				{"who": "auberon", "text": "Oh, Detective. If it's the examiner you want, I haven't got her; I only assist during working hours.", "when": ["at:off"]},
 				{"who": "clay", "text": "Clay Mercer. You'd be her assistant."},
-				{"who": "auberon", "text": "Felix Auberon. I label things and hold the other end of them. If I look tired, it's the lights. Everyone looks tired in here. Some have an excuse."}
+				{"who": "auberon", "text": "Felix Auberon. I label things and hold the other end of them. If I look tired, it's the lights. Everyone looks tired in here. Some have an excuse.", "when": ["!at:off"]},
+				{"who": "auberon", "text": "Felix Auberon. I label things and hold the other end of them, and out here nothing has a label, which I find restful.", "when": ["at:off"]}
 			],
 			"effects": ["mark:met_auberon"],
 			"choices": [

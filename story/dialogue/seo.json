@@ -52,12 +52,13 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "seo", "text": "The Row took it. 'Obstruction.' Thirty years on this corner and now I'm an obstruction."},
-				{"who": "seo", "text": "You carry a badge. Carry a word for me while you're at it."}
+				{"who": "seo", "text": "The Row took it. 'Obstruction.' Thirty years on this corner and now I'm an obstruction.", "when": ["!quest:q_licence:kept"]},
+				{"who": "seo", "text": "You carry a badge. Carry a word for me while you're at it.", "when": ["!quest:q_licence:kept"]},
+				{"who": "seo", "text": "It hangs on its nail over the pot, a little creased. Thirty years on this corner, and now a piece of paper agrees with me.", "when": ["quest:q_licence:kept"]}
 			],
 			"effects": ["mark:want_seo"],
 			"choices": [
-				{"text": "Who took it?", "goto": "want_why"},
+				{"text": "Who took it?", "when": ["!quest:q_licence:kept"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},

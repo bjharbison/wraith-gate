@@ -34,12 +34,13 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "dragan", "text": "The borrowed things off my street. They stand in the alley and listen to the set. They don't clap and they don't leave."},
-				{"who": "dragan", "text": "Clear my street, Detective, and you'll find my memory improves."}
+				{"who": "dragan", "text": "The borrowed things off my street. They stand in the alley and listen to the set. They don't clap and they don't leave.", "when": ["!quest:q_street:kept"]},
+				{"who": "dragan", "text": "Clear my street, Detective, and you'll find my memory improves.", "when": ["!quest:q_street:kept"]},
+				{"who": "dragan", "text": "I wanted my alley back, Detective, and I have it. What's left is what any singer wants: a full room, and that part I'll manage myself.", "when": ["quest:q_street:kept"]}
 			],
 			"effects": ["mark:want_dragan"],
 			"choices": [
-				{"text": "They've hurt nobody in that alley.", "goto": "want_why"},
+				{"text": "They've hurt nobody in that alley.", "when": ["!quest:q_street:kept"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},
@@ -144,7 +145,8 @@
 		},
 		"night": {
 			"lines": [
-				{"who": "dragan", "text": "They come when the music starts and stand quite still. If I stop in the middle of a phrase, they lean. I don't stop in the middle of a phrase any more.", "when": ["before:9"]},
+				{"who": "dragan", "text": "They come when the music starts and stand quite still. If I stop in the middle of a phrase, they lean. I don't stop in the middle of a phrase any more.", "when": ["before:9", "!quest:q_street:kept"]},
+				{"who": "dragan", "text": "An empty alley through an open door, and a room of faces that came for the music. I'd forgotten how plain an audience looks when all of it breathes.", "when": ["before:9", "quest:q_street:kept"]},
 				{"who": "dragan", "text": "I walked the canal after it opened. The water runs the wrong way under the east bridge. It's two songs' walk, and I turned back at one.", "when": ["after:9", "before:11"]},
 				{"who": "dragan", "text": "There are more than the alley holds. They've begun to stand in the street, facing the door, like a queue for something.", "when": ["after:11"]}
 			],

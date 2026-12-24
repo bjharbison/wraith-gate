@@ -73,7 +73,8 @@
 		},
 		"hello": {
 			"lines": [
-				{"who": "pim", "text": "Sit anywhere that isn't booth four. What'll it be? And don't say 'information'. I've had that one on tap for years."},
+				{"who": "pim", "text": "Sit anywhere that isn't booth four. What'll it be? And don't say 'information'. I've had that one on tap for years.", "when": ["!at:off"]},
+				{"who": "pim", "text": "You've found me on the wrong side of a bar, which hardly ever happens. Go on, ask, and I'll pretend it's last orders.", "when": ["at:off"]},
 				{"who": "clay", "text": "Clay Mercer. Row precinct."},
 				{"who": "pim", "text": "Pim Adeyemi. I pour, I count the till and I mind the camera over it. Lately two of those are the same job."}
 			],
@@ -154,13 +155,15 @@
 		"want_why": {
 			"lines": [
 				{"who": "pim", "text": "A clerk on the Row with a list of 'non-essential premises'. We're on it between a karaoke bar and a tattooist. I've seen the company we keep."},
-				{"who": "pim", "text": "Vesna owns the walls. I only keep them standing. But if this door shuts, the street goes dark from the corner to the Court."}
+				{"who": "pim", "text": "Vesna owns the walls. I only keep them standing. But if this door shuts, the street goes dark from the corner to the Court.", "when": ["!quest:q_street:broken"]},
+				{"who": "pim", "text": "The walls were Vesna's and the keys are on my ring now. I keep the door open so the street has one lit window between the corner and the Court.", "when": ["quest:q_street:broken"]}
 			],
 			"goto": "more"
 		},
 		"night": {
 			"lines": [
-				{"who": "pim", "text": "They stand in the alley out the back. Vesna says they listen to the set. I say they're nearer the door each time I look.", "when": ["before:9"]},
+				{"who": "pim", "text": "They stand in the alley out the back. Vesna says they listen to the set. I say they're nearer the door each time I look.", "when": ["before:9", "!quest:q_street:kept"]},
+				{"who": "pim", "text": "Empty, since somebody saw to it. I put the bins out without a torch, and I'd forgotten that was a thing a man could do.", "when": ["before:9", "quest:q_street:kept"]},
 				{"who": "pim", "text": "When the sky went, the bottles rang. Every one on the back-bar, the same note. I'd rather not hear it twice.", "when": ["after:9", "before:11"]},
 				{"who": "pim", "text": "One came as far as the doormat. Stood there the length of a song and went. I'm not above being glad it didn't like the music.", "when": ["after:11"]}
 			],

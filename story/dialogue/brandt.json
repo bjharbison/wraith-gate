@@ -145,11 +145,12 @@
 		},
 		"want": {
 			"lines": [
-				{"who": "brandt", "text": "A closed case and a quiet line to City Hall. In that order, if you can manage it. The other way round, if you can't."}
+				{"who": "brandt", "text": "A closed case and a quiet line to City Hall. In that order, if you can manage it. The other way round, if you can't.", "when": ["!accused"]},
+				{"who": "brandt", "text": "You've given me a name, Mercer. What I need now is for it to be standing when City Hall has finished leaning on it.", "when": ["accused"]}
 			],
 			"effects": ["mark:want_brandt"],
 			"choices": [
-				{"text": "And if the mayor calls first?", "goto": "want_why"},
+				{"text": "And if the mayor calls first?", "when": ["!accused"], "goto": "want_why"},
 				{"text": "Something else.", "goto": "more"}
 			]
 		},

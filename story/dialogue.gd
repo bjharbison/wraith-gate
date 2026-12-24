@@ -27,6 +27,9 @@ const EFFECTS := ["find", "trust", "quest", "mark"]
 ## Both come in through the context; "" (never met by routine, a steady zone)
 ## holds for neither, so every `at:` and `mood:` line needs a plain one beside it.
 const AT_SLOTS := ["home", "work", "haunt"]
+## M4-23: `at:off` holds when the person is met away from work, in the "home"
+## or the "haunt" slot. A condition only: the context never carries "off".
+const AT_OFF := "off"
 ## M3-5: the second part of a `quest:<id>:<part>` condition, besides a step id.
 const QUEST_PARTS := ["offered", "active", "kept", "broken"]
 const MOODS := ["afraid", "hopeful"]
@@ -223,8 +226,8 @@ static func cond_error(cond: String) -> String:
 			if not is_mark_id(arg):
 				return "condition '%s' needs a mark id (lower case, digits, underscores)" % cond
 		"at":
-			if not AT_SLOTS.has(arg):
-				return "condition '%s' must be at:home, at:work or at:haunt" % cond
+			if not AT_SLOTS.has(arg) and arg != AT_OFF:
+				return "condition '%s' must be at:home, at:work, at:haunt or at:off" % cond
 		"mood":
 			if not MOODS.has(arg):
 				return "condition '%s' must be mood:afraid or mood:hopeful" % cond
@@ -384,7 +387,10 @@ static func holds(cond: String, ctx: Dictionary) -> bool:
 		"mark":
 			return (ctx.get("marks", []) as Array).has(arg)
 		"at":
-			return String(ctx.get("at", "")) == arg
+			var slot := String(ctx.get("at", ""))
+			if arg == AT_OFF:
+				return slot == "home" or slot == "haunt"
+			return slot == arg
 		"mood":
 			return String(ctx.get("mood", "")) == arg
 		"quest":
