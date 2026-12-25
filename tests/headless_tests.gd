@@ -92,6 +92,8 @@ func _init() -> void:
 		"test_tiering_changes_nothing", "test_dormant_enemy_wakes", "test_zone_ledgers_roundtrip",
 		"test_region_dev_save_downtown_key_dropped", "test_pack_region_preserves_unknown_keys",
 		"test_pack_region_carries_story_flags", "test_pack_region_carries_city", "test_old_save_rebuilds_gate_facts",
+		"test_old_save_rebuilds_accusation_right", "test_old_save_rebuilds_accusation_wrong", "test_new_save_accusation_untouched",
+		"test_old_save_before_accusation_unchanged",
 		"test_slice_unchanged", "test_city_has_zone_records", "test_main_default_version",
 		"test_region_bot_death_keeps_ledger", "test_combat_step_timing", "test_enemy_views_by_distance",
 		"test_facade_recipes_complete", "test_facade_plan_deterministic", "test_facade_plan_bounds",
@@ -3922,6 +3924,122 @@ func test_old_save_rebuilds_gate_facts() -> void:
 	check(not c.flags.has("gates"), "a save that carries its own record is not touched")
 	a.free()
 	b.free()
+	c.free()
+
+
+## M4-21: the story section as a build before M4-22 wrote it: quests_started
+## alone of the flags; beat, facts, collected, accused, board, interviews kept.
+func _m421_old_story(saved: Dictionary) -> Dictionary:
+	var out: Dictionary = JSON.parse_string(JSON.stringify(saved))
+	var started = saved.get("flags", {}).get("quests_started", [])
+	out["flags"] = {"quests_started": started if started is Array else []}
+	return out
+
+
+func _m421_load(old: Dictionary, seed: String = SEED) -> StoryDirector:
+	var s := _bound_story(seed)
+	s.apply_save(old)
+	return s
+
+
+func test_old_save_rebuilds_accusation_right() -> void:
+	var unproven := _closed_story("unproven")
+	for outcome in ["proven", "unproven"]:
+		var live := _closed_story(outcome)
+		var culprit := String(live.case["truth"]["culprit"])
+		var old := _m421_old_story(live.to_save())
+		check(not old["flags"].has("accusation") and String(old.get("accused", "")) == culprit,
+			"%s: the old file has the accused and no record" % outcome)
+		var s := _m421_load(old)
+		check(not s.flags.has("accusation") and s.is_case_closed(), "%s: apply_save alone: no record, and closed" % outcome)
+		var made := [0]
+		s.accusation_made.connect(func(_r: Dictionary) -> void: made[0] += 1)
+		BeatGate.after_load(s, old)
+		var acc: Dictionary = s.flags.get("accusation", {})
+		check(_json_same(acc, unproven.flags["accusation"]),
+			"%s: the rebuilt record is the one a live accusation with no links writes (%s / %s)" % [outcome, JSON.stringify(acc), JSON.stringify(unproven.flags["accusation"])])
+		check(acc.get("outcome") == "unproven" and acc.get("correct") == true and String(acc.get("suspect", "")) == culprit
+			and _json_same(acc.get("links"), {"means": "", "opportunity": "", "motive": ""}), "%s: unproven, correct, empty links" % outcome)
+		check(s.is_case_closed() and s.flags.get("epilogue_seen") == true, "%s: closed, the epilogue marked read" % outcome)
+		var stage := CaseFlow.finale_stage(s.is_case_closed(), bool(s.flags.get("epilogue_seen", false)), false)
+		check(stage == "done" and CaseFlow.finale_due(stage, s.flags, 0) == "", "%s: no aperture page and no epilogue again (%s)" % [outcome, stage])
+		check(CaseFile.closing_screen(s.flags, true) == "casefile", "%s: the closing case file page shows once" % outcome)
+		for sus in CaseData.SUSPECTS:
+			check(not s.is_gone(String(sus)), "%s: %s is not gone" % [outcome, sus])
+		check(s.gone_people() == live.gone_people(), "%s: the same people gone as live (%s / %s)" % [outcome, s.gone_people(), live.gone_people()])
+		var rows := _file_rows(s)
+		check(rows.size() >= 2 and rows[0]["value"] == CaseText.casefile_line("verdict_unproven")
+			and rows[1]["value"] == CaseText.person_name(_cast(), culprit), "%s: the file reads unproven and names the accused (%s)" % [outcome, rows.slice(0, 2)])
+		check(s.rebuild_accusation() == false, "%s: a second call writes nothing" % outcome)
+		check(made[0] == 0, "%s: no accusation_made on a rebuild" % outcome)
+		live.free()
+		s.free()
+	unproven.free()
+
+
+func test_old_save_rebuilds_accusation_wrong() -> void:
+	var cast := _cast()
+	for seed in [SEED, "M23-NEW"]:
+		var live := _closed_story("wrong", seed)
+		var culprit := String(live.case["truth"]["culprit"])
+		var accused := String(live.flags["accusation"]["suspect"])
+		var old := _m421_old_story(live.to_save())
+		var s := _m421_load(old, seed)
+		BeatGate.after_load(s, old)
+		var acc: Dictionary = s.flags.get("accusation", {})
+		check(_json_same(acc, live.flags["accusation"]), "%s: a wrong name comes back whole (%s / %s)" % [seed, JSON.stringify(acc), JSON.stringify(live.flags["accusation"])])
+		check(acc.get("outcome") == "wrong" and acc.get("correct") == false, "%s: wrong, not correct" % seed)
+		check(s.is_gone(accused) and s.is_gone(culprit), "%s: the accused and the culprit are gone" % seed)
+		for sus in CaseData.SUSPECTS:
+			if String(sus) != accused and String(sus) != culprit:
+				check(not s.is_gone(String(sus)), "%s: %s is not gone" % [seed, sus])
+		check(s.gone_people() == live.gone_people(), "%s: the same people gone as live (%s / %s)" % [seed, s.gone_people(), live.gone_people()])
+		var rows := _file_rows(s)
+		var text := ""
+		for r in rows:
+			text += String(r["label"]) + " " + String(r["value"]) + "\n"
+		check(rows.size() >= 2 and rows[0]["value"] == CaseText.casefile_line("verdict_wrong")
+			and rows[1]["value"] == CaseText.person_name(cast, accused), "%s: the file reads wrong name and names the accused" % seed)
+		check(not text.contains(CaseText.person_name(cast, culprit)), "%s: the file does not name the culprit" % seed)
+		check(s.flags.get("epilogue_seen") == true, "%s: the epilogue marked read" % seed)
+		live.free()
+		s.free()
+
+
+func test_new_save_accusation_untouched() -> void:
+	for outcome in ["proven", "unproven", "wrong"]:
+		var live := _closed_story(outcome)
+		var saved := live.to_save()
+		var packed: Dictionary = JSON.parse_string(JSON.stringify(SaveStore.pack_region(SEED, 2, "new", 10, "precinct_row",
+			{}, {}, saved, {}, {})))
+		var s := _m421_load(packed["story"])
+		BeatGate.after_load(s, packed["story"])
+		check(JSON.stringify(s.flags.get("accusation", {})) == JSON.stringify(packed["story"]["flags"]["accusation"]),
+			"%s: a file with a record keeps it byte for byte" % outcome)
+		check(not s.flags.has("epilogue_seen"), "%s: the epilogue is not marked read" % outcome)
+		check(s.rebuild_accusation() == false, "%s: nothing to rebuild" % outcome)
+		live.free()
+		s.free()
+
+
+func test_old_save_before_accusation_unchanged() -> void:
+	var live := _bound_story()
+	_story_at_finale(live)
+	var old := _m421_old_story(live.to_save())
+	var s := _m421_load(old)
+	BeatGate.after_load(s, old)
+	check(not s.flags.has("accusation") and not s.flags.has("epilogue_seen"), "before the accusation: no record, no epilogue mark")
+	check(s.state.accused == "" and s.state.can_accuse(s.case) and not s.is_case_closed(), "the accusation is still open")
+	check(s.rebuild_accusation() == false, "nothing to rebuild before the accusation")
+	var culprit := String(s.case["truth"]["culprit"])
+	var r := s.accuse(culprit, CaseFlow.best_links(s.case, s.state, culprit))
+	check(String(r.get("outcome", "")) == "proven", "the accusation still works after such a load (%s)" % r.get("outcome", ""))
+	var cp2: Dictionary = _m44_cp2_payload()["story"]
+	var c := _m421_load(cp2)
+	BeatGate.after_load(c, cp2)
+	check(not c.flags.has("accusation"), "a beat-4 CP2 save gets no record")
+	live.free()
+	s.free()
 	c.free()
 
 

@@ -84,7 +84,8 @@ static func run_pending(story: StoryDirector, city: LivingCity) -> Array:
 ## After StoryDirector.apply_save on load (M2-8). A save written before gating
 ## (its story.beat is 0 or missing) stays open for good (flags.ungated). A save
 ## with no record of the effects run counts every beat it reached as run, so a
-## load never runs an effect twice.
+## load never runs an effect twice. A save with the accused and no record of the
+## accusation gets it rebuilt (M4-21, StoryDirector.rebuild_accusation).
 static func after_load(story: StoryDirector, saved_story: Dictionary) -> void:
 	if story == null or story.state == null:
 		return
@@ -105,3 +106,5 @@ static func after_load(story: StoryDirector, saved_story: Dictionary) -> void:
 			if String(def["loses"].get("ally", "")) == "varga":
 				story.flags["varga_out"] = true
 		story.flags["beats_applied"] = story.state.beat
+	# M4-21: the same old file, saved after the accusation, has no record of it.
+	story.rebuild_accusation()

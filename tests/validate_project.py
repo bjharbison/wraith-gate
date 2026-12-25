@@ -1060,6 +1060,29 @@ for _w in ("seed", "RandomNumberGenerator", "randi", "randf", "rng", "Light3D", 
     if _w in _pv:
         errors.append(f"engine/people_view.gd: contains {_w} (M4-20: the view reads its bodies only)")
 
+# M4-21: only BeatGate.after_load rebuilds an old file's accusation, and the
+# rebuild reads the truth only through CaseFlow.outcome.
+_sd = _code_of("story/story_director.gd").splitlines()
+_body = []
+_in = False
+for _line in _sd:
+    if _line.startswith("func rebuild_accusation("):
+        _in = True
+    elif _in and _line.startswith("func "):
+        break
+    if _in:
+        _body.append(_line)
+if not _body:
+    errors.append("story/story_director.gd: no rebuild_accusation (M4-21)")
+elif "truth" in "\n".join(_body):
+    errors.append("story/story_director.gd: rebuild_accusation reads the truth (M4-21: only CaseFlow.outcome does)")
+for _p in sorted(ROOT.rglob("*.gd")):
+    _rel = _p.relative_to(ROOT).as_posix()
+    if _rel.startswith(".godot/") or _rel.startswith("tests/") or _rel in ("story/story_director.gd", "engine/beat_gate.gd"):
+        continue
+    if "rebuild_accusation(" in _code_of(_rel):
+        errors.append(f"{_rel}: rebuilds the accusation (M4-21: only BeatGate.after_load does, on a load)")
+
 if errors:
     print("validate_project: FAIL")
     for e in errors:

@@ -79,6 +79,7 @@ var marks: Array = []
 ## ({suspect, correct, supported, outcome, links}), "epilogue_seen",
 ## "aperture_page_seen" (M4-14: CaseFlow.APERTURE_FLAG; main writes it),
 ## "case_file_seen" (M4-11: CaseFile.SEEN_FLAG; main writes it when the closing page closes).
+## M4-21: rebuild_accusation writes accusation and epilogue_seen for a file that lost them.
 var flags := {}
 
 
@@ -503,6 +504,29 @@ func accuse(suspect: String, links: Dictionary) -> Dictionary:
 	_refresh_evidence()
 	accusation_made.emit(acc.duplicate(true))
 	return acc.duplicate(true)
+
+
+## M4-21: a file written before M4-22 after the accusation has the accused and
+## no record. Rebuilds flags["accusation"] as accuse() would have written it for
+## this name with no links offered, and marks the epilogue read. True when it
+## wrote. Does nothing when nobody is accused or a record is there.
+func rebuild_accusation() -> bool:
+	if state == null or state.accused == "":
+		return false
+	var have = flags.get("accusation", null)
+	if have is Dictionary and not have.is_empty():
+		return false
+	var suspect := state.accused
+	var links := {}
+	for pillar in CaseFlow.PILLARS:
+		links[pillar] = ""
+	var outcome := CaseFlow.outcome(case, state, suspect, links)
+	var p: Dictionary = state.deduce(case).get(suspect, {})
+	flags["accusation"] = {"suspect": suspect, "correct": outcome != "wrong",
+		"supported": bool(p.get("means", false)) and bool(p.get("opportunity", false)) and bool(p.get("motive", false)),
+		"outcome": outcome, "links": links}
+	flags["epilogue_seen"] = true
+	return true
 
 
 ## True when this person can no longer be met: an ally a beat took (Varga from

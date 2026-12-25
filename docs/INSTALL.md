@@ -90,6 +90,8 @@ Two save files in the same folder, each written safely (a temporary file renamed
 
 `wraith_gate_save.json` is yours: Back or F5, or Save in the pause menu. `wraith_gate_autosave.json` is the checkpoint: written when a case starts, when a new part of the case begins, at doors and between districts, never in a fight. Continue and "Load last save" open whichever is newer. When Clay goes down you choose: get back up from the checkpoint with at least half health, open your own save, or quit to the title. Starting a new case replaces the checkpoint as soon as the case begins; your own save of the old case stays until you save again, and it is reached from the downed screen ("Open the saved case file") or by deleting `wraith_gate_autosave.json`. Delete both files to start fresh. Steam Cloud does not sync them.
 
+A save from a playtest build older than 21 December 2026 loads with its promises as never asked; if it was made after naming someone, the case file reads Unproven for the right name (or Wrong name) and the epilogue is not shown again.
+
 ## Command-line options
 
 Add these after `--`, for example `./WraithGate.x86_64 -- --seed=MY-SEED`. On the Deck they go in the game's **Properties > Launch Options**.
