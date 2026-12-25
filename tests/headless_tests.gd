@@ -194,7 +194,7 @@ func _init() -> void:
 		"test_boss_data_shape", "test_boss_room_spawn_is_seed_free", "test_boss_starts_and_locks",
 		"test_warden_guarded_by_pylons", "test_pylon_shields", "test_boss_pattern_is_fixed", "test_boss_attack_frames",
 		"test_boss_difficulty", "test_boss_adds_release", "test_boss_immovable", "test_boss_radius",
-		"test_auto_aim_skips_guarded", "test_boss_pays_once", "test_boss_resets_on_death_and_load",
+		"test_auto_aim_skips_guarded", "test_boss_pays_once", "test_boss_resets_on_death_and_load", "test_boss_adds_pay_nothing_across_reload", "test_boss_reset_pays_nothing",
 		"test_boss_ledger_survives_pack", "test_boss_leaves_street_alone", "test_boss_cyberdeck",
 		"test_bot_beats_warden", "test_boss_view_and_hud", "test_boss_kit_contract",
 		"test_paper_lantern_layout", "test_lantern_clue_place", "test_okafor_stands_at_his_booth", "test_lantern_has_no_enemies",
@@ -14007,6 +14007,135 @@ func test_boss_resets_on_death_and_load() -> void:
 	check(not c2.boss_active and float(_room(c2, "e00_warden")["hp"]) == 420.0, "the fight is not running and fresh")
 	w["story"].free()
 	w2["story"].free()
+
+
+## M4-13: what main.save_game writes for w (pack_region, as BotRunner.save_payload),
+## through JSON, laid over a fresh world the way main.load_game does. The parsed
+## payload is in the returned world under "payload".
+func _m413_reload(w: Dictionary) -> Dictionary:
+	var c: CombatSystem = w["combat"]
+	var player: Dictionary = c.to_save()["player"]
+	player.merge(w["spaces"].to_save(), true)
+	var payload := SaveStore.pack_region(SEED, 2, "new", 10, BOSS_ROOM, player,
+		c.zones_to_save(), w["story"].to_save(), {})
+	var back: Dictionary = JSON.parse_string(JSON.stringify(payload))
+	var w2 := _spaces_world()
+	BotRunner.apply_checkpoint(w2["combat"], {"player": back["player"], "zones": SaveStore.region_zones(back)})
+	BotRunner.apply_spaces(w2["spaces"], w2["combat"], back["player"])
+	w2["payload"] = back
+	return w2
+
+
+## M4-13: xp, credits, ledger size and pickups together.
+func _m413_money(c: CombatSystem) -> Array:
+	return [int(c.player["xp"]), int(c.player["credits"]), c.defeated.size(), c.pickups.size()]
+
+
+func _m413_room_ledger(c: CombatSystem) -> int:
+	var n := 0
+	for id in c.defeated:
+		if String(id).begins_with(BOSS_ROOM + "/"):
+			n += 1
+	return n
+
+
+func test_boss_adds_pay_nothing_across_reload() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	var paid: Array = []
+	c.enemy_defeated.connect(func(id, xp, cr): paid.append([id, xp, cr]))
+	_tough(c)
+	_start_boss(w)
+	var m0 := _m413_money(c)
+	_break_pylons(c, 1, false)
+	c._damage_enemy(_room(c, "e04_swarm"), 1000.0)
+	check(not _room(c, "e04_swarm")["alive"] and _m413_money(c) == m0 and paid.is_empty(),
+		"an add pays nothing and enters no ledger (%s / %s, %s)" % [m0, _m413_money(c), paid])
+	var w2 := _m413_reload(w)
+	var c2: CombatSystem = w2["combat"]
+	var paid2: Array = []
+	c2.enemy_defeated.connect(func(id, xp, cr): paid2.append([id, xp, cr]))
+	check(c2.space == BOSS_ROOM and not c2.boss_active, "loaded in the room, no fight running")
+	check(int(c2.player["xp"]) == m0[0] and int(c2.player["credits"]) == m0[1], "xp and credits as saved")
+	check(w2["payload"]["zones"].get(BOSS_ROOM, {}).get("defeated", []).is_empty() and _m413_room_ledger(c2) == 0,
+		"no room ledger in the file or the loaded world")
+	check(_room(c2, "e04_swarm")["alive"] and _room(c2, "e04_swarm")["sealed"], "the add killed before the save is back, sealed")
+	var m1 := _m413_money(c2)
+	_tough(c2)
+	_start_boss(w2)
+	check(c2.boss_active, "a fresh fight starts after the load")
+	_break_pylons(c2, 2, false)
+	for s in ["e04_swarm", "e05_swarm", "e07_bruiser"]:
+		c2._damage_enemy(_room(c2, s), 1000.0)
+	run(c2, 30)
+	var down := true
+	for s in ["e04_swarm", "e05_swarm", "e07_bruiser"]:
+		down = down and not _room(c2, s)["alive"]
+	check(down, "the three adds are down")
+	check(int(c2.player["xp"]) == m1[0] and int(c2.player["credits"]) == m1[1] and c2.defeated.size() == m1[2] and paid2.is_empty(),
+		"nothing is paid for an add during the fight, before or after a load (%s / %s, %s)" % [m1, _m413_money(c2), paid2])
+	c2._damage_enemy(_room(c2, "e00_warden"), 5000.0)
+	var want_xp: int = m1[0] + int(CombatData.ROLES["warden"]["xp"])
+	var want_cr: int = m1[1] + roundi(float(CombatData.ROLES["warden"]["credits"]) * float(c2.stats["credits_mult"]))
+	check(int(c2.player["xp"]) == want_xp and int(c2.player["credits"]) == want_cr, "the Warden pays its row once (%s / %d %d)" % [_m413_money(c2), want_xp, want_cr])
+	check(paid2.size() == 1 and paid2[0][0] == CombatData.BOSS_WARDEN_ID and c2.defeated.size() == m1[2] + 8,
+		"the room pays once, the Warden's row (%s)" % [paid2])
+	var w3 := _m413_reload(w2)
+	var c3: CombatSystem = w3["combat"]
+	var paid3: Array = []
+	c3.enemy_defeated.connect(func(id, xp, cr): paid3.append([id, xp, cr]))
+	check(w3["payload"]["zones"][BOSS_ROOM]["defeated"].size() == 8 and c3.boss_defeated(), "the won room's ledger is in the file and loaded")
+	var any_alive := false
+	for e in c3.enemies:
+		if CombatSystem.is_room_enemy(e) and e["alive"]:
+			any_alive = true
+	check(not any_alive, "no room enemy alive after the load")
+	check(int(c3.player["xp"]) == int(c2.player["xp"]) and int(c3.player["credits"]) == int(c2.player["credits"]), "xp and credits as won")
+	var m3 := _m413_money(c3)
+	c3.player["pos"] = Vector2(14.5, 10.5)
+	run(c3, 60)
+	c3._damage_enemy(_room(c3, "e04_swarm"), 1000.0)
+	c3._damage_enemy(_room(c3, "e00_warden"), 1000.0)
+	check(not c3.boss_active and _m413_money(c3) == m3 and paid3.is_empty(),
+		"after the win and a load nothing in the room pays again (%s / %s, %s)" % [m3, _m413_money(c3), paid3])
+	w["story"].free()
+	w2["story"].free()
+	w3["story"].free()
+
+
+func test_boss_reset_pays_nothing() -> void:
+	var w := _boss_world()
+	var c: CombatSystem = w["combat"]
+	var paid: Array = []
+	c.enemy_defeated.connect(func(id, xp, cr): paid.append([id, xp, cr]))
+	_tough(c)
+	_start_boss(w)
+	var m0 := _m413_money(c)
+	_break_pylons(c, 1, false)
+	c._damage_enemy(_room(c, "e04_swarm"), 1000.0)
+	c.reset_boss()
+	check(_room(c, "e04_swarm")["alive"] and _room(c, "e04_swarm")["sealed"] and _m413_money(c) == m0 and not c.boss_active,
+		"after a reset the add is back, sealed, and nothing was paid")
+	for i in 2:
+		_start_boss(w)
+		_break_pylons(c, 1, false)
+		c._damage_enemy(_room(c, "e04_swarm"), 1000.0)
+		check(_m413_money(c) == m0, "round %d: the add pays nothing again (%s / %s)" % [i + 2, m0, _m413_money(c)])
+		c.reset_boss()
+	_start_boss(w)
+	_break_pylons(c, 3, false)
+	check(_m413_money(c) == m0 and paid.is_empty(), "nothing paid before the Warden falls (%s)" % [paid])
+	c._damage_enemy(_room(c, "e00_warden"), 5000.0)
+	check(paid.size() == 1 and int(c.player["xp"]) == m0[0] + int(CombatData.ROLES["warden"]["xp"]),
+		"the Warden pays once after three resets (%s)" % [paid])
+	var won := _m413_money(c)
+	c.reset_boss()
+	var any_alive := false
+	for e in c.enemies:
+		if CombatSystem.is_room_enemy(e) and e["alive"]:
+			any_alive = true
+	check(not any_alive and _m413_money(c) == won and paid.size() == 1, "a reset after the win changes nothing")
+	w["story"].free()
 
 
 func test_boss_ledger_survives_pack() -> void:
