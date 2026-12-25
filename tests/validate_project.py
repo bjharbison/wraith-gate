@@ -13,9 +13,11 @@
   includes resolve, globals are declared in project.godot, nothing reads the screen or depth
 - difficulty (M1-13): combat_system.gd never reads CombatData.ATTACK_TOKENS (the per-level number wins)
 - sprint (M1-14): SPRINT["speed_mult"] and SPRINT["drain"] are read only inside combat/combat_data.gd
+- repository size (M4-9): docs/screenshots files over 400 KB only if grandfathered; tracked tree under 300 MB
 """
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -68,6 +70,7 @@ REQUIRED = [
     "story/case_file.gd", "story/text/casefile.json",
     "story/text/vendors.json",
     "engine/version.gd", "ui/credits_screen.gd", "story/text/credits.json", "tools/build_licenses.gd",
+    "tests/screenshots_grandfathered.txt",
 ]
 GLOBAL_RNG = re.compile(r"(?<![\w.])(randi|randf|randi_range|randf_range|randomize)\s*\(")
 
@@ -1082,6 +1085,97 @@ for _p in sorted(ROOT.rglob("*.gd")):
         continue
     if "rebuild_accusation(" in _code_of(_rel):
         errors.append(f"{_rel}: rebuilds the accusation (M4-21: only BeatGate.after_load does, on a load)")
+
+# M4-9: repository size.
+SCREENSHOT_DIR = ROOT / "docs/screenshots"
+SCREENSHOT_MAX = 400 * 1024               # bytes; a larger file must be on the list
+GRANDFATHERED = ROOT / "tests/screenshots_grandfathered.txt"
+GRANDFATHERED_MAX = 131                   # lines when the list was made; may be lowered, never raised
+TREE_MAX = 300 * 1024 * 1024              # bytes; the tracked working tree
+
+
+def _tracked_files():
+    """(paths, walked). Path objects of `git ls-files -z` that exist and are not
+    links. If git is missing or fails: every file under ROOT with no path part
+    named .git or .godot, and walked is True."""
+    try:
+        _r = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True)
+        _out = _r.stdout if _r.returncode == 0 else b""
+    except OSError:
+        _out = b""
+    _names = [n for n in _out.decode("utf-8", "replace").split("\0") if n]
+    if _names:
+        _paths = []
+        for _n in _names:
+            _f = ROOT / _n
+            if _f.is_file() and not _f.is_symlink():
+                _paths.append(_f)
+        return _paths, False
+    _paths = []
+    for _f in ROOT.rglob("*"):
+        _parts = _f.relative_to(ROOT).parts
+        if ".git" in _parts or ".godot" in _parts:
+            continue
+        if _f.is_file() and not _f.is_symlink():
+            _paths.append(_f)
+    return _paths, True
+
+
+def _check_screenshot_sizes():
+    """Appends to errors. Walks SCREENSHOT_DIR on disk (rglob), not git, so a new
+    picture fails before it is committed. Skips *.import."""
+    _list_rel = GRANDFATHERED.relative_to(ROOT).as_posix()
+    _lines = GRANDFATHERED.read_text(encoding="utf-8").splitlines() if GRANDFATHERED.exists() else []
+    _listed = set(_lines)
+    if SCREENSHOT_DIR.exists():
+        for _f in sorted(SCREENSHOT_DIR.rglob("*")):
+            if not _f.is_file() or _f.suffix == ".import":
+                continue
+            _size = _f.stat().st_size
+            _rel = _f.relative_to(ROOT).as_posix()
+            if _size > SCREENSHOT_MAX and _rel not in _listed:
+                errors.append(f"{_rel}: {_size // 1024} KB, over 400 KB (M4-9: save run screenshots as .jpg under 300 KB, docs/RUN_RULES.md; do not add it to {_list_rel})")
+    for _line in _lines:
+        if not _line.startswith("docs/screenshots/") or _line.endswith(".import"):
+            errors.append(f"{_list_rel}: {_line} is not a picture under docs/screenshots/ (M4-9)")
+            continue
+        _f = ROOT / _line
+        if not _f.is_file():
+            errors.append(f"{_list_rel}: {_line} no longer exists; remove the line (M4-9: the list only shrinks)")
+        elif _f.stat().st_size <= SCREENSHOT_MAX:
+            errors.append(f"{_list_rel}: {_line} is {_f.stat().st_size // 1024} KB, no longer over 400 KB; remove the line (M4-9: the list only shrinks)")
+    if _lines != sorted(set(_lines)):
+        errors.append(f"{_list_rel}: lines must be sorted and unique (M4-9)")
+    if len(_lines) > GRANDFATHERED_MAX:
+        errors.append(f"{_list_rel}: {len(_lines)} lines, more than {GRANDFATHERED_MAX} (M4-9: the list only shrinks; a new picture is a .jpg)")
+
+
+def _check_tree_size():
+    """Appends to errors when the sum of _tracked_files() sizes is over TREE_MAX."""
+    _paths, _walked = _tracked_files()
+    _total = 0
+    _by_dir = {}
+    for _f in _paths:
+        _size = _f.stat().st_size
+        _total += _size
+        _parts = _f.relative_to(ROOT).parts
+        if len(_parts) >= 3:
+            _d = _parts[0] + "/" + _parts[1]
+        elif len(_parts) == 2:
+            _d = _parts[0]
+        else:
+            _d = "."
+        _by_dir[_d] = _by_dir.get(_d, 0) + _size
+    if _total <= TREE_MAX:
+        return
+    _top = sorted(_by_dir.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    _largest = ", ".join(f"{_d} {_s / 1048576:.1f} MB" for _d, _s in _top)
+    _what = "working tree (git unavailable, walked)" if _walked else "tracked tree"
+    errors.append(f"{_what} is {_total / 1048576:.1f} MB, over {TREE_MAX // 1048576} MB (M4-9); largest: {_largest}")
+
+
+_check_screenshot_sizes()
+_check_tree_size()
 
 if errors:
     print("validate_project: FAIL")
