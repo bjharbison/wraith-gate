@@ -1376,3 +1376,17 @@ One entry per scheduled run, appended at the bottom. Format:
 - Not done here: no real pre-M4-22 save file was loaded (none is in the repo); the old shape is built in the tests from a live save, as the spec says.
 - For Brian: a playtest save made after the accusation on a build older than 21 December now opens on the case file page with "Unproven" for the right name (or "Wrong name"); say if you would rather land straight in the city (one flag in the rebuild).
 - Next: Build runs take M4-9 (repository size), then M4-6 (bug sweep, three clean runs). The only `[F]` item left is M4-7 (the release). 76 of 79 backlog items done.
+
+## 2026-12-25 Build C
+- Item: M4-9 (repository size, the rest), the last open `[O]` item, specced. No unmerged `run/*` branch needs work (Build A's two and this morning's Design branch are on main). Main at start was Build A's f102540 (86485 passed at its end); not re-run alone, the branch run covers it. Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access.
+- Done: on main at c3b81f5 (branch `run/20261225-buildC-M4-9`, fast-forward), in the spec's order: `import subprocess`, the `REQUIRED` entry, the docstring line, the M4-9 block (four constants plus `TREE_MAX`, `_tracked_files`, `_check_screenshot_sizes`, `_check_tree_size`, two calls) in `tests/validate_project.py`; `tests/screenshots_grandfathered.txt` generated once with the spec's command (131 lines, the number the spec expected, so no extra files to name); the sentence on the "Visual work:" bullet of `docs/RUN_RULES.md`.
+- Decisions:
+  - **Placement:** the block sits right before the final `if errors:`, which is now after the M4-21 lines, not the M4-4 ones the spec named (M4-21 landed after the spec was written). Not a spec error worth an edit.
+  - **The tree message prints `TREE_MAX` in MB** rather than a literal "300", so it reads "over 300 MB" in use and stays true when the constant is lowered for a test.
+  - **Two commits, not one:** code first, then backlog and run log, as every run does, so the backlog can carry the code commit's hash.
+- Static checks seen by hand (section 4): 1 red with an empty list, 131 "over 400 KB" lines; 2 green with the list; 3 a 409,601-byte probe fails, 409,600 passes; 4 a 500,000-byte `.import` passes; 5 a gone path fails "no longer exists; remove the line"; 6 a 160 KB `.jpg` on the list fails "no longer over 400 KB"; 7 two lines swapped fail "sorted and unique"; 8 `GRANDFATHERED_MAX` 130 fails "more than"; 9 `TREE_MAX` 1 MB fails naming docs/screenshots 122.3, assets/kits 20.1, docs/media 3.5 MB; 10 with git hidden (`PATH=/nonexistent`) green, and with the low ceiling it begins "working tree (git unavailable, walked)". All undone; `git status --short docs/screenshots` empty.
+- Numbers moved since the spec: the tracked tree is 150.6 MB (spec 147.7) and docs/screenshots 122.3 MB (spec 119.6), from pictures added by M4-18 to M4-20, all under 400 KB.
+- Hashes: none moved; no game code changed. Canon 1035802174, new case 3569420372, keeper 3478201286 (save every beat).
+- Tests: 86485 passed, 0 failed, no script errors (unchanged: no headless test added).
+- Screenshots: none; the spec has no fixture and nothing visible changed.
+- Next: Build runs take M4-6 (bug sweep until the bot and tests are clean for three runs in a row). The only `[F]` item left is M4-7 (the release). 77 of 79 backlog items done.
