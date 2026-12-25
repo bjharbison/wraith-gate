@@ -179,7 +179,9 @@
 		},
 		"about": {
 			"lines": [
-				{"who": "moreau", "text": "Everybody with a back door. Nine at the feed booth pays on the nail. The Lantern pays in soup. The scrap man in the Stacks pays in advice, and you can't spend that."}
+				{"who": "moreau", "text": "Everybody with a back door. Nine at the feed booth pays on the nail. The Lantern pays in soup."},
+				{"who": "moreau", "text": "The scrap man in the Stacks pays in advice, and you can't spend that.", "when": ["!quest:q_rig:broken"]},
+				{"who": "moreau", "text": "The scrap man paid in advice, and you can't spend that. His shutter's down now, and Pallet finds he'd take some.", "when": ["quest:q_rig:broken"]}
 			],
 			"goto": "more"
 		},

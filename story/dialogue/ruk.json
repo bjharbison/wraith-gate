@@ -55,7 +55,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
+				{"text": "Tell me about Pallet.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -69,7 +69,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
+				{"text": "Tell me about Pallet.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -80,7 +80,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
+				{"text": "Tell me about Pallet.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -91,7 +91,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
+				{"text": "Tell me about Pallet.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -102,7 +102,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
+				{"text": "Tell me about Pallet.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -113,7 +113,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
+				{"text": "Tell me about Pallet.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -125,7 +125,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
+				{"text": "Tell me about Pallet.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		},
@@ -145,7 +145,8 @@
 		},
 		"about": {
 			"lines": [
-				{"who": "ruk", "text": "Dex Moreau. Strong back, weak arithmetic. He'll carry anything for anybody and he has never once asked what's in it, which round here passes for honesty."}
+				{"who": "ruk", "text": "Dex Moreau. Strong back, weak arithmetic. He'll carry anything for anybody and he has never once asked what's in it, which round here passes for honesty.", "when": ["!quest:q_debt:broken"]},
+				{"who": "ruk", "text": "Dex Moreau carried one job too many through the yard next door and never asked what was in it. Nobody's signed for the parcel, or for him.", "when": ["quest:q_debt:broken"]}
 			],
 			"goto": "more"
 		},
@@ -182,7 +183,7 @@
 			"choices": [
 				{"text": "Business slow?", "goto": "want"},
 				{"text": "What's it like under that thing?", "goto": "night"},
-				{"text": "Pallet works out of your yard.", "when": ["mark:met_moreau"], "goto": "about"},
+				{"text": "Tell me about Pallet.", "when": ["mark:met_moreau"], "goto": "about"},
 				{"text": "Later.", "goto": ""}
 			]
 		}

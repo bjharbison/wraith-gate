@@ -149,7 +149,7 @@ func _init() -> void:
 		"test_side_cast_trees", "test_side_cast_meetings", "test_side_cast_reactions", "test_side_cast_routines",
 		"test_dialogue_at_off", "test_want_follows_the_promise", "test_stale_lines_follow_the_promise",
 		"test_want_after_the_accusation", "test_marsh_is_introduced_once", "test_hello_fits_where_they_stand",
-		"test_hub_asks_only_what_clay_knows", "test_new_side_lines_are_short",
+		"test_hub_asks_only_what_clay_knows", "test_new_side_lines_are_short", "test_nobody_speaks_of_the_gone_as_here",
 		"test_dialogue_screen_shows_session", "test_dialogue_screen_fits_1280x800", "test_talk_needs_idle_and_reach",
 		"test_people_view_streams", "test_npc_roles_meet_actor_contract",
 		"test_interview_open_and_holdings", "test_interview_contradicting", "test_interview_judge",
@@ -6879,6 +6879,12 @@ func test_stale_lines_follow_the_promise() -> void:
 		["finch", "at_home", "q_tape", "broken", 13], ["tam", "after_all", "q_marguerite", "kept", 14],
 		["dragan", "night", "q_street", "kept", 7], ["pim", "night", "q_street", "kept", 7],
 		["pim", "want_why", "q_street", "broken", 10],
+		# M4-24: what somebody else says of a person an ending changed or took away.
+		["seo", "about", "q_debt", "kept", 8], ["seo", "about", "q_debt", "broken", 12],
+		["ruk", "about", "q_debt", "broken", 12], ["moreau", "about", "q_rig", "broken", 14],
+		["marchetti", "about", "q_licence", "broken", 12],
+		# Not a departure: the Stacks shut with Adjoa inside, so no bowl goes home.
+		["seo", "about", "q_adjoa", "broken", 12],
 	]
 	for r in rows:
 		var person := String(r[0])
@@ -7060,6 +7066,58 @@ func test_hub_asks_only_what_clay_knows() -> void:
 		check(_choice_gotos(file, "around", met) == ["want", "night", "about", ""], "%s: four ways on after %s" % [person, mark])
 
 
+## M4-24: a broken promise can take its giver out of the city (`fate:<giver>:gone`).
+## After that nobody in a node that can be played again speaks of them as if
+## they were still at their post: a line that names them is the broken twin.
+const GONE_NAMES := {
+	"seo": ["Seo"], "moreau": ["Pallet", "Dex", "Moreau"],
+	"ruk": ["Ruk", "Tanaka", "scrap man"], "dragan": ["Vesna", "Dragan"],
+}
+## Named in a node nobody can reach once the person has gone. Ansah's haunt is
+## the cart in the evening (beats 7 and 8); the licence breaks at beat 11.
+const GONE_UNREACHABLE := [["ansah", "off_duty", "seo"]]
+const REPEATED_NODES := ["around", "more", "want", "want_why", "night", "about", "afraid", "hopeful", "late", "gate_open", "after_all", "off_duty", "at_home"]
+
+
+func test_nobody_speaks_of_the_gone_as_here() -> void:
+	var case := _case()
+	var slate := Quests.load_slate()
+	var state := _case_played_to(case, 15)
+	var goners := 0
+	var twins := 0
+	for id in Quests.ids(slate):
+		var q := Quests.quest(slate, id)
+		var gone := String(q["giver"])
+		if not (q["broken"].get("effects", []) as Array).has("fate:%s:gone" % gone):
+			continue
+		goners += 1
+		check(GONE_NAMES.has(gone), "%s can leave, so the test knows what people call them" % gone)
+		for person in _side_ids():
+			if person == gone:
+				continue
+			var file := Dialogue.load_file(person)
+			var ctx := Dialogue.context(case, state, person, 0, {"marks": ["met_%s" % person, "met_%s" % gone], "quests": {id: _ended_row(slate, id, "broken")}})
+			for node in REPEATED_NODES:
+				if not file["nodes"].has(node) or GONE_UNREACHABLE.has([person, node, gone]):
+					continue
+				for row in _spoken_rows(file, node, ctx):
+					var names := false
+					for n in GONE_NAMES.get(gone, []):
+						if String(row["text"]).contains(String(n)):
+							names = true
+					if not names:
+						continue
+					twins += 1
+					check((row.get("when", []) as Array).has("quest:%s:broken" % id), "%s, %s: a line about %s after they left is the broken one (%s)" % [person, node, gone, row["text"]])
+				for choice in file["nodes"][node].get("choices", []):
+					for n in GONE_NAMES.get(gone, []):
+						if String(choice["text"]).contains(String(n)):
+							var text := String(choice["text"])
+							check(not text.contains(" works ") and not text.contains(" is ") and not text.contains("your yard"), "%s, %s: the choice about %s holds whether or not they are there (%s)" % [person, node, gone, text])
+	check(goners == 4, "four givers can leave (%d)" % goners)
+	check(twins >= 4, "the lines about them were found (%d)" % twins)
+
+
 ## M4-23: the 34 lines this item added are short, plain and the speaker's.
 func test_new_side_lines_are_short() -> void:
 	var added := 0
@@ -7092,7 +7150,8 @@ func test_new_side_lines_are_short() -> void:
 					if ".?!".contains(bare[i]) and (i == bare.length() - 1 or bare[i + 1] == " "):
 						stops += 1
 				check(stops <= 2, "%s, %s: two sentences at most (%d)" % [person, id, stops])
-	check(added == 34, "34 lines added (%d)" % added)
+	# M4-23 added 34; M4-24 added six more of the same kind (the `about` twins).
+	check(added == 40, "40 lines added (%d)" % added)
 
 
 ## M3-2: every side character has a tree: a first meeting, a hub, their want in

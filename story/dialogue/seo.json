@@ -197,7 +197,11 @@
 		},
 		"about": {
 			"lines": [
-				{"who": "seo", "text": "Everyone, once. The Ansah boy from the tower pays for two bowls and carries one home to the Stacks for his sister. Pallet eats standing up, so he can leave."},
+				{"who": "seo", "text": "Everyone, once. The Ansah boy from the tower pays for two bowls and carries one home to the Stacks for his sister.", "when": ["!quest:q_adjoa:broken"]},
+				{"who": "seo", "text": "Everyone, once. The Ansah boy still pays for two bowls, and holds the second like a man waiting at a locked door.", "when": ["quest:q_adjoa:broken"]},
+				{"who": "seo", "text": "Pallet eats standing up, so he can leave.", "when": ["!quest:q_debt:kept", "!quest:q_debt:broken"]},
+				{"who": "seo", "text": "Pallet sits to eat now. He still looks at the door, but he finishes the bowl.", "when": ["quest:q_debt:kept"]},
+				{"who": "seo", "text": "Pallet has not come for his bowl. I keep one back at the side of the pot anyway, and it goes cold.", "when": ["quest:q_debt:broken"]},
 				{"who": "seo", "text": "The reporter asks me about the shuttle. I tell her the price of the broth."}
 			],
 			"goto": "more"

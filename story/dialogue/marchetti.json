@@ -229,7 +229,8 @@
 		},
 		"about": {
 			"lines": [
-				{"who": "marchetti", "text": "That Mama Seo knows more than she sells, and will only sell it to police. I asked her about the shuttle. She told me the price of the broth."},
+				{"who": "marchetti", "text": "That Mama Seo knows more than she sells, and will only sell it to police. I asked her about the shuttle. She told me the price of the broth.", "when": ["!quest:q_licence:broken"]},
+				{"who": "marchetti", "text": "That Mama Seo knew more than she sold. Your Row shut her cart for want of one paper, Mercer, and that I can print.", "when": ["quest:q_licence:broken"]},
 				{"who": "marchetti", "text": "And that the Lantern has a camera nobody is supposed to know about. Pim Adeyemi tells everyone, which comes to the same thing."}
 			],
 			"goto": "more"
