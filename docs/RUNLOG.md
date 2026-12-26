@@ -1390,3 +1390,10 @@ One entry per scheduled run, appended at the bottom. Format:
 - Tests: 86485 passed, 0 failed, no script errors (unchanged: no headless test added).
 - Screenshots: none; the spec has no fixture and nothing visible changed.
 - Next: Build runs take M4-6 (bug sweep until the bot and tests are clean for three runs in a row). The only `[F]` item left is M4-7 (the release). 77 of 79 backlog items done.
+
+## 2026-12-25 Interactive session (Brian, evening)
+- Decision by Brian: v0.1 is not released until he has played it. M4-25 [BRIAN] added, M4-7 held, rules in `docs/RUN_RULES.md` (Stop condition) and `docs/specs/M4-7.md` section 0. Until his notes arrive, a run with nothing else open ends early.
+- Done: CP4, Linux only, on `playtest-builds` from main 8254774. Exported build: `--bot --bot-case` done, 10641 ticks, hash 1035802174, same as the editor. Title and map rendered from the exported build and looked at.
+- Decisions: the Windows zip stays at CP3 (the README there says so). GitHub reports the repository at about 424 MB, already over the 400 MB budget, before CP4's 34 MB. By M4-7 section 3.3 the Linux zip went alone; no release was attempted. The release run has the same problem and must settle it.
+- Tests: 86485 passed, 0 failed, on 8254774.
+- Next: M4-6 (three clean runs), then wait for M4-25.
