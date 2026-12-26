@@ -57,4 +57,6 @@ SendUserMessage, under 120 words, phone-friendly: item worked, whether it reache
 
 ## Stop condition
 
+**Held (Brian, 2026-12-25):** no release until he has played the CP4 build and his notes are dealt with (backlog M4-25, `docs/specs/M4-7.md` section 0). `[BRIAN]` items are his alone. Until his notes arrive, a run that finds no open item but M4-25 and M4-7 changes nothing: it does not invent polish or extra test coverage; it reports in one line that the release is waiting for his playtest, and ends.
+
 When every item in `docs/BACKLOG.md` is done and section 2 of the design is fully met, the Design run publishes release `v0.1.0`, updates the project brief, calls `list_triggers`, turns off (`update_trigger` with `enabled=false`) every scheduled task whose name starts with "Wraith Gate —", and tells Brian. No run deletes a scheduled task.
