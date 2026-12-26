@@ -1403,3 +1403,16 @@ One entry per scheduled run, appended at the bottom. Format:
 - Done: the tracked tree goes from 157.9 to 76.0 MB (52% less). All 197 PNGs in `docs/screenshots/` are now JPEGs (quality 87, same size in pixels, same names); older entries here that name a `.png` mean the `.jpg`. 286 `.import` files gone, `docs/.gdignore` added. Nine functions with no caller removed (`CasePanel.set_rows`, `LevelUpMenu.card_panels` and `card_width`, `Hud.prompt_shown`, `promise_shown` and `jam_shown`, `DialogueSession.has_pending`, `WorldView3D.shield_link_count`, `WorldSpaces.is_inside`). `tests/screenshots_grandfathered.txt` is empty, its maximum 0.
 - Decisions: game code is not halved. A scan found 26 unused lines and about 1% repeated in some 21,400; tests were kept whole. History is not rewritten, so `.git` does not shrink.
 - Tests: 86485 passed, 0 failed. Six fixtures rendered before and after: the map identical; the rest differ by less than two renders of the old code do (rain and other motion).
+
+## 2026-12-25 Build B
+- Item: M4-6 (bug sweep until the bot and tests are clean for three runs in a row), `[O-free]`, the only open item a Build run may take; M4-25 is Brian's and M4-7 is held for it. No unmerged `run/*` branch needs work (every 2026-12-2x branch is patch-equal to main by `git cherry`; the older ones predate the re-root). Godot 4.4.1 from the GitHub release. The `add_repo` tool named in the task prompt does not exist in this session; the existing checkout had push access.
+- Main at start: 8a9c8bb (Brian's evening size pass). Suite run whole on it: 86485 passed, 0 failed, no script errors, 14:18.
+- Sweep 1, `--bot-sweep=10`: `SWEEP done=11 of 11 worst_ticks=14217` (2:06). Canon 10641 ticks, hash 1035802174, unchanged; every case proven, 0 deaths.
+- Sweep 2, `--bot-sweep=10 --bot-quests`: `SWEEP done=11 of 11 worst_ticks=27902 kept_all=11 of 11` (4:08), no `QUEST` line; canon keeper 26369 / 1098039271, unchanged; nine kept, none broken, on every seed.
+- Today's seeds with `--bot --bot-case`: WG-20261225-1 done 11177 (Okafor proven), -2 done 12177 (Lin), -3 done 12223 (Kade); 0 deaths, no stall. Findings: none.
+- Decisions:
+  - **This run counts as clean run 1 of 3 for M4-6**, by `docs/specs/M4-7.md` section 0's test (a green suite and both `SWEEP` lines at `done=11 of 11`). Earlier entries today ran no sweep, so the count starts here. Noted on the backlog line; the item stays open.
+  - A first try at the three date seeds ran beside sweep 1 and printed no BOT line (all three exit 1 from the grep); run again alone, all three were done. Taken as two Godot processes sharing one project cache at start, not a game fault; not a finding.
+  - **Screenshot:** `docs/screenshots/m4-6-20261225-seo-kept.jpg` (157 KB), `--fixture=talk:seo:8 --fixture-step=kept`: Mama Seo's kept-licence line, whole in the panel, as M4-23's spec describes; the dialogue text is what changed most today (M4-24). A first try, `talk:ruk:8 --fixture-step=met`, opened no dialogue (Ruk does not stand in the Row at beat 8); not kept.
+- Hashes: none moved; no game code changed.
+- Next: Build runs take M4-6 again (clean runs 2 and 3). Then the release waits for Brian's CP4 notes (M4-25). 77 of 80 backlog items done.
