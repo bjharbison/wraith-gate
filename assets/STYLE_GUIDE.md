@@ -20,7 +20,7 @@
 
 ## Readability rules
 
-- Every actor has a ground ring in its role colour plus a distinct silhouette that reads without colour (check a greyscale copy of `docs/screenshots/cast.png`). Bodies are KayKit rigs tinted a muted role colour; the saturated colour is only on emissive accessories and the ring (M1-6):
+- Every actor has a ground ring in its role colour plus a distinct silhouette that reads without colour (check a greyscale copy of `docs/screenshots/cast.jpg`). Bodies are KayKit rigs tinted a muted role colour; the saturated colour is only on emissive accessories and the ring (M1-6):
 
 | Character | Body (scale) | Reads by | Glow | Ring |
 | --- | --- | --- | --- | --- |

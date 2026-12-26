@@ -1288,8 +1288,3 @@ func _sync_shield_links() -> void:
 		link.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
 		var w := float(want[key][2])
 		link.scale = Vector3(w, w, length)
-
-
-func shield_link_count() -> int:
-	return _shield_links.size()
-

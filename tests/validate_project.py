@@ -1090,7 +1090,7 @@ for _p in sorted(ROOT.rglob("*.gd")):
 SCREENSHOT_DIR = ROOT / "docs/screenshots"
 SCREENSHOT_MAX = 400 * 1024               # bytes; a larger file must be on the list
 GRANDFATHERED = ROOT / "tests/screenshots_grandfathered.txt"
-GRANDFATHERED_MAX = 131                   # lines when the list was made; may be lowered, never raised
+GRANDFATHERED_MAX = 0                     # all 131 old PNGs became JPEGs on 2026-12-25; never raised
 TREE_MAX = 300 * 1024 * 1024              # bytes; the tracked working tree
 
 

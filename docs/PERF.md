@@ -63,7 +63,7 @@ How to measure: `xvfb-run "$GODOT_BIN" --path . -- --perf=out.json --quality=dec
 
 - **Omni shadows** were on for every visible lamp on PC (`omni_shadows`, up to 32 a zone): 108 shadowed lights at the Paper Lantern with five zones loaded, six shadow-map faces each. Now `RegionView.pick_shadows` gives a shadow to the preset's `max_shadowed_lights` lamps nearest Clay (PC 4, Deck 0, cap `SHADOWED_LIGHTS_MAX` 8), re-picked after he moves 2 tiles or a zone changes. Every other lamp still lights the street.
 - **Flat pieces leave the sun's shadow pass**: ground chunks (220 in the Stacks alone), kerbs and lane paint never had anything below them to shade.
-- **Facade clutter shadows are preset data** (`clutter_shadows`: PC on, Deck off), replacing `FacadeKit.CAST_SHADOWS`. At Deck zoom the clutter's own shadows were a few pixels; the before/after shots are `docs/screenshots/m1-10-arcade-deck-before.png` / `-after.png`, and `m1-10-arcade-pc-after.png` shows PC with four shadowed lamps.
+- **Facade clutter shadows are preset data** (`clutter_shadows`: PC on, Deck off), replacing `FacadeKit.CAST_SHADOWS`. At Deck zoom the clutter's own shadows were a few pixels; the before/after shots are `docs/screenshots/m1-10-arcade-deck-before.jpg` / `-after.png`, and `m1-10-arcade-pc-after.jpg` shows PC with four shadowed lamps.
 - **Streaming has a time budget**: a frame builds at most 10 items or 4 ms (`RegionView.BUILD_MS_PER_FRAME`), one item always. Worst single step on the cloud CPU dropped from 40.8 ms (a frame and a half) to 5 to 9 ms; a zone streams in over 9 to 30 frames.
 
 ### Rendered, Compatibility renderer, 1280x800 (draw calls / objects; shadowed lights)

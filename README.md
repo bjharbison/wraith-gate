@@ -8,7 +8,7 @@ Homicide detective Clay Mercer investigates the murder of Dr. Elara Voss at Heli
 
 *Slice 3D-1, real gameplay driven by a scripted pilot (`tools/demo_pilot.gd`). Placeholder geometry, rendered in software with the Compatibility renderer; on a GPU, Forward+ adds real shadows and better glow.*
 
-![Downtown at night](docs/screenshots/downtown.png)
+![Downtown at night](docs/screenshots/downtown.jpg)
 
 Re-record the GIF:
 

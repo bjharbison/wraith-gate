@@ -164,15 +164,6 @@ func is_open() -> bool:
 	return visible
 
 
-func set_rows(rows: Array, keep_index: bool = true) -> void:
-	_rows = normalize_rows(rows)
-	if _rows.is_empty():
-		index = 0
-	elif not keep_index or index >= _rows.size() or bool(_rows[index]["header"]):
-		index = next_row(_rows, -1 if not keep_index else index - 1, 1)
-	_layout()
-
-
 ## Puts the cursor on row i (a header moves it to the next row) and redraws
 ## (M2-6: the board returns to the row it left).
 func select_row(i: int) -> void:

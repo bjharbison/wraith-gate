@@ -1397,3 +1397,9 @@ One entry per scheduled run, appended at the bottom. Format:
 - Decisions: the Windows zip stays at CP3 (the README there says so). GitHub reports the repository at about 424 MB, already over the 400 MB budget, before CP4's 34 MB. By M4-7 section 3.3 the Linux zip went alone; no release was attempted. The release run has the same problem and must settle it.
 - Tests: 86485 passed, 0 failed, on 8254774.
 - Next: M4-6 (three clean runs), then wait for M4-25.
+
+## 2026-12-25 Interactive session (Brian, evening, second)
+- Asked: make the project half the size with no loss of function or graphics.
+- Done: the tracked tree goes from 157.9 to 76.0 MB (52% less). All 197 PNGs in `docs/screenshots/` are now JPEGs (quality 87, same size in pixels, same names); older entries here that name a `.png` mean the `.jpg`. 286 `.import` files gone, `docs/.gdignore` added. Nine functions with no caller removed (`CasePanel.set_rows`, `LevelUpMenu.card_panels` and `card_width`, `Hud.prompt_shown`, `promise_shown` and `jam_shown`, `DialogueSession.has_pending`, `WorldView3D.shield_link_count`, `WorldSpaces.is_inside`). `tests/screenshots_grandfathered.txt` is empty, its maximum 0.
+- Decisions: game code is not halved. A scan found 26 unused lines and about 1% repeated in some 21,400; tests were kept whole. History is not rewritten, so `.git` does not shrink.
+- Tests: 86485 passed, 0 failed. Six fixtures rendered before and after: the map identical; the rest differ by less than two renders of the old code do (rain and other motion).

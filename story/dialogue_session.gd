@@ -129,11 +129,6 @@ func finish() -> Array:
 	return out
 
 
-## True while the current node still has effects that have not fired.
-func has_pending() -> bool:
-	return not _done and not _fired and not _node(_node_id).get("effects", []).is_empty()
-
-
 func _node(id: String) -> Dictionary:
 	return _file.get("nodes", {}).get(id, {})
 

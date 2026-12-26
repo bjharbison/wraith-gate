@@ -72,10 +72,6 @@ static func footer_text(pad: bool) -> String:
 	return "Arrows  choose   Enter  take it"
 
 
-static func card_width(_text_scale: float = 1.0) -> float:
-	return CARD_W
-
-
 ## The whole layout's size at a text scale (tests): three cards at the
 ## tallest card's height, title, sub-line, footer.
 static func layout_size(offer: Array, choices: Array, text_scale: float = 1.0) -> Vector2:
@@ -262,11 +258,3 @@ func _label(parent: Control, text: String, font_size: int, col: Color) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
-
-
-## The cards' panels (tests and fixtures).
-func card_panels() -> Array:
-	var out: Array = []
-	for c in _cards:
-		out.append(c["panel"])
-	return out

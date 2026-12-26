@@ -615,11 +615,6 @@ func toast_left() -> float:
 	return _toast_time
 
 
-## The promise line's text; "" when hidden (tests).
-func promise_shown() -> String:
-	return _promise.text if _promise != null and _promise.visible else ""
-
-
 ## "<step_tag>: <step text>", or "<step_tag>: <urgency word> <step text>" when
 ## Quests.urgency is not "". The promise is Quests.most_urgent; "" when none.
 ## Never a beat or a deadline number.
@@ -693,10 +688,6 @@ static func prompt_line(action: String, note: String, pad: bool, overrides: Dict
 ## price and Clay's credits.
 static func vend_text(vendor_id: String, credits: int) -> String:
 	return CaseText.vendor_line(vendor_id, "offer", {"price": CombatData.vendor_price(vendor_id), "credits": credits})
-
-
-func prompt_shown() -> String:
-	return _prompt.text if _prompt != null else ""
 
 
 func hurt() -> void:
@@ -796,9 +787,3 @@ func _label(root: Control, pos: Vector2, font_size: int, col: Color) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(l)
 	return l
-
-
-## Whether the JAMMED tag shows (tests).
-func jam_shown() -> bool:
-	return _jam_tag != null and _jam_tag.visible
-

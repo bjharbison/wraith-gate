@@ -198,7 +198,7 @@ const MODEL_SCALE := {
 }
 
 ## role -> float, default 0.0 (kits that face -Z need 180). KayKit faces +Z.
-## City buildings: measured in docs/screenshots/kits-building.png, every block has
+## City buildings: measured in docs/screenshots/kits-building.jpg, every block has
 ## its shopfront and awnings on +Z (south, the camera's left face) at yaw 0, and
 ## a turn of 180 would hide it, so they stay at 0 (M1-3).
 const MODEL_YAW_DEG := {

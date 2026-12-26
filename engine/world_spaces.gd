@@ -37,10 +37,6 @@ func interior(id: String) -> Interior:
 	return interiors.get(id)
 
 
-func is_inside() -> bool:
-	return current != ""
-
-
 ## The interior exists in this build and the story has reached its beat.
 func is_door_open(door: Dictionary) -> bool:
 	if door.is_empty() or not interiors.has(String(door.get("id", ""))):
